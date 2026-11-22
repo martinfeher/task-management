@@ -10022,6 +10022,7 @@ export function TaskDetailsPanel({
       >
         <TaskDatePicker
           autoFocusDateInput={isModalLayout}
+          onDone={() => setIsDateMenuOpen(false)}
           dueDate={task.dueDate}
           dueTimeMinutes={task.dueTimeMinutes}
           dueDurationMinutes={task.dueDurationMinutes}

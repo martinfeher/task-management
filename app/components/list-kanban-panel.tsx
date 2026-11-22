@@ -1392,6 +1392,7 @@ export function ListKanbanPanel({
             >
               <TaskDatePicker
                 className="task-item-date-picker-popover"
+                onDone={closeDatePicker}
                 dueDate={datePickerTask.dueDate}
                 dueTimeMinutes={datePickerTask.dueTimeMinutes}
                 dueDurationMinutes={datePickerTask.dueDurationMinutes}

@@ -7,8 +7,17 @@ import {
   BiChevronRight,
   BiTimeFive,
 } from "react-icons/bi";
-import { MdAlarm } from "react-icons/md";
-import { Repeat, Sparkles } from "lucide-react";
+import {
+  AlarmClock,
+  CalendarPlus,
+  Check,
+  Clock,
+  Repeat,
+  Sofa,
+  Sparkles,
+  Sun,
+  Sunrise,
+} from "lucide-react";
 import { getNextWeekendSaturdayDate } from "@/lib/task-due-date";
 import {
   formatDueTimeLabel,
@@ -40,8 +49,6 @@ import {
   REMINDER_MENU_ENTRIES,
   type TaskReminderOptionId,
 } from "@/lib/task-reminder";
-import { APP_HOVER_TOOLTIP_ABOVE_CENTER } from "@/lib/app-hover-tooltip-classes";
-
 type TaskDueTimeSaveOptions = {
   keepOpen?: boolean;
 };
@@ -64,15 +71,17 @@ type TaskDatePickerProps = {
   /** Clears date, time, and related schedule fields (preferred over separate callbacks). */
   onClearDateAndTime?: () => void | Promise<void>;
   onDateInputFocusChange?: (focused: boolean) => void;
+  /** Called when the user confirms with Done (e.g. to close a floating picker). */
+  onDone?: () => void;
   className?: string;
   /** Default false — hover-opened pickers should not grab focus (allows dismiss on mouse leave). */
   autoFocusDateInput?: boolean;
 };
 
-const TASK_DATE_PICKER_WIDTH = 270;
+const TASK_DATE_PICKER_WIDTH = 340;
 const TASK_DATE_PICKER_GAP = 4;
 /** Conservative max height for flip/clamp before the menu is measured. */
-const TASK_DATE_PICKER_HEIGHT = 400;
+const TASK_DATE_PICKER_HEIGHT = 520;
 const TASK_TIME_MENU_OFFSET = 6;
 
 export {
@@ -176,13 +185,14 @@ function lightenHexColor(hex: string, amount: number) {
     .join("")}`;
 }
 
-/** Canvas Time Lens–aligned picker tokens */
-const PICKER_ACCENT = "#87a1cb";
-const PICKER_ACCENT_SOFT = lightenHexColor(PICKER_ACCENT, 0.88);
+/** Time context window design tokens (external_data/time-context-window) */
+const PICKER_ACCENT = "#5b84b1";
+const PICKER_ACCENT_SOFT = lightenHexColor(PICKER_ACCENT, 0.9);
 const PICKER_BORDER = "#ebecef";
 const PICKER_MUTED = "#f4f5f7";
 const PICKER_MUTED_FG = "#71717a";
-const PICKER_FOREGROUND = "#63636d";
+const PICKER_FOREGROUND = "#27272a";
+const PICKER_WEEKEND = "#5b84b1";
 const PICKER_POPOVER_SHADOW =
   "0 12px 40px -8px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06)";
 
@@ -435,24 +445,53 @@ function formatPickerFooterDate(date: Date) {
   }).format(date);
 }
 
-function getMonthDays(year: number, month: number, today: Date) {
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const visibleDays: Date[] = [];
+function formatPickerFooterLongDate(date: Date) {
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(date);
+}
 
-  for (let day = 1; day <= daysInMonth; day += 1) {
-    const date = new Date(year, month, day, 12, 0, 0, 0);
-    if (!isPastDay(date, today)) {
-      visibleDays.push(date);
+function formatPickerSummary(
+  selectedDate: Date | null,
+  today: Date,
+  tomorrow: Date,
+  dueTimeMinutes: number | null,
+) {
+  let dateLabel = "No date";
+  if (selectedDate) {
+    if (isSameDay(selectedDate, today)) {
+      dateLabel = "Today";
+    } else if (isSameDay(selectedDate, tomorrow)) {
+      dateLabel = "Tomorrow";
+    } else {
+      dateLabel = formatPickerFooterDate(selectedDate);
     }
   }
 
-  if (visibleDays.length === 0) {
-    return [];
+  const timeLabel = formatDueTimeLabel(dueTimeMinutes);
+  if (timeLabel && selectedDate) {
+    return `${dateLabel}, ${timeLabel}`;
+  }
+  if (timeLabel && !selectedDate) {
+    return timeLabel;
+  }
+  return dateLabel;
+}
+
+function getMonthDays(year: number, month: number) {
+  const firstOfMonth = new Date(year, month, 1, 12, 0, 0, 0);
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const padding = getMondayFirstWeekdayIndex(firstOfMonth);
+  const cells: (Date | null)[] = Array.from({ length: padding }, () => null);
+
+  for (let day = 1; day <= daysInMonth; day += 1) {
+    cells.push(new Date(year, month, day, 12, 0, 0, 0));
   }
 
-  const padding = getMondayFirstWeekdayIndex(visibleDays[0]);
-  const cells: (Date | null)[] = Array.from({ length: padding }, () => null);
-  return [...cells, ...visibleDays];
+  return cells;
 }
 
 function getVisiblePickerCalendarRange(
@@ -487,45 +526,36 @@ function MonthGrid({
   showHeading?: boolean;
 }) {
   const days = useMemo(
-    () => getMonthDays(monthDate.getFullYear(), monthDate.getMonth(), today),
-    [monthDate, today],
+    () => getMonthDays(monthDate.getFullYear(), monthDate.getMonth()),
+    [monthDate],
   );
 
   if (days.length === 0) {
     return null;
   }
 
+  const monthName = new Intl.DateTimeFormat(undefined, { month: "long" }).format(
+    monthDate,
+  );
+
   return (
-    <div>
-      {showHeading && (
-        <div className="mb-2 flex items-center justify-between px-3">
-          <h4 className="text-sm font-semibold text-zinc-750 dark:text-zinc-50">
-            {formatMonthYear(monthDate)}
-          </h4>
+    <div className="px-3 pb-2">
+      {showHeading ? (
+        <div className="px-1 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-zinc-500">
+          {monthName}
         </div>
-      )}
+      ) : null}
 
-      <div className="grid grid-cols-7 px-1.5">
-        {WEEKDAY_LABELS.map((label, index) => (
-          <div
-            key={`${label}-${index}`}
-            className="flex h-7 items-center justify-center text-[13px] font-medium"
-            style={{
-              color: index >= 5 ? PICKER_ACCENT : PICKER_MUTED_FG,
-            }}
-          >
-            {label}
-          </div>
-        ))}
-
+      <div className="grid grid-cols-7">
         {days.map((day, index) => {
           if (!day) {
-            return <div key={`empty-${index}`} className="h-8" />;
+            return <span key={`empty-${index}`} className="h-9" />;
           }
 
-          const isSunday = day.getDay() === 0;
+          const isWeekend = day.getDay() === 0 || day.getDay() === 6;
           const isToday = isSameDay(day, today);
           const isSelected = selectedDate ? isSameDay(day, selectedDate) : false;
+          const isPast = isPastDay(day, today);
           const dateKey = toDateValue(day);
           const isRecurring = recurringDateKeys?.has(dateKey) ?? false;
 
@@ -533,28 +563,32 @@ function MonthGrid({
             <button
               key={day.toISOString()}
               type="button"
+              disabled={isPast}
               onClick={() => onSelectDate(day)}
-              className={`relative mx-auto flex size-[29px] items-center justify-center rounded-full text-[13px] transition-colors cursor-pointer ${
+              className={`relative mx-auto my-0.5 grid size-9 place-items-center rounded-full text-sm transition-colors ${
+                isPast
+                  ? "cursor-not-allowed text-zinc-400/60"
+                  : "cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800"
+              } ${
                 isSelected
-                  ? "font-medium text-white"
-                  : isSunday
-                    ? "font-medium hover:bg-slate-100 dark:hover:bg-zinc-800"
-                    : "text-zinc-600 hover:bg-slate-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                  ? "bg-[#5b84b1] font-semibold text-white shadow-sm"
+                  : isToday
+                    ? "font-semibold text-zinc-800 ring-1 ring-[#5b84b1]/40 dark:text-zinc-50"
+                    : !isPast && isWeekend
+                      ? "font-medium"
+                      : !isPast
+                        ? "font-medium text-zinc-800 dark:text-zinc-100"
+                        : ""
               }`}
               style={
-                isSelected
-                  ? { backgroundColor: PICKER_ACCENT }
-                  : isSunday
-                    ? { color: PICKER_ACCENT }
-                    : undefined
+                !isSelected && !isPast && isWeekend
+                  ? { color: PICKER_WEEKEND }
+                  : undefined
               }
             >
               {day.getDate()}
-              {isToday && !isSelected ? (
-                <span className="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-gray-300" />
-              ) : null}
               {isRecurring && !isSelected ? (
-                <span className="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-gray-300" />
+                <span className="absolute bottom-0.5 left-1/2 size-1 -translate-x-1/2 rounded-full bg-zinc-300" />
               ) : null}
             </button>
           );
@@ -658,7 +692,7 @@ function TaskReminderMenu({
   return (
     <div
       ref={menuRef}
-      className="relative mb-2"
+      className="relative"
       onMouseEnter={() => {
         cancelScheduledClose();
         openMenu();
@@ -684,31 +718,18 @@ function TaskReminderMenu({
           }
           openMenu();
         }}
-        className={`flex w-full items-center justify-center gap-2 rounded-full border py-2 text-[13px] text-zinc-400! font-medium transition-colors ${
+        className={`flex h-10 w-full items-center gap-2 rounded-xl border px-3 text-sm transition-colors hover:bg-zinc-50 ${
           disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"
-        }`}
-        style={{
-          borderColor: PICKER_BORDER,
-          color: PICKER_FOREGROUND,
-        }}
+        } ${hasActiveReminder ? "border-[#5b84b1]/30 bg-[#eef3f9] text-zinc-800" : "border-[#ebecef] text-zinc-500"}`}
       >
-        <MdAlarm
-          className="size-4 shrink-0 text-[#808089]"
-          aria-hidden="true"
-        />
-        <span
-          className="truncate"
-          style={{
-            color: hasActiveReminder ? PICKER_ACCENT : "#808089",
-          }}
-        >
+        <AlarmClock className="size-4 shrink-0" aria-hidden="true" />
+        <span className="flex-1 truncate text-left font-medium">
           {triggerLabel}
         </span>
         <BiChevronDown
-          className={`size-4 shrink-0 transition-transform ${
+          className={`size-3.5 shrink-0 opacity-60 transition-transform ${
             isOpen ? "rotate-180" : ""
           }`}
-          style={{ color: PICKER_MUTED_FG }}
           aria-hidden="true"
         />
       </button>
@@ -854,26 +875,16 @@ function TaskRecurrenceMenu({
           }
           openMenu();
         }}
-        className={`flex w-full items-center justify-center gap-2 rounded-full border py-2 text-[13px] font-medium transition-colors ${
+        className={`flex h-10 w-full items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors hover:bg-zinc-50 ${
           disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"
-        }`}
-        style={{
-          borderColor: PICKER_BORDER,
-          color: PICKER_FOREGROUND,
-        }}
+        } ${activeRecurrence ? "border-[#5b84b1]/30 bg-[#eef3f9] text-zinc-800" : "border-[#ebecef] text-zinc-500"}`}
       >
-        <Repeat
-          className="size-4 shrink-0 text-[#808089]"
-          strokeWidth={2}
-          style={{ color: PICKER_MUTED_FG }}
-          aria-hidden="true"
-        />
-        <span className="truncate text-[#808089]">{triggerLabel}</span>
+        <Repeat className="size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+        <span className="flex-1 truncate text-left">{triggerLabel}</span>
         <BiChevronDown
-          className={`size-4 shrink-0 transition-transform ${
+          className={`size-3.5 shrink-0 opacity-60 transition-transform ${
             isOpen ? "rotate-180" : ""
           }`}
-          style={{ color: PICKER_MUTED_FG }}
           aria-hidden="true"
         />
       </button>
@@ -1393,6 +1404,7 @@ export function TaskDatePicker({
   onSaveReminder,
   onClearDateAndTime,
   onDateInputFocusChange,
+  onDone,
   className,
   autoFocusDateInput = false,
 }: TaskDatePickerProps) {
@@ -1544,24 +1556,55 @@ export function TaskDatePicker({
     [today],
   );
 
+  const nextWeekMonday = useMemo(() => {
+    const day = today.getDay();
+    const daysUntilMonday = (1 - day + 7) % 7 || 7;
+    return addDays(today, daysUntilMonday);
+  }, [today]);
+
+  const parsedTypedDate = useMemo(
+    () =>
+      typedDate.trim()
+        ? parseTypedDate(typedDate, today, dateInputFormat)
+        : null,
+    [typedDate, today, dateInputFormat],
+  );
+
+  const footerSummary = formatPickerSummary(
+    selectedDate,
+    today,
+    tomorrow,
+    normalizeDueTimeMinutes(dueTimeMinutes),
+  );
+
   const quickOptions = [
     {
       key: "today",
       label: "Today",
       hint: formatWeekdayShort(today),
       date: today,
+      icon: Sun,
     },
     {
       key: "tomorrow",
       label: "Tomorrow",
       hint: formatWeekdayShort(tomorrow),
       date: tomorrow,
+      icon: Sunrise,
     },
     {
       key: "weekend",
       label: "Weekend",
       hint: formatWeekdayShort(nextWeekend),
       date: nextWeekend,
+      icon: Sofa,
+    },
+    {
+      key: "next-week",
+      label: "Next week",
+      hint: formatWeekdayShort(nextWeekMonday),
+      date: nextWeekMonday,
+      icon: CalendarPlus,
     },
   ];
 
@@ -1601,18 +1644,21 @@ export function TaskDatePicker({
     }
   }
 
-  function jumpToToday() {
-    setViewMonth(todayMonth);
+  function applyParsedTypedDate() {
+    if (!parsedTypedDate) return;
+    setDateInputError(false);
+    setTypedDate("");
+    selectDate(parsedTypedDate.date);
   }
 
-  const hasDateOrTime = Boolean(dueDate) || dueTimeMinutes !== null;
+  const hasActiveTime = normalizeDueTimeMinutes(dueTimeMinutes) !== null;
 
   return (
     <div
       data-task-date-picker-root
       className={
         className ??
-        "relative z-50 overflow-visible rounded-2xl border border-zinc-300 bg-white dark:border-zinc-700 dark:bg-zinc-950"
+        "relative z-50 overflow-hidden rounded-2xl border bg-white text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
       }
       style={{
         width: TASK_DATE_PICKER_WIDTH,
@@ -1620,18 +1666,15 @@ export function TaskDatePicker({
         boxShadow: className ? undefined : PICKER_POPOVER_SHADOW,
       }}
     >
-      <div
-        className="border-b p-2"
-        style={{ borderColor: PICKER_BORDER }}
-      >
+      <div className="p-3">
         <div
-          className="flex items-center gap-2 rounded-full px-3.5 py-[6px]"
+          className="flex h-10 items-center gap-2 rounded-xl px-3 focus-within:ring-2 focus-within:ring-[#5b84b1]/30"
           style={{ backgroundColor: PICKER_MUTED }}
         >
           <Sparkles
             className="size-4 shrink-0"
-            strokeWidth={0.5}
-            style={{ color: "#b7b7bb" }}
+            strokeWidth={2}
+            style={{ color: PICKER_ACCENT }}
           />
           <input
             ref={dateInputRef}
@@ -1647,6 +1690,10 @@ export function TaskDatePicker({
             onKeyDown={(event) => {
               if (event.key === "Enter") {
                 event.preventDefault();
+                if (parsedTypedDate) {
+                  applyParsedTypedDate();
+                  return;
+                }
                 handleTypedDateSubmit();
               }
             }}
@@ -1661,142 +1708,151 @@ export function TaskDatePicker({
             placeholder={
               isDateInputFocused
                 ? activeFormat.placeholder
-                : "next monday or dd/mm/yyyy "
+                : "next monday or dd/mm/yyyy"
             }
             aria-invalid={dateInputError}
-            className={`min-w-0 flex-1 bg-transparent py-0 text-[13px] outline-none ${
+            className={`min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-400 ${
               dateInputError
                 ? "text-red-600 placeholder:text-red-300"
-                : "text-zinc-900 placeholder:text-zinc-400"
+                : "text-zinc-900 dark:text-zinc-50"
             }`}
           />
         </div>
-        {dateInputError && (
-          <p className="mt-1.5 text-[14px] text-red-500">
+        {typedDate.trim() && !dateInputError ? (
+          <button
+            type="button"
+            disabled={!parsedTypedDate}
+            onClick={applyParsedTypedDate}
+            className="mt-2 flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors hover:bg-zinc-50 disabled:opacity-60"
+          >
+            <span>
+              {parsedTypedDate
+                ? formatPickerFooterLongDate(parsedTypedDate.date)
+                : "Keep typing…"}
+            </span>
+            {parsedTypedDate ? (
+              <kbd className="rounded bg-zinc-100 px-1.5 text-[10px] text-zinc-500">
+                ↵
+              </kbd>
+            ) : null}
+          </button>
+        ) : null}
+        {dateInputError ? (
+          <p className="mt-1.5 text-sm text-red-500">
             Enter a valid future date, e.g. {activeFormat.example}
           </p>
-        )}
+        ) : null}
       </div>
 
       <div
-        className="flex gap-2 overflow-visible p-2"
+        className="grid grid-cols-4 gap-1.5 border-y px-3 py-3"
         style={{ borderColor: PICKER_BORDER }}
       >
         {quickOptions.map((option) => {
           const isSelected =
             selectedDate !== null && isSameDay(option.date, selectedDate);
+          const QuickIcon = option.icon;
 
           return (
             <button
               key={option.key}
               type="button"
               onClick={() => selectDate(option.date)}
-              className={`flex-1 rounded-xl border px-2.5 py-[5px] text-left transition-colors cursor-pointer ${
-                isSelected ? "border-transparent" : "hover:border-[#d5d5d5] hover:bg-[#f0f0f0]"
-              }`}
-              style={
+              className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl px-1 py-2 transition-colors ${
                 isSelected
-                  ? {
-                      backgroundColor: PICKER_ACCENT,
-                      borderColor: PICKER_ACCENT,
-                    }
-                  : { borderColor: PICKER_BORDER }
-              }
+                  ? "bg-[#eef3f9] text-zinc-800"
+                  : "text-zinc-800 hover:bg-zinc-50 dark:text-zinc-100 dark:hover:bg-zinc-900"
+              }`}
             >
-              <span
-                className="block text-[13px] leading-[1.3] font-medium"
-                style={{ color: isSelected ? "#ffffff" : PICKER_FOREGROUND }}
-              >
+              <QuickIcon className="size-4" strokeWidth={2} aria-hidden="true" />
+              <span className="text-[11px] font-medium leading-none">
                 {option.label}
               </span>
-              <span
-                className={`block text-[11px] ${isSelected ? "text-[#efefef]" : "text-[#a1a5aa]"}`}
-              >
+              <span className="text-[10px] leading-none text-zinc-500">
                 {option.hint}
               </span>
             </button>
           );
         })}
       </div>
-      <div className="border-t border-zinc-200 dark:border-zinc-700">
-        <div className="flex items-center justify-between px-[11px] py-[6px]">
-          <h4 className="text-sm font-semibold text-zinc-600 dark:text-zinc-50">
-            {formatMonthYear(viewMonth)}
-          </h4>
-          <div className="flex items-center gap-1">
-            {/* <button
-              type="button"
-              onClick={jumpToToday}
-              className="mr-1 text-[10px] text-[#B5B5B5] transition-opacity hover:opacity-80 cursor-pointer"
-            >
-              Jump to today
-            </button> */}
-            <button
-              type="button"
-              aria-label="Previous month"
-              disabled={!canGoToPreviousMonth}
-              onClick={() => shiftMonth(-1)}
-              className="flex size-7 items-center justify-center rounded-full text-zinc-500 cursor-pointer! transition-colors hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-800 "
-            >
-              <BiChevronLeft className="size-5" />
-            </button>
-            <button
-              type="button"
-              aria-label="Next month"
-              onClick={() => shiftMonth(1)}
-              className="flex size-7 items-center justify-center rounded-full text-zinc-500 mr-2 cursor-pointer! transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800"
-            >
-              <BiChevronRight className="size-5" />
-            </button>
-          </div>
-        </div>
-        <div className="max-h-[180px] overflow-y-auto pb-2">
-          <MonthGrid
-            monthDate={viewMonth}
-            today={today}
-            selectedDate={selectedDate}
-            recurringDateKeys={recurringDateKeys}
-            onSelectDate={selectDate}
-            showHeading={false}
-          />
-          <MonthGrid
-            monthDate={nextMonth}
-            today={today}
-            selectedDate={selectedDate}
-            recurringDateKeys={recurringDateKeys}
-            onSelectDate={selectDate}
-            showHeading={false}
-          />
+
+      <div className="flex items-center justify-between px-4 pt-3">
+        <span className="text-base font-semibold text-zinc-800 dark:text-zinc-50">
+          {formatMonthYear(viewMonth)}
+        </span>
+        <div className="flex gap-1">
+          <button
+            type="button"
+            aria-label="Previous month"
+            disabled={!canGoToPreviousMonth}
+            onClick={() => shiftMonth(-1)}
+            className="grid size-7 cursor-pointer place-items-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 disabled:opacity-30 dark:hover:bg-zinc-800"
+          >
+            <BiChevronLeft className="size-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next month"
+            onClick={() => shiftMonth(1)}
+            className="grid size-7 cursor-pointer place-items-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          >
+            <BiChevronRight className="size-4" />
+          </button>
         </div>
       </div>
+
+      <div className="grid grid-cols-7 px-3 pt-2 text-center text-[11px] font-medium text-zinc-500">
+        {WEEKDAY_LABELS.map((label, index) => (
+          <span
+            key={`${label}-${index}`}
+            style={index > 4 ? { color: PICKER_WEEKEND } : undefined}
+          >
+            {label}
+          </span>
+        ))}
+      </div>
+
+      <div className="max-h-[230px] overflow-y-auto">
+        <MonthGrid
+          monthDate={viewMonth}
+          today={today}
+          selectedDate={selectedDate}
+          recurringDateKeys={recurringDateKeys}
+          onSelectDate={selectDate}
+        />
+        <MonthGrid
+          monthDate={nextMonth}
+          today={today}
+          selectedDate={selectedDate}
+          recurringDateKeys={recurringDateKeys}
+          onSelectDate={selectDate}
+        />
+      </div>
+
       <div
-        className="space-y-3 border-t p-3"
+        className="space-y-2 border-t p-3"
         style={{ borderColor: PICKER_BORDER }}
       >
-        <div className="relative mb-2 flex items-center">
+        <div className="relative">
           <button
             type="button"
             onClick={() => {
               setOpenFooterSubmenu(null);
               setIsTimeMenuOpen((open) => !open);
             }}
-            className="flex h-[37px] w-full items-center justify-center gap-2 rounded-full border bg-white px-3 text-[13px] leading-none border-[#dedede] text-[#808089] font-medium transition-colors cursor-pointer"
-            style={
-              isTimeMenuOpen || dueTimeMinutes !== null
-                ? {
-                    color: PICKER_ACCENT,
-                  }
-                : {
-                    borderColor: PICKER_BORDER,
-                    color: PICKER_MUTED_FG,
-                  }
-            }
+            className={`flex h-10 w-full items-center gap-2 rounded-xl border px-3 text-sm transition-colors hover:bg-zinc-50 ${
+              isTimeMenuOpen || hasActiveTime
+                ? "border-[#5b84b1]/30 bg-[#eef3f9] text-zinc-800"
+                : "border-[#ebecef] text-zinc-500"
+            }`}
           >
-            <BiTimeFive className="size-4 shrink-0" aria-hidden="true" />
-            <span className="leading-none">{timeButtonLabel}</span>
+            <Clock className="size-4 shrink-0" aria-hidden="true" />
+            <span className="flex-1 truncate text-left font-medium">
+              {timeButtonLabel}
+            </span>
             <BiChevronDown
-              className={`size-4 shrink-0 text-[#808089] transition-transform ${
-                isTimeMenuOpen ? "-rotate-90" : ""
+              className={`size-3.5 shrink-0 opacity-60 transition-transform ${
+                isTimeMenuOpen ? "rotate-180" : ""
               }`}
               aria-hidden="true"
             />
@@ -1823,63 +1879,71 @@ export function TaskDatePicker({
             </div>
           ) : null}
         </div>
-        <TaskReminderMenu
-          activeReminder={displayReminder}
-          isOpen={openFooterSubmenu === "reminder"}
-          onOpenChange={handleReminderMenuOpenChange}
-          onSelectReminder={(optionId) => {
-            setIsTimeMenuOpen(false);
-            setDisplayReminder(optionId);
-            onSaveReminder?.(optionId);
-          }}
-        />
-        <TaskRecurrenceMenu
-          activeRecurrence={displayRecurrence}
-          disabled={!onSaveRecurrence}
-          isOpen={openFooterSubmenu === "recurrence"}
-          onOpenChange={handleRecurrenceMenuOpenChange}
-          onSaveRecurrence={(rule) => {
-            setIsTimeMenuOpen(false);
-            const previousRecurrence = displayRecurrence;
-            setDisplayRecurrence(rule);
 
-            void Promise.resolve(onSaveRecurrence?.(rule)).catch(() => {
-              setDisplayRecurrence(previousRecurrence);
-            });
-          }}
-        />
+        <div
+          className={`grid gap-2 ${onSaveReminder ? "grid-cols-2" : "grid-cols-1"}`}
+        >
+          {onSaveReminder ? (
+            <TaskReminderMenu
+              activeReminder={displayReminder}
+              isOpen={openFooterSubmenu === "reminder"}
+              onOpenChange={handleReminderMenuOpenChange}
+              onSelectReminder={(optionId) => {
+                setIsTimeMenuOpen(false);
+                setDisplayReminder(optionId);
+                onSaveReminder(optionId);
+              }}
+            />
+          ) : null}
+          <TaskRecurrenceMenu
+            activeRecurrence={displayRecurrence}
+            disabled={!onSaveRecurrence}
+            isOpen={openFooterSubmenu === "recurrence"}
+            onOpenChange={handleRecurrenceMenuOpenChange}
+            onSaveRecurrence={(rule) => {
+              setIsTimeMenuOpen(false);
+              const previousRecurrence = displayRecurrence;
+              setDisplayRecurrence(rule);
+
+              void Promise.resolve(onSaveRecurrence?.(rule)).catch(() => {
+                setDisplayRecurrence(previousRecurrence);
+              });
+            }}
+          />
+        </div>
       </div>
+
       <div
-        className="flex items-center justify-between border-t px-4 py-2.5"
-        style={{ borderColor: PICKER_BORDER }}
+        className="flex items-center justify-between gap-2 border-t px-3 py-2.5"
+        style={{
+          borderColor: PICKER_BORDER,
+          backgroundColor: PICKER_MUTED,
+        }}
       >
-        <span className="text-[13.5px] text-gray-400">
-          {selectedDate
-            ? formatPickerFooterDate(selectedDate)
-            : dueTimeMinutes !== null
-              ? formatDueTimeLabel(dueTimeMinutes) ?? "No date"
-              : "No date"}
+        <span className="truncate pl-1 text-sm font-medium text-zinc-500">
+          {footerSummary}
         </span>
-        {hasDateOrTime ? (
-          <div className="group/date-clear relative shrink-0">
-            <button
-              type="button"
-              onClick={handleClearDateAndTime}
-              aria-label="Clear date and time"
-              aria-describedby="task-date-picker-clear-tooltip"
-              className="inline-flex h-[30px] w-[55px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#85a4c5] text-[13px] text-white transition-opacity hover:opacity-80"
-            >
-              Clear
-            </button>
-            <span
-              id="task-date-picker-clear-tooltip"
-              role="tooltip"
-              className={`add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_CENTER} pointer-events-none absolute bottom-[calc(100%+8px)] z-[200] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium`}
-            >
-              Clear date and Time
-            </span>
-          </div>
-        ) : null}
+        <div className="flex shrink-0 gap-1.5">
+          <button
+            type="button"
+            onClick={handleClearDateAndTime}
+            className="rounded-lg px-3 py-1.5 text-sm text-zinc-500 transition-colors hover:bg-white/80"
+          >
+            Clear
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              blurTaskDatePickerDateInput();
+              onDone?.();
+            }}
+            className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-sm font-medium text-white transition-colors hover:opacity-90"
+            style={{ backgroundColor: PICKER_ACCENT }}
+          >
+            <Check className="size-3.5" strokeWidth={2.5} aria-hidden="true" />
+            Done
+          </button>
+        </div>
       </div>
     </div>
   );

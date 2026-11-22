@@ -1122,6 +1122,7 @@ export function TaskListTaskRow({
                 >
                   <TaskDatePicker
                     className="task-item-date-picker-popover"
+                    onDone={() => onToggleDatePicker(task.id)}
                     onDateInputFocusChange={onDateInputFocusChange}
                     dueDate={task.dueDate}
                     dueTimeMinutes={task.dueTimeMinutes}
