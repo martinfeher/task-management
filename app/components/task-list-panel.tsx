@@ -3938,7 +3938,8 @@ export function TaskListPanel({
                           }}
                         >
                         <TaskDatePicker
-                          className={`relative z-50 overflow-visible rounded-2xl ${FROSTED_POPOVER_SURFACE_CLASS} ${TASK_LIST_METADATA_POPOVER_SHADOW_CLASS}`}
+                          className={`relative z-50 overflow-visible ${FROSTED_POPOVER_SURFACE_CLASS} ${TASK_LIST_METADATA_POPOVER_SHADOW_CLASS}`}
+                          compactForTaskList
                           onDone={() => setIsAddTaskDatePickerOpen(false)}
                           onDateInputFocusChange={handleTaskDateInputFocusChange}
                           dueDate={effectiveNewTaskDueDate}

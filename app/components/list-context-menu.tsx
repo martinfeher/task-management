@@ -4,8 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { RefObject } from "react";
 import { BiChevronRight } from "react-icons/bi";
-import { CiFolderOn } from "react-icons/ci";
 import { RiAiGenerateText, RiDeleteBinLine, RiEditLine } from "react-icons/ri";
+import {
+  SIDEBAR_FOLDER_ICON_CLASS,
+  SidebarFolderIcon,
+} from "./sidebar-folder-icon";
 import { VscRename } from "react-icons/vsc";
 
 export type ListContextMenuPosition = {
@@ -28,10 +31,29 @@ type ListContextMenuProps = {
   onRename: () => void;
   onRemove: () => void;
   onMoveToFolder?: (folderId: string | null) => void;
+  onHoverAway?: () => void;
 };
 
 const MENU_WIDTH = 176;
 const MENU_HEIGHT = 155;
+const LIST_CONTEXT_MENU_ROW_GAP = 4;
+const LIST_CONTEXT_MENU_PADDING_TOP_PX = 6;
+const LIST_CONTEXT_MENU_ROW_HEIGHT_PX = 35;
+/** Edit, Rename, then Move to — vertical center of the Move to row (px from menu top). */
+const LIST_CONTEXT_MENU_MOVE_ROW_CENTER_TOP_PX =
+  LIST_CONTEXT_MENU_PADDING_TOP_PX +
+  LIST_CONTEXT_MENU_ROW_HEIGHT_PX * 2 +
+  LIST_CONTEXT_MENU_ROW_HEIGHT_PX / 2;
+
+export function getListContextMenuPositionFromRowAnchor(
+  anchor: Pick<DOMRect, "top" | "right" | "height">,
+  menuWidth = MENU_WIDTH,
+  menuHeight = MENU_HEIGHT,
+): ListContextMenuPosition {
+  const top = anchor.top + anchor.height / 2 - menuHeight / 2;
+  const left = anchor.right + LIST_CONTEXT_MENU_ROW_GAP;
+  return clampListContextMenuPosition(top, left, menuWidth, menuHeight);
+}
 
 const menuItemClassName =
   "flex h-[35px] w-full cursor-pointer items-center px-3 text-left text-sm text-zinc-700 hover:bg-zinc-100 dark:ptxt-50 dark:hover:bg-zinc-800";
@@ -65,13 +87,31 @@ export function ListContextMenu({
   onRename,
   onRemove,
   onMoveToFolder,
+  onHoverAway,
 }: ListContextMenuProps) {
   const [isMoveSubmenuOpen, setIsMoveSubmenuOpen] = useState(false);
+  const menuHoverAwayCloseTimerRef = useRef<number | null>(null);
   const moveSubmenuCloseTimerRef = useRef<number | null>(null);
   const moveTargets = folders.filter((folder) => folder.id !== currentFolderId);
   const showMoveItem = Boolean(
     onMoveToFolder && (moveTargets.length > 0 || currentFolderId),
   );
+
+  const clearMenuHoverAwayCloseTimer = () => {
+    if (menuHoverAwayCloseTimerRef.current !== null) {
+      window.clearTimeout(menuHoverAwayCloseTimerRef.current);
+      menuHoverAwayCloseTimerRef.current = null;
+    }
+  };
+
+  const scheduleMenuHoverAwayClose = () => {
+    if (!onHoverAway) return;
+    clearMenuHoverAwayCloseTimer();
+    menuHoverAwayCloseTimerRef.current = window.setTimeout(() => {
+      menuHoverAwayCloseTimerRef.current = null;
+      onHoverAway();
+    }, 120);
+  };
 
   const clearMoveSubmenuCloseTimer = () => {
     if (moveSubmenuCloseTimerRef.current !== null) {
@@ -96,6 +136,7 @@ export function ListContextMenu({
 
   useEffect(() => {
     return () => {
+      clearMenuHoverAwayCloseTimer();
       clearMoveSubmenuCloseTimer();
     };
   }, []);
@@ -110,9 +151,11 @@ export function ListContextMenu({
         top: fixedPosition.top,
         left: fixedPosition.left,
       }}
+      onMouseEnter={clearMenuHoverAwayCloseTimer}
+      onMouseLeave={scheduleMenuHoverAwayClose}
     >
       <div
-        className="flex items-start gap-1"
+        className="relative"
         onMouseLeave={() => {
           clearMoveSubmenuCloseTimer();
           setIsMoveSubmenuOpen(false);
@@ -161,9 +204,7 @@ export function ListContextMenu({
               }}
             >
               <span className="flex min-w-0 items-center gap-2.5">
-                <CiFolderOn
-                  className="size-[19px]! mb-[2px] text-[#a5a5a5] group-hover:text-[#9194a0]"
-                />
+                <SidebarFolderIcon className={SIDEBAR_FOLDER_ICON_CLASS} />
                 Move to
               </span>
               <BiChevronRight
@@ -191,7 +232,11 @@ export function ListContextMenu({
           <div
             role="menu"
             aria-label="Move list to folder"
-            className="sidebar-context-menu w-44 py-1"
+            className="sidebar-context-menu absolute left-full z-10 w-44 py-1"
+            style={{
+              top: LIST_CONTEXT_MENU_MOVE_ROW_CENTER_TOP_PX,
+              transform: "translateY(-50%)",
+            }}
             onMouseEnter={openMoveSubmenu}
             onMouseLeave={scheduleCloseMoveSubmenu}
           >
@@ -200,10 +245,11 @@ export function ListContextMenu({
                 key={folder.id}
                 type="button"
                 role="menuitem"
-                className={`${menuItemClassName} truncate`}
+                className={`${menuItemClassName} gap-2.5`}
                 onClick={() => onMoveToFolder?.(folder.id)}
               >
-                {folder.name}
+                <SidebarFolderIcon className={SIDEBAR_FOLDER_ICON_CLASS} />
+                <span className="min-w-0 truncate">{folder.name}</span>
               </button>
             ))}
             {currentFolderId ? (

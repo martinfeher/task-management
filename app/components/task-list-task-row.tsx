@@ -15,8 +15,8 @@ import {
 import {
   TaskDatePicker,
   TASK_DATE_PICKER_GAP,
-  TASK_DATE_PICKER_HEIGHT,
-  TASK_DATE_PICKER_WIDTH,
+  TASK_DATE_PICKER_LIST_PANEL_HEIGHT,
+  TASK_DATE_PICKER_LIST_PANEL_WIDTH,
 } from "./task-date-picker";
 import {
   computeAnchoredMenuPosition,
@@ -275,8 +275,8 @@ function getRowMenuView(
 
 function computeTaskDatePickerPosition(anchor: HTMLElement) {
   return computeAnchoredMenuPosition(anchor.getBoundingClientRect(), {
-    menuWidth: TASK_DATE_PICKER_WIDTH,
-    menuHeight: TASK_DATE_PICKER_HEIGHT,
+    menuWidth: TASK_DATE_PICKER_LIST_PANEL_WIDTH,
+    menuHeight: TASK_DATE_PICKER_LIST_PANEL_HEIGHT,
     gap: TASK_DATE_PICKER_GAP,
     align: "center",
     bounds: getTaskListPanelScrollBounds(anchor),
@@ -1126,6 +1126,7 @@ export function TaskListTaskRow({
                 >
                   <TaskDatePicker
                     className="task-item-date-picker-popover"
+                    compactForTaskList
                     onDone={() => onToggleDatePicker(task.id)}
                     onDateInputFocusChange={onDateInputFocusChange}
                     dueDate={task.dueDate}

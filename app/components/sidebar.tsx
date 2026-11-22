@@ -70,12 +70,16 @@ import { LabelContextMenu, clampLabelContextMenuPosition } from "./label-context
 import {
   ListContextMenu,
   clampListContextMenuPosition,
+  getListContextMenuPositionFromRowAnchor,
 } from "./list-context-menu";
 import {
   FolderContextMenu,
-  clampFolderContextMenuPosition,
+  getFolderContextMenuPositionFromRowAnchor,
 } from "./folder-context-menu";
-import { SidebarFolderIcon } from "./sidebar-folder-icon";
+import {
+  SIDEBAR_FOLDER_ICON_CLASS,
+  SidebarFolderIcon,
+} from "./sidebar-folder-icon";
 import { TodayCalendarIcon } from "./today-calendar-icon";
 
 
@@ -265,11 +269,21 @@ const SIDEBAR_CALENDAR_SHORTCUT_CLASS =
 const SIDEBAR_NAV_ITEM_SIZE_CLASS =
   "h-[36px] min-h-[36px] max-h-[36px] shrink-0";
 
-const SIDEBAR_FOLDER_ICON_CLASS =
-  "mb-[1px] mr-1 h-[13px] w-[15px] shrink-0";
-
 const SIDEBAR_ROW_MENU_WRAPPER_CLASS =
   "absolute right-[var(--sidebar-row-trailing-inset)] top-1/2 -translate-y-1/2";
+
+/** Left fraction of a list row that opens the task-list hover preview. */
+const LIST_ROW_TASK_PREVIEW_HOVER_WIDTH_FRACTION = 0.7;
+
+function isPointerInListRowTaskPreviewZone(
+  clientX: number,
+  rowRect: DOMRect,
+): boolean {
+  return (
+    clientX - rowRect.left <=
+    rowRect.width * LIST_ROW_TASK_PREVIEW_HOVER_WIDTH_FRACTION
+  );
+}
 
 function getSidebarRowMenuButtonClass(menuOpen: boolean) {
   return `flex size-[22px] items-center justify-center rounded-full ptxt-500 text-[12px] transition-opacity hover:bg-zinc-200/80 hover:ptxt-900 dark:ptxt-400 dark:hover:bg-zinc-700 dark:hover:ptxt-50 cursor-pointer ${
@@ -834,9 +848,7 @@ export function Sidebar({
     position: { top: number; left: number },
   ) {
     setOpenMenuFolderId(folderId);
-    setFolderMenuPosition(
-      clampFolderContextMenuPosition(position.top, position.left),
-    );
+    setFolderMenuPosition(position);
   }
 
   function toggleFolderMenuFromButton(
@@ -848,11 +860,12 @@ export function Sidebar({
       return;
     }
 
-    const rect = button.getBoundingClientRect();
-    openFolderMenu(folderId, {
-      top: rect.bottom + 4,
-      left: rect.right - 144,
-    });
+    const row = button.closest<HTMLElement>("[data-folder-id]");
+    const rect = (row ?? button).getBoundingClientRect();
+    openFolderMenu(
+      folderId,
+      getFolderContextMenuPositionFromRowAnchor(rect),
+    );
   }
 
   function openRenameFolderModal(folder: ListFolder) {
@@ -884,11 +897,9 @@ export function Sidebar({
       return;
     }
 
-    const rect = button.getBoundingClientRect();
-    openListMenu(listId, {
-      top: rect.bottom + 4,
-      left: rect.right - 144,
-    });
+    const row = button.closest<HTMLElement>("[data-sidebar-list-row]");
+    const rect = (row ?? button).getBoundingClientRect();
+    openListMenu(listId, getListContextMenuPositionFromRowAnchor(rect));
   }
 
   function openEditListModal(list: TodoList) {
@@ -1609,6 +1620,7 @@ export function Sidebar({
     return (
       <div
         key={list.id}
+        data-sidebar-list-row=""
         {...(allowReorder
           ? {
               "data-list-id": list.id,
@@ -1635,13 +1647,22 @@ export function Sidebar({
 
           event.preventDefault();
           event.stopPropagation();
-          openListMenu(list.id, {
-            top: event.clientY,
-            left: event.clientX,
-          });
+          openListMenu(
+            list.id,
+            getListContextMenuPositionFromRowAnchor(
+              event.currentTarget.getBoundingClientRect(),
+            ),
+          );
         }}
         onMouseEnter={(event) => {
-          const rect = event.currentTarget.getBoundingClientRect();
+          const row = event.currentTarget;
+          const inPreviewZone = isPointerInListRowTaskPreviewZone(
+            event.clientX,
+            row.getBoundingClientRect(),
+          );
+          if (!inPreviewZone) return;
+
+          const rect = row.getBoundingClientRect();
           onSidebarHoverStart?.({
             kind: "list",
             listId: list.id,
@@ -1650,6 +1671,32 @@ export function Sidebar({
             anchorWidth: rect.width,
             anchorHeight: rect.height,
           });
+        }}
+        onMouseMove={(event) => {
+          const row = event.currentTarget;
+          const rect = row.getBoundingClientRect();
+          const inPreviewZone = isPointerInListRowTaskPreviewZone(
+            event.clientX,
+            rect,
+          );
+
+          if (inPreviewZone) {
+            if (!isNameHovered) {
+              onSidebarHoverStart?.({
+                kind: "list",
+                listId: list.id,
+                anchorTop: rect.top,
+                anchorLeft: rect.left,
+                anchorWidth: rect.width,
+                anchorHeight: rect.height,
+              });
+            }
+            return;
+          }
+
+          if (isNameHovered) {
+            onSidebarHoverEnd?.();
+          }
         }}
         onMouseLeave={() => {
           if (isNameHovered) {
@@ -1967,10 +2014,12 @@ export function Sidebar({
                     onContextMenu={(event) => {
                       event.preventDefault();
                       event.stopPropagation();
-                      openFolderMenu(folder.id, {
-                        top: event.clientY,
-                        left: event.clientX,
-                      });
+                      openFolderMenu(
+                        folder.id,
+                        getFolderContextMenuPositionFromRowAnchor(
+                          event.currentTarget.getBoundingClientRect(),
+                        ),
+                      );
                     }}
                     onMouseEnter={(event) => {
                       const rect = event.currentTarget.getBoundingClientRect();
@@ -2409,6 +2458,7 @@ export function Sidebar({
           menuRef={menuRef}
           folders={orderedFolders}
           currentFolderId={openListMenuItem.folderId ?? null}
+          onHoverAway={closeListMenu}
           onEdit={() => openEditListModal(openListMenuItem)}
           onRename={() => openRenameModal(openListMenuItem)}
           onRemove={() => openRemoveModal(openListMenuItem)}

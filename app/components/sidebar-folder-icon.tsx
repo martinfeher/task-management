@@ -3,6 +3,9 @@ import type { CSSProperties, SVGProps } from "react";
 const FOLDER_ICON_SHADOW_VAR = "--dig-color__foldericon__shadow";
 const FOLDER_ICON_CONTAINER_VAR = "--dig-color__foldericon__container";
 
+export const SIDEBAR_FOLDER_ICON_CLASS =
+  "mb-[1px] mr-1 h-[13px] w-[15px] shrink-0";
+
 const DEFAULT_FOLDER_SHADOW = "#75aaff";
 // const DEFAULT_FOLDER_SHADOW = "#75aaff"; 
 const DEFAULT_FOLDER_CONTAINER = "#B7C0F9"; 

@@ -46,8 +46,8 @@ import {
 import { ConfirmModal } from "./confirm-modal";
 import {
   TaskDatePicker,
-  TASK_DATE_PICKER_HEIGHT,
-  TASK_DATE_PICKER_WIDTH,
+  TASK_DATE_PICKER_LIST_PANEL_HEIGHT,
+  TASK_DATE_PICKER_LIST_PANEL_WIDTH,
 } from "./task-date-picker";
 import type { Label } from "./task-label-selector";
 import {
@@ -1378,13 +1378,13 @@ export function ListKanbanPanel({
                 left: Math.min(
                   Math.max(8, openDatePicker.x),
                   typeof window !== "undefined"
-                    ? window.innerWidth - TASK_DATE_PICKER_WIDTH - 8
+                    ? window.innerWidth - TASK_DATE_PICKER_LIST_PANEL_WIDTH - 8
                     : openDatePicker.x,
                 ),
                 top: Math.min(
                   Math.max(8, openDatePicker.y),
                   typeof window !== "undefined"
-                    ? window.innerHeight - TASK_DATE_PICKER_HEIGHT - 8
+                    ? window.innerHeight - TASK_DATE_PICKER_LIST_PANEL_HEIGHT - 8
                     : openDatePicker.y,
                 ),
               }}
@@ -1392,6 +1392,7 @@ export function ListKanbanPanel({
             >
               <TaskDatePicker
                 className="task-item-date-picker-popover"
+                compactForTaskList
                 onDone={closeDatePicker}
                 dueDate={datePickerTask.dueDate}
                 dueTimeMinutes={datePickerTask.dueTimeMinutes}

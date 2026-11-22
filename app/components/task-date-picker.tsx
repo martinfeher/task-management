@@ -79,12 +79,21 @@ type TaskDatePickerProps = {
   /** Called when the user confirms with Done (e.g. to close a floating picker). */
   onDone?: () => void;
   className?: string;
+  /** Task list row / add-task popover — 12% smaller than the default picker scale. */
+  compactForTaskList?: boolean;
   /** Default false — hover-opened pickers should not grab focus (allows dismiss on mouse leave). */
   autoFocusDateInput?: boolean;
 };
 
 /** Uniform scale for the date/time context window (15% smaller). */
 const TASK_DATE_PICKER_SCALE = 0.85;
+/** Extra shrink when the picker opens from the task list panel (12% smaller). */
+const TASK_DATE_PICKER_LIST_PANEL_SCALE_FACTOR = 0.88;
+const TASK_DATE_PICKER_LIST_PANEL_SCALE =
+  TASK_DATE_PICKER_SCALE * TASK_DATE_PICKER_LIST_PANEL_SCALE_FACTOR;
+const TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX = 14;
+const TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX = 12;
+const TASK_DATE_PICKER_SHELL_BORDER_COLOR = "#efeff2";
 /** Repeat flyout — slightly larger than the trigger, anchored to its edge. */
 const TASK_PICKER_FOOTER_SUBMENU_SCALE = 1.15;
 /** Reminder flyout is 12px wider than its trigger (layout px; picker uses zoom). */
@@ -104,6 +113,12 @@ const TASK_DATE_PICKER_GAP = 4;
 const TASK_DATE_PICKER_HEIGHT = Math.round(
   TASK_DATE_PICKER_DESIGN_HEIGHT * TASK_DATE_PICKER_SCALE,
 );
+const TASK_DATE_PICKER_LIST_PANEL_WIDTH = Math.round(
+  TASK_DATE_PICKER_DESIGN_WIDTH * TASK_DATE_PICKER_LIST_PANEL_SCALE,
+);
+const TASK_DATE_PICKER_LIST_PANEL_HEIGHT = Math.round(
+  TASK_DATE_PICKER_DESIGN_HEIGHT * TASK_DATE_PICKER_LIST_PANEL_SCALE,
+);
 const TASK_TIME_MENU_OFFSET = 6;
 const TASK_TIME_MENU_RIGHT_SHIFT_PX = 150;
 const TASK_TIME_MENU_TOP_SHIFT_PX = 25;
@@ -117,6 +132,8 @@ export {
   TASK_DATE_PICKER_WIDTH,
   TASK_DATE_PICKER_GAP,
   TASK_DATE_PICKER_HEIGHT,
+  TASK_DATE_PICKER_LIST_PANEL_WIDTH,
+  TASK_DATE_PICKER_LIST_PANEL_HEIGHT,
 };
 
 export { TASK_DATE_PICKER_HOVER_BUFFER_PX } from "@/lib/task-date-picker-hover-zone";
@@ -680,26 +697,28 @@ function MonthGrid({
               data-task-date-picker-today-cell={isToday ? "" : undefined}
               onClick={() => onSelectDate(day)}
               className={`relative mx-auto my-0.5 grid size-9 place-items-center rounded-full text-sm transition-colors ${
-                isPast
-                  ? "cursor-not-allowed text-zinc-400/60"
-                  : isSelected
-                    ? "cursor-pointer"
-                    : "cursor-pointer hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                isSelected
+                  ? "cursor-pointer bg-[#5b84b1] font-semibold text-white shadow-sm hover:bg-[#5b84b1]"
+                  : isPast
+                    ? "cursor-not-allowed text-zinc-400/60"
+                    : "cursor-pointer font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
               } ${
                 isSelected
-                  ? "bg-[#5b84b1] font-semibold text-white shadow-sm hover:bg-[#5b84b1]"
+                  ? ""
                   : isToday
-                    ? "font-medium text-zinc-700 ring-1 ring-[#5b84b1]/40 dark:text-zinc-50"
-                    : !isPast && isWeekend
-                      ? "font-medium"
-                      : !isPast
-                        ? "font-medium text-zinc-700 dark:text-zinc-100"
-                        : ""
+                    ? "text-zinc-700 ring-1 ring-[#5b84b1]/40 dark:text-zinc-50"
+                    : isPast
+                      ? ""
+                      : isWeekend
+                        ? ""
+                        : "text-zinc-700 dark:text-zinc-100"
               }`}
               style={
-                !isSelected && !isPast && isWeekend
-                  ? { color: PICKER_WEEKEND }
-                  : undefined
+                isSelected
+                  ? { color: "#ffffff" }
+                  : !isPast && isWeekend
+                    ? { color: PICKER_WEEKEND }
+                    : undefined
               }
             >
               {day.getDate()}
@@ -1556,8 +1575,12 @@ export function TaskDatePicker({
   onDateInputFocusChange,
   onDone,
   className,
+  compactForTaskList = false,
   autoFocusDateInput = false,
 }: TaskDatePickerProps) {
+  const pickerScale = compactForTaskList
+    ? TASK_DATE_PICKER_LIST_PANEL_SCALE
+    : TASK_DATE_PICKER_SCALE;
   const monthNavTooltipBaseId = useId();
   const today = useMemo(() => startOfDay(new Date()), []);
   const selectedDate = fromDateValue(dueDate);
@@ -1911,12 +1934,13 @@ export function TaskDatePicker({
       data-task-date-picker-root
       className={
         className ??
-        "relative z-50 overflow-visible rounded-2xl border bg-white text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
+        "relative z-50 overflow-visible border bg-white text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
       }
       style={{
         width: TASK_DATE_PICKER_DESIGN_WIDTH,
-        zoom: TASK_DATE_PICKER_SCALE,
-        borderColor: className ? undefined : PICKER_BORDER,
+        zoom: pickerScale,
+        borderRadius: `${TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX}px ${TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX}px ${TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX}px ${TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX}px`,
+        borderColor: TASK_DATE_PICKER_SHELL_BORDER_COLOR,
         boxShadow: className ? undefined : PICKER_POPOVER_SHADOW,
       }}
     >
@@ -2165,7 +2189,7 @@ export function TaskDatePicker({
       </div>
 
       <div
-        className="flex items-center justify-between gap-2 border-t px-3 py-2.5"
+        className="flex items-center justify-between gap-2 rounded-b-[12px] border-t px-3 py-2.5"
         style={{
           borderColor: PICKER_BORDER,
           backgroundColor: PICKER_MUTED,

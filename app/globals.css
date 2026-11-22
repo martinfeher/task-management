@@ -375,7 +375,7 @@
   --panel-text-task-detail-fullscreen-frame-background: #f2f2f5;
   --panel-text-task-detail-textarea-background: #ffffff;
   --panel-text-task-detail-textarea-border: #e4e4e7;
-  --panel-text-task-detail-header-icon-hover-background: #f5f5f7;
+  --panel-text-task-detail-header-icon-hover-background: #b8b8c0;
   --panel-text-task-detail-header-icon-active-background: #f0f0f3;
   --task-details-selection-background: #eeeef7;
   --panel-text-task-modal-chrome-background: #f8f8fa;
@@ -785,7 +785,7 @@ body {
   height: 15px;
   margin-right: 0.5rem;
   border: 1.5px solid #C7C9CA;
-  border-radius: 6px;
+  border-radius: 5px;
   vertical-align: -0.125em;
   cursor: pointer;
   box-sizing: border-box;
@@ -801,15 +801,15 @@ body {
 }
 
 .task-details-editor .detail-line[data-line-type="checklist"][data-checked="true"]::before {
-  background-color: #d0d8d2;
-  border-color: #d0d8d2;
+  background-color: #D4DCE7;
+  border-color: #D4DCE7;
 }
 
 .dark
   .task-details-editor
   .detail-line[data-line-type="checklist"][data-checked="true"]::before {
-  background-color: #89ab91;
-  border-color: #89ab91;
+  background-color: #D4DCE7;
+  border-color: #D4DCE7;
 }
 
 .task-details-editor .detail-line[data-line-type="checklist"][data-checked="true"] .detail-checklist-text {
@@ -3142,7 +3142,8 @@ body {
 }
 
 .task-item-date-picker-popover {
-  border-radius: 16px;
+  border-radius: 14px 14px 12px 12px;
+  border: 1px solid #efeff2;
   background-color: rgb(255 255 255);
   box-shadow: 0 7px 17px rgba(0, 0, 0, 0.06);
 }

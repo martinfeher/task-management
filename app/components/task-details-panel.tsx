@@ -681,6 +681,9 @@ const FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS =
 
 const HEADER_QUICK_FORMAT_BUTTON_CLASS = `inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
+/** Header bold/italic — 2px larger than `size-7` with a circular hover surface. */
+const HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS = `inline-flex size-[30px] cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
+
 type FormatMenuInlineFormats = {
   bold: boolean;
   italic: boolean;
@@ -9897,7 +9900,7 @@ export function TaskDetailsPanel({
           type="button"
           aria-label="Bold"
           aria-pressed={formatMenuInlineFormats.bold}
-          className={`${HEADER_QUICK_FORMAT_BUTTON_CLASS} text-[15px] font-bold ${
+          className={`${HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS} text-[15px] font-bold ${
             formatMenuInlineFormats.bold
               ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS
               : ""
@@ -9911,7 +9914,7 @@ export function TaskDetailsPanel({
           type="button"
           aria-label="Italic"
           aria-pressed={formatMenuInlineFormats.italic}
-          className={`${HEADER_QUICK_FORMAT_BUTTON_CLASS} ${
+          className={`${HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS} ${
             formatMenuInlineFormats.italic
               ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS
               : ""
