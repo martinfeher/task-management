@@ -790,7 +790,7 @@ export function CalendarViewSidebarLayout({
       } ${
         sidebarPosition === "left"
           ? "border-r border-zinc-200 dark:border-zinc-800"
-          : "border-l border-zinc-150 dark:border-zinc-800"
+          : "rounded-tl-[2px] rounded-bl-[2px] border-l border-zinc-150 dark:border-zinc-800"
       }`}
     >
       <CalendarMiniMonth

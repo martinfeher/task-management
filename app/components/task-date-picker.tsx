@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   BiChevronDown,
   BiChevronLeft,
@@ -80,6 +81,11 @@ type TaskDatePickerProps = {
 
 /** Uniform scale for the date/time context window (15% smaller). */
 const TASK_DATE_PICKER_SCALE = 0.85;
+/** Repeat flyout — slightly larger than the trigger, anchored to its edge. */
+const TASK_PICKER_FOOTER_SUBMENU_SCALE = 1.15;
+/** Reminder flyout is 12px wider than its trigger (layout px; picker uses zoom). */
+const TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX = 12;
+const TASK_PICKER_REMINDER_MENU_FONT_SIZE_PX = 14.5;
 const TASK_DATE_PICKER_DESIGN_WIDTH = 340;
 /** Conservative max height for flip/clamp before the menu is measured (pre-scale). */
 const TASK_DATE_PICKER_DESIGN_HEIGHT = 520;
@@ -92,6 +98,11 @@ const TASK_DATE_PICKER_HEIGHT = Math.round(
   TASK_DATE_PICKER_DESIGN_HEIGHT * TASK_DATE_PICKER_SCALE,
 );
 const TASK_TIME_MENU_OFFSET = 6;
+/** Pre-scale height estimate when the portaled menu is not measured yet. */
+const TASK_TIME_MENU_DESIGN_HEIGHT = 420;
+const TASK_TIME_MENU_HEIGHT = Math.round(
+  TASK_TIME_MENU_DESIGN_HEIGHT * TASK_DATE_PICKER_SCALE,
+);
 
 export {
   TASK_DATE_PICKER_WIDTH,
@@ -120,6 +131,35 @@ export function blurTaskDatePickerDateInput() {
   ) {
     active.blur();
   }
+}
+
+function computeTaskTimeMenuPosition(
+  anchor: HTMLElement,
+  menuHeight = TASK_TIME_MENU_HEIGHT,
+) {
+  const rect = anchor.getBoundingClientRect();
+  const viewportPadding = 8;
+  const gap = TASK_TIME_MENU_OFFSET;
+  const menuWidth = TASK_DATE_PICKER_WIDTH;
+
+  let left = rect.right + gap;
+  let top = rect.top + rect.height / 2 - menuHeight / 2;
+
+  if (left + menuWidth > window.innerWidth - viewportPadding) {
+    left = rect.left - menuWidth - gap;
+  }
+
+  left = Math.max(
+    viewportPadding,
+    Math.min(left, window.innerWidth - menuWidth - viewportPadding),
+  );
+
+  top = Math.max(
+    viewportPadding,
+    Math.min(top, window.innerHeight - menuHeight - viewportPadding),
+  );
+
+  return { top, left };
 }
 
 export function computeTaskDatePickerMenuPosition(
@@ -730,7 +770,7 @@ function TaskReminderMenu({
           }
           openMenu();
         }}
-        className={`flex h-10 w-full items-center gap-2 rounded-xl border px-3 text-sm transition-colors hover:bg-zinc-50 ${
+        className={`flex h-10 w-full items-center gap-2 rounded-[18px] cursor-pointer! border px-3 text-sm transition-colors hover:bg-zinc-50 ${
           disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"
         } ${hasActiveReminder ? "border-[#5b84b1]/30 bg-[#eef3f9] text-zinc-800" : "border-[#ebecef] text-zinc-500"}`}
       >
@@ -748,7 +788,10 @@ function TaskReminderMenu({
 
       {isOpen ? (
         <div
-          className="absolute bottom-full left-0 right-0 z-40 pb-1"
+          className="absolute bottom-full left-0 z-40 pb-1"
+          style={{
+            width: `calc(100% + ${TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX / TASK_DATE_PICKER_SCALE}px)`,
+          }}
           onPointerDown={(event) => {
             event.stopPropagation();
           }}
@@ -776,11 +819,17 @@ function TaskReminderMenu({
                     event.stopPropagation();
                     handleSelectOption(option.id);
                   }}
-                  className={`flex w-full rounded-lg px-3 py-2 text-left text-[13px] transition-colors cursor-pointer ${
+                  className={`flex w-full rounded-lg px-3 py-2 text-left transition-colors cursor-pointer ${
                     isSelected
                       ? "bg-zinc-100 font-medium text-zinc-700"
                       : "text-zinc-700 hover:bg-zinc-50"
                   }`}
+                  style={{
+                    fontSize: `${
+                      TASK_PICKER_REMINDER_MENU_FONT_SIZE_PX /
+                      TASK_DATE_PICKER_SCALE
+                    }px`,
+                  }}
                 >
                   {option.label}
                 </button>
@@ -903,7 +952,11 @@ function TaskRecurrenceMenu({
 
       {isOpen ? (
         <div
-          className="absolute bottom-full left-0 right-0 z-40 pb-1"
+          className="absolute bottom-full right-0 z-40 w-full pb-1"
+          style={{
+            transform: `scale(${TASK_PICKER_FOOTER_SUBMENU_SCALE})`,
+            transformOrigin: "bottom right",
+          }}
           onPointerDown={(event) => {
             event.stopPropagation();
           }}
@@ -1446,7 +1499,21 @@ export function TaskDatePicker({
     formatDueTimeLabel(dueTimeMinutes) ?? "Add time";
   const dateInputRef = useRef<HTMLInputElement>(null);
   const calendarScrollRef = useRef<HTMLDivElement>(null);
+  const timeMenuAnchorRef = useRef<HTMLButtonElement>(null);
+  const timeMenuPortalRef = useRef<HTMLDivElement>(null);
+  const [timeMenuPosition, setTimeMenuPosition] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
   const hasAutoFocusedDateInputRef = useRef(false);
+
+  const updateTimeMenuPosition = useCallback(() => {
+    const anchor = timeMenuAnchorRef.current;
+    if (!anchor) return;
+    const menuHeight =
+      timeMenuPortalRef.current?.offsetHeight ?? TASK_TIME_MENU_HEIGHT;
+    setTimeMenuPosition(computeTaskTimeMenuPosition(anchor, menuHeight));
+  }, []);
 
   function scrollCalendarToTodayRow() {
     const container = calendarScrollRef.current;
@@ -1468,6 +1535,32 @@ export function TaskDatePicker({
   useLayoutEffect(() => {
     scrollCalendarToTodayRow();
   }, [viewMonth, today]);
+
+  useLayoutEffect(() => {
+    if (!isTimeMenuOpen) {
+      setTimeMenuPosition(null);
+      return;
+    }
+
+    updateTimeMenuPosition();
+    window.addEventListener("resize", updateTimeMenuPosition);
+    window.addEventListener("scroll", updateTimeMenuPosition, true);
+
+    const menuEl = timeMenuPortalRef.current;
+    const resizeObserver =
+      menuEl && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            updateTimeMenuPosition();
+          })
+        : null;
+    resizeObserver?.observe(menuEl!);
+
+    return () => {
+      window.removeEventListener("resize", updateTimeMenuPosition);
+      window.removeEventListener("scroll", updateTimeMenuPosition, true);
+      resizeObserver?.disconnect();
+    };
+  }, [isTimeMenuOpen, updateTimeMenuPosition]);
 
   useEffect(() => {
     if (!autoFocusDateInput || hasAutoFocusedDateInputRef.current) return;
@@ -1687,12 +1780,44 @@ export function TaskDatePicker({
 
   const hasActiveTime = normalizeDueTimeMinutes(dueTimeMinutes) !== null;
 
+  const timeMenuPortal =
+    isTimeMenuOpen && onSaveDueTime && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            ref={timeMenuPortalRef}
+            className="fixed z-[10080]"
+            style={{
+              top: timeMenuPosition?.top ?? 0,
+              left: timeMenuPosition?.left ?? 0,
+              visibility: timeMenuPosition ? "visible" : "hidden",
+              width: TASK_DATE_PICKER_DESIGN_WIDTH,
+              zoom: TASK_DATE_PICKER_SCALE,
+              boxShadow: PICKER_POPOVER_SHADOW,
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <TaskTimeMenu
+              initialDueTime={{
+                dueTimeMinutes: normalizeDueTimeMinutes(dueTimeMinutes),
+                dueDurationMinutes: dueDurationMinutes ?? null,
+                dueTimeZone: normalizeDueTimeZone(dueTimeZone),
+              }}
+              onSave={(dueTime, options) => {
+                onSaveDueTime(dueTime, options);
+              }}
+            />
+          </div>,
+          document.body,
+        )
+      : null;
+
   return (
+    <>
     <div
       data-task-date-picker-root
       className={
         className ??
-        "relative z-50 overflow-hidden rounded-2xl border bg-white text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
+        "relative z-50 overflow-visible rounded-2xl border bg-white text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
       }
       style={{
         width: TASK_DATE_PICKER_DESIGN_WIDTH,
@@ -1873,6 +1998,7 @@ export function TaskDatePicker({
       >
         <div className="relative">
           <button
+            ref={timeMenuAnchorRef}
             type="button"
             onClick={() => {
               setOpenFooterSubmenu(null);
@@ -1895,27 +2021,6 @@ export function TaskDatePicker({
               aria-hidden="true"
             />
           </button>
-          {isTimeMenuOpen && onSaveDueTime ? (
-            <div
-              className="absolute top-1/2 z-[70] -translate-y-1/2"
-              style={{
-                left: `calc(100% + ${TASK_TIME_MENU_OFFSET}px)`,
-                width: TASK_DATE_PICKER_DESIGN_WIDTH,
-                boxShadow: PICKER_POPOVER_SHADOW,
-              }}
-            >
-              <TaskTimeMenu
-                initialDueTime={{
-                  dueTimeMinutes: normalizeDueTimeMinutes(dueTimeMinutes),
-                  dueDurationMinutes: dueDurationMinutes ?? null,
-                  dueTimeZone: normalizeDueTimeZone(dueTimeZone),
-                }}
-                onSave={(dueTime, options) => {
-                  onSaveDueTime(dueTime, options);
-                }}
-              />
-            </div>
-          ) : null}
         </div>
 
         <div
@@ -1965,7 +2070,7 @@ export function TaskDatePicker({
           <button
             type="button"
             onClick={handleClearDateAndTime}
-            className="rounded-lg px-3 py-1.5 text-sm text-zinc-500 transition-colors hover:bg-white/80"
+            className="rounded-lg px-3 py-1.5 text-sm text-zinc-500 transition-colors hover:bg-white/80 cursor-pointer"
           >
             Clear
           </button>
@@ -1984,5 +2089,7 @@ export function TaskDatePicker({
         </div>
       </div>
     </div>
+    {timeMenuPortal}
+    </>
   );
 }

@@ -249,7 +249,7 @@
   .task-details-header-icon-hover.task-details-header-format-active {
     background-color: var(
       --panel-text-task-detail-header-icon-active-background,
-      #e4e4ea
+      #f0f0f3
     );
     color: #3f3f46;
   }
@@ -375,7 +375,7 @@
   --panel-text-task-detail-textarea-background: #ffffff;
   --panel-text-task-detail-textarea-border: #e4e4e7;
   --panel-text-task-detail-header-icon-hover-background: #ebebef;
-  --panel-text-task-detail-header-icon-active-background: #e4e4ea;
+  --panel-text-task-detail-header-icon-active-background: #f0f0f3;
   --task-details-selection-background: #eeeef7;
   --panel-text-task-modal-chrome-background: #f8f8fa;
   --font-app: var(--font-inter);

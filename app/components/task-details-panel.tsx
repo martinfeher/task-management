@@ -612,7 +612,7 @@ const TASK_DETAILS_BLOCK_MENU_ITEM_CLASS =
 const FORMAT_TOOLBAR_ROW_CLASS = "flex items-center gap-0.5 px-2 py-1";
 
 const FORMAT_TOOLBAR_TEXT_BUTTON_CLASS =
-  `flex h-8 min-w-8 items-center justify-center rounded-[7px] px-2 cursor-pointer text-[16px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800`;
+  `flex size-8 cursor-pointer items-center justify-center rounded-[7px] text-[16px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800`;
 
 const FORMAT_TOOLBAR_ICON_BUTTON_CLASS =
   `flex h-8 w-8 items-center justify-center rounded-lg ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer`;
@@ -677,7 +677,7 @@ function FormatMenuPortal({
 const FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS =
   "task-details-header-format-active";
 
-const HEADER_QUICK_FORMAT_BUTTON_CLASS = `inline-flex h-8 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
+const HEADER_QUICK_FORMAT_BUTTON_CLASS = `inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
 type FormatMenuInlineFormats = {
   bold: boolean;
@@ -5655,17 +5655,36 @@ export function TaskDetailsPanel({
           ? selectionBeforeApply.getRangeAt(0).cloneRange()
           : null;
 
-      // No text selected: toggle the format for the next typed text only.
-      if (
-        liveRange?.collapsed &&
-        (command === "bold" || command === "italic" || command === "underline")
-      ) {
-        if (editorSelectionIsWithinTitleLine(editor)) return;
+      const isInlineTypingToggle =
+        command === "bold" || command === "italic" || command === "underline";
 
+      // Toolbar clicks move focus off the editor — fall back to the caret saved on mousedown.
+      let collapsedCaretRange: Range | null =
+        liveRange?.collapsed ? liveRange : null;
+      if (
+        !collapsedCaretRange &&
+        isInlineTypingToggle &&
+        savedFormatSelectionRef.current?.collapsed &&
+        editor.contains(savedFormatSelectionRef.current.commonAncestorContainer)
+      ) {
+        collapsedCaretRange = savedFormatSelectionRef.current.cloneRange();
+      }
+
+      // No text selected: toggle the format for the next typed text only.
+      if (collapsedCaretRange && isInlineTypingToggle) {
+        restoreEditorSelectionRange(collapsedCaretRange);
         editor.focus({ preventScroll: true });
         const caret = window.getSelection();
         const anchorNode = caret?.anchorNode;
-        if (!caret || !anchorNode) return;
+        if (
+          !caret?.rangeCount ||
+          !anchorNode ||
+          !editor.contains(anchorNode)
+        ) {
+          return;
+        }
+
+        if (editorSelectionIsWithinTitleLine(editor)) return;
 
         const current = getPendingTypingFormat(editor) ?? {
           bold: document.queryCommandState("bold"),
@@ -8601,7 +8620,17 @@ export function TaskDetailsPanel({
       }
       logEditorEnterDebug("Enter keydown: after split", editor);
       setSlashCommandMenu(null);
+      activeLine = getActiveLineElement(editor);
+      if (activeLine && isEmptyEditableBodyLine(editor, activeLine)) {
+        hoveredLineRef.current = activeLine;
+      }
       syncEditorLineEmptyState(editor);
+      if (activeLine && isEmptyEditableBodyLine(editor, activeLine)) {
+        syncEditorBodyPlaceholderVisibility(editor, {
+          hoveredLine: activeLine,
+          focusedLine: activeLine,
+        });
+      }
       logEditorEnterDebug("Enter keydown: after syncEditorLineEmptyState", editor);
       syncEditorContent();
       recordHistorySnapshot("New line");

@@ -1616,13 +1616,6 @@ function splitListLineAtCursor(
   renumberNumberedLines(editor);
 }
 
-function isRangeTailEmpty(range: Range) {
-  const fragment = range.cloneContents();
-  const wrapper = document.createElement("div");
-  wrapper.appendChild(fragment);
-  return isEmptySplitHtml(wrapper.innerHTML);
-}
-
 function isCaretAfterFloatedImageInLine(line: HTMLElement, range: Range) {
   const caretNode = range.startContainer;
 
@@ -1657,54 +1650,6 @@ function isCaretAfterFloatedImageInLine(line: HTMLElement, range: Range) {
 
     return false;
   });
-}
-
-function isNodeImmediatelyBeforeCaretLineBreak(container: Node, offset: number) {
-  if (container.nodeType === Node.TEXT_NODE) {
-    const textBefore = (container.textContent ?? "")
-      .slice(0, offset)
-      .replace(/[\u200B\uFEFF]/g, "");
-    if (textBefore.length > 0) {
-      return false;
-    }
-
-    return container.previousSibling instanceof HTMLBRElement;
-  }
-
-  if (container.nodeType === Node.ELEMENT_NODE && offset > 0) {
-    const previous = container.childNodes[offset - 1];
-    if (previous instanceof HTMLBRElement) {
-      return true;
-    }
-
-    if (
-      previous?.nodeType === Node.TEXT_NODE &&
-      !(previous.textContent ?? "").replace(/[\u200B\uFEFF]/g, "").length
-    ) {
-      return previous.previousSibling instanceof HTMLBRElement;
-    }
-  }
-
-  return false;
-}
-
-/** True when the caret is on an empty segment after a `<br>` beside a floated image. */
-function isCaretOnEmptyLineBesideFloatedImage(line: HTMLElement, range: Range) {
-  if (!isCaretAfterFloatedImageInLine(line, range)) {
-    return false;
-  }
-
-  const tailRange = range.cloneRange();
-  tailRange.selectNodeContents(line);
-  tailRange.setStart(range.startContainer, range.startOffset);
-  if (!isRangeTailEmpty(tailRange)) {
-    return false;
-  }
-
-  return isNodeImmediatelyBeforeCaretLineBreak(
-    range.startContainer,
-    range.startOffset,
-  );
 }
 
 function insertLineBreakAtRange(range: Range) {
@@ -1751,10 +1696,7 @@ export function splitLineAtCursor(editor: HTMLElement) {
     return;
   }
 
-  if (
-    isCaretAfterFloatedImageInLine(activeLine, range) &&
-    !isCaretOnEmptyLineBesideFloatedImage(activeLine, range)
-  ) {
+  if (isCaretAfterFloatedImageInLine(activeLine, range)) {
     logEditorEnterDebug("splitLineAtCursor: br beside floated image", editor);
     insertLineBreakAtRange(range);
     return;
@@ -4306,7 +4248,8 @@ export function syncEditorBodyPlaceholderVisibility(
       ? activeEmptyLine
       : null;
 
-  const placeholderLine = hoverPlaceholderLine ?? focusedPlaceholderLine;
+  // Prefer the caret's empty line so Enter moves the hint down; fall back to hover for pointer-driven empty rows.
+  const placeholderLine = focusedPlaceholderLine ?? hoverPlaceholderLine;
   const previousPlaceholderLine = lastPlaceholderLineByEditor.get(editor) ?? null;
 
   if (placeholderLine) {
