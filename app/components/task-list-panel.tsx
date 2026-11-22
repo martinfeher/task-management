@@ -32,6 +32,10 @@ import {
   blurTaskDatePickerDateInput,
   TaskDatePicker,
 } from "./task-date-picker";
+import {
+  armTaskDatePickerHoverDismiss,
+  disarmTaskDatePickerHoverDismiss,
+} from "@/lib/task-date-picker-hover-zone";
 import { TaskSetDateIcon } from "./task-set-date-icon";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
 import {
@@ -1504,6 +1508,7 @@ export function TaskListPanel({
       window.clearTimeout(addTaskDateMenuCloseTimerRef.current);
       addTaskDateMenuCloseTimerRef.current = null;
     }
+    disarmTaskDatePickerHoverDismiss();
   }
 
   function clearAddTaskLabelMenuCloseTimer() {
@@ -1549,14 +1554,21 @@ export function TaskListPanel({
     setIsAddTaskDatePickerOpen(true);
   }
 
-  function scheduleAddTaskDateMenuClose() {
+  function scheduleAddTaskDateMenuClose(event?: React.MouseEvent) {
     clearAddTaskDateMenuCloseTimer();
-    addTaskDateMenuCloseTimerRef.current = window.setTimeout(() => {
-      addTaskDateMenuCloseTimerRef.current = null;
-      blurTaskDatePickerDateInput();
-      isTaskListDateInputFocusedRef.current = false;
-      setIsAddTaskDatePickerOpen(false);
-    }, ADD_TASK_METADATA_MENU_HOVER_CLOSE_MS);
+
+    armTaskDatePickerHoverDismiss(
+      () => {
+        blurTaskDatePickerDateInput();
+        isTaskListDateInputFocusedRef.current = false;
+        setIsAddTaskDatePickerOpen(false);
+      },
+      {
+        extraElements: () => [addTaskDateMenuRef.current],
+        initialClientX: event?.clientX,
+        initialClientY: event?.clientY,
+      },
+    );
   }
 
   function handleTaskDateInputFocusChange(focused: boolean) {
@@ -1607,6 +1619,7 @@ export function TaskListPanel({
       window.clearTimeout(taskRowDateMenuCloseTimerRef.current);
       taskRowDateMenuCloseTimerRef.current = null;
     }
+    disarmTaskDatePickerHoverDismiss();
   }
 
   function clearTaskRowLabelMenuCloseTimer() {
@@ -1728,15 +1741,21 @@ export function TaskListPanel({
     }, TASK_ROW_METADATA_MENU_HOVER_OPEN_MS);
   }
 
-  function scheduleCloseTaskDatePicker() {
+  function scheduleCloseTaskDatePicker(event?: React.MouseEvent) {
     clearTaskRowDateMenuOpenTimer();
     clearTaskRowDateMenuCloseTimer();
-    taskRowDateMenuCloseTimerRef.current = window.setTimeout(() => {
-      taskRowDateMenuCloseTimerRef.current = null;
-      blurTaskDatePickerDateInput();
-      isTaskListDateInputFocusedRef.current = false;
-      setOpenDatePickerTaskId(null);
-    }, ADD_TASK_METADATA_MENU_HOVER_CLOSE_MS);
+
+    armTaskDatePickerHoverDismiss(
+      () => {
+        blurTaskDatePickerDateInput();
+        isTaskListDateInputFocusedRef.current = false;
+        setOpenDatePickerTaskId(null);
+      },
+      {
+        initialClientX: event?.clientX,
+        initialClientY: event?.clientY,
+      },
+    );
   }
 
   function hoverOpenTaskLabelMenu(taskId: string) {
@@ -3876,6 +3895,7 @@ export function TaskListPanel({
                   >
                     <button
                       type="button"
+                      data-task-date-picker-trigger
                       aria-label={
                         effectiveNewTaskDueDate
                           ? "Change due date and time"

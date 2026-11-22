@@ -239,6 +239,10 @@ import {
   blurTaskDatePickerDateInput,
   computeTaskDatePickerMenuPosition,
 } from "./task-date-picker";
+import {
+  armTaskDatePickerHoverDismiss,
+  disarmTaskDatePickerHoverDismiss,
+} from "@/lib/task-date-picker-hover-zone";
 import { TaskVersionHistoryOffcanvas } from "./task-version-history-offcanvas";
 import {
   APP_HOVER_TOOLTIP_ABOVE_CENTER,
@@ -613,7 +617,6 @@ const FORMAT_TOOLBAR_TEXT_BUTTON_CLASS =
 const FORMAT_TOOLBAR_ICON_BUTTON_CLASS =
   `flex h-8 w-8 items-center justify-center rounded-lg ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer`;
 
-const TASK_DETAILS_DATE_MENU_HOVER_CLOSE_MS = 120;
 const MAX_TASK_SCHEDULE_UNDO_STACK = 20;
 /** Above `calendar-task-modal` overlay (`z-[10050]`). */
 const TASK_DETAILS_MODAL_DATE_MENU_Z_CLASS = "z-[10060]";
@@ -9186,6 +9189,7 @@ export function TaskDetailsPanel({
       window.clearTimeout(dateMenuCloseTimerRef.current);
       dateMenuCloseTimerRef.current = null;
     }
+    disarmTaskDatePickerHoverDismiss();
   }
 
   function openDateMenu() {
@@ -9202,18 +9206,31 @@ export function TaskDetailsPanel({
     }
   }
 
-  function scheduleDateMenuClose() {
+  function scheduleDateMenuClose(
+    initialClientX?: number,
+    initialClientY?: number,
+  ) {
     if (isRecurrenceMenuOpenRef.current || isReminderMenuOpenRef.current) {
       return;
     }
 
     clearDateMenuCloseTimer();
-    dateMenuCloseTimerRef.current = window.setTimeout(() => {
-      dateMenuCloseTimerRef.current = null;
-      blurTaskDatePickerDateInput();
-      isDatePickerDateInputFocusedRef.current = false;
-      setIsDateMenuOpen(false);
-    }, TASK_DETAILS_DATE_MENU_HOVER_CLOSE_MS);
+
+    armTaskDatePickerHoverDismiss(
+      () => {
+        blurTaskDatePickerDateInput();
+        isDatePickerDateInputFocusedRef.current = false;
+        setIsDateMenuOpen(false);
+      },
+      {
+        extraElements: () => [dateButtonRef.current],
+        shouldDismiss: () =>
+          !isRecurrenceMenuOpenRef.current &&
+          !isReminderMenuOpenRef.current,
+        initialClientX,
+        initialClientY,
+      },
+    );
   }
 
   function isMovingWithinDateMenuSurface(relatedTarget: EventTarget | null) {
@@ -9230,13 +9247,13 @@ export function TaskDetailsPanel({
     if (isMovingWithinDateMenuSurface(event.relatedTarget)) return;
 
     dateMenuHoverDismissedRef.current = false;
-    scheduleDateMenuClose();
+    scheduleDateMenuClose(event.clientX, event.clientY);
   }
 
   function handleDatePickerMouseLeave(event: React.MouseEvent) {
     if (isModalLayout) return;
     if (isMovingWithinDateMenuSurface(event.relatedTarget)) return;
-    scheduleDateMenuClose();
+    scheduleDateMenuClose(event.clientX, event.clientY);
   }
 
   function handleDateMenuMouseEnter() {
@@ -10135,6 +10152,7 @@ export function TaskDetailsPanel({
                     <button
                       ref={dateButtonRef}
                       type="button"
+                      data-task-date-picker-trigger
                       aria-label={
                         dueDateLabel
                           ? `Due ${dueDateLabel}. Change date`

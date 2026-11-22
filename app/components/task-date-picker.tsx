@@ -78,10 +78,19 @@ type TaskDatePickerProps = {
   autoFocusDateInput?: boolean;
 };
 
-const TASK_DATE_PICKER_WIDTH = 340;
+/** Uniform scale for the date/time context window (15% smaller). */
+const TASK_DATE_PICKER_SCALE = 0.85;
+const TASK_DATE_PICKER_DESIGN_WIDTH = 340;
+/** Conservative max height for flip/clamp before the menu is measured (pre-scale). */
+const TASK_DATE_PICKER_DESIGN_HEIGHT = 520;
+/** Layout footprint after scaling — used for viewport positioning. */
+const TASK_DATE_PICKER_WIDTH = Math.round(
+  TASK_DATE_PICKER_DESIGN_WIDTH * TASK_DATE_PICKER_SCALE,
+);
 const TASK_DATE_PICKER_GAP = 4;
-/** Conservative max height for flip/clamp before the menu is measured. */
-const TASK_DATE_PICKER_HEIGHT = 520;
+const TASK_DATE_PICKER_HEIGHT = Math.round(
+  TASK_DATE_PICKER_DESIGN_HEIGHT * TASK_DATE_PICKER_SCALE,
+);
 const TASK_TIME_MENU_OFFSET = 6;
 
 export {
@@ -89,6 +98,8 @@ export {
   TASK_DATE_PICKER_GAP,
   TASK_DATE_PICKER_HEIGHT,
 };
+
+export { TASK_DATE_PICKER_HOVER_BUFFER_PX } from "@/lib/task-date-picker-hover-zone";
 
 export const TASK_DATE_PICKER_DATE_INPUT_SELECTOR =
   "[data-task-date-picker-date-input]";
@@ -564,6 +575,7 @@ function MonthGrid({
               key={day.toISOString()}
               type="button"
               disabled={isPast}
+              data-task-date-picker-today-cell={isToday ? "" : undefined}
               onClick={() => onSelectDate(day)}
               className={`relative mx-auto my-0.5 grid size-9 place-items-center rounded-full text-sm transition-colors ${
                 isPast
@@ -1433,7 +1445,29 @@ export function TaskDatePicker({
   const timeButtonLabel =
     formatDueTimeLabel(dueTimeMinutes) ?? "Add time";
   const dateInputRef = useRef<HTMLInputElement>(null);
+  const calendarScrollRef = useRef<HTMLDivElement>(null);
   const hasAutoFocusedDateInputRef = useRef(false);
+
+  function scrollCalendarToTodayRow() {
+    const container = calendarScrollRef.current;
+    if (!container) return;
+
+    const todayCell = container.querySelector<HTMLElement>(
+      "[data-task-date-picker-today-cell]",
+    );
+    if (!todayCell) {
+      container.scrollTop = 0;
+      return;
+    }
+
+    const containerRect = container.getBoundingClientRect();
+    const rowRect = todayCell.getBoundingClientRect();
+    container.scrollTop += rowRect.top - containerRect.top;
+  }
+
+  useLayoutEffect(() => {
+    scrollCalendarToTodayRow();
+  }, [viewMonth, today]);
 
   useEffect(() => {
     if (!autoFocusDateInput || hasAutoFocusedDateInputRef.current) return;
@@ -1661,7 +1695,8 @@ export function TaskDatePicker({
         "relative z-50 overflow-hidden rounded-2xl border bg-white text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
       }
       style={{
-        width: TASK_DATE_PICKER_WIDTH,
+        width: TASK_DATE_PICKER_DESIGN_WIDTH,
+        zoom: TASK_DATE_PICKER_SCALE,
         borderColor: className ? undefined : PICKER_BORDER,
         boxShadow: className ? undefined : PICKER_POPOVER_SHADOW,
       }}
@@ -1812,7 +1847,10 @@ export function TaskDatePicker({
         ))}
       </div>
 
-      <div className="max-h-[230px] overflow-y-auto">
+      <div
+        ref={calendarScrollRef}
+        className="max-h-[230px] overflow-y-auto"
+      >
         <MonthGrid
           monthDate={viewMonth}
           today={today}
@@ -1862,7 +1900,7 @@ export function TaskDatePicker({
               className="absolute top-1/2 z-[70] -translate-y-1/2"
               style={{
                 left: `calc(100% + ${TASK_TIME_MENU_OFFSET}px)`,
-                width: TASK_DATE_PICKER_WIDTH,
+                width: TASK_DATE_PICKER_DESIGN_WIDTH,
                 boxShadow: PICKER_POPOVER_SHADOW,
               }}
             >

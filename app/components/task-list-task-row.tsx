@@ -105,7 +105,7 @@ type TaskListTaskRowProps = {
   onToggleDatePicker: (taskId: string) => void;
   onOpenDatePicker: (taskId: string) => void;
   onHoverOpenDatePicker?: (taskId: string) => void;
-  onScheduleCloseDatePicker?: () => void;
+  onScheduleCloseDatePicker?: (event?: React.MouseEvent) => void;
   onDateInputFocusChange?: (focused: boolean) => void;
   onHoverOpenLabelMenu?: (taskId: string) => void;
   onScheduleCloseLabelMenu?: () => void;
@@ -953,7 +953,9 @@ export function TaskListTaskRow({
                   className={`group/schedule inline-flex w-fit max-w-full cursor-pointer appearance-none items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] leading-none outline-none focus:outline-none focus-visible:outline-none ${TASK_ROW_SCHEDULE_COLOR_CLASS} ${TASK_ROW_SCHEDULE_TRANSITION_CLASS}`}
                   style={{ transition: dimTransition }}
                   onMouseEnter={keepDatePickerPreviewOpen}
-                  onMouseLeave={() => onScheduleCloseDatePicker?.()}
+                  onMouseLeave={(event) =>
+                    onScheduleCloseDatePicker?.(event)
+                  }
                   onPointerDown={(event) => {
                     if (event.button !== 0) return;
                     event.stopPropagation();
@@ -1062,7 +1064,7 @@ export function TaskListTaskRow({
             <div
               className={`group/set-date relative ${rowActionsPointerClass} ${rowActionHoverVisibilityClass}`}
               onMouseEnter={keepDatePickerPreviewOpen}
-              onMouseLeave={() => onScheduleCloseDatePicker?.()}
+              onMouseLeave={(event) => onScheduleCloseDatePicker?.(event)}
             >
               <button
                 ref={datePickerAnchorRef}
@@ -1112,7 +1114,9 @@ export function TaskListTaskRow({
                     visibility: datePickerPosition ? "visible" : "hidden",
                   }}
                   onMouseEnter={keepDatePickerPreviewOpen}
-                  onMouseLeave={() => onScheduleCloseDatePicker?.()}
+                  onMouseLeave={(event) =>
+                    onScheduleCloseDatePicker?.(event)
+                  }
                   onPointerDown={(event) => event.stopPropagation()}
                   onKeyDown={(event) => {
                     if (event.key !== "Escape") return;
