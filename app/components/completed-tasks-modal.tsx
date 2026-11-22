@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { BsArchiveFill } from "react-icons/bs";
 import { LuRotateCcw, LuX } from "react-icons/lu";
 import type { CompletedTask } from "./todo-app";
@@ -14,6 +14,20 @@ type CompletedTasksModalProps = {
   onArchiveTask: (taskId: string) => void | Promise<void>;
   onOpenTask?: (taskId: string, listId: string) => void;
 };
+
+type CompletedScope = "all" | "tasks" | "notes";
+
+const COMPLETED_SCOPE_TABS: { id: CompletedScope; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "tasks", label: "Tasks" },
+  { id: "notes", label: "Notes" },
+];
+
+function matchesCompletedScope(task: CompletedTask, scope: CompletedScope) {
+  if (scope === "all") return true;
+  if (scope === "notes") return task.isNote;
+  return !task.isNote;
+}
 
 function getDefaultCompletedRevealOrigin() {
   return {
@@ -33,7 +47,13 @@ export function CompletedTasksModal({
 }: CompletedTasksModalProps) {
   const [isMounted, setIsMounted] = useState(open);
   const [isEntered, setIsEntered] = useState(false);
+  const [scope, setScope] = useState<CompletedScope>("all");
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+
+  const filteredTasks = useMemo(
+    () => tasks.filter((task) => matchesCompletedScope(task, scope)),
+    [tasks, scope],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -49,6 +69,11 @@ export function CompletedTasksModal({
     setIsEntered(false);
     const timeout = window.setTimeout(() => setIsMounted(false), 180);
     return () => window.clearTimeout(timeout);
+  }, [open]);
+
+  useEffect(() => {
+    if (open) return;
+    setScope("all");
   }, [open]);
 
   useEffect(() => {
@@ -110,7 +135,7 @@ export function CompletedTasksModal({
             id="completed-tasks-modal-title"
             className="text-[16px] font-semibold text-zinc-900 dark:text-zinc-50"
           >
-            Completed
+            Completed items
           </h2>
           <button
             type="button"
@@ -125,17 +150,59 @@ export function CompletedTasksModal({
         <p className="shrink-0 border-b border-zinc-200 px-4 py-2 text-[13px] text-zinc-400 z-[10000] dark:border-zinc-800 dark:text-zinc-400">
           {tasks.length === 0
             ? "Tasks you mark complete appear here."
-            : `${tasks.length} completed ${tasks.length === 1 ? "task" : "tasks"}. Undo reopens a task; archive moves it to Archive.`}
+            : scope === "all"
+              ? `${tasks.length} completed ${tasks.length === 1 ? "item" : "items"}. Undo reopens a task; archive moves it to Archive.`
+              : `${filteredTasks.length} of ${tasks.length} completed items. Undo reopens a task; archive moves it to Archive.`}
         </p>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800">
+          <div
+            className="flex flex-wrap gap-2"
+            role="tablist"
+            aria-label="Completed items filter"
+          >
+            {COMPLETED_SCOPE_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={scope === tab.id}
+                onClick={() => setScope(tab.id)}
+                className={`rounded-full px-[13px] py-[5px] text-xs font-medium transition-colors cursor-pointer ${
+                  scope === tab.id
+                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    : "bg-zinc-200 text-zinc-600 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          {scope !== "all" ? (
+            <button
+              type="button"
+              onClick={() => setScope("all")}
+              className="ml-auto text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
+            >
+              Clear filter
+            </button>
+          ) : null}
+        </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
           {tasks.length === 0 ? (
             <p className="px-3 py-6 text-sm text-zinc-500 dark:text-zinc-400">
-              No completed tasks
+              No completed items
+            </p>
+          ) : filteredTasks.length === 0 ? (
+            <p className="px-3 py-6 text-sm text-zinc-500 dark:text-zinc-400">
+              {scope === "notes"
+                ? "No completed notes"
+                : "No completed tasks"}
             </p>
           ) : (
             <ul className="flex flex-col gap-0.5">
-              {tasks.map((task) => (
+              {filteredTasks.map((task) => (
                 <li
                   key={task.id}
                   className="group flex items-center gap-3 rounded-md px-3 py-2 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
@@ -149,7 +216,7 @@ export function CompletedTasksModal({
                     }}
                     className="min-w-0 flex-1 text-left disabled:opacity-50"
                   >
-                    <p className="truncate text-sm text-zinc-500 line-through dark:text-zinc-400">
+                    <p className="truncate text-sm text-zinc-500 dark:text-zinc-400">
                       {task.name}
                     </p>
                     <p className="truncate text-[10px] text-zinc-500 dark:text-zinc-400">

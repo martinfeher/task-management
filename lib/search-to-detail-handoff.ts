@@ -1,6 +1,8 @@
-const SEARCH_TO_DETAIL_HANDOFF_MS = 300;
-const SEARCH_TO_DETAIL_HANDOFF_EASING = "cubic-bezier(0.22, 1, 0.36, 1)";
+const SEARCH_TO_DETAIL_HANDOFF_MS = 460;
+const SEARCH_TO_DETAIL_HANDOFF_EASING = "cubic-bezier(0.16, 1, 0.3, 1)";
 const SEARCH_TO_DETAIL_HANDOFF_TARGET_WAIT_MS = 2400;
+const SEARCH_TO_DETAIL_HANDOFF_SCALE_BLEND = 0.38;
+const SEARCH_TO_DETAIL_TARGET_FADE_MS = 320;
 
 function prefersReducedMotion() {
   return (
@@ -92,11 +94,38 @@ export function runSearchToDetailHandoff({
   let cleanedUp = false;
   let targetPanel: HTMLElement | null = null;
 
-  const cleanup = () => {
+  const revealTargetContent = (target: HTMLElement, panel: HTMLElement | null) => {
+    target.style.opacity = "0";
+    panel?.removeAttribute("data-search-handoff-target-pending");
+
+    requestAnimationFrame(() => {
+      target.style.transition = `opacity ${SEARCH_TO_DETAIL_TARGET_FADE_MS}ms ${SEARCH_TO_DETAIL_HANDOFF_EASING}`;
+      target.style.opacity = "1";
+
+      const clearInlineRevealStyles = () => {
+        target.style.transition = "";
+        target.style.opacity = "";
+      };
+
+      target.addEventListener("transitionend", clearInlineRevealStyles, {
+        once: true,
+      });
+      window.setTimeout(
+        clearInlineRevealStyles,
+        SEARCH_TO_DETAIL_TARGET_FADE_MS + 40,
+      );
+    });
+  };
+
+  const cleanup = (target?: HTMLElement | null) => {
     if (cleanedUp) return;
     cleanedUp = true;
     ghost.remove();
-    targetPanel?.removeAttribute("data-search-handoff-target-pending");
+    if (target) {
+      revealTargetContent(target, targetPanel);
+    } else {
+      targetPanel?.removeAttribute("data-search-handoff-target-pending");
+    }
   };
 
   void waitForHandoffTarget(taskId).then((target) => {
@@ -116,6 +145,11 @@ export function runSearchToDetailHandoff({
     const dy = from.top - to.top;
     const sx = from.width / to.width;
     const sy = from.height / to.height;
+    const sxStart =
+      1 + (sx - 1) * SEARCH_TO_DETAIL_HANDOFF_SCALE_BLEND;
+    const syStart =
+      1 + (sy - 1) * SEARCH_TO_DETAIL_HANDOFF_SCALE_BLEND;
+    const startTransform = `translate(${dx}px, ${dy}px) scale(${sxStart}, ${syStart})`;
 
     Object.assign(ghost.style, {
       left: `${to.left}px`,
@@ -123,16 +157,21 @@ export function runSearchToDetailHandoff({
       width: `${to.width}px`,
       height: `${to.height}px`,
       transformOrigin: "top left",
-      transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`,
+      transform: startTransform,
+      opacity: "1",
     });
 
     if (typeof ghost.animate !== "function") {
-      cleanup();
+      cleanup(target);
       return;
     }
 
     const animation = ghost.animate(
-      [{ transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transform: "none" }],
+      [
+        { transform: startTransform, opacity: 1 },
+        { transform: "none", opacity: 0, offset: 0.72 },
+        { transform: "none", opacity: 0 },
+      ],
       {
         duration: SEARCH_TO_DETAIL_HANDOFF_MS,
         easing: SEARCH_TO_DETAIL_HANDOFF_EASING,
@@ -141,7 +180,7 @@ export function runSearchToDetailHandoff({
     );
 
     const finish = () => {
-      cleanup();
+      cleanup(target);
     };
     animation.onfinish = finish;
     animation.oncancel = finish;

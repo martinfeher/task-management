@@ -10775,7 +10775,7 @@ export function TaskDetailsPanel({
 
             {dropIndicator && (
               <div
-                className="pointer-events-none absolute right-3 left-10 z-20 h-0.5 bg-blue-500"
+                className="pointer-events-none absolute right-3 left-9 z-20 h-0.5 bg-blue-500"
                 style={{ top: dropIndicator.top }}
               />
             )}

@@ -531,18 +531,23 @@ export function SearchModal({
   queryRef.current = query;
 
   useEffect(() => {
-    if (open) {
-      setIsMounted(true);
-      const frame = window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          setIsEntered(true);
-        });
+    if (!open) return;
+
+    setIsMounted(true);
+    const frame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        setIsEntered(true);
       });
-      return () => window.cancelAnimationFrame(frame);
-    }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [open]);
+
+  useEffect(() => {
+    if (open) return;
 
     setIsEntered(false);
-    setIsMounted(false);
+    const timeout = window.setTimeout(() => setIsMounted(false), 220);
+    return () => window.clearTimeout(timeout);
   }, [open]);
 
   function focusSearchInputSelectAll() {

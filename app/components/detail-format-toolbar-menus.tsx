@@ -1000,7 +1000,7 @@ export function DetailFormatTextColorDropdown({
                   />
                 ))}
               </div>
-              <div className="group/format-color-custom relative shrink-0 translate-x-[3px] -translate-y-[3px]">
+              <div className="group/format-color-custom relative shrink-0">
                 <button
                   type="button"
                   role="menuitem"
