@@ -1616,6 +1616,114 @@ function splitListLineAtCursor(
   renumberNumberedLines(editor);
 }
 
+function isRangeTailEmpty(range: Range) {
+  const fragment = range.cloneContents();
+  const wrapper = document.createElement("div");
+  wrapper.appendChild(fragment);
+  return isEmptySplitHtml(wrapper.innerHTML);
+}
+
+function isCaretAfterFloatedImageInLine(line: HTMLElement, range: Range) {
+  const caretNode = range.startContainer;
+
+  if (caretNode instanceof Element && caretNode.closest(".detail-image-wrapper")) {
+    return false;
+  }
+
+  if (
+    caretNode.nodeType === Node.TEXT_NODE &&
+    caretNode.parentElement?.closest(".detail-image-wrapper")
+  ) {
+    return false;
+  }
+
+  const floated = getLineImageWrappers(line).filter(
+    (wrapper) => wrapper.dataset.imageRow !== "true",
+  );
+  if (floated.length === 0) {
+    return false;
+  }
+
+  return floated.some((wrapper) => {
+    const position = wrapper.compareDocumentPosition(range.startContainer);
+    if (position & Node.DOCUMENT_POSITION_FOLLOWING) {
+      return true;
+    }
+
+    if (range.startContainer === line) {
+      const wrapperIndex = Array.prototype.indexOf.call(line.childNodes, wrapper);
+      return wrapperIndex >= 0 && range.startOffset > wrapperIndex;
+    }
+
+    return false;
+  });
+}
+
+function isNodeImmediatelyBeforeCaretLineBreak(container: Node, offset: number) {
+  if (container.nodeType === Node.TEXT_NODE) {
+    const textBefore = (container.textContent ?? "")
+      .slice(0, offset)
+      .replace(/[\u200B\uFEFF]/g, "");
+    if (textBefore.length > 0) {
+      return false;
+    }
+
+    return container.previousSibling instanceof HTMLBRElement;
+  }
+
+  if (container.nodeType === Node.ELEMENT_NODE && offset > 0) {
+    const previous = container.childNodes[offset - 1];
+    if (previous instanceof HTMLBRElement) {
+      return true;
+    }
+
+    if (
+      previous?.nodeType === Node.TEXT_NODE &&
+      !(previous.textContent ?? "").replace(/[\u200B\uFEFF]/g, "").length
+    ) {
+      return previous.previousSibling instanceof HTMLBRElement;
+    }
+  }
+
+  return false;
+}
+
+/** True when the caret is on an empty segment after a `<br>` beside a floated image. */
+function isCaretOnEmptyLineBesideFloatedImage(line: HTMLElement, range: Range) {
+  if (!isCaretAfterFloatedImageInLine(line, range)) {
+    return false;
+  }
+
+  const tailRange = range.cloneRange();
+  tailRange.selectNodeContents(line);
+  tailRange.setStart(range.startContainer, range.startOffset);
+  if (!isRangeTailEmpty(tailRange)) {
+    return false;
+  }
+
+  return isNodeImmediatelyBeforeCaretLineBreak(
+    range.startContainer,
+    range.startOffset,
+  );
+}
+
+function insertLineBreakAtRange(range: Range) {
+  const br = document.createElement("br");
+  range.deleteContents();
+  range.insertNode(br);
+
+  const selection = window.getSelection();
+  if (!selection) {
+    return;
+  }
+
+  const next = document.createRange();
+  next.setStartAfter(br);
+  next.collapse(true);
+  selection.removeAllRanges();
+  selection.addRange(next);
+}
+
 export function splitLineAtCursor(editor: HTMLElement) {
   ensureBlockLines(editor);
 
@@ -1640,6 +1748,15 @@ export function splitLineAtCursor(editor: HTMLElement) {
     lineType === "checklist"
   ) {
     splitListLineAtCursor(editor, activeLine, lineType, range);
+    return;
+  }
+
+  if (
+    isCaretAfterFloatedImageInLine(activeLine, range) &&
+    !isCaretOnEmptyLineBesideFloatedImage(activeLine, range)
+  ) {
+    logEditorEnterDebug("splitLineAtCursor: br beside floated image", editor);
+    insertLineBreakAtRange(range);
     return;
   }
 

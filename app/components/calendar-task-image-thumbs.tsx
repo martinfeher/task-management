@@ -52,13 +52,13 @@ export function CalendarTaskImageThumbs({
           onError={() =>
             setFailedSrcs((current) => new Set(current).add(src))
           }
-          className="calendar-task-image-thumb shrink-0 rounded-[8px] bg-white/90 object-cover ring-1 ring-black/10"
+          className="calendar-task-image-thumb shrink-0 rounded-[4px] bg-white/90 object-cover ring-1 ring-black/10"
           style={thumbBoxStyle}
         />
       ))}
       {extraCount > 0 ? (
         <span
-          className="calendar-task-image-thumb-overflow flex shrink-0 items-center justify-center rounded-[8px] bg-white/85 px-0.5 text-[10px] font-medium leading-none text-zinc-700 ring-1 ring-black/10"
+          className="calendar-task-image-thumb-overflow flex shrink-0 items-center justify-center rounded-[4px] bg-white/85 px-0.5 text-[10px] font-medium leading-none text-zinc-700 ring-1 ring-black/10"
           style={thumbBoxStyle}
         >
           +{extraCount}
@@ -94,7 +94,7 @@ export function CalendarAllDayTaskImageThumbs({
   return (
     <CalendarTaskImageThumbs
       srcs={imageSrcs}
-      thumbSizePx={18}
+      thumbSizePx={16}
       maxVisible={2}
       gapPx={3}
       className="shrink-0"

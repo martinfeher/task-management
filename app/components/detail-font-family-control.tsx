@@ -31,7 +31,7 @@ const menuPanelClassName = `overflow-visible rounded-lg py-1 ${FROSTED_POPOVER_S
 const formatToolbarMenuPanelClassName = `format-toolbar-dropdown-menu ${FORMAT_TOOLBAR_FONT_FAMILY_MENU_CLASS}`;
 
 const FORMAT_TOOLBAR_HEADER_TRIGGER_ACTIVE_CLASS =
-  "bg-[var(--panel-text-task-detail-header-icon-hover-background)] dark:bg-zinc-800";
+  "task-details-header-format-active";
 
 const FORMAT_TOOLBAR_HEADER_TRIGGER_GROUP_HOVER_CLASS =
   "group-hover/control:bg-[var(--panel-text-task-detail-header-icon-hover-background)] dark:group-hover/control:bg-zinc-800";

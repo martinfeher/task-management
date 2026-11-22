@@ -96,7 +96,7 @@ function LightboxImageControlButton({
 }
 
 const LIGHTBOX_GALLERY_NAV_BUTTON_CLASS =
-  "flex size-10 cursor-pointer items-center justify-center rounded-full border-0 bg-zinc-900/65 text-white shadow-[0_8px_24px_rgba(0,0,0,0.1)] transition-colors hover:bg-zinc-900/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:opacity-30";
+  "flex size-10 cursor-pointer items-center justify-center rounded-full border-0 bg-zinc-900/85 text-white backdrop-blur-[4px] shadow-[0_8px_24px_rgba(0,0,0,0.1)] transition-colors hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:opacity-30";
 
 export function TaskDetailImageLightbox({
   src,

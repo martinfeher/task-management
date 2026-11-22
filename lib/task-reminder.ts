@@ -20,6 +20,23 @@ export const REMINDER_MENU_OPTIONS: TaskReminderOption[] = [
   { id: "custom", label: "Custom" },
 ];
 
+export const REMINDER_CLEAR_MENU_ID = "none";
+
+export type TaskReminderMenuEntry =
+  | TaskReminderOption
+  | { id: typeof REMINDER_CLEAR_MENU_ID; label: string };
+
+export const REMINDER_MENU_ENTRIES: TaskReminderMenuEntry[] = [
+  { id: REMINDER_CLEAR_MENU_ID, label: "No reminder" },
+  ...REMINDER_MENU_OPTIONS,
+];
+
+export function getReminderMenuSelectionId(
+  optionId: TaskReminderOptionId | null,
+): string {
+  return optionId ?? REMINDER_CLEAR_MENU_ID;
+}
+
 export function formatReminderLabel(
   optionId: TaskReminderOptionId | null,
 ): string {

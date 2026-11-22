@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { LuDownload, LuUpload } from "react-icons/lu";
+import { authClient } from "@/lib/auth-client";
 
 export function TemplateDataBackupSection() {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -11,45 +12,39 @@ export function TemplateDataBackupSection() {
   const [restoreSuccess, setRestoreSuccess] = useState(false);
   const [confirmRestore, setConfirmRestore] = useState(false);
 
+  function mapNetworkError(error: unknown, fallback: string) {
+    if (!(error instanceof Error)) return fallback;
+    if (error.message === "Failed to fetch") {
+      return "Could not reach the backup server. Check that you are signed in and the app is running.";
+    }
+    return error.message;
+  }
+
   async function handleDownload() {
     setError(null);
     setRestoreSuccess(false);
     setIsDownloading(true);
 
     try {
-      const response = await fetch("/api/backup", {
-        method: "GET",
-        credentials: "include",
-        cache: "no-store",
-      });
-      if (!response.ok) {
-        const payload = (await response.json().catch(() => null)) as {
-          error?: string;
-        } | null;
-        throw new Error(payload?.error ?? "Download failed");
+      const { data: session } = await authClient.getSession();
+      if (!session?.user) {
+        throw new Error("Not signed in");
       }
 
-      const blob = await response.blob();
-      const disposition = response.headers.get("Content-Disposition");
-      const filenameMatch = disposition?.match(/filename="([^"]+)"/);
-      const filename = filenameMatch?.[1] ?? "todolist-backup.zip";
-
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      link.click();
-      URL.revokeObjectURL(url);
+      // Let the browser download the ZIP with cookies attached. Loading the full
+      // archive via fetch().blob() can fail for larger backups even when the API
+      // returns 200.
+      const frame = document.createElement("iframe");
+      frame.style.display = "none";
+      frame.setAttribute("aria-hidden", "true");
+      frame.title = "Backup download";
+      frame.src = "/api/backup";
+      document.body.appendChild(frame);
+      window.setTimeout(() => frame.remove(), 120_000);
     } catch (downloadError) {
-      const message =
-        downloadError instanceof Error
-          ? downloadError.message === "Failed to fetch"
-            ? "Could not reach the backup server. Check that you are signed in and the app is running."
-            : downloadError.message
-          : "Download failed";
-      setError(message);
+      setError(mapNetworkError(downloadError, "Download failed"));
     } finally {
-      setIsDownloading(false);
+      window.setTimeout(() => setIsDownloading(false), 1500);
     }
   }
 
@@ -83,11 +78,7 @@ export function TemplateDataBackupSection() {
         window.location.reload();
       }, 800);
     } catch (restoreError) {
-      setError(
-        restoreError instanceof Error
-          ? restoreError.message
-          : "Restore failed",
-      );
+      setError(mapNetworkError(restoreError, "Restore failed"));
     } finally {
       setIsRestoring(false);
       if (fileInputRef.current) {

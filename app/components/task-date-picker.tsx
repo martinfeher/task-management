@@ -35,7 +35,9 @@ import {
 } from "@/lib/task-recurrence";
 import {
   formatReminderLabel,
-  REMINDER_MENU_OPTIONS,
+  getReminderMenuSelectionId,
+  REMINDER_CLEAR_MENU_ID,
+  REMINDER_MENU_ENTRIES,
   type TaskReminderOptionId,
 } from "@/lib/task-reminder";
 import { APP_HOVER_TOOLTIP_ABOVE_CENTER } from "@/lib/app-hover-tooltip-classes";
@@ -58,7 +60,7 @@ type TaskDatePickerProps = {
   onRecurrenceMenuOpenChange?: (open: boolean) => void;
   onReminderMenuOpenChange?: (open: boolean) => void;
   reminderOptionId?: TaskReminderOptionId | null;
-  onSaveReminder?: (optionId: TaskReminderOptionId) => void;
+  onSaveReminder?: (optionId: TaskReminderOptionId | null) => void;
   /** Clears date, time, and related schedule fields (preferred over separate callbacks). */
   onClearDateAndTime?: () => void | Promise<void>;
   onDateInputFocusChange?: (focused: boolean) => void;
@@ -572,11 +574,12 @@ function TaskReminderMenu({
   activeReminder: TaskReminderOptionId | null;
   disabled?: boolean;
   isOpen: boolean;
-  onSelectReminder: (optionId: TaskReminderOptionId) => void;
+  onSelectReminder: (optionId: TaskReminderOptionId | null) => void;
   onOpenChange: (open: boolean) => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const activeMenuOptionId = getReminderMenuSelectionId(activeReminder);
   const triggerLabel = formatReminderLabel(activeReminder);
   const hasActiveReminder = activeReminder !== null;
 
@@ -630,7 +633,19 @@ function TaskReminderMenu({
     }
   }
 
-  function handleSelectOption(optionId: TaskReminderOptionId) {
+  function handleSelectOption(menuOptionId: string) {
+    if (menuOptionId === REMINDER_CLEAR_MENU_ID) {
+      if (!activeReminder) {
+        closeMenu();
+        return;
+      }
+
+      onSelectReminder(null);
+      closeMenu();
+      return;
+    }
+
+    const optionId = menuOptionId as TaskReminderOptionId;
     if (activeReminder === optionId) {
       closeMenu();
       return;
@@ -714,8 +729,8 @@ function TaskReminderMenu({
               boxShadow: PICKER_POPOVER_SHADOW,
             }}
           >
-            {REMINDER_MENU_OPTIONS.map((option) => {
-              const isSelected = option.id === activeReminder;
+            {REMINDER_MENU_ENTRIES.map((option) => {
+              const isSelected = option.id === activeMenuOptionId;
 
               return (
                 <button

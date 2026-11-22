@@ -423,9 +423,7 @@ type TaskDetailsPanelProps = {
   noteMenu?: TaskDetailsNoteMenuProps | null;
 };
 
-const TASK_DETAILS_NOTE_MENU_WIDTH = 220;
-const TASK_DETAILS_NOTE_MENU_HEIGHT = 350;
-const TASK_DETAILS_NOTE_MENU_OFFSET_X_PX = 12;
+const NOTE_ACTIONS_MENU_HOVER_OPEN_MS = 100;
 const NOTE_ACTIONS_MENU_HOVER_CLOSE_MS = 120;
 
 const TASK_DETAILS_MODAL_EXPAND_TOOLTIP_ID =
@@ -553,23 +551,6 @@ function ModalHeaderPortaledTooltipButton({
   );
 }
 
-function computeTaskDetailsNoteMenuPosition(anchor: HTMLElement) {
-  const rect = anchor.getBoundingClientRect();
-  return {
-    x: Math.min(
-      Math.max(
-        8,
-        rect.right - TASK_DETAILS_NOTE_MENU_WIDTH + TASK_DETAILS_NOTE_MENU_OFFSET_X_PX,
-      ),
-      window.innerWidth - TASK_DETAILS_NOTE_MENU_WIDTH - 8,
-    ),
-    y: Math.min(
-      Math.max(8, rect.bottom + 4),
-      window.innerHeight - TASK_DETAILS_NOTE_MENU_HEIGHT - 8,
-    ),
-  };
-}
-
 type SaveStatus = "idle" | "loading" | "pending" | "saved" | "error";
 
 type FormatMenuState = {
@@ -691,7 +672,7 @@ function FormatMenuPortal({
 }
 
 const FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS =
-  "bg-[#efeff4] text-zinc-800 dark:text-zinc-900";
+  "task-details-header-format-active";
 
 const HEADER_QUICK_FORMAT_BUTTON_CLASS = `inline-flex h-8 w-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
@@ -2872,10 +2853,6 @@ export function TaskDetailsPanel({
   const [noteMenuView, setNoteMenuView] = useState<TaskRowContextMenuView | null>(
     null,
   );
-  const [noteMenuPosition, setNoteMenuPosition] = useState<{
-    x: number;
-    y: number;
-  } | null>(null);
   const [noteMenuMoveQuery, setNoteMenuMoveQuery] = useState("");
   const [noteMenuLabelQuery, setNoteMenuLabelQuery] = useState("");
   const [noteMenuAssignedLabelIds, setNoteMenuAssignedLabelIds] = useState<
@@ -2885,6 +2862,7 @@ export function TaskDetailsPanel({
     useState(false);
   const noteMenuButtonRef = useRef<HTMLButtonElement>(null);
   const noteMenuRef = useRef<HTMLDivElement>(null);
+  const noteMenuOpenTimerRef = useRef<number | null>(null);
   const noteMenuCloseTimerRef = useRef<number | null>(null);
   const hoverOpenedNoteMenuRef = useRef(false);
   const [openFormatDropdown, setOpenFormatDropdown] =
@@ -9494,6 +9472,13 @@ export function TaskDetailsPanel({
       noteMenu.task.id === task.id,
   );
 
+  const clearNoteMenuOpenTimer = useCallback(() => {
+    if (noteMenuOpenTimerRef.current !== null) {
+      window.clearTimeout(noteMenuOpenTimerRef.current);
+      noteMenuOpenTimerRef.current = null;
+    }
+  }, []);
+
   const clearNoteMenuCloseTimer = useCallback(() => {
     if (noteMenuCloseTimerRef.current !== null) {
       window.clearTimeout(noteMenuCloseTimerRef.current);
@@ -9502,14 +9487,14 @@ export function TaskDetailsPanel({
   }, []);
 
   const closeNoteActionsMenu = useCallback(() => {
+    clearNoteMenuOpenTimer();
     clearNoteMenuCloseTimer();
     hoverOpenedNoteMenuRef.current = false;
     setNoteMenuView(null);
-    setNoteMenuPosition(null);
     setNoteMenuMoveQuery("");
     setNoteMenuLabelQuery("");
     setIsNoteMenuLabelSubmitting(false);
-  }, [clearNoteMenuCloseTimer]);
+  }, [clearNoteMenuCloseTimer, clearNoteMenuOpenTimer]);
 
   const openNoteActionsMenu = useCallback(
     (options?: { fromHover?: boolean }) => {
@@ -9522,7 +9507,6 @@ export function TaskDetailsPanel({
       );
       setNoteMenuMoveQuery("");
       setNoteMenuLabelQuery("");
-      setNoteMenuPosition(computeTaskDetailsNoteMenuPosition(button));
       setNoteMenuView("main");
       hoverOpenedNoteMenuRef.current = options?.fromHover === true;
     },
@@ -9531,10 +9515,17 @@ export function TaskDetailsPanel({
 
   const hoverOpenNoteActionsMenu = useCallback(() => {
     clearNoteMenuCloseTimer();
-    openNoteActionsMenu({ fromHover: true });
-  }, [clearNoteMenuCloseTimer, openNoteActionsMenu]);
+    if (noteMenuView !== null) return;
+
+    clearNoteMenuOpenTimer();
+    noteMenuOpenTimerRef.current = window.setTimeout(() => {
+      noteMenuOpenTimerRef.current = null;
+      openNoteActionsMenu({ fromHover: true });
+    }, NOTE_ACTIONS_MENU_HOVER_OPEN_MS);
+  }, [clearNoteMenuCloseTimer, clearNoteMenuOpenTimer, noteMenuView, openNoteActionsMenu]);
 
   const scheduleCloseNoteActionsMenu = useCallback(() => {
+    clearNoteMenuOpenTimer();
     clearNoteMenuCloseTimer();
     if (!hoverOpenedNoteMenuRef.current) return;
 
@@ -9543,12 +9534,13 @@ export function TaskDetailsPanel({
       if (!hoverOpenedNoteMenuRef.current) return;
       closeNoteActionsMenu();
     }, NOTE_ACTIONS_MENU_HOVER_CLOSE_MS);
-  }, [clearNoteMenuCloseTimer, closeNoteActionsMenu]);
+  }, [clearNoteMenuCloseTimer, clearNoteMenuOpenTimer, closeNoteActionsMenu]);
 
   const pinHoverOpenedNoteActionsMenu = useCallback(() => {
+    clearNoteMenuOpenTimer();
     clearNoteMenuCloseTimer();
     hoverOpenedNoteMenuRef.current = false;
-  }, [clearNoteMenuCloseTimer]);
+  }, [clearNoteMenuCloseTimer, clearNoteMenuOpenTimer]);
 
   const toggleNoteActionsMenu = useCallback(() => {
     const button = noteMenuButtonRef.current;
@@ -9654,26 +9646,6 @@ export function TaskDetailsPanel({
       document.removeEventListener("keydown", handleKeyDown, true);
     };
   }, [closeNoteActionsMenu, noteMenuView, showNoteActionsMenu]);
-
-  useEffect(() => {
-    if (!showNoteActionsMenu || noteMenuView === null) return;
-
-    function updateNoteMenuPosition() {
-      const button = noteMenuButtonRef.current;
-      if (!button) return;
-      setNoteMenuPosition(computeTaskDetailsNoteMenuPosition(button));
-    }
-
-    window.addEventListener("resize", updateNoteMenuPosition);
-    window.visualViewport?.addEventListener("resize", updateNoteMenuPosition);
-  return () => {
-      window.removeEventListener("resize", updateNoteMenuPosition);
-      window.visualViewport?.removeEventListener(
-        "resize",
-        updateNoteMenuPosition,
-      );
-    };
-  }, [noteMenuView, showNoteActionsMenu]);
 
   useEffect(() => {
     if (!noteMenu || noteMenuView === null) return;
@@ -10066,7 +10038,11 @@ export function TaskDetailsPanel({
           onSaveReminder={(optionId) => {
             if (!task) return;
             recordTaskScheduleUndoSnapshot();
-            taskReminderByIdRef.current.set(task.id, optionId);
+            if (optionId) {
+              taskReminderByIdRef.current.set(task.id, optionId);
+            } else {
+              taskReminderByIdRef.current.delete(task.id);
+            }
             setTaskReminderOptionId(optionId);
           }}
           onRecurrenceMenuOpenChange={(open) => {
@@ -10483,6 +10459,7 @@ export function TaskDetailsPanel({
                 </div>
                 {showNoteActionsMenu && noteMenu ? (
                   <div
+                    ref={noteMenuView ? noteMenuRef : null}
                     className="relative shrink-0"
                     onMouseEnter={hoverOpenNoteActionsMenu}
                     onMouseLeave={scheduleCloseNoteActionsMenu}
@@ -10493,12 +10470,72 @@ export function TaskDetailsPanel({
                       aria-label={`Open menu for ${noteMenu.task.name}`}
                       aria-haspopup="menu"
                       aria-expanded={noteMenuView !== null}
-                      title="More options"
                       onClick={toggleNoteActionsMenu}
                       className={`flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full text-[#8a8a8a] transition-colors hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
                     >
                       <PiDotsThreeBold className="size-[18px]" />
                     </button>
+                    {noteMenuView ? (
+                      <div
+                        className="absolute right-0 top-full z-[10080] mt-1"
+                        onMouseDownCapture={pinHoverOpenedNoteActionsMenu}
+                      >
+                        <TaskRowContextMenu
+                          task={noteMenu.task}
+                          view={noteMenuView}
+                          lists={noteMenu.lists}
+                          currentListId={noteMenu.currentListId}
+                          moveQuery={noteMenuMoveQuery}
+                          availableLabels={noteMenu.availableLabels}
+                          assignedLabelIds={noteMenuAssignedLabelIds}
+                          labelQuery={noteMenuLabelQuery}
+                          isLabelSubmitting={isNoteMenuLabelSubmitting}
+                          onMoveQueryChange={setNoteMenuMoveQuery}
+                          onLabelQueryChange={setNoteMenuLabelQuery}
+                          onToggleLabelSelection={handleNoteMenuToggleLabel}
+                          onCreateLabel={handleNoteMenuCreateLabel}
+                          onClose={closeNoteActionsMenu}
+                          onToggleTaskImportant={() => {}}
+                          onOpenLabelMenu={() => setNoteMenuView("label")}
+                          onOpenMoveMenu={() => setNoteMenuView("moveTo")}
+                          onMoveTaskToList={(targetListId) => {
+                            void noteMenu.onMoveTaskToList(targetListId);
+                            closeNoteActionsMenu();
+                          }}
+                          onSetTaskDueDate={() => {}}
+                          onClearTaskDueDate={() => {}}
+                          onOpenCustomDatePicker={() => {}}
+                          onSelectTaskPriority={(priority) => {
+                            void noteMenu.onSelectTaskPriority(priority);
+                            closeNoteActionsMenu();
+                          }}
+                          onClearTaskPriority={() => {
+                            void noteMenu.onClearTaskPriority();
+                            closeNoteActionsMenu();
+                          }}
+                          onConvertTaskToNote={() => {}}
+                          onAddSubtask={() => {}}
+                          onDuplicateTask={() => {
+                            void noteMenu.onDuplicateTask();
+                            closeNoteActionsMenu();
+                          }}
+                          onDeleteTask={() => {
+                            void noteMenu.onDeleteTask();
+                            closeNoteActionsMenu();
+                          }}
+                          hasDueDateActions={false}
+                          hasPriorityActions
+                          hasNoteActions={false}
+                          hasImportantActions={false}
+                          hasLabelActions
+                          hasMoveActions={noteMenu.hasMoveActions}
+                          hasSubtaskActions={false}
+                          hasDuplicateActions
+                          hasDeleteActions
+                          dateShortcutVariant="full"
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
               </div>
@@ -11311,78 +11348,6 @@ export function TaskDetailsPanel({
         onConfirm={confirmPendingImageDelete}
         onCancel={() => setImageDeleteConfirm(null)}
       />
-      {showNoteActionsMenu &&
-      noteMenu &&
-      noteMenuView &&
-      noteMenuPosition &&
-      typeof document !== "undefined"
-        ? createPortal(
-            <div
-              ref={noteMenuRef}
-              className="z-[10080]"
-              onMouseEnter={clearNoteMenuCloseTimer}
-              onMouseLeave={scheduleCloseNoteActionsMenu}
-              onMouseDownCapture={pinHoverOpenedNoteActionsMenu}
-            >
-              <TaskRowContextMenu
-                task={noteMenu.task}
-                view={noteMenuView}
-                lists={noteMenu.lists}
-                currentListId={noteMenu.currentListId}
-                moveQuery={noteMenuMoveQuery}
-                availableLabels={noteMenu.availableLabels}
-                assignedLabelIds={noteMenuAssignedLabelIds}
-                labelQuery={noteMenuLabelQuery}
-                isLabelSubmitting={isNoteMenuLabelSubmitting}
-                fixedPosition={noteMenuPosition}
-                onMoveQueryChange={setNoteMenuMoveQuery}
-                onLabelQueryChange={setNoteMenuLabelQuery}
-                onToggleLabelSelection={handleNoteMenuToggleLabel}
-                onCreateLabel={handleNoteMenuCreateLabel}
-                onClose={closeNoteActionsMenu}
-                onToggleTaskImportant={() => {}}
-                onOpenLabelMenu={() => setNoteMenuView("label")}
-                onOpenMoveMenu={() => setNoteMenuView("moveTo")}
-                onMoveTaskToList={(targetListId) => {
-                  void noteMenu.onMoveTaskToList(targetListId);
-                  closeNoteActionsMenu();
-                }}
-                onSetTaskDueDate={() => {}}
-                onClearTaskDueDate={() => {}}
-                onOpenCustomDatePicker={() => {}}
-                onSelectTaskPriority={(priority) => {
-                  void noteMenu.onSelectTaskPriority(priority);
-                  closeNoteActionsMenu();
-                }}
-                onClearTaskPriority={() => {
-                  void noteMenu.onClearTaskPriority();
-                  closeNoteActionsMenu();
-                }}
-                onConvertTaskToNote={() => {}}
-                onAddSubtask={() => {}}
-                onDuplicateTask={() => {
-                  void noteMenu.onDuplicateTask();
-                  closeNoteActionsMenu();
-                }}
-                onDeleteTask={() => {
-                  void noteMenu.onDeleteTask();
-                  closeNoteActionsMenu();
-                }}
-                hasDueDateActions={false}
-                hasPriorityActions
-                hasNoteActions={false}
-                hasImportantActions={false}
-                hasLabelActions
-                hasMoveActions={noteMenu.hasMoveActions}
-                hasSubtaskActions={false}
-                hasDuplicateActions
-                hasDeleteActions
-                dateShortcutVariant="full"
-              />
-            </div>,
-            document.body,
-          )
-        : null}
     </section>
   );
 }
