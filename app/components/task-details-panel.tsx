@@ -169,6 +169,7 @@ import {
 import { TaskDetailImageCropModal } from "./task-detail-image-crop-modal";
 import { TaskDetailImageAnnotateModal } from "./task-detail-image-annotate-modal";
 import { ConfirmModal } from "./confirm-modal";
+import { UndoButton } from "./undo-button";
 import { isCroppableImageSrc, type RenderedCrop } from "@/lib/image-crop";
 import {
   isAnnotatableImageSrc,
@@ -203,6 +204,7 @@ import {
   isDefaultDetailFontSize,
   pastedHtmlHasFormatting,
   removeDetailBackgroundColor,
+  removeDetailTextColor,
   sanitizePastedHtml,
   stripDefaultAppFontFamiliesInEditor,
   stripFormattingInSelection,
@@ -612,10 +614,10 @@ const TASK_DETAILS_BLOCK_MENU_ITEM_CLASS =
 const FORMAT_TOOLBAR_ROW_CLASS = "flex items-center gap-0.5 px-2 py-1";
 
 const FORMAT_TOOLBAR_TEXT_BUTTON_CLASS =
-  `flex size-8 cursor-pointer items-center justify-center rounded-[7px] text-[16px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800`;
+  `flex size-8 cursor-pointer items-center justify-center rounded-[7px] text-[16px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
 const FORMAT_TOOLBAR_ICON_BUTTON_CLASS =
-  `flex h-8 w-8 items-center justify-center rounded-lg ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer`;
+  `flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
 const MAX_TASK_SCHEDULE_UNDO_STACK = 20;
 /** Above `calendar-task-modal` overlay (`z-[10050]`). */
@@ -882,6 +884,7 @@ const AUTO_SAVE_DEBOUNCE_MS = 2000;
 const LARGE_CONTENT_AUTO_SAVE_DEBOUNCE_MS = 4000;
 const MIN_SAVE_INTERVAL_MS = 1500;
 const CLIPBOARD_SAVE_NOTICE_MS = 4000;
+const IMAGE_EDIT_TOAST_VISIBLE_MS = 7000;
 const HISTORY_DEBOUNCE_MS = 400;
 const LARGE_CONTENT_HISTORY_DEBOUNCE_MS = 1200;
 const HISTORY_LIMIT = 50;
@@ -1830,6 +1833,48 @@ function collapseEditorSelectionAtPoint(
   selection.removeAllRanges();
 }
 
+function rangeIntersectsFormatableTextOnLine(line: HTMLElement, range: Range) {
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (!node.textContent?.replace(/[\u200B\uFEFF]/g, "").trim()) {
+        return NodeFilter.FILTER_REJECT;
+      }
+
+      if (node.parentElement?.closest(".detail-image-wrapper")) {
+        return NodeFilter.FILTER_REJECT;
+      }
+
+      try {
+        if (!range.intersectsNode(node)) {
+          return NodeFilter.FILTER_REJECT;
+        }
+      } catch {
+        return NodeFilter.FILTER_REJECT;
+      }
+
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+
+  return walker.nextNode() !== null;
+}
+
+function isFormatableDetailLine(
+  editor: HTMLElement,
+  line: HTMLElement,
+  range?: Range | null,
+) {
+  if (isCodeLine(line) || isTitleLine(editor, line)) {
+    return false;
+  }
+
+  if (!line.querySelector(".detail-image-wrapper")) {
+    return true;
+  }
+
+  return Boolean(range && rangeIntersectsFormatableTextOnLine(line, range));
+}
+
 function resolveFormatMenuRange(
   editor: HTMLElement,
   savedRange: Range | null,
@@ -1888,11 +1933,8 @@ function rangeHasFormatableEditorContent(
     matchedLines = getSelectedBlockLinesInRange(editor, range);
   }
 
-  return matchedLines.some(
-    (line) =>
-      !isCodeLine(line) &&
-      !isTitleLine(editor, line) &&
-      !line.querySelector(".detail-image-wrapper"),
+  return matchedLines.some((line) =>
+    isFormatableDetailLine(editor, line, range),
   );
 }
 
@@ -2059,11 +2101,8 @@ function selectionHasActiveToolbarFormatting(editor: HTMLElement): boolean {
 }
 
 function rangeHasClearableFormatting(range: Range, editor: HTMLElement) {
-  const lines = getSelectedBlockLinesInRange(editor, range).filter(
-    (line) =>
-      !isCodeLine(line) &&
-      !isTitleLine(editor, line) &&
-      !line.querySelector(".detail-image-wrapper"),
+  const lines = getSelectedBlockLinesInRange(editor, range).filter((line) =>
+    isFormatableDetailLine(editor, line, range),
   );
 
   for (const line of lines) {
@@ -2414,9 +2453,7 @@ function getFormatableSelectedLines(editor: HTMLElement, range: Range) {
   return getLineElements(editor).filter(
     (line) =>
       range.intersectsNode(line) &&
-      !isTitleLine(editor, line) &&
-      !isCodeLine(line) &&
-      !line.querySelector(".detail-image-wrapper"),
+      isFormatableDetailLine(editor, line, range),
   );
 }
 
@@ -2826,6 +2863,8 @@ export function TaskDetailsPanel({
     wrapper: HTMLElement;
     src: string;
   } | null>(null);
+  const [imageEditToast, setImageEditToast] = useState<string | null>(null);
+  const imageEditToastTimerRef = useRef<number | null>(null);
   const [imageDeleteConfirm, setImageDeleteConfirm] = useState<{
     targets: Array<{ wrapper: HTMLElement; filename: string | null }>;
   } | null>(null);
@@ -5782,7 +5821,12 @@ export function TaskDetailsPanel({
       return;
     }
 
-    const changedFormatting = stripFormattingInSelection(editor, savedRange);
+    let changedFormatting = stripFormattingInSelection(editor, savedRange);
+    if (!changedFormatting) {
+      changedFormatting =
+        removeDetailBackgroundColor(editor, savedRange) ||
+        removeDetailTextColor(editor, savedRange);
+    }
 
     const selection = window.getSelection();
     if (
@@ -6228,6 +6272,42 @@ export function TaskDetailsPanel({
     if (historyIndexRef.current <= 0) return;
     restoreHistorySnapshot(historyIndexRef.current - 1);
   }, [restoreHistorySnapshot, undoTaskScheduleChange]);
+
+  const clearImageEditToastTimer = useCallback(() => {
+    if (imageEditToastTimerRef.current !== null) {
+      window.clearTimeout(imageEditToastTimerRef.current);
+      imageEditToastTimerRef.current = null;
+    }
+  }, []);
+
+  const dismissImageEditToast = useCallback(() => {
+    clearImageEditToastTimer();
+    setImageEditToast(null);
+  }, [clearImageEditToastTimer]);
+
+  const showImageEditToast = useCallback(
+    (message: string) => {
+      clearImageEditToastTimer();
+      setImageEditToast(message);
+      imageEditToastTimerRef.current = window.setTimeout(() => {
+        setImageEditToast(null);
+        imageEditToastTimerRef.current = null;
+      }, IMAGE_EDIT_TOAST_VISIBLE_MS);
+    },
+    [clearImageEditToastTimer],
+  );
+
+  useEffect(
+    () => () => {
+      clearImageEditToastTimer();
+    },
+    [clearImageEditToastTimer],
+  );
+
+  const handleImageEditToastUndo = useCallback(() => {
+    dismissImageEditToast();
+    handleUndo();
+  }, [dismissImageEditToast, handleUndo]);
 
   const handleRedo = useCallback(() => {
     if (historyIndexRef.current >= historyRef.current.length - 1) return;
@@ -8953,6 +9033,7 @@ export function TaskDetailsPanel({
     requestSave("flush");
     scheduleEditorHeightSync();
     updateLineControls();
+    showImageEditToast("Image cropped");
   }
 
   async function handleImageAnnotateApply(result: RenderedAnnotation) {
@@ -9007,6 +9088,7 @@ export function TaskDetailsPanel({
     requestSave("flush");
     scheduleEditorHeightSync();
     updateLineControls();
+    showImageEditToast("Image annotated");
   }
 
   function handleImageAnnotateRemoveApplied() {
@@ -10683,7 +10765,7 @@ export function TaskDetailsPanel({
               onKeyUp={handleEditorKeyUp}
               onMouseMove={handleEditorWrapperMouseMove}
               onScroll={handleEditorScroll}
-              className={`task-details-editor relative w-full resize-none rounded-xl pt-[8px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:cursor-pointer [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[26px] [&_.detail-line:first-child[data-line-type=h1]]:font-bold [&_.detail-line[data-line-type=h1]]:leading-[36px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:font-semibold [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:font-semibold [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_strike]:line-through [&_u]:underline ${
+              className={`task-details-editor relative w-full resize-none rounded-xl pt-[8px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:cursor-pointer [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[28px] [&_.detail-line:first-child[data-line-type=h1]]:font-bold [&_.detail-line[data-line-type=h1]]:leading-[38px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:font-semibold [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:font-semibold [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_strike]:line-through [&_u]:underline ${
                 isModalLayout
                   ? "z-[1] border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! h-[496px]! min-h-0 shrink-0 overflow-x-hidden overflow-y-auto"
                   : "task-details-editor--selection-layer z-[1] border-0! bg-transparent! shadow-none! min-h-[85vh] min-h-0 overflow-auto"
@@ -11184,9 +11266,10 @@ export function TaskDetailsPanel({
                     className={FORMAT_TOOLBAR_ICON_BUTTON_CLASS}
                     onMouseDown={(event) => {
                       event.preventDefault();
+                      captureFormatSelectionFromEditor();
                       clearFormatting();
                     }}
-                  >
+                    >
                     <LuRemoveFormatting
                       className={`text-[16px] ${FORMAT_TOOLBAR_ICON_COLOR}`}
                     />
@@ -11380,6 +11463,16 @@ export function TaskDetailsPanel({
           onRemoveAppliedText={handleImageAnnotateRemoveApplied}
         />
       ) : null}
+      <UndoButton
+        visible={imageEditToast !== null}
+        message={imageEditToast ?? ""}
+        ariaLabel={
+          imageEditToast
+            ? `Undo ${imageEditToast.toLowerCase()}`
+            : undefined
+        }
+        onUndo={handleImageEditToastUndo}
+      />
       <ConfirmModal
         open={imageDeleteConfirm !== null}
         title={

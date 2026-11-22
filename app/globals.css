@@ -372,9 +372,10 @@
   --panel-text-completed-tasks: #9f9fa9;
   --panel-text-task-item-divider: #f4f4f5;
   --panel-text-task-detail-background: #f8f8f9;
+  --panel-text-task-detail-fullscreen-frame-background: #f2f2f5;
   --panel-text-task-detail-textarea-background: #ffffff;
   --panel-text-task-detail-textarea-border: #e4e4e7;
-  --panel-text-task-detail-header-icon-hover-background: #ebebef;
+  --panel-text-task-detail-header-icon-hover-background: #f5f5f7;
   --panel-text-task-detail-header-icon-active-background: #f0f0f3;
   --task-details-selection-background: #eeeef7;
   --panel-text-task-modal-chrome-background: #f8f8fa;
@@ -536,7 +537,7 @@ body {
   isolation: isolate;
   border-top-left-radius: 12px;
   border-bottom-left-radius: 12px;
-  background-color: var(--panel-text-task-detail-background);
+  background-color: var(--panel-text-task-detail-fullscreen-frame-background);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -784,7 +785,7 @@ body {
   height: 15px;
   margin-right: 0.5rem;
   border: 1.5px solid #C7C9CA;
-  border-radius: 3px;
+  border-radius: 6px;
   vertical-align: -0.125em;
   cursor: pointer;
   box-sizing: border-box;

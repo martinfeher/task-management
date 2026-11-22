@@ -96,7 +96,7 @@ function LightboxImageControlButton({
 }
 
 const LIGHTBOX_GALLERY_NAV_BUTTON_CLASS =
-  "flex size-10 cursor-pointer items-center justify-center rounded-full border-0 bg-zinc-900/85 text-white backdrop-blur-[4px] shadow-[0_8px_24px_rgba(0,0,0,0.1)] transition-colors hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:opacity-30";
+  "flex size-10 cursor-pointer items-center justify-center rounded-full border-0 bg-[rgba(120,120,128,0.75)] text-white shadow-[0_8px_24px_rgba(0,0,0,0.1)] backdrop-blur-[4px] transition-[background-color,color] hover:bg-[rgba(120,120,128,0.88)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:bg-white/25 disabled:text-white/50 disabled:shadow-none disabled:backdrop-blur-[4px]";
 
 export function TaskDetailImageLightbox({
   src,
@@ -310,7 +310,7 @@ export function TaskDetailImageLightbox({
         <header className="shrink-0 px-6 pt-2 pb-2">
           <h2
             id="task-detail-image-lightbox-title"
-            className="w-fit max-w-[min(92vw,48rem)] rounded-[17px] bg-[#ffffff]/70 px-[16px] py-[6px] text-[14px] font-semibold leading-snug text-zinc-700 backdrop-blur-[4px] dark:bg-zinc-900/55 dark:text-zinc-100"
+            className="w-fit max-w-[min(92vw,48rem)] rounded-[17px] bg-[#ffffff]/15 px-[16px] py-[6px] text-[16px] font-semibold leading-snug text-zinc-700 backdrop-blur-[4px] dark:bg-zinc-900/15 dark:text-zinc-100"
             title={galleryTitle}
           >
             {galleryTitle}

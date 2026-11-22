@@ -37,6 +37,10 @@ import { BulletListIcon } from "./line-control-icons";
 import { DetailLineHeightControl } from "./detail-line-height-control";
 import type { DetailLineHeightOption } from "./detail-line-height";
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
+import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
+
+/** Shared hover surface for task-detail header + floating format controls. */
+const FORMAT_TOOLBAR_CONTROL_HOVER_CLASS = TASK_DETAILS_HEADER_ICON_HOVER_CLASS;
 
 const FORMAT_TOOLBAR_MENU_SCROLL_CLASS_PATTERN =
   /\b(?:overflow-(?:hidden|y-auto|x-hidden)|max-h-\[[^\]]+\]|max-h-\S+)\b/g;
@@ -73,6 +77,8 @@ export const FORMAT_TOOLBAR_ICON_COLOR = "text-zinc-600 dark:text-zinc-400";
 export const FORMAT_TOOLBAR_ICON_COLOR_MUTED = FORMAT_TOOLBAR_ICON_COLOR;
 const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_SIZE_CLASS = "size-[16px]";
 const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_COLOR = FORMAT_TOOLBAR_ICON_COLOR;
+const FORMAT_TOOLBAR_LINE_HEIGHT_VALUE_CLASS =
+  "text-[8px] leading-none tabular-nums";
 export const FORMAT_TOOLBAR_CHEVRON_COLOR = FORMAT_TOOLBAR_ICON_COLOR;
 export const FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR =
   "text-[#545457] dark:text-[#f5f5f6]";
@@ -80,7 +86,7 @@ export const FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR =
 const FORMAT_TOOLBAR_TEXT_COLOR_ICON_COLOR = FORMAT_TOOLBAR_ICON_COLOR;
 
 export const FORMAT_TOOLBAR_DROPDOWN_TRIGGER_CLASS =
-  `flex h-8 cursor-pointer items-center gap-0.5 rounded-lg px-2 text-sm ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800`;
+  `flex h-8 cursor-pointer items-center gap-0.5 rounded-lg px-2 text-sm ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
 
 const FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS = `format-toolbar-dropdown-menu ${FROSTED_POPOVER_SURFACE_CLASS}`;
 
@@ -103,7 +109,7 @@ const FORMAT_TOOLBAR_LIST_TYPE_MENU_ITEM_CLASS =
   "menu-item-hover-focus flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-sm text-[#696970] hover:bg-zinc-100 dark:text-zinc-50 dark:hover:bg-zinc-800";
 
 export const FORMAT_TOOLBAR_FONT_FAMILY_TRIGGER_CLASS =
-  `flex h-8 cursor-pointer items-center gap-0.5 rounded-lg px-1 text-[13px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800`;
+  `flex h-8 cursor-pointer items-center gap-0.5 rounded-lg px-1 text-[13px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
 
 export const FORMAT_TOOLBAR_FONT_FAMILY_ITEM_CLASS =
   "menu-item-hover-focus flex w-full items-center pl-[14px] pr-2 py-1.5 text-left text-[14px] text-[#48484a] hover:text-[#292929] hover:bg-zinc-100 dark:text-[#fbfbfb] dark:hover:bg-zinc-800 cursor-pointer";
@@ -114,7 +120,7 @@ export const FORMAT_TOOLBAR_FONT_SIZE_SELECTED_COLOR =
   "text-[#96afe5] dark:text-[#a3cefd]";
 
 export const FORMAT_TOOLBAR_FONT_SIZE_TRIGGER_CLASS =
-  `flex h-8 cursor-pointer items-center gap-0.5 rounded-lg px-2 ${FORMAT_TOOLBAR_FONT_SIZE_TEXT_CLASS} ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800`;
+  `flex h-8 cursor-pointer items-center gap-0.5 rounded-lg px-2 ${FORMAT_TOOLBAR_FONT_SIZE_TEXT_CLASS} ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
 
 const FORMAT_TOOLBAR_OVERFLOW_MENU_ICON_CLASS =
   `inline-flex h-[18px] w-[22px] shrink-0 items-center justify-center leading-none ${FORMAT_TOOLBAR_ICON_COLOR}`;
@@ -125,7 +131,7 @@ const FORMAT_TOOLBAR_OVERFLOW_MENU_CLASS =
   `${FORMAT_TOOLBAR_OVERFLOW_MENU_BASE_CLASS} overflow-hidden`;
 
 const FORMAT_TOOLBAR_OVERFLOW_MENU_TRIGGER_CLASS =
-  `flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800 ${FORMAT_TOOLBAR_ICON_COLOR}`;
+  `flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS} ${FORMAT_TOOLBAR_ICON_COLOR}`;
 
 const FORMAT_TOOLBAR_OVERFLOW_MENU_ITEM_CLASS =
   "menu-item-hover-focus flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-sm text-zinc-900 hover:bg-zinc-100 dark:text-zinc-50 dark:hover:bg-zinc-800";
@@ -248,13 +254,13 @@ const DETAIL_TYPOGRAPHY_PRESETS: DetailTypographyPreset[] = [
 const FORMAT_TOOLBAR_TYPOGRAPHY_MENU_CLASS = `${FORMAT_TOOLBAR_DROPDOWN_MENU_CLASS} w-[215px] min-w-[215px] hover:bg-white! p-1.5`;
 
 const FORMAT_TOOLBAR_TYPOGRAPHY_TRIGGER_CLASS =
-  `flex h-27px min-w-0 cursor-pointer items-center gap-0.5 rounded-full px-[6px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-none hover:bg-white! dark:hover:bg-zinc-700/80`;
+  `flex h-27px min-w-0 cursor-pointer items-center gap-0.5 rounded-full px-[6px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
 
 const FORMAT_HEADER_TYPOGRAPHY_TRIGGER_CLASS =
-  `flex h-[27px] min-w-[2rem] cursor-pointer items-center justify-center rounded-full px-2 ${FORMAT_TOOLBAR_ICON_COLOR} transition-none hover:bg-zinc-100/90 dark:hover:bg-zinc-700/80`;
+  `flex h-[27px] min-w-[2rem] cursor-pointer items-center justify-center rounded-full px-2 ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
 
 const FORMAT_TOOLBAR_TYPOGRAPHY_STEPPER_CLASS =
-  `menu-item-hover-focus flex size-[25px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-none! hover:bg-white! dark:hover:bg-zinc-700/80 ${FORMAT_TOOLBAR_ICON_COLOR}`;
+  `menu-item-hover-focus flex size-[25px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS} ${FORMAT_TOOLBAR_ICON_COLOR}`;
 
 function isTypographyPresetActive(
   preset: DetailTypographyPreset,
@@ -1761,6 +1767,12 @@ export function DetailFormatLineHeightDropdown({
             className={`${FORMAT_TOOLBAR_LINE_HEIGHT_ICON_SIZE_CLASS} ${FORMAT_TOOLBAR_LINE_HEIGHT_ICON_COLOR}`}
             aria-hidden="true"
           />
+          <span
+            className={`${FORMAT_TOOLBAR_LINE_HEIGHT_VALUE_CLASS} ${FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR}`}
+            aria-hidden="true"
+          >
+            {lineHeight}
+          </span>
           <LuChevronDown
             className={`size-3.5 shrink-0 ${FORMAT_TOOLBAR_CHEVRON_COLOR}`}
             aria-hidden="true"

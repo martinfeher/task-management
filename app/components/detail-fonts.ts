@@ -740,27 +740,51 @@ function resetDetailInlineTypographyInRange(
 function removeStylePropertyFromRange(
   range: Range,
   property: "fontFamily" | "fontSize" | "color",
-) {
+): boolean {
+  let changed = false;
+
   for (const element of collectElementsInRange(range)) {
+    if (shouldSkipFontNormalization(element)) continue;
+
     if (property === "fontFamily") {
+      const hadFamily =
+        element.style.fontFamily.trim() ||
+        (element.tagName === "FONT" && element.hasAttribute("face"));
+      if (!hadFamily) continue;
+
       element.style.removeProperty("font-family");
       if (element.tagName === "FONT") {
         element.removeAttribute("face");
       }
+      changed = true;
     } else if (property === "fontSize") {
+      const hadSize =
+        element.style.fontSize.trim() ||
+        (element.tagName === "FONT" && element.hasAttribute("size"));
+      if (!hadSize) continue;
+
       element.style.removeProperty("font-size");
       if (element.tagName === "FONT") {
         element.removeAttribute("size");
       }
+      changed = true;
     } else {
+      const hadColor =
+        element.style.color.trim() ||
+        (element.tagName === "FONT" && element.hasAttribute("color"));
+      if (!hadColor) continue;
+
       element.style.removeProperty("color");
       if (element.tagName === "FONT") {
         element.removeAttribute("color");
       }
+      changed = true;
     }
 
     cleanupStyledElement(element);
   }
+
+  return changed;
 }
 
 function isInlineFormattingElement(element: HTMLElement) {
@@ -831,13 +855,46 @@ export function stripFormattingInSelection(
   if (!selection || selection.rangeCount === 0) return false;
   if (!editor.contains(selection.anchorNode)) return false;
 
-  const range = selection.getRangeAt(0).cloneRange();
-  if (range.collapsed || !range.toString()) return false;
+  let range = selection.getRangeAt(0).cloneRange();
+  if (range.collapsed) return false;
+
+  const removedBackground = removeDetailBackgroundColor(editor, range.cloneRange());
+  let removedTextColor = false;
+
+  const selectionAfterBackgroundRemoval = window.getSelection();
+  if (
+    !selectionAfterBackgroundRemoval?.rangeCount ||
+    !selectionAfterBackgroundRemoval.anchorNode ||
+    !editor.contains(selectionAfterBackgroundRemoval.anchorNode)
+  ) {
+    return (
+      removedBackground ||
+      removeDetailTextColor(editor, savedRange ?? range)
+    );
+  }
+
+  range = selectionAfterBackgroundRemoval.getRangeAt(0).cloneRange();
+  removedTextColor = removeDetailTextColor(editor, range.cloneRange());
+
+  const selectionAfterTextColorRemoval = window.getSelection();
+  if (
+    selectionAfterTextColorRemoval?.rangeCount &&
+    selectionAfterTextColorRemoval.anchorNode &&
+    editor.contains(selectionAfterTextColorRemoval.anchorNode)
+  ) {
+    range = selectionAfterTextColorRemoval.getRangeAt(0).cloneRange();
+  }
+
+  const removedInlineColors = removedBackground || removedTextColor;
+
+  if (!range.toString()) {
+    return removedInlineColors;
+  }
 
   const lines = getSelectedBlockLinesInRange(editor, range).filter(
     (line) => !isCodeLine(line),
   );
-  if (lines.length === 0) return false;
+  if (lines.length === 0) return removedInlineColors;
 
   const lineHeightTargets = lines.filter(
     (line) =>
@@ -852,7 +909,9 @@ export function stripFormattingInSelection(
     }))
     .filter(({ range: lineRange }) => lineRange.toString().length > 0);
 
-  if (lineSelections.length === 0) return false;
+  if (lineSelections.length === 0) {
+    return removedInlineColors;
+  }
 
   const insertedNodes: Text[] = [];
 
@@ -893,14 +952,19 @@ export function stripFormattingInSelection(
         })();
 
   if (!nextRange) {
-    return clearedListTypes || resetLineHeight;
+    return removedInlineColors || clearedListTypes || resetLineHeight;
   }
 
   restoreSelectionRange(nextRange);
   const resetTypography = resetDetailInlineTypographyInRange(editor, nextRange);
 
   if (insertedNodes.length === 0) {
-    return clearedListTypes || resetLineHeight || resetTypography;
+    return (
+      removedInlineColors ||
+      clearedListTypes ||
+      resetLineHeight ||
+      resetTypography
+    );
   }
 
   return true;
@@ -1173,6 +1237,31 @@ export function applyDetailBackgroundColor(
   return applyStyleToSelection(editor, { backgroundColor: color }, range);
 }
 
+function getInlineBackgroundColor(element: HTMLElement) {
+  const inlineBg = element.style.backgroundColor.trim();
+  if (inlineBg) return inlineBg;
+
+  const styleAttr = element.getAttribute("style");
+  if (!styleAttr) return null;
+
+  const colorMatch = styleAttr.match(
+    /(?:^|;)\s*background-color:\s*([^;]+)/i,
+  );
+  if (colorMatch?.[1]?.trim()) {
+    return colorMatch[1].trim();
+  }
+
+  const shorthandMatch = styleAttr.match(/(?:^|;)\s*background:\s*([^;]+)/i);
+  const shorthand = shorthandMatch?.[1]?.trim();
+  if (!shorthand) return null;
+
+  if (/^(none|transparent|initial|inherit|unset)$/i.test(shorthand)) {
+    return null;
+  }
+
+  return shorthand;
+}
+
 export function removeDetailBackgroundColor(
   editor: HTMLElement,
   savedRange?: Range | null,
@@ -1192,18 +1281,30 @@ export function removeDetailBackgroundColor(
     editor.querySelectorAll<HTMLElement>("mark, span, font"),
   ).filter((element) => range.intersectsNode(element));
 
+  let changed = false;
+
   for (const element of elements) {
     if (shouldSkipFontNormalization(element)) continue;
 
     if (element.tagName === "MARK") {
       unwrapElement(element);
+      changed = true;
       continue;
     }
 
-    if (!element.style.backgroundColor) continue;
+    const background = getInlineBackgroundColor(element);
+    if (
+      !background ||
+      background === "transparent" ||
+      background === "rgba(0, 0, 0, 0)"
+    ) {
+      continue;
+    }
 
     element.style.removeProperty("background-color");
+    element.style.removeProperty("background");
     cleanupStyledElement(element);
+    changed = true;
   }
 
   try {
@@ -1215,7 +1316,36 @@ export function removeDetailBackgroundColor(
     restoreSelectionRange(range);
   }
 
-  return true;
+  return changed;
+}
+
+export function removeDetailTextColor(
+  editor: HTMLElement,
+  savedRange?: Range | null,
+) {
+  const range = resolveApplyRange(editor, savedRange);
+  if (!range) return false;
+
+  editor.focus();
+  restoreSelectionRange(range);
+
+  const startContainer = range.startContainer;
+  const startOffset = range.startOffset;
+  const endContainer = range.endContainer;
+  const endOffset = range.endOffset;
+
+  const changed = removeStylePropertyFromRange(range.cloneRange(), "color");
+
+  try {
+    const nextRange = document.createRange();
+    nextRange.setStart(startContainer, startOffset);
+    nextRange.setEnd(endContainer, endOffset);
+    restoreSelectionRange(nextRange);
+  } catch {
+    restoreSelectionRange(range);
+  }
+
+  return changed;
 }
 
 export function applyDetailTextColor(

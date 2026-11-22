@@ -316,7 +316,7 @@ export function CalendarAddTaskPopover({
               onChange={(event) => onNameChange(event.target.value)}
               placeholder="Task name"
               aria-label="Task name"
-              className="w-full shrink-0 border-0 bg-transparent py-2 text-[26px] font-bold leading-[36px] text-[#4B4B4B] outline-none placeholder:text-zinc-300 dark:text-[#F5F5F5] dark:placeholder:text-zinc-600 [font-family:var(--font-app),ui-sans-serif,system-ui,sans-serif]"
+              className="w-full shrink-0 border-0 bg-transparent py-2 text-[28px] font-bold leading-[38px] text-[#4B4B4B] outline-none placeholder:text-zinc-300 dark:text-[#F5F5F5] dark:placeholder:text-zinc-600 [font-family:var(--font-app),ui-sans-serif,system-ui,sans-serif]"
             />
 
             <textarea
