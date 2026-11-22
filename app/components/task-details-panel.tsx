@@ -11475,6 +11475,7 @@ export function TaskDetailsPanel({
       />
       <ConfirmModal
         open={imageDeleteConfirm !== null}
+        panelClassName="rounded-[15px]"
         title={
           imageDeleteConfirm && imageDeleteConfirm.targets.length > 1
             ? "Delete images"

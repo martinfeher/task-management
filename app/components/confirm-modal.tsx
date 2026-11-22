@@ -10,6 +10,7 @@ type ConfirmModalProps = {
   confirmLabel?: string;
   showConfirm?: boolean;
   overlayClassName?: string;
+  panelClassName?: string;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -21,6 +22,7 @@ export function ConfirmModal({
   confirmLabel = "Remove",
   showConfirm = true,
   overlayClassName = "z-50",
+  panelClassName = "rounded-lg",
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
@@ -60,7 +62,7 @@ export function ConfirmModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
-        className="w-full max-w-sm rounded-lg bg-white p-5 shadow-xl dark:bg-zinc-900 [&_button]:cursor-pointer"
+        className={`w-full max-w-sm bg-white p-5 shadow-xl dark:bg-zinc-900 [&_button]:cursor-pointer ${panelClassName}`}
       >
         <h2
           id="confirm-modal-title"
