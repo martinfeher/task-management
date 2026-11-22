@@ -25,6 +25,10 @@ export type CalendarTaskModalActions = {
     taskId: string,
     occurrenceDateKey: string,
   ) => void | Promise<void>;
+  onCompleteRecurringOccurrence?: (
+    taskId: string,
+    occurrenceDateKey: string,
+  ) => void | Promise<void>;
 };
 
 const CalendarTaskModalActionsContext =

@@ -36,7 +36,7 @@ type ListContextMenuProps = {
 
 const MENU_WIDTH = 176;
 const MENU_HEIGHT = 155;
-const LIST_CONTEXT_MENU_ROW_GAP = 4;
+const LIST_CONTEXT_MENU_ROW_GAP = 1;
 const LIST_CONTEXT_MENU_PADDING_TOP_PX = 6;
 const LIST_CONTEXT_MENU_ROW_HEIGHT_PX = 35;
 /** Edit, Rename, then Move to — vertical center of the Move to row (px from menu top). */

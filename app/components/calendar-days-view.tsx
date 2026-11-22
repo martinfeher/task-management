@@ -79,7 +79,10 @@ import {
 import { CalendarAllDayTaskPreview } from "./calendar-all-day-task-preview";
 import {
   CALENDAR_COLLAPSE_EARLY_END_HOUR,
+  CALENDAR_NEW_TASK_PREVIEW_CLASS,
   CALENDAR_TIME_SLOT_MINUTES,
+  getCalendarNewTaskPreviewHeight,
+  getCalendarNewTaskPreviewTop,
   getCalendarTaskPreviewHeight,
   getCalendarTimedTaskBlockHeight,
   getConsecutiveTimedTaskHeightAdjustments,
@@ -89,7 +92,6 @@ import {
 } from "@/lib/calendar-time-grid";
 import {
   getCalendarDesktopDisplayHours,
-  useCalendarDaysQuarterHourGridLines,
   useCalendarViewportHourHeight,
 } from "@/lib/use-calendar-viewport-hour-height";
 import { useCalendarTimedGridScrollSession } from "@/lib/use-calendar-timed-grid-scroll-session";
@@ -122,7 +124,7 @@ import {
 
 const GRID_HOUR_START = CALENDAR_COLLAPSE_EARLY_END_HOUR;
 const GRID_TOP_OFFSET_PX = 0;
-const SELECTED_DAY_COLUMN_CLASS = "bg-[#f7f7fb]";
+const SELECTED_DAY_COLUMN_CLASS = "bg-[#f8f8fb]";
 const SELECTED_DAY_ROW_BORDER_CLASS =
   "border-b border-zinc-200 dark:border-zinc-800";
 
@@ -326,6 +328,10 @@ export function CalendarMultiDayView({
   const [resizePreview, setResizePreview] =
     useState<CalendarTaskResizePreview | null>(null);
   const [resizingTaskId, setResizingTaskId] = useState<string | null>(null);
+  const [newTaskHoverSlot, setNewTaskHoverSlot] = useState<{
+    dateKey: string;
+    dueTimeMinutes: number;
+  } | null>(null);
   const { markTaskJustDropped, isTaskMaskedForDrop } =
     useCalendarTaskDropRevealMask();
   const dragStateRef = useRef<CalendarTaskDragState | null>(null);
@@ -369,7 +375,8 @@ export function CalendarMultiDayView({
     isTimedGridReady,
   );
   useCalendarTimedGridScrollSession(timeScrollRef, "days", isTimedGridReady);
-  const showQuarterHourGridLines = useCalendarDaysQuarterHourGridLines();
+  // Days view always shows 15-minute grid guides (matches new-task hover snap).
+  const showQuarterHourGridLines = true;
   const [nowLineTop, setNowLineTop] = useState<number | null>(null);
 
   function getMinutesFromGridY(y: number) {
@@ -391,6 +398,48 @@ export function CalendarMultiDayView({
     );
   }
 
+  const canCreateTimedTask = Boolean(onStartCalendarTask && lists.length > 0);
+
+  const clearNewTaskHoverSlot = useCallback(() => {
+    setNewTaskHoverSlot(null);
+  }, []);
+
+  function handleTimedGridMouseMove(
+    event: React.MouseEvent<HTMLDivElement>,
+    day: Date,
+  ) {
+    if (
+      !canCreateTimedTask ||
+      draggingTaskPreview !== null ||
+      resizingTaskId !== null ||
+      resizePreview !== null
+    ) {
+      clearNewTaskHoverSlot();
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const y = event.clientY - rect.top;
+    const dueTimeMinutes = getMinutesFromGridY(y);
+    const top = getTopForMinutes(dueTimeMinutes);
+    const gridBottom =
+      GRID_TOP_OFFSET_PX +
+      getCalendarDesktopDisplayHours().length * hourHeightPx;
+
+    if (top < GRID_TOP_OFFSET_PX || top > gridBottom) {
+      clearNewTaskHoverSlot();
+      return;
+    }
+
+    const dateKey = toDateKey(day);
+    setNewTaskHoverSlot((previous) =>
+      previous?.dateKey === dateKey &&
+      previous.dueTimeMinutes === dueTimeMinutes
+        ? previous
+        : { dateKey, dueTimeMinutes },
+    );
+  }
+
   useEffect(() => {
     const current = startOfDay(new Date());
     setToday(current);
@@ -406,6 +455,23 @@ export function CalendarMultiDayView({
     }, 60_000);
     return () => window.clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (
+      draggingTaskPreview !== null ||
+      resizingTaskId !== null ||
+      resizePreview !== null ||
+      dropTargetSlot !== null
+    ) {
+      clearNewTaskHoverSlot();
+    }
+  }, [
+    clearNewTaskHoverSlot,
+    draggingTaskPreview,
+    dropTargetSlot,
+    resizePreview,
+    resizingTaskId,
+  ]);
 
   const visibleDays = useMemo(
     () => (rangeStart ? getVisibleDays(rangeStart, dayCount) : []),
@@ -544,7 +610,6 @@ export function CalendarMultiDayView({
       return;
     }
 
-    handleDaySelect(day);
     closeTaskModal();
 
     if (!onStartCalendarTask || lists.length === 0) return;
@@ -562,8 +627,8 @@ export function CalendarMultiDayView({
     }
 
     event.stopPropagation();
-    handleDaySelect(day);
     closeTaskModal();
+    clearNewTaskHoverSlot();
 
     if (!onStartCalendarTask || lists.length === 0) return;
 
@@ -1130,11 +1195,13 @@ export function CalendarMultiDayView({
                           )
                   }`}
                   onClick={(event) => handleTimeGridClick(event, day)}
+                  onMouseMove={(event) => handleTimedGridMouseMove(event, day)}
+                  onMouseLeave={clearNewTaskHoverSlot}
                 >
                   {hours.map((hour) => (
                     <div
                       key={hour}
-                      className="relative border-b border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900/40"
+                      className="relative border-b border-zinc-200 dark:border-zinc-800"
                       style={{ height: hourHeightPx }}
                     >
                       {showQuarterHourGridLines ? (
@@ -1146,6 +1213,20 @@ export function CalendarMultiDayView({
                       ) : null}
                     </div>
                   ))}
+
+                  {canCreateTimedTask &&
+                  newTaskHoverSlot?.dateKey === dateKey ? (
+                    <div
+                      aria-hidden="true"
+                      className={CALENDAR_NEW_TASK_PREVIEW_CLASS}
+                      style={{
+                        top: getCalendarNewTaskPreviewTop(
+                          getTopForMinutes(newTaskHoverSlot.dueTimeMinutes),
+                        ),
+                        height: getCalendarNewTaskPreviewHeight(hourHeightPx),
+                      }}
+                    />
+                  ) : null}
 
                   {(() => {
                     const consecutiveTimedTaskHeightAdjustments =

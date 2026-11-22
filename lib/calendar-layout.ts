@@ -309,7 +309,7 @@ export function getCalendarMonthDayColumnDividerClass(
     : "";
 }
 
-export const CALENDAR_MONTH_SELECTED_CELL_CLASS = "bg-[#f3f3f6]";
+export const CALENDAR_MONTH_SELECTED_CELL_CLASS = "bg-[#f6f6f9]";
 
 export const CALENDAR_HOUR_COLUMN_DIVIDER_CLASS =
   "border-r border-zinc-200 dark:border-zinc-800";

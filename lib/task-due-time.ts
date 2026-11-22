@@ -136,6 +136,33 @@ export function formatDueTimeLabel(minutes: number | null) {
   return `${hours12}:${String(mins).padStart(2, "0")} ${period}`;
 }
 
+export function formatDueTimeRange(
+  dueTimeMinutes: number | null,
+  dueDurationMinutes: number | null,
+) {
+  const start = formatDueTimeLabel(dueTimeMinutes);
+  if (!start) return null;
+
+  const duration = normalizeDueDurationMinutes(dueDurationMinutes);
+  if (!duration) return start;
+
+  const startMinutes = normalizeDueTimeMinutes(dueTimeMinutes);
+  if (startMinutes === null) return start;
+
+  const end = formatDueTimeLabel(startMinutes + duration);
+  if (!end) return start;
+
+  const startPeriod = start.match(/ (AM|PM)$/)?.[1];
+  const endPeriod = end.match(/ (AM|PM)$/)?.[1];
+  const startWithoutPeriod = start.replace(/ (AM|PM)$/, "");
+
+  if (startPeriod && startPeriod === endPeriod) {
+    return `${startWithoutPeriod} – ${end}`;
+  }
+
+  return `${start} – ${end}`;
+}
+
 export function formatDurationLabel(minutes: number | null) {
   if (minutes === null) return "No duration";
 

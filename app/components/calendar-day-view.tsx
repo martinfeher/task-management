@@ -989,6 +989,7 @@ export function CalendarDayView({
                         });
                       }}
                       toDateKey={toDateKey}
+                      showInlineDetailsPreview
                     />
                   </Fragment>
                 );

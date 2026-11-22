@@ -60,11 +60,14 @@ export function getConsecutiveTimedTaskHeightAdjustments(
   return heightDeltaById;
 }
 
+/** Default timed block floor: vertical padding (5px×2) + one 16px title line. */
+export const CALENDAR_TIMED_TASK_MIN_BLOCK_HEIGHT_PX = 26;
+
 export function getCalendarTimedTaskBlockHeight(
   durationMinutes: number,
   hourHeightPx: number,
   heightAdjustmentPx = 0,
-  minHeightPx = 24,
+  minHeightPx = CALENDAR_TIMED_TASK_MIN_BLOCK_HEIGHT_PX,
 ) {
   return Math.max(
     minHeightPx,
@@ -73,7 +76,7 @@ export function getCalendarTimedTaskBlockHeight(
 }
 
 export const CALENDAR_NEW_TASK_PREVIEW_CLASS =
-  `pointer-events-none absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 flex items-center overflow-hidden rounded border border-[#aaaaaa] bg-[#aaaaaa] px-1.5 text-left leading-none ${CALENDAR_TASK_TITLE_TEXT_CLASS} ${CALENDAR_TASK_FONT_CLASS}`;
+  `pointer-events-none absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 flex items-center overflow-hidden rounded border border-[#f3f3f6] bg-[#f3f3f6] px-1.5 text-left leading-none ${CALENDAR_TASK_TITLE_TEXT_CLASS} ${CALENDAR_TASK_FONT_CLASS}`;
 
 export const CALENDAR_NEW_TASK_MARKER_LINE_CLASS = "relative h-px bg-[#aaaaaa]";
 

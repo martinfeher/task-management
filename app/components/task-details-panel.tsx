@@ -56,6 +56,7 @@ import {
 import { formatShortDayMonthYear } from "@/lib/date-format";
 import {
   formatDueTimeLabel,
+  formatDueTimeRange,
   formatDurationLabel,
   normalizeDueTimeZone,
   type TaskDueTime,
@@ -169,6 +170,7 @@ import {
 import { TaskDetailImageCropModal } from "./task-detail-image-crop-modal";
 import { TaskDetailImageAnnotateModal } from "./task-detail-image-annotate-modal";
 import { ConfirmModal } from "./confirm-modal";
+import { CalendarRecurrenceScopePopover } from "./calendar-recurrence-scope-popover";
 import { UndoButton } from "./undo-button";
 import { isCroppableImageSrc, type RenderedCrop } from "@/lib/image-crop";
 import {
@@ -376,6 +378,11 @@ type TaskDetailsPanelProps = {
   onToggleTask?: (taskId: string) => void;
   /** Modal header only: save, mark complete, and close without affecting subtask toggles. */
   onMarkTaskComplete?: (taskId: string) => void | Promise<void>;
+  recurrenceOccurrenceDateKey?: string | null;
+  onCompleteRecurringOccurrence?: (
+    taskId: string,
+    occurrenceDateKey: string,
+  ) => void | Promise<void>;
   subtasks?: TaskDetailsSubtask[];
   canManageSubtasks?: boolean;
   onAddSubtask?: (
@@ -399,6 +406,10 @@ type TaskDetailsPanelProps = {
     disabled?: boolean;
   } | null;
   hideModalFormatToggle?: boolean;
+  /** Recurring calendar side popup: hide bold, italic, checklist, and font family in the modal header. */
+  hideModalHeaderInlineFormatting?: boolean;
+  /** Recurring calendar side popup: compact layout so the footer pins to the modal bottom. */
+  isRecurringCalendarModal?: boolean;
   modalTaskNavigation?: {
     canGoPrevious: boolean;
     canGoNext: boolean;
@@ -2780,6 +2791,8 @@ export function TaskDetailsPanel({
   onDueDateUpdated,
   onToggleTask,
   onMarkTaskComplete,
+  recurrenceOccurrenceDateKey = null,
+  onCompleteRecurringOccurrence,
   subtasks = [],
   canManageSubtasks = false,
   onAddSubtask,
@@ -2793,6 +2806,8 @@ export function TaskDetailsPanel({
   modalFooterConfig = null,
   modalCreateAction = null,
   hideModalFormatToggle = false,
+  hideModalHeaderInlineFormatting = false,
+  isRecurringCalendarModal = false,
   modalTaskNavigation = null,
   onClose,
   onExpandFromModal,
@@ -2946,6 +2961,9 @@ export function TaskDetailsPanel({
     useState(false);
   const [showHeaderTypographyFormatting, setShowHeaderTypographyFormatting] =
     useState(true);
+  const [recurringCompleteScopeOpen, setRecurringCompleteScopeOpen] =
+    useState(false);
+  const markCompleteScopeAnchorRef = useRef<HTMLButtonElement>(null);
   const [recentFormatColors, setRecentFormatColors] = useState<RecentFormatColor[]>(
     () => readRecentFormatColors(),
   );
@@ -4192,17 +4210,21 @@ export function TaskDetailsPanel({
       if (isModalLayout) {
         const wrapper = editorWrapperRef.current;
         const wrapperHeight = wrapper?.clientHeight ?? 0;
+        const dialog = panel?.closest<HTMLElement>(".calendar-task-modal");
+        const isRecurringPopupLayout =
+          isRecurringCalendarModal ||
+          (dialog?.classList.contains("calendar-task-modal--recurring-popup") ??
+            false);
 
         if (wrapperHeight > 0) {
           nextHeight = Math.min(
-            Math.max(wrapperHeight, TASK_DETAILS_EDITOR_MODAL_MIN_HEIGHT_PX),
+            isRecurringPopupLayout
+              ? wrapperHeight
+              : Math.max(wrapperHeight, TASK_DETAILS_EDITOR_MODAL_MIN_HEIGHT_PX),
             maxHeight,
           );
         } else {
-          const dialog = panel?.closest<HTMLElement>(".calendar-task-modal");
-          const isRecurringPopup = dialog?.classList.contains(
-            "calendar-task-modal--recurring-popup",
-          );
+          const isRecurringPopup = isRecurringPopupLayout;
           const modalHeight =
             dialog?.getBoundingClientRect().height ??
             (isRecurringPopup
@@ -4238,7 +4260,7 @@ export function TaskDetailsPanel({
       }
 
     },
-    [isModalLayout, task],
+    [isModalLayout, isRecurringCalendarModal, task],
   );
 
   const syncEditorSelectionHighlights = useCallback(() => {
@@ -9582,7 +9604,9 @@ export function TaskDetailsPanel({
   }
 
   const dueDateLabel = task ? formatDueDateLabel(task.dueDate) : null;
-  const dueTimeLabel = task ? formatDueTimeLabel(task.dueTimeMinutes) : null;
+  const dueTimeLabel = task
+    ? formatDueTimeRange(task.dueTimeMinutes, task.dueDurationMinutes)
+    : null;
   const showModalMarkComplete =
     isModalLayout &&
     Boolean(
@@ -9889,7 +9913,9 @@ export function TaskDetailsPanel({
   }
 
   function renderHeaderQuickFormatButtons() {
-    if (!task || !showHeaderTypographyFormatting) return null;
+    if (!task || !showHeaderTypographyFormatting || hideModalHeaderInlineFormatting) {
+      return null;
+    }
 
     return (
       <div
@@ -9941,21 +9967,60 @@ export function TaskDetailsPanel({
     );
   }
 
+  const hasRecurringCompleteScope = Boolean(
+    task &&
+      recurrenceOccurrenceDateKey &&
+      onCompleteRecurringOccurrence &&
+      onMarkTaskComplete &&
+      parseRecurrenceRule(task.recurrenceRule),
+  );
+
+  function handleModalMarkCompleteClick() {
+    if (!task) return;
+
+    if (hasRecurringCompleteScope) {
+      setRecurringCompleteScopeOpen(true);
+      return;
+    }
+
+    if (onMarkTaskComplete) {
+      void onMarkTaskComplete(task.id);
+      return;
+    }
+    onToggleTask?.(task.id);
+  }
+
+  function handleCompleteRecurringOccurrence() {
+    setRecurringCompleteScopeOpen(false);
+    if (
+      !task ||
+      !recurrenceOccurrenceDateKey ||
+      !onCompleteRecurringOccurrence
+    ) {
+      return;
+    }
+    void Promise.resolve(
+      onCompleteRecurringOccurrence(task.id, recurrenceOccurrenceDateKey),
+    );
+  }
+
+  function handleCompleteAllFollowingRecurringTasks() {
+    setRecurringCompleteScopeOpen(false);
+    if (!task || !onMarkTaskComplete) return;
+    void onMarkTaskComplete(task.id);
+  }
+
   function renderModalHeaderActions() {
     if (!isModalLayout || !task) return null;
 
     return (
+      <>
       <div className="absolute right-2 top-2 z-20 flex items-center gap-1">
         {showModalMarkComplete ? (
           <button
+            ref={markCompleteScopeAnchorRef}
             type="button"
-            onClick={() => {
-              if (onMarkTaskComplete) {
-                void onMarkTaskComplete(task.id);
-                return;
-              }
-              onToggleTask?.(task.id);
-            }}
+            onClick={handleModalMarkCompleteClick}
             className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[#e6e9ec] bg-white py-[5px] pl-2 pr-[9px] text-[12px] font-normal text-[#454545] transition-colors hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
           >
             <LuCheck className="size-3.5 shrink-0 text-[#79cf79]" />
@@ -10123,6 +10188,18 @@ export function TaskDetailsPanel({
           ) : null}
         </div>
       </div>
+      <CalendarRecurrenceScopePopover
+        open={recurringCompleteScopeOpen}
+        anchorRef={markCompleteScopeAnchorRef}
+        preferSide="left"
+        title="Complete repeating task"
+        primaryLabel="Complete this occurrence"
+        secondaryLabel="Complete all following tasks"
+        onPrimary={handleCompleteRecurringOccurrence}
+        onSecondary={handleCompleteAllFollowingRecurringTasks}
+        onDismiss={() => setRecurringCompleteScopeOpen(false)}
+      />
+      </>
     );
   }
 
@@ -10277,7 +10354,9 @@ export function TaskDetailsPanel({
                       onClick={handleDateButtonClick}
                       className={`flex cursor-pointer shadow-[0_7px_17px_rgba(0,0,0,0.06)] gap-[2px] rounded-full bg-[#ebf1f7] pl-3.5 pr-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-600 transition-colors hover:bg-[#e0e2e5] dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 ${
                         isModalLayout
-                          ? "h-[33px] items-center"
+                          ? dueDateLabel && dueTimeLabel
+                            ? "min-h-[40px] items-start py-1.5"
+                            : "h-[33px] items-center"
                           : dueDateLabel && dueTimeLabel
                             ? "items-start py-[7px]"
                             : dueDateLabel
@@ -10289,8 +10368,14 @@ export function TaskDetailsPanel({
                         className={
                           dueDateLabel
                             ? `shrink-0 text-[11.5px] ${
-                                dueTimeLabel ? "mb-[9px]" : ""
-                              } ${isModalLayout ? "leading-none" : "leading-[13px]"}`
+                                dueTimeLabel && !isModalLayout ? "mb-[9px]" : ""
+                              } ${
+                                isModalLayout
+                                  ? dueTimeLabel
+                                    ? "pt-px leading-[12px]"
+                                    : "leading-none"
+                                  : "leading-[13px]"
+                              }`
                             : undefined
                         }
                       >
@@ -10299,10 +10384,10 @@ export function TaskDetailsPanel({
 
                       {dueDateLabel ? (
                         <div
-                          className={`relative ml-px flex flex-col normal-case tracking-normal ${
+                          className={`relative ml-px flex min-w-0 flex-col normal-case tracking-normal ${
                             dueTimeLabel
                               ? isModalLayout
-                                ? "h-[17px] items-end justify-center"
+                                ? "items-end gap-0.5"
                                 : "mb-0 h-[17px] items-end"
                               : "items-center justify-center"
                           }`}
@@ -10325,9 +10410,10 @@ export function TaskDetailsPanel({
                             <div
                               className={
                                 isModalLayout
-                                  ? "font-normal text-[#9f9f9f] text-[7.5px] leading-[7.5px] pt-[2px]!"
-                                  : "absolute -bottom-[6.5px] right-[2px] font-normal text-[#9f9f9f] text-[8px] leading-tight border border-[#e6e6e6]"
+                                  ? "block max-w-[min(128px,34vw)] truncate text-right font-normal text-[#9f9f9f] text-[8.5px] leading-[10px] whitespace-nowrap dark:text-zinc-400"
+                                  : "absolute -bottom-[6.5px] right-[2px] max-w-[96px] truncate font-normal whitespace-nowrap text-[#9f9f9f] text-[8px] leading-tight"
                               }
+                              title={dueTimeLabel}
                             >
                               {dueTimeLabel}
                             </div>
@@ -10420,7 +10506,8 @@ export function TaskDetailsPanel({
                   </span>
               </div>
                 {renderHeaderQuickFormatButtons()}
-                {showHeaderTypographyFormatting ? (
+                {showHeaderTypographyFormatting &&
+                !hideModalHeaderInlineFormatting ? (
                   <>
                     <span className="text-[#cacaca] px-1" aria-hidden="true">
                       |
@@ -10770,7 +10857,9 @@ export function TaskDetailsPanel({
               onScroll={handleEditorScroll}
               className={`task-details-editor relative w-full resize-none rounded-xl pt-[8px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:cursor-pointer [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[28px] [&_.detail-line:first-child[data-line-type=h1]]:font-bold [&_.detail-line[data-line-type=h1]]:leading-[38px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:font-semibold [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:font-semibold [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_strike]:line-through [&_u]:underline ${
                 isModalLayout
-                  ? "z-[1] border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! h-[496px]! min-h-0 shrink-0 overflow-x-hidden overflow-y-auto"
+                  ? isRecurringCalendarModal
+                    ? "task-details-editor--recurring-modal z-[1] min-h-0 flex-1 border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! overflow-x-hidden overflow-y-auto"
+                    : "z-[1] border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! h-[496px]! min-h-0 shrink-0 overflow-x-hidden overflow-y-auto"
                   : "task-details-editor--selection-layer z-[1] border-0! bg-transparent! shadow-none! min-h-[85vh] min-h-0 overflow-auto"
               }`}
             />

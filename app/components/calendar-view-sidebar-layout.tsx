@@ -180,7 +180,7 @@ function getCalendarSidebarTaskRowClassName({
   isHighlightedFromCalendar: boolean;
 }) {
   if (isActiveInModal || isSelected) {
-    return "bg-[#f3f3f6] dark:bg-zinc-900";
+    return "bg-[#f5f5f9] dark:bg-zinc-900";
   }
 
   if (isHighlightedFromCalendar) {

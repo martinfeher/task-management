@@ -2392,6 +2392,11 @@ body {
   transform: none;
 }
 
+.calendar-task-title--single-line.calendar-task-title--compact {
+  overflow: visible;
+  text-overflow: clip;
+}
+
 .calendar-panel
   .calendar-task-row--single-line
   .calendar-task-checkbox
@@ -2431,13 +2436,13 @@ body {
   background: #ffffff !important;
 }
 
-/* Calendar task sidebar: keep checkbox fill white on row hover/selection. */
-.calendar-sidebar-task-checkbox .checkbox__label::before {
+/* Calendar task sidebar: white circle fill (beats .calendar-panel #efefef). */
+.calendar-panel .calendar-sidebar-task-checkbox .checkbox__label::before {
   background: #ffffff !important;
 }
 
-.calendar-sidebar-task-checkbox .checkbox:hover .checkbox__label::before,
-.calendar-sidebar-task-checkbox .checkbox:active .checkbox__label::before {
+.calendar-panel .calendar-sidebar-task-checkbox .checkbox:hover .checkbox__label::before,
+.calendar-panel .calendar-sidebar-task-checkbox .checkbox:active .checkbox__label::before {
   background: #ffffff !important;
 }
 
@@ -2541,7 +2546,19 @@ body {
   min-height: 0;
 }
 
+.calendar-task-modal--recurring-popup [data-task-details-content] {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.calendar-task-modal--recurring-popup .task-details-editor--recurring-modal {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto !important;
+}
+
 .calendar-task-modal--recurring-popup footer {
+  margin-top: auto;
   flex-shrink: 0;
   border-top: 1px solid rgb(235 235 235);
 }
@@ -2643,7 +2660,7 @@ body {
 
 .calendar-task-hover-preview {
   border-radius: var(--calendar-task-hover-preview-radius, 15px);
-  border: 1px solid rgb(235 235 235);
+  border: 1px solid #f0f0f3;
   box-shadow: var(--calendar-task-hover-preview-shadow);
   animation: calendar-task-preview-in 160ms ease-out;
   background-color: rgb(255 255 255 / 0.8);

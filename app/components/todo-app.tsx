@@ -20,6 +20,7 @@ import {
   createTodoList,
   deleteListFolder,
   deleteTask as deleteTaskInDb,
+  restoreArchivedTask,
   type ArchivedTaskItem,
   deleteLabel as deleteLabelInDb,
   deleteTodoList,
@@ -249,6 +250,12 @@ type PendingRecurrenceUndo = {
   message: string;
 };
 
+type PendingDeleteUndo = {
+  taskId: string;
+  listId: string;
+  taskName: string;
+};
+
 type ListTasksSnapshot = {
   listId: string;
   tasks: Task[];
@@ -325,6 +332,7 @@ function withPinnedDefaults(tasksByList: Record<string, Task[]>) {
 
 const UNDO_VISIBLE_MS = 7000;
 const COMPLETION_UNDO_VISIBLE_MS = 6000;
+const DELETE_UNDO_VISIBLE_MS = 6000;
 const CHECKBOX_COMPLETE_ANIMATION_MS = 280;
 const COMPLETION_TEXT_REMOVE_EARLY_MS = 1500;
 const COMPLETION_REMOVE_MS = Math.max(
@@ -890,6 +898,8 @@ export function TodoApp({
   const [pendingUndo, setPendingUndo] = useState<PendingUndo | null>(null);
   const [pendingRecurrenceUndo, setPendingRecurrenceUndo] =
     useState<PendingRecurrenceUndo | null>(null);
+  const [pendingDeleteUndo, setPendingDeleteUndo] =
+    useState<PendingDeleteUndo | null>(null);
   const [completingTasks, setCompletingTasks] = useState<{
     ids: Set<string>;
     withoutBackgroundIds: Set<string>;
@@ -903,10 +913,13 @@ export function TodoApp({
   );
   const undoTimerRef = useRef<number | null>(null);
   const recurrenceUndoTimerRef = useRef<number | null>(null);
+  const deleteUndoTimerRef = useRef<number | null>(null);
   const pendingUndoRef = useRef<PendingUndo | null>(null);
   const pendingRecurrenceUndoRef = useRef<PendingRecurrenceUndo | null>(null);
+  const pendingDeleteUndoRef = useRef<PendingDeleteUndo | null>(null);
   pendingUndoRef.current = pendingUndo;
   pendingRecurrenceUndoRef.current = pendingRecurrenceUndo;
+  pendingDeleteUndoRef.current = pendingDeleteUndo;
   const reorderUndoStackRef = useRef<ListTasksSnapshot[]>([]);
   const reorderRedoStackRef = useRef<ListTasksSnapshot[]>([]);
   const lastAltPressAtRef = useRef(0);
@@ -1511,10 +1524,22 @@ export function TodoApp({
     }
   }, []);
 
+  const clearDeleteUndoTimer = useCallback(() => {
+    if (deleteUndoTimerRef.current !== null) {
+      window.clearTimeout(deleteUndoTimerRef.current);
+      deleteUndoTimerRef.current = null;
+    }
+  }, []);
+
   const dismissRecurrenceUndo = useCallback(() => {
     clearRecurrenceUndoTimer();
     setPendingRecurrenceUndo(null);
   }, [clearRecurrenceUndoTimer]);
+
+  const dismissDeleteUndo = useCallback(() => {
+    clearDeleteUndoTimer();
+    setPendingDeleteUndo(null);
+  }, [clearDeleteUndoTimer]);
 
   const dismissUndo = useCallback(() => {
     clearUndoTimer();
@@ -1525,6 +1550,7 @@ export function TodoApp({
     (undo: PendingRecurrenceUndo) => {
       clearRecurrenceUndoTimer();
       dismissUndo();
+      dismissDeleteUndo();
       setPendingRecurrenceUndo(undo);
 
       recurrenceUndoTimerRef.current = window.setTimeout(() => {
@@ -1532,13 +1558,29 @@ export function TodoApp({
         recurrenceUndoTimerRef.current = null;
       }, UNDO_VISIBLE_MS);
     },
-    [clearRecurrenceUndoTimer, dismissUndo],
+    [clearRecurrenceUndoTimer, dismissDeleteUndo, dismissUndo],
+  );
+
+  const scheduleDeleteUndo = useCallback(
+    (undo: PendingDeleteUndo) => {
+      clearDeleteUndoTimer();
+      dismissUndo();
+      dismissRecurrenceUndo();
+      setPendingDeleteUndo(undo);
+
+      deleteUndoTimerRef.current = window.setTimeout(() => {
+        setPendingDeleteUndo(null);
+        deleteUndoTimerRef.current = null;
+      }, DELETE_UNDO_VISIBLE_MS);
+    },
+    [clearDeleteUndoTimer, dismissRecurrenceUndo, dismissUndo],
   );
 
   const scheduleUndo = useCallback(
     (undo: PendingUndo, visibleMs: number = COMPLETION_UNDO_VISIBLE_MS) => {
       clearUndoTimer();
       dismissRecurrenceUndo();
+      dismissDeleteUndo();
       setPendingUndo(undo);
 
       undoTimerRef.current = window.setTimeout(() => {
@@ -1546,7 +1588,7 @@ export function TodoApp({
         undoTimerRef.current = null;
       }, visibleMs);
     },
-    [clearUndoTimer, dismissRecurrenceUndo],
+    [clearUndoTimer, dismissDeleteUndo, dismissRecurrenceUndo],
   );
 
   const applyListSnapshot = useCallback(async (snapshot: ListTasksSnapshot) => {
@@ -1621,11 +1663,12 @@ export function TodoApp({
     return () => {
       clearUndoTimer();
       clearRecurrenceUndoTimer();
+      clearDeleteUndoTimer();
       for (const timer of Object.values(completionTimerRef.current)) {
         window.clearTimeout(timer);
       }
     };
-  }, [clearRecurrenceUndoTimer, clearUndoTimer]);
+  }, [clearDeleteUndoTimer, clearRecurrenceUndoTimer, clearUndoTimer]);
 
   const clearCompletionTimer = useCallback((taskId: string) => {
     const timer = completionTimerRef.current[taskId];
@@ -3532,6 +3575,22 @@ export function TodoApp({
     });
   }
 
+  async function skipRecurringOccurrence(
+    taskId: string,
+    occurrenceDateKey: string,
+  ) {
+    const task = Object.values(tasksByListRef.current)
+      .flat()
+      .find((item) => item.id === taskId);
+    if (!task) return;
+
+    const rule = parseRecurrenceRule(task.recurrenceRule);
+    if (!rule) return;
+
+    const nextRule = addExcludedRecurrenceDateKey(rule, occurrenceDateKey);
+    await setTaskRecurrence(taskId, nextRule);
+  }
+
   async function deleteRecurringOccurrence(
     taskId: string,
     occurrenceDateKey: string,
@@ -3547,8 +3606,14 @@ export function TodoApp({
       return;
     }
 
-    const nextRule = addExcludedRecurrenceDateKey(rule, occurrenceDateKey);
-    await setTaskRecurrence(taskId, nextRule);
+    await skipRecurringOccurrence(taskId, occurrenceDateKey);
+  }
+
+  async function completeRecurringOccurrence(
+    taskId: string,
+    occurrenceDateKey: string,
+  ) {
+    await skipRecurringOccurrence(taskId, occurrenceDateKey);
   }
 
   async function applyRecurringScheduleChangeFollowing(
@@ -3814,6 +3879,20 @@ export function TodoApp({
     });
   }
 
+  const handleUndoDelete = useCallback(async () => {
+    const undo = pendingDeleteUndoRef.current;
+    if (!undo) return;
+
+    dismissDeleteUndo();
+
+    try {
+      const restoredTasks = await restoreArchivedTask(undo.taskId);
+      restoreArchivedTasks(restoredTasks);
+    } catch {
+      // Delete undo window expired or task was already permanently removed.
+    }
+  }, [dismissDeleteUndo]);
+
   async function duplicateTaskById(
     taskId: string,
     options?: { insertAfterTaskId?: string | null },
@@ -3869,7 +3948,25 @@ export function TodoApp({
     await selectNewTaskAndFocusDetails(newTask.id);
   }
 
-  async function deleteTaskById(taskId: string) {
+  async function deleteTaskById(
+    taskId: string,
+    options?: { scheduleUndo?: boolean },
+  ) {
+    let deleteUndoSnapshot: PendingDeleteUndo | null = null;
+    if (options?.scheduleUndo) {
+      for (const [listId, listTasks] of Object.entries(tasksByList)) {
+        const task = listTasks.find((item) => item.id === taskId);
+        if (task) {
+          deleteUndoSnapshot = {
+            taskId,
+            listId,
+            taskName: task.name,
+          };
+          break;
+        }
+      }
+    }
+
     const removedIds = new Set<string>([taskId]);
 
     for (const listTasks of Object.values(tasksByList)) {
@@ -3910,6 +4007,18 @@ export function TodoApp({
     if (selectedTaskId && removedIds.has(selectedTaskId)) {
       setSelectedTaskId(null);
     }
+
+    if (
+      options?.scheduleUndo &&
+      deleteUndoSnapshot &&
+      archivedItems.length > 0
+    ) {
+      scheduleDeleteUndo(deleteUndoSnapshot);
+    }
+  }
+
+  async function deleteTaskFromCalendarView(taskId: string) {
+    await deleteTaskById(taskId, { scheduleUndo: true });
   }
 
   async function moveTaskToList(
@@ -4547,8 +4656,9 @@ export function TodoApp({
     onSaveTaskRecurrence: setTaskRecurrence,
     onStartCalendarTask: startCalendarTask,
     labels,
-    onDeleteTask: deleteTaskById,
+    onDeleteTask: deleteTaskFromCalendarView,
     onDeleteRecurringOccurrence: deleteRecurringOccurrence,
+    onCompleteRecurringOccurrence: completeRecurringOccurrence,
     onApplyRecurringScheduleChangeThisOnly: applyRecurringScheduleChangeThisOnly,
     onApplyRecurringScheduleChangeFollowing: applyRecurringScheduleChangeFollowing,
     defaultListId: inboxListId,
@@ -5332,6 +5442,20 @@ export function TodoApp({
             : undefined
         }
         onUndo={handleUndoCompletion}
+      />
+      <UndoButton
+        visible={pendingDeleteUndo !== null}
+        message={
+          pendingDeleteUndo
+            ? `Deleted: ${pendingDeleteUndo.taskName.trim() || "Untitled task"}`
+            : "Task deleted"
+        }
+        ariaLabel={
+          pendingDeleteUndo
+            ? `Undo deleting ${pendingDeleteUndo.taskName.trim() || "Untitled task"}`
+            : undefined
+        }
+        onUndo={() => void handleUndoDelete()}
       />
     </>
   );

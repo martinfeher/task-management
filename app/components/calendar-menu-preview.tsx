@@ -3,8 +3,7 @@
 import { useMemo } from "react";
 import { createPortal } from "react-dom";
 import {
-  formatDueTimeLabel,
-  normalizeDueDurationMinutes,
+  formatDueTimeRange,
   normalizeDueTimeMinutes,
 } from "@/lib/task-due-time";
 import type { TaskListItem } from "./todo-app";
@@ -37,33 +36,6 @@ function compareTasksByTime(a: TaskListItem, b: TaskListItem) {
   if (aMinutes !== bMinutes) return aMinutes - bMinutes;
 
   return a.name.localeCompare(b.name);
-}
-
-function formatDueTimeRange(
-  dueTimeMinutes: number | null,
-  dueDurationMinutes: number | null,
-) {
-  const start = formatDueTimeLabel(dueTimeMinutes);
-  if (!start) return null;
-
-  const duration = normalizeDueDurationMinutes(dueDurationMinutes);
-  if (!duration) return start;
-
-  const startMinutes = normalizeDueTimeMinutes(dueTimeMinutes);
-  if (startMinutes === null) return start;
-
-  const end = formatDueTimeLabel(startMinutes + duration);
-  if (!end) return start;
-
-  const startPeriod = start.match(/ (AM|PM)$/)?.[1];
-  const endPeriod = end.match(/ (AM|PM)$/)?.[1];
-  const startWithoutPeriod = start.replace(/ (AM|PM)$/, "");
-
-  if (startPeriod && startPeriod === endPeriod) {
-    return `${startWithoutPeriod} – ${end}`;
-  }
-
-  return `${start} – ${end}`;
 }
 
 function formatMonthDay(date: Date) {

@@ -212,6 +212,10 @@ type CalendarPanelProps = {
     taskId: string,
     occurrenceDateKey: string,
   ) => void | Promise<void>;
+  onCompleteRecurringOccurrence?: (
+    taskId: string,
+    occurrenceDateKey: string,
+  ) => void | Promise<void>;
   onApplyRecurringScheduleChangeThisOnly?: (
     request: CalendarRecurringScheduleChangeRequest,
   ) => void | Promise<void>;
@@ -1176,6 +1180,10 @@ type CalendarViewsPanelProps = {
     taskId: string,
     occurrenceDateKey: string,
   ) => void | Promise<void>;
+  onCompleteRecurringOccurrence?: (
+    taskId: string,
+    occurrenceDateKey: string,
+  ) => void | Promise<void>;
   onApplyRecurringScheduleChangeThisOnly?: (
     request: CalendarRecurringScheduleChangeRequest,
   ) => void | Promise<void>;
@@ -1228,6 +1236,7 @@ export function CalendarViewsPanel({
   labels = [],
   onDeleteTask,
   onDeleteRecurringOccurrence,
+  onCompleteRecurringOccurrence,
   onApplyRecurringScheduleChangeThisOnly,
   onApplyRecurringScheduleChangeFollowing,
   onDetailsSaved,
@@ -1406,6 +1415,7 @@ export function CalendarViewsPanel({
       onMoveTaskToList,
       onDeleteTask,
       onDeleteRecurringOccurrence,
+      onCompleteRecurringOccurrence,
     }),
     [
       tasks,
@@ -1415,6 +1425,7 @@ export function CalendarViewsPanel({
       onToggleTaskLabel,
       onLabelsChanged,
       onMoveTaskToList,
+      onCompleteRecurringOccurrence,
       onDeleteRecurringOccurrence,
       onDeleteTask,
     ],
@@ -1714,6 +1725,7 @@ export function CalendarViewsPanel({
     <CalendarTaskHoverPreviewProvider
       positionFromCursor={activeView === "day"}
       cursorOffsetPx={50}
+      enabled={activeView !== "day"}
     >
     <CalendarTaskModalActionsProvider value={calendarTaskModalActions}>
     <CalendarTaskMoveUndoProvider
@@ -2024,6 +2036,7 @@ export function CalendarPanel({
   labels = [],
   onDeleteTask,
   onDeleteRecurringOccurrence,
+  onCompleteRecurringOccurrence,
   onApplyRecurringScheduleChangeThisOnly,
   onApplyRecurringScheduleChangeFollowing,
 }: CalendarPanelProps) {
@@ -2052,6 +2065,7 @@ export function CalendarPanel({
         labels={labels}
         onDeleteTask={onDeleteTask}
         onDeleteRecurringOccurrence={onDeleteRecurringOccurrence}
+        onCompleteRecurringOccurrence={onCompleteRecurringOccurrence}
         onApplyRecurringScheduleChangeThisOnly={
           onApplyRecurringScheduleChangeThisOnly
         }

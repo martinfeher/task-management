@@ -50,8 +50,8 @@ const PREVIEW_TIME_CLASS =
   "shrink-0 pt-px text-[11px] font-medium tabular-nums leading-5 text-[#bababd]";
 const PREVIEW_SUBTITLE_CLASS =
   "text-[13.5px] leading-[16px] text-[#78789f] dark:text-[#78789f]";
-/** Horizontal space between task block edge and hover preview (was 12px; −7px). */
-const TASK_GAP = 5;
+/** Horizontal space between task block edge and hover preview. */
+const TASK_GAP = 2;
 const TASK_EDGE_PREVIEW_UPWARD_OFFSET_PX = 10;
 const CURSOR_OFFSET_PX = 50;
 const POST_DRAG_HOVER_SUPPRESS_MS = 300;
@@ -155,7 +155,7 @@ function getPreviewPosition(
   return { left, top };
 }
 
-const TASK_PREVIEW_CONTENT_LINE_COUNT = 3;
+export const TASK_PREVIEW_CONTENT_LINE_COUNT = 3;
 
 /** Tasks in calendar views often ship without `details` HTML; cache lazy loads on hover. */
 const calendarPreviewDetailsCache = new Map<string, string>();
@@ -212,7 +212,7 @@ function getCalendarHoverPreviewTimeLabel(task: TaskListItem) {
   return formatCalendarTaskTimeRange(start, duration);
 }
 
-function getTaskPreviewDescriptionLines(
+export function getTaskPreviewDescriptionLines(
   details: string,
   taskName: string,
   maxLines = TASK_PREVIEW_CONTENT_LINE_COUNT,
@@ -347,14 +347,52 @@ export function CalendarTaskHoverPreviewCard({ task }: { task: TaskListItem }) {
   );
 }
 
+export function useCalendarTaskInlinePreviewDetails(
+  task: TaskListItem,
+  enabled: boolean,
+) {
+  const [details, setDetails] = useState(task.details);
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    setDetails(task.details);
+  }, [enabled, task.details, task.id]);
+
+  useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+    if (!task.hasDetails && !taskDetailsHasContent(task.details)) {
+      return;
+    }
+
+    let cancelled = false;
+    void resolveCalendarTaskPreviewTask(task).then((resolved) => {
+      if (!cancelled) {
+        setDetails(resolved.details);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, task]);
+
+  return enabled ? details : task.details;
+}
+
 export function CalendarTaskHoverPreviewProvider({
   children,
   positionFromCursor = false,
   cursorOffsetPx = CURSOR_OFFSET_PX,
+  enabled = true,
 }: {
   children: ReactNode;
   positionFromCursor?: boolean;
   cursorOffsetPx?: number;
+  enabled?: boolean;
 }) {
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const activeTaskIdRef = useRef<string | null>(null);
@@ -465,6 +503,7 @@ export function CalendarTaskHoverPreviewProvider({
       clientX: number,
       clientY: number,
     ) => {
+      if (!enabled) return;
       if (dragPreviewActiveRef.current) return;
       if (Date.now() < suppressHoverUntilRef.current) return;
 
@@ -495,7 +534,7 @@ export function CalendarTaskHoverPreviewProvider({
         });
       }
     },
-    [positionOptions, refs],
+    [enabled, positionOptions, refs],
   );
 
   const move = useCallback((_clientX: number, clientY: number) => {
@@ -584,6 +623,11 @@ export function CalendarTaskHoverPreviewProvider({
 export function useCalendarHoveredTaskId() {
   const context = useContext(CalendarTaskHoverPreviewContext);
   return context?.hoveredTaskId ?? null;
+}
+
+export function useHideCalendarTaskHoverPreview() {
+  const context = useContext(CalendarTaskHoverPreviewContext);
+  return context?.hide;
 }
 
 export function useCalendarTaskHoverPreview(task: TaskListItem) {

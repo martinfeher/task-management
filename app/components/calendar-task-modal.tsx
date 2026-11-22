@@ -169,21 +169,29 @@ export function CalendarTaskModal({
     () => peekCalendarTaskEditorSession(taskId),
     [taskId],
   );
+  const hasRecurrenceRule = useMemo(
+    () =>
+      Boolean(
+        parseRecurrenceRule(
+          modalTask?.recurrenceRule ?? taskSnapshot?.recurrenceRule,
+        ),
+      ),
+    [modalTask?.recurrenceRule, taskSnapshot?.recurrenceRule],
+  );
   const isRecurringSidePopup = useMemo(() => {
     if (isHoverPreview || isNewTaskDraft) return false;
-    const rule = parseRecurrenceRule(
-      modalTask?.recurrenceRule ?? taskSnapshot?.recurrenceRule,
-    );
-    return Boolean(rule && editorSession?.anchorRect);
+    return Boolean(hasRecurrenceRule && editorSession?.anchorRect);
   }, [
     editorSession?.anchorRect,
+    hasRecurrenceRule,
     isHoverPreview,
     isNewTaskDraft,
-    modalTask?.recurrenceRule,
-    taskSnapshot?.recurrenceRule,
   ]);
   const [recurringPopupStyle, setRecurringPopupStyle] =
     useState<CSSProperties | null>(null);
+  const [recurrenceOccurrenceDateKey, setRecurrenceOccurrenceDateKey] = useState<
+    string | null
+  >(null);
   const showPinnedModalBackdrop = showBackdrop && !isRecurringSidePopup;
   const navPreviewClearTimerRef = useRef<number | null>(null);
   const [navigationPreview, setNavigationPreview] = useState<{
@@ -199,6 +207,23 @@ export function CalendarTaskModal({
     if (displayedTaskId === taskId) return taskSnapshot;
     return taskSnapshot;
   }, [displayedTaskId, modalActions?.tasks, taskId, taskSnapshot]);
+
+  useEffect(() => {
+    const session = peekCalendarTaskEditorSession(displayedTaskId);
+    if (session?.occurrenceDateKey) {
+      setRecurrenceOccurrenceDateKey(session.occurrenceDateKey);
+      return;
+    }
+
+    const dueDate =
+      modalTask?.dueDate ?? displayedTaskSnapshot?.dueDate ?? null;
+    setRecurrenceOccurrenceDateKey(dueDate ? dueDate.slice(0, 10) : null);
+  }, [
+    displayedTaskId,
+    displayedTaskSnapshot?.dueDate,
+    modalTask?.dueDate,
+  ]);
+
   const isTaskContentSwitching = contentSwitchPhase !== "idle";
 
   const registerDetailsSaveController = useCallback(
@@ -550,7 +575,8 @@ export function CalendarTaskModal({
                 }
               : undefined,
             onDeleteRecurringOccurrence:
-              editorSession?.occurrenceDateKey &&
+              hasRecurrenceRule &&
+              recurrenceOccurrenceDateKey &&
               modalActions.onDeleteRecurringOccurrence
                 ? async (deletedTaskId: string, occurrenceDateKey: string) => {
                     await modalActions.onDeleteRecurringOccurrence?.(
@@ -561,14 +587,23 @@ export function CalendarTaskModal({
                   }
                 : undefined,
             recurrenceOccurrenceDateKey:
-              editorSession?.occurrenceDateKey ?? null,
+              hasRecurrenceRule && recurrenceOccurrenceDateKey
+                ? recurrenceOccurrenceDateKey
+                : null,
             showLabelsAfterCopyLink: true,
             openMenusOnHover: true,
             hideDelete: isNewTaskDraft,
             deleteButtonVariant: "icon" as const,
           }
         : null,
-    [editorSession?.occurrenceDateKey, handleClose, isNewTaskDraft, modalActions, modalTask],
+    [
+      handleClose,
+      hasRecurrenceRule,
+      isNewTaskDraft,
+      modalActions,
+      modalTask,
+      recurrenceOccurrenceDateKey,
+    ],
   );
 
   useEffect(() => {
@@ -975,6 +1010,22 @@ export function CalendarTaskModal({
             onMarkTaskComplete={
               onToggleTask ? handleMarkTaskComplete : undefined
             }
+            recurrenceOccurrenceDateKey={
+              hasRecurrenceRule ? recurrenceOccurrenceDateKey : null
+            }
+            onCompleteRecurringOccurrence={
+              hasRecurrenceRule &&
+              recurrenceOccurrenceDateKey &&
+              modalActions?.onCompleteRecurringOccurrence
+                ? async (completedTaskId, occurrenceDateKey) => {
+                    await modalActions.onCompleteRecurringOccurrence?.(
+                      completedTaskId,
+                      occurrenceDateKey,
+                    );
+                    await handleClose();
+                  }
+                : undefined
+            }
             onClose={() => void handleCloseAnimated()}
             onExpandFromModal={
               onExpandToTaskPanel && !isNewTaskDraft && !isHoverPreview
@@ -985,6 +1036,8 @@ export function CalendarTaskModal({
             modalCreateAction={modalCreateAction}
             modalTaskNavigation={modalTaskNavigation}
             hideModalFormatToggle
+            hideModalHeaderInlineFormatting={isRecurringSidePopup}
+            isRecurringCalendarModal={isRecurringSidePopup}
             onImagePreviewOpenChange={setIsImagePreviewOpen}
             imagePreviewCloseRequest={imagePreviewCloseRequest}
           />

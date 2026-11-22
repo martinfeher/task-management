@@ -28,7 +28,13 @@ import {
 } from "@/lib/task-due-time";
 import { calendarTaskItemClassName, calendarTaskTimeRangeClassName, CALENDAR_TASK_FONT_CLASS, CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS, getCalendarTaskItemStyle } from "@/lib/calendar-layout";
 import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-settings";
-import { useCalendarTaskDragPreview, useCalendarTaskHoverPreview } from "./calendar-task-hover-preview";
+import {
+  getTaskPreviewDescriptionLines,
+  useCalendarTaskDragPreview,
+  useCalendarTaskHoverPreview,
+  useCalendarTaskInlinePreviewDetails,
+  useHideCalendarTaskHoverPreview,
+} from "./calendar-task-hover-preview";
 import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
 import {
   CALENDAR_TASK_ID_DATA_ATTR,
@@ -41,6 +47,7 @@ import {
 } from "./calendar-task-image-thumbs";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
 import type { TaskListItem } from "./todo-app";
+import { taskDetailsHasContent } from "@/lib/task-details-content";
 
 export const CALENDAR_MIN_DURATION_MINUTES = 15;
 export const CALENDAR_TASK_CONTENT_PADDING_PX = 5;
@@ -59,6 +66,8 @@ export const CALENDAR_TASK_MIN_HEIGHT_FOR_TIME_PX = 27;
 export const CALENDAR_TASK_TWO_LINE_MIN_HEIGHT_PX =
   CALENDAR_TASK_TITLE_LINE_HEIGHT_PX + CALENDAR_TASK_TIME_ROW_HEIGHT_PX;
 const RESIZE_HANDLE_PX = CALENDAR_TASK_CONTENT_PADDING_PX;
+const CALENDAR_DAY_VIEW_DETAILS_MAX_LINES = 2;
+const CALENDAR_DAY_VIEW_THUMB_ROW_GAP_PX = 6;
 
 export function getCalendarTaskContentLayout(availableHeight: number) {
   const lineCapacity = Math.max(
@@ -82,6 +91,23 @@ export function getCalendarTaskContentLayout(availableHeight: number) {
     showTime,
     expandedLayout,
     titleMaxLines: Math.max(1, titleMaxLines),
+  };
+}
+
+/** Day view: reserve vertical space for details text inside the task block. */
+export function getCalendarDayViewTaskContentLayout(availableHeight: number) {
+  const base = getCalendarTaskContentLayout(availableHeight);
+  const timeLines = base.showTime ? 1 : 0;
+  const titleMaxLines = 1;
+  const detailsMaxLines = Math.min(
+    CALENDAR_DAY_VIEW_DETAILS_MAX_LINES,
+    Math.max(0, base.lineCapacity - titleMaxLines - timeLines),
+  );
+
+  return {
+    ...base,
+    titleMaxLines,
+    detailsMaxLines,
   };
 }
 
@@ -147,13 +173,18 @@ function getCalendarTaskTitleClampStyle(titleMaxLines: number): CSSProperties {
 function getCalendarTaskTitleClassName(
   titleMaxLines: number,
   reserveInlineTimeSpace = false,
+  compactSingleLine = false,
 ) {
   const isSingleLine = titleMaxLines === 1;
-  return `calendar-task-title min-w-0 font-medium leading-tight${
+  return `calendar-task-title min-w-0 font-medium${
+    isSingleLine ? " leading-none" : " leading-tight"
+  }${
     isSingleLine
       ? reserveInlineTimeSpace
         ? " calendar-task-title--single-line block min-w-0 flex-1 truncate"
-        : " calendar-task-title--single-line block w-full truncate"
+        : compactSingleLine
+          ? " calendar-task-title--single-line calendar-task-title--compact block min-w-0 whitespace-nowrap"
+          : " calendar-task-title--single-line block w-full truncate"
       : ""
   }`;
 }
@@ -165,6 +196,8 @@ function CalendarTaskTimedTitleSection({
   titleMaxLines,
   showTimeBelow,
   priority = null,
+  compactSingleLine = false,
+  detailsExcerpt = "",
 }: {
   title: string;
   timeLabel: string;
@@ -172,11 +205,15 @@ function CalendarTaskTimedTitleSection({
   titleMaxLines: number;
   showTimeBelow: boolean;
   priority?: number | null;
+  compactSingleLine?: boolean;
+  detailsExcerpt?: string;
 }) {
   const rowRef = useRef<HTMLSpanElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
   const [showInlineTime, setShowInlineTime] = useState(false);
-  const canTryInlineTime = !showTimeBelow && timeLabel.length > 0;
+  const pinTimeBelow = showTimeBelow || detailsExcerpt.length > 0;
+  const canTryInlineTime =
+    !compactSingleLine && !pinTimeBelow && timeLabel.length > 0;
 
   const updateInlineTimeVisibility = useCallback(() => {
     if (!canTryInlineTime) {
@@ -205,10 +242,14 @@ function CalendarTaskTimedTitleSection({
   }, [updateInlineTimeVisibility]);
 
   const inlineTimeVisible = canTryInlineTime && showInlineTime;
-  const isSingleLineRow = !showTimeBelow && titleMaxLines === 1;
+  const isSingleLineRow = !pinTimeBelow && titleMaxLines === 1;
 
   return (
-    <div className="flex min-w-0 flex-1 mr-[2px] mb-px flex-col  justify-start overflow-hidden">
+    <div
+      className={`flex min-w-0 flex-1 mr-[2px] flex-col justify-start overflow-hidden${
+        isSingleLineRow ? "" : " mb-px"
+      }`}
+    >
       <span
         ref={rowRef}
         className={`relative flex min-w-0 gap-0.5 ${
@@ -219,7 +260,8 @@ function CalendarTaskTimedTitleSection({
           className={`${getCalendarTaskTitleClassName(
             titleMaxLines,
             inlineTimeVisible,
-          )}${titleMaxLines > 1 ? " min-w-0 flex-1" : ""}`}
+            compactSingleLine,
+          )}${titleMaxLines > 1 ? " min-w-0 flex-1" : compactSingleLine ? " min-w-0 flex-1" : ""}`}
           style={getCalendarTaskTitleStyle(titleMaxLines)}
         >
           {title}
@@ -244,8 +286,13 @@ function CalendarTaskTimedTitleSection({
           </span>
         ) : null}
       </span>
-      {showTimeBelow ? (
+      {pinTimeBelow && timeLabel.length > 0 ? (
         <span className={`mt-[3px] truncate ${timeClassName}`}>{timeLabel}</span>
+      ) : null}
+      {detailsExcerpt.length > 0 ? (
+        <p className="calendar-task-block-details mt-0.5 ml-1 min-h-0 line-clamp-2 shrink overflow-hidden text-[13.5px] leading-4 text-[#9090a2] dark:text-[#9090a2]">
+          {detailsExcerpt}
+        </p>
       ) : null}
     </div>
   );
@@ -343,6 +390,7 @@ export function CalendarTaskDropPreview({
             titleMaxLines={titleMaxLines}
             showTimeBelow={Boolean(showTimeRange)}
             priority={priority}
+            compactSingleLine={isSingleLineOnly}
           />
           <div className="pointer-events-none shrink-0" aria-hidden>
             <TaskCompletionCheckbox
@@ -414,6 +462,8 @@ export function CalendarTaskCompletionCheckbox({
   isCheckAnimating?: boolean;
   className?: string;
 }) {
+  const hideHoverPreview = useHideCalendarTaskHoverPreview();
+
   if (!onToggleTask) return null;
 
   return (
@@ -427,7 +477,16 @@ export function CalendarTaskCompletionCheckbox({
         animateCheck={isCheckAnimating}
         checked={task.completed || isCheckAnimating || isCompleting}
         className={className}
-        onChange={isCompleting ? () => {} : () => onToggleTask(task.id)}
+        onChange={
+          isCompleting
+            ? () => {}
+            : () => {
+                if (!task.completed) {
+                  hideHoverPreview?.();
+                }
+                onToggleTask(task.id);
+              }
+        }
         onClick={(event) => event.stopPropagation()}
         aria-label={
           isCompleting
@@ -450,6 +509,7 @@ type CalendarTimedTaskContentProps = {
   isCompleting?: boolean;
   isCheckAnimating?: boolean;
   hideImageThumbs?: boolean;
+  showInlineDetailsPreview?: boolean;
 };
 
 export function CalendarTimedTaskContent({
@@ -463,10 +523,9 @@ export function CalendarTimedTaskContent({
   isCompleting = false,
   isCheckAnimating = false,
   hideImageThumbs = false,
+  showInlineDetailsPreview = false,
 }: CalendarTimedTaskContentProps) {
   const availableHeight = height - contentPaddingTop - contentPaddingBottom;
-  const { showTime, titleMaxLines } =
-    getCalendarTaskContentLayout(availableHeight);
   const isSingleLineOnly = isCalendarTimedTaskCompactSingleLine(availableHeight);
   const timeLabel = formatCalendarTaskTimeRange(startMinutes, durationMinutes);
   const timeClassName = calendarTaskTimeRangeClassName();
@@ -474,10 +533,45 @@ export function CalendarTimedTaskContent({
     !hideImageThumbs && task.imageSrcs && task.imageSrcs.length > 0
       ? getCalendarTimedTaskImageThumbLayout(availableHeight)
       : null;
+  const thumbReservedPx = imageThumbLayout
+    ? imageThumbLayout.thumbSizePx + CALENDAR_DAY_VIEW_THUMB_ROW_GAP_PX
+    : 0;
+  const textLayoutHeight = Math.max(
+    0,
+    availableHeight - (showInlineDetailsPreview ? thumbReservedPx : 0),
+  );
+  const defaultLayout = getCalendarTaskContentLayout(textLayoutHeight);
+  const dayViewLayout = showInlineDetailsPreview
+    ? getCalendarDayViewTaskContentLayout(textLayoutHeight)
+    : null;
+  const showTime = dayViewLayout?.showTime ?? defaultLayout.showTime;
+  const titleMaxLines =
+    dayViewLayout?.titleMaxLines ?? defaultLayout.titleMaxLines;
+  const detailsMaxLines = Math.min(
+    CALENDAR_DAY_VIEW_DETAILS_MAX_LINES,
+    dayViewLayout?.detailsMaxLines ?? 0,
+  );
+  const resolvedDetails = useCalendarTaskInlinePreviewDetails(
+    task,
+    showInlineDetailsPreview && detailsMaxLines > 0,
+  );
+  const descriptionExcerpt =
+    detailsMaxLines > 0 && taskDetailsHasContent(resolvedDetails)
+      ? getTaskPreviewDescriptionLines(
+          resolvedDetails,
+          task.name,
+          CALENDAR_DAY_VIEW_DETAILS_MAX_LINES * 4,
+        ).join(" ")
+      : "";
   const titleMaxLinesAdjusted =
     imageThumbLayout && titleMaxLines > 1
       ? Math.max(1, titleMaxLines - 1)
       : titleMaxLines;
+  const showTimeBelow =
+    showTime &&
+    (!showInlineDetailsPreview ||
+      detailsMaxLines > 0 ||
+      descriptionExcerpt.length > 0);
 
   return (
     <div
@@ -497,8 +591,12 @@ export function CalendarTimedTaskContent({
           timeLabel={timeLabel}
           timeClassName={timeClassName}
           titleMaxLines={titleMaxLinesAdjusted}
-          showTimeBelow={showTime}
+          showTimeBelow={showTimeBelow}
           priority={task.priority}
+          compactSingleLine={isSingleLineOnly}
+          detailsExcerpt={
+            showInlineDetailsPreview ? descriptionExcerpt : ""
+          }
         />
         <CalendarTaskCompletionCheckbox
           task={task}
@@ -855,6 +953,7 @@ type CalendarTimedTaskBlockProps = {
   isPast?: boolean;
   toDateKey: (date: Date) => string;
   hideImageThumbs?: boolean;
+  showInlineDetailsPreview?: boolean;
 };
 
 export function CalendarTimedTaskBlock({
@@ -888,6 +987,7 @@ export function CalendarTimedTaskBlock({
   isPast = false,
   toDateKey,
   hideImageThumbs = false,
+  showInlineDetailsPreview = false,
 }: CalendarTimedTaskBlockProps) {
   const canResize = canInteract && Boolean(onSetTaskDueTime);
   const contentPaddingTop = canResize ? RESIZE_HANDLE_PX : CALENDAR_TASK_CONTENT_PADDING_PX;
@@ -910,7 +1010,7 @@ export function CalendarTimedTaskBlock({
 
   return (
     <div
-      {...hoverHandlers}
+      {...(showInlineDetailsPreview ? {} : hoverHandlers)}
       data-calendar-timed-task-block="true"
       {...{ [CALENDAR_TASK_ID_DATA_ATTR]: task.id }}
       className={`calendar-timed-task-block absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 rounded-[10px] ${calendarTaskItemClassName(selected)}`}
@@ -1024,6 +1124,7 @@ export function CalendarTimedTaskBlock({
             isCompleting={isCompleting}
             isCheckAnimating={isCheckAnimating}
             hideImageThumbs={hideImageThumbs}
+            showInlineDetailsPreview={showInlineDetailsPreview}
           />
         </div>
       </div>
