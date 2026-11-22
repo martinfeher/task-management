@@ -4,6 +4,13 @@ export const CALENDAR_TASK_MODAL_GAP_PX = 8;
 export const CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX = 24;
 export const CALENDAR_TASK_MODAL_WIDTH_PX = 750;
 export const CALENDAR_TASK_MODAL_MIN_HEIGHT_PX = 590;
+/** Recurring calendar task side popup: 15% narrower, 10% shorter than the modal. */
+export const CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX = Math.round(
+  CALENDAR_TASK_MODAL_WIDTH_PX * 0.85,
+);
+export const CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX = Math.round(
+  CALENDAR_TASK_MODAL_MIN_HEIGHT_PX * 0.9,
+);
 /** Extra editor height so the note area fills the modal body (calendar view). */
 export const CALENDAR_TASK_MODAL_EDITOR_MIN_HEIGHT_EXTRA_PX = 47;
 /** Bottom action row height in the calendar task modal (icons vertically centered). */
@@ -86,6 +93,10 @@ export function peekCalendarTaskOpenOrigin(): CalendarTaskOpenOrigin | null {
 export const CALENDAR_TASK_MODAL_CLOSE_TRANSITION_MS = 160;
 export const CALENDAR_TASK_MODAL_CLOSE_TRANSITION_EASING =
   "cubic-bezier(0.22, 1, 0.36, 1)";
+/** Modal shrinks to bottom-right while a task image preview is open. */
+export const CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_MS = 294;
+export const CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_EASING =
+  "cubic-bezier(0.22, 1, 0.36, 1)";
 
 /** Matches `CALENDAR_TASK_ID_DATA_ATTR` in `calendar-task-color-menu.tsx`. */
 const CALENDAR_TASK_ID_ATTR = "data-calendar-task-id";
@@ -163,6 +174,40 @@ export function getCalendarTaskClickAnchorRect(
 
 export function getCalendarTaskModalWidth(_viewportWidth = window.innerWidth) {
   return CALENDAR_TASK_MODAL_WIDTH_PX;
+}
+
+export function computeCalendarRecurringTaskPopupStyle(
+  anchorRect: CalendarTaskModalAnchorRect,
+  calendarBounds?: { left: number; right: number },
+): CSSProperties {
+  const gap = CALENDAR_TASK_MODAL_GAP_PX;
+  const padding = CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX;
+  const width = CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX;
+  const height = CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX;
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const areaLeft = calendarBounds?.left ?? 0;
+  const areaRight = calendarBounds?.right ?? viewportWidth;
+  const areaCenterX = (areaLeft + areaRight) / 2;
+  const taskCenterX = anchorRect.left + anchorRect.width / 2;
+  const placeOnRight = taskCenterX < areaCenterX;
+
+  let left = placeOnRight
+    ? anchorRect.right + gap
+    : anchorRect.left - gap - width;
+  left = Math.max(padding, Math.min(left, viewportWidth - width - padding));
+
+  let top = anchorRect.top + anchorRect.height / 2 - height / 2;
+  top = Math.max(padding, Math.min(top, viewportHeight - height - padding));
+
+  return {
+    position: "fixed",
+    left,
+    top,
+    width,
+    height,
+    maxHeight: Math.max(200, viewportHeight - padding * 2),
+  };
 }
 
 export function computeCalendarTaskModalStyle(

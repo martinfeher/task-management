@@ -49,6 +49,7 @@ import {
   saveTaskNameKeepalive,
 } from "@/lib/task-details-api";
 import {
+  noteDetailsWithoutRedundantTitle,
   resolveTaskDetailsForSave,
   taskDetailsHasContent,
 } from "@/lib/task-details-content";
@@ -128,9 +129,8 @@ import {
   enterFromTitleLine,
   removeEmptyLineAboveOnBackspace,
   removeLeadingEmptyBodyLineOnBackspace,
-  getImageWrapperBeforeCollapsedCaret,
-  getImageWrapperAfterCollapsedCaret,
-  getImageOnlySelectionWrappers,
+  getImageWrappersForBackspaceDelete,
+  getImageWrappersForDeleteKeyDelete,
   syncEditorBodyPlaceholderVisibility,
   flattenNestedDetailLines,
   stripTrailingBreakFromNonEmptyLine,
@@ -138,6 +138,7 @@ import {
   syncListLineMarkerMetrics,
   toggleChecklistLine,
 } from "./detail-lines";
+import { DETAIL_LINES_FLIP_END_EVENT } from "./detail-line-flip";
 import {
   beginEditorEnterDebugSession,
   logEditorEnterDebug,
@@ -161,6 +162,10 @@ import {
   startImageResize,
 } from "./detail-image-resize";
 import { TaskDetailImageLightbox } from "./task-detail-image-lightbox";
+import {
+  readLightboxOriginRect,
+  type LightboxOriginRect,
+} from "./task-detail-image-lightbox-transition";
 import { TaskDetailImageCropModal } from "./task-detail-image-crop-modal";
 import { TaskDetailImageAnnotateModal } from "./task-detail-image-annotate-modal";
 import { ConfirmModal } from "./confirm-modal";
@@ -210,7 +215,6 @@ import {
   isDetailLinesClipboardHtml,
 } from "./detail-paste";
 import { DetailFontFamilyControl } from "./detail-font-family-control";
-import { DetailFontSizeControl } from "./detail-font-size-control";
 import {
   DetailFormatHighlightColorDropdown,
   DetailFormatTextColorDropdown,
@@ -229,7 +233,7 @@ import {
   type RecentFormatColor,
 } from "./detail-format-toolbar-menus";
 
-type HeaderFormatDropdown = "family" | "size";
+type HeaderFormatDropdown = "family" | "typography";
 import {
   TaskDatePicker,
   blurTaskDatePickerDateInput,
@@ -257,6 +261,7 @@ import {
   type TaskModalFooterConfig,
 } from "./task-modal-footer";
 import {
+  CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX,
   CALENDAR_TASK_MODAL_EDITOR_MIN_HEIGHT_EXTRA_PX,
   CALENDAR_TASK_MODAL_FOOTER_MIN_HEIGHT_PX,
   CALENDAR_TASK_MODAL_MIN_HEIGHT_PX,
@@ -1398,6 +1403,41 @@ function selectionHasHighlight(editor: HTMLElement) {
   );
 }
 
+type PendingTypingFormat = {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  node: Node;
+  offset: number;
+};
+
+/**
+ * Bold/italic/underline chosen with a collapsed caret. The browser's own
+ * "typing style" is dropped by any selection reset, so we remember the choice
+ * and apply it when the first character is typed at that same caret position.
+ */
+const pendingTypingFormats = new WeakMap<HTMLElement, PendingTypingFormat>();
+
+function getPendingTypingFormat(
+  editor: HTMLElement,
+): PendingTypingFormat | null {
+  const pending = pendingTypingFormats.get(editor);
+  if (!pending) return null;
+
+  const selection = window.getSelection();
+  if (
+    !selection?.rangeCount ||
+    !selection.isCollapsed ||
+    selection.anchorNode !== pending.node ||
+    selection.anchorOffset !== pending.offset
+  ) {
+    pendingTypingFormats.delete(editor);
+    return null;
+  }
+
+  return pending;
+}
+
 function getDetailSelectionInlineFormatState(
   editor: HTMLElement,
 ): FormatMenuInlineFormats {
@@ -1431,10 +1471,14 @@ function getDetailSelectionInlineFormatState(
     ? getTextColorFromNode(selection.anchorNode, editor) ?? DEFAULT_TEXT_COLOR
     : getSelectionTextColor(editor);
 
+  const pending = selection.isCollapsed ? getPendingTypingFormat(editor) : null;
+
   return {
-    bold: document.queryCommandState("bold"),
-    italic: document.queryCommandState("italic"),
-    underline: document.queryCommandState("underline"),
+    bold: pending ? pending.bold : document.queryCommandState("bold"),
+    italic: pending ? pending.italic : document.queryCommandState("italic"),
+    underline: pending
+      ? pending.underline
+      : document.queryCommandState("underline"),
     highlight: hasHighlight,
     highlightColor,
     textColor,
@@ -1634,6 +1678,24 @@ function editorSelectionIsWithinTitleLine(editor: HTMLElement) {
   }
 
   return rangeIsWithinTitleLine(editor, selection.getRangeAt(0));
+}
+
+function editorHeaderTypographyFormattingHidden(editor: HTMLElement) {
+  const selection = window.getSelection();
+  if (
+    !selection?.rangeCount ||
+    !selection.anchorNode ||
+    !editor.contains(selection.anchorNode)
+  ) {
+    return false;
+  }
+
+  if (!selection.isCollapsed) {
+    return editorSelectionIsWithinTitleLine(editor);
+  }
+
+  const activeLine = getActiveLineElement(editor);
+  return Boolean(activeLine && isTitleLine(editor, activeLine));
 }
 
 function editorSelectionSpansTitleAndBody(
@@ -2108,12 +2170,17 @@ const FORMAT_MENU_BELOW_TRANSFORM_OFFSET_PX = 8;
 const FORMAT_MENU_ESTIMATED_HEIGHT = 44;
 
 const TASK_DETAILS_SELECTION_HORIZONTAL_PAD_PX = 4;
+const TASK_DETAILS_SELECTION_HEIGHT_RATIO = 0.92;
+/** Extra highlight height below the text, as a fraction of line height. */
+const TASK_DETAILS_SELECTION_UNDER_TEXT_EXTRA_LINE_HEIGHT_RATIO = 0.1;
 
 type TaskDetailsSelectionHighlightRect = {
   left: number;
   top: number;
   width: number;
   height: number;
+  /** Selection corner radius in px ((font size ÷ 2.5) × line-height ratio for that line). */
+  borderRadius: number;
 };
 
 function groupSelectionClientRectsByLine(rects: DOMRect[]) {
@@ -2164,22 +2231,177 @@ function getEditorSelectionHighlightRects(
     return [];
   }
 
+  const lineMetrics = getSelectionTextRectLineMetrics(range);
+  const editorFontSizePx =
+    Number.parseFloat(window.getComputedStyle(editor).fontSize) || 15;
   const highlights: TaskDetailsSelectionHighlightRect[] = [];
 
   for (const lineRects of groupSelectionClientRectsByLine(clientRects)) {
     const left = Math.min(...lineRects.map((rect) => rect.left));
     const right = Math.max(...lineRects.map((rect) => rect.right));
-    const top = lineRects[0].top;
-    const height = Math.max(...lineRects.map((rect) => rect.height));
+    const top = Math.min(...lineRects.map((rect) => rect.top));
+    const bottom = Math.max(...lineRects.map((rect) => rect.bottom));
+
+    let highlightTop = top;
+    let highlightHeight = bottom - top;
+
+    // Match the highlight to the row's line-height. Above 1 the text sits at
+    // the bottom of the highlight (extra leading goes above it); at or below 1
+    // the highlight is centered on the text.
+    const metric = findLineMetricForRects(lineMetrics, lineRects);
+    const fontSizePx =
+      maxFontSizeForLineRects(lineMetrics, lineRects) || editorFontSizePx;
+    const lineHeightPx =
+      metric?.lineHeightPx ??
+      maxLineHeightForLineRects(lineMetrics, lineRects) ??
+      fontSizePx * getDefaultDetailLineHeight();
+    const lineHeightRatio =
+      fontSizePx > 0 ? lineHeightPx / fontSizePx : 1;
+    const borderRadius = (fontSizePx / 3.5) * lineHeightRatio;
+
+    const lineHeightForUnderTextExtraPx =
+      metric?.lineHeightPx ?? lineHeightPx;
+
+    if (metric) {
+      const fullLineHeightPx = metric.lineHeightPx;
+      highlightHeight = fullLineHeightPx * TASK_DETAILS_SELECTION_HEIGHT_RATIO;
+      highlightTop =
+        fullLineHeightPx > metric.fontSizePx * 1.001
+          ? bottom - fullLineHeightPx
+          : (top + bottom) / 2 - fullLineHeightPx / 2;
+      highlightTop += (fullLineHeightPx - highlightHeight) / 2;
+    }
+
+    highlightHeight +=
+      lineHeightForUnderTextExtraPx *
+      TASK_DETAILS_SELECTION_UNDER_TEXT_EXTRA_LINE_HEIGHT_RATIO;
+
     highlights.push({
       left: left - pad,
-      top,
+      top: highlightTop,
       width: right - left + pad * 2,
-      height,
+      height: highlightHeight,
+      borderRadius,
     });
   }
 
   return highlights;
+}
+
+type SelectionTextRectLineMetric = {
+  rect: DOMRect;
+  lineHeightPx: number;
+  fontSizePx: number;
+};
+
+/** Per text-node client rects, tagged with the line-height of their element. */
+function getSelectionTextRectLineMetrics(range: Range) {
+  const metrics: SelectionTextRectLineMetric[] = [];
+  const root = range.commonAncestorContainer;
+  const nodes: Text[] = [];
+
+  if (root.nodeType === Node.TEXT_NODE) {
+    nodes.push(root as Text);
+  } else {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      nodes.push(node as Text);
+    }
+  }
+
+  for (const node of nodes) {
+    if (!range.intersectsNode(node)) continue;
+    const parent = node.parentElement;
+    if (!parent) continue;
+
+    const style = window.getComputedStyle(parent);
+    const fontSizePx = Number.parseFloat(style.fontSize);
+    if (!Number.isFinite(fontSizePx) || fontSizePx <= 0) continue;
+    const parsedLineHeight = Number.parseFloat(style.lineHeight);
+    const lineHeightPx = Number.isFinite(parsedLineHeight)
+      ? parsedLineHeight
+      : fontSizePx * 1.2;
+
+    const textRange = document.createRange();
+    textRange.setStart(
+      node,
+      node === range.startContainer ? range.startOffset : 0,
+    );
+    textRange.setEnd(
+      node,
+      node === range.endContainer ? range.endOffset : node.data.length,
+    );
+
+    for (const rect of Array.from(textRange.getClientRects())) {
+      if (rect.width > 0 && rect.height > 0) {
+        metrics.push({ rect, lineHeightPx, fontSizePx });
+      }
+    }
+  }
+
+  return metrics;
+}
+
+function lineMetricMatchesClientRects(
+  metric: SelectionTextRectLineMetric,
+  lineRects: DOMRect[],
+) {
+  return lineRects.some(
+    (rect) =>
+      Math.abs(rect.top - metric.rect.top) < 2 &&
+      metric.rect.right > rect.left - 1 &&
+      metric.rect.left < rect.right + 1,
+  );
+}
+
+function findLineMetricForRects(
+  metrics: SelectionTextRectLineMetric[],
+  lineRects: DOMRect[],
+) {
+  let best: SelectionTextRectLineMetric | null = null;
+
+  for (const metric of metrics) {
+    if (
+      lineMetricMatchesClientRects(metric, lineRects) &&
+      (!best || metric.lineHeightPx > best.lineHeightPx)
+    ) {
+      best = metric;
+    }
+  }
+
+  return best;
+}
+
+function maxFontSizeForLineRects(
+  metrics: SelectionTextRectLineMetric[],
+  lineRects: DOMRect[],
+) {
+  let maxFontSize = 0;
+
+  for (const metric of metrics) {
+    if (!lineMetricMatchesClientRects(metric, lineRects)) continue;
+    if (metric.fontSizePx > maxFontSize) {
+      maxFontSize = metric.fontSizePx;
+    }
+  }
+
+  return maxFontSize;
+}
+
+function maxLineHeightForLineRects(
+  metrics: SelectionTextRectLineMetric[],
+  lineRects: DOMRect[],
+) {
+  let maxLineHeight = 0;
+
+  for (const metric of metrics) {
+    if (!lineMetricMatchesClientRects(metric, lineRects)) continue;
+    if (metric.lineHeightPx > maxLineHeight) {
+      maxLineHeight = metric.lineHeightPx;
+    }
+  }
+
+  return maxLineHeight;
 }
 
 function shouldPlaceFormatMenuBelowTitle(
@@ -2414,6 +2636,22 @@ function getEditorMaxHeightPx(
     return viewportMax;
   }
 
+  const dialog = panel?.closest<HTMLElement>(".calendar-task-modal");
+  const isRecurringPopup = dialog?.classList.contains(
+    "calendar-task-modal--recurring-popup",
+  );
+
+  if (isRecurringPopup && dialog) {
+    const modalHeight = dialog.getBoundingClientRect().height;
+    if (modalHeight > 0) {
+      const chromeHeight = getModalEditorChromeHeightPx(editor, panel);
+      return Math.max(
+        TASK_DETAILS_EDITOR_MODAL_MIN_HEIGHT_PX,
+        modalHeight - chromeHeight,
+      );
+    }
+  }
+
   const modalCap = Math.min(
     viewportHeight * TASK_DETAILS_EDITOR_MODAL_MAX_HEIGHT_VH,
     TASK_DETAILS_EDITOR_MODAL_MAX_HEIGHT_PX,
@@ -2558,6 +2796,7 @@ export function TaskDetailsPanel({
   const [imageLightbox, setImageLightbox] = useState<{
     items: DetailImageLightboxItem[];
     index: number;
+    originRect: LightboxOriginRect | null;
   } | null>(null);
   const isImageLightboxOpen = imageLightbox !== null;
   const onImagePreviewOpenChangeRef = useRef(onImagePreviewOpenChange);
@@ -2580,6 +2819,21 @@ export function TaskDetailsPanel({
     setImageLightbox(null);
   }, [imagePreviewCloseRequest]);
 
+  useEffect(() => {
+    if (!imageLightbox) return;
+
+    const wrappers = imageLightbox.items.map((item) => item.wrapper);
+    const activeWrapper = wrappers[imageLightbox.index];
+    if (!activeWrapper) return;
+
+    activeWrapper.dataset.lightboxActive = "true";
+    return () => {
+      for (const wrapper of wrappers) {
+        delete wrapper.dataset.lightboxActive;
+      }
+    };
+  }, [imageLightbox]);
+
   const [imageCrop, setImageCrop] = useState<{
     wrapper: HTMLElement;
     src: string;
@@ -2591,6 +2845,11 @@ export function TaskDetailsPanel({
   const [imageDeleteConfirm, setImageDeleteConfirm] = useState<{
     targets: Array<{ wrapper: HTMLElement; filename: string | null }>;
   } | null>(null);
+  const imageDeleteConfirmRef = useRef(imageDeleteConfirm);
+  imageDeleteConfirmRef.current = imageDeleteConfirm;
+  const openImageDeleteConfirmRef = useRef<(wrappers: HTMLElement[]) => void>(
+    () => {},
+  );
   const [addBlockMenu, setAddBlockMenu] = useState<AddBlockMenuState | null>(null);
   const [slashCommandMenu, setSlashCommandMenu] =
     useState<SlashCommandMenuState | null>(null);
@@ -2662,6 +2921,8 @@ export function TaskDetailsPanel({
   >(null);
   const [showHeaderClearFormatting, setShowHeaderClearFormatting] =
     useState(false);
+  const [showHeaderTypographyFormatting, setShowHeaderTypographyFormatting] =
+    useState(true);
   const [recentFormatColors, setRecentFormatColors] = useState<RecentFormatColor[]>(
     () => readRecentFormatColors(),
   );
@@ -2971,11 +3232,12 @@ export function TaskDetailsPanel({
       pendingLocal?: { details: string; title: string },
     ) => {
       const loadedDetails = normalizeDetails(loadedTask.details);
-      const effectiveDetails = resolveTaskDetailsForLoad(
-        pendingLocal?.details,
-        loadedDetails,
-      );
       const effectiveName = pendingLocal?.title || loadedTask.name;
+      const effectiveDetails = noteDetailsWithoutRedundantTitle(
+        effectiveName,
+        resolveTaskDetailsForLoad(pendingLocal?.details, loadedDetails),
+        loadedTask.isNote,
+      );
       const editorHtml = buildEditorHtmlFromTask(
         effectiveName,
         effectiveDetails,
@@ -3915,9 +4177,14 @@ export function TaskDetailsPanel({
           );
         } else {
           const dialog = panel?.closest<HTMLElement>(".calendar-task-modal");
+          const isRecurringPopup = dialog?.classList.contains(
+            "calendar-task-modal--recurring-popup",
+          );
           const modalHeight =
             dialog?.getBoundingClientRect().height ??
-            CALENDAR_TASK_MODAL_MIN_HEIGHT_PX;
+            (isRecurringPopup
+              ? CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX
+              : CALENDAR_TASK_MODAL_MIN_HEIGHT_PX);
           const modalChromeHeight = getModalEditorChromeHeightPx(editor, panel);
           const modalFillEditorHeight = Math.max(
             TASK_DETAILS_EDITOR_MODAL_MIN_HEIGHT_PX,
@@ -4129,6 +4396,21 @@ export function TaskDetailsPanel({
     }
     setOpenFormatDropdown(null);
     setOpenHeaderFormatDropdown(null);
+  }, []);
+
+  const syncHeaderTypographyFormattingVisibility = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) {
+      setShowHeaderTypographyFormatting(true);
+      return;
+    }
+
+    const hidden = editorHeaderTypographyFormattingHidden(editor);
+    setShowHeaderTypographyFormatting(!hidden);
+    if (hidden) {
+      setOpenHeaderFormatDropdown(null);
+      setOpenModalFormatDropdown(null);
+    }
   }, []);
 
   const syncHeaderClearFormattingState = useCallback(() => {
@@ -4553,8 +4835,12 @@ export function TaskDetailsPanel({
         ? activeListType
         : null,
     );
+    syncHeaderTypographyFormattingVisibility();
     syncHeaderClearFormattingState();
-  }, [syncHeaderClearFormattingState]);
+  }, [
+    syncHeaderClearFormattingState,
+    syncHeaderTypographyFormattingVisibility,
+  ]);
 
   const syncFormatMenuFontState = useCallback(() => {
     const editor = editorRef.current;
@@ -5275,8 +5561,8 @@ export function TaskDetailsPanel({
       (formatMenuPointerInsideRef.current ||
         formatMenuAnchorPositionLockedRef.current ||
         openFormatDropdownRef.current === "typography" ||
-        openHeaderFormatDropdownRef.current === "size" ||
-        openModalFormatDropdownRef.current === "size");
+        openHeaderFormatDropdownRef.current === "typography" ||
+        openModalFormatDropdownRef.current === "typography");
     if (!keepToolbarAnchored) {
       setFormatMenu(getFormatMenuPositionFromRange(range, editor));
     }
@@ -5320,6 +5606,7 @@ export function TaskDetailsPanel({
 
       if (editorSelectionIsWithinTitleLine(editor)) {
         closeFormatMenu({ clearSavedSelection: true });
+        syncHeaderTypographyFormattingVisibility();
         return;
       }
 
@@ -5380,14 +5667,53 @@ export function TaskDetailsPanel({
       if (isCodeLine(activeLine)) return;
 
       const selectionBeforeApply = window.getSelection();
-      const savedRange =
-        savedFormatSelectionRef.current?.cloneRange() ??
-        (selectionBeforeApply?.rangeCount &&
+      const liveRange =
+        selectionBeforeApply?.rangeCount &&
         selectionBeforeApply.anchorNode &&
         editor.contains(selectionBeforeApply.anchorNode)
           ? selectionBeforeApply.getRangeAt(0).cloneRange()
-          : null) ??
-        captureLiveEditorFormatSelection(editor);
+          : null;
+
+      // No text selected: toggle the format for the next typed text only.
+      if (
+        liveRange?.collapsed &&
+        (command === "bold" || command === "italic" || command === "underline")
+      ) {
+        if (editorSelectionIsWithinTitleLine(editor)) return;
+
+        editor.focus({ preventScroll: true });
+        const caret = window.getSelection();
+        const anchorNode = caret?.anchorNode;
+        if (!caret || !anchorNode) return;
+
+        const current = getPendingTypingFormat(editor) ?? {
+          bold: document.queryCommandState("bold"),
+          italic: document.queryCommandState("italic"),
+          underline: document.queryCommandState("underline"),
+        };
+        const next = {
+          bold: current.bold,
+          italic: current.italic,
+          underline: current.underline,
+        };
+        next[command] = !next[command];
+
+        pendingTypingFormats.set(editor, {
+          ...next,
+          node: anchorNode,
+          offset: caret.anchorOffset,
+        });
+
+        setFormatMenuInlineFormats(getDetailSelectionInlineFormatState(editor));
+        return;
+      }
+
+      const savedRange =
+        liveRange && !liveRange.collapsed
+          ? (savedFormatSelectionRef.current?.cloneRange() ?? liveRange)
+          : (savedFormatSelectionRef.current?.cloneRange() ??
+            liveRange ??
+            captureLiveEditorFormatSelection(editor));
 
       if (
         savedRange &&
@@ -6641,6 +6967,7 @@ export function TaskDetailsPanel({
 
         if (editorSelectionIsWithinTitleLine(editor)) {
           closeFormatMenu({ clearSavedSelection: true });
+          syncHeaderTypographyFormattingVisibility();
           scheduleLineControlsUpdate();
           return;
         }
@@ -6753,6 +7080,82 @@ export function TaskDetailsPanel({
     };
   }, [formatMenu, updateFormatMenu]);
 
+  const hasTaskForEditor = Boolean(task);
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    function handleBeforeInput(event: InputEvent) {
+      if (!editor) return;
+      const pending = getPendingTypingFormat(editor);
+      if (!pending) return;
+
+      if (event.inputType !== "insertText" || !event.data || event.isComposing) {
+        return;
+      }
+
+      // Apply the chosen format at the caret, then insert the typed text so it
+      // picks the format up (the browser's own typing style may have been reset).
+      event.preventDefault();
+      pendingTypingFormats.delete(editor);
+
+      document.execCommand("styleWithCSS", false, "true");
+      for (const command of ["bold", "italic", "underline"] as const) {
+        if (pending[command] !== document.queryCommandState(command)) {
+          document.execCommand(command, false);
+        }
+      }
+      document.execCommand("insertText", false, event.data);
+    }
+
+    function handleImageDeleteBeforeInput(event: InputEvent) {
+      if (!editor) return;
+      if (
+        event.inputType !== "deleteContentBackward" &&
+        event.inputType !== "deleteContentForward"
+      ) {
+        return;
+      }
+      if (imageDeleteConfirmRef.current) {
+        event.preventDefault();
+        return;
+      }
+
+      const wrappers =
+        event.inputType === "deleteContentBackward"
+          ? getImageWrappersForBackspaceDelete(editor)
+          : getImageWrappersForDeleteKeyDelete(editor);
+      if (wrappers.length === 0) return;
+
+      event.preventDefault();
+      openImageDeleteConfirmRef.current(wrappers);
+    }
+
+    editor.addEventListener("beforeinput", handleBeforeInput);
+    editor.addEventListener("beforeinput", handleImageDeleteBeforeInput);
+    return () => {
+      editor.removeEventListener("beforeinput", handleBeforeInput);
+      editor.removeEventListener("beforeinput", handleImageDeleteBeforeInput);
+    };
+  }, [hasTaskForEditor, taskId]);
+
+  // After a font size / heading change the lines glide into place (FLIP); the
+  // fixed-position selection highlight and line controls must be re-measured
+  // once they have settled.
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    function handleFlipEnd() {
+      updateLineControls();
+      syncEditorSelectionHighlights();
+    }
+
+    editor.addEventListener(DETAIL_LINES_FLIP_END_EVENT, handleFlipEnd);
+    return () =>
+      editor.removeEventListener(DETAIL_LINES_FLIP_END_EVENT, handleFlipEnd);
+  }, [hasTaskForEditor, syncEditorSelectionHighlights, taskId, updateLineControls]);
+
   useEffect(() => {
     function handleShortcut(event: KeyboardEvent) {
       if (!taskIdRef.current || !panelRef.current) return;
@@ -6820,25 +7223,11 @@ export function TaskDetailsPanel({
         openLinkMenu();
         return;
       }
-
-      if (key === "b" || key === "i") {
-        const editor = editorRef.current;
-        if (!editor) return;
-
-        const isEditorTarget =
-          target === editor ||
-          (editor instanceof HTMLElement && editor.contains(target));
-        if (!isEditorTarget) return;
-        if (editorSelectionIsWithinTitleLine(editor)) return;
-
-        event.preventDefault();
-        applyFormat(key === "b" ? "bold" : "italic");
-      }
     }
 
     document.addEventListener("keydown", handleShortcut, true);
     return () => document.removeEventListener("keydown", handleShortcut, true);
-  }, [applyFormat, handleUndo, handleRedo, openLinkMenu]);
+  }, [handleUndo, handleRedo, openLinkMenu]);
 
   function updateSlashCommandMenu() {
     const editor = editorRef.current;
@@ -7941,6 +8330,21 @@ export function TaskDetailsPanel({
       return;
     }
 
+    if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {
+      const formatKey = event.key.toLowerCase();
+      if (formatKey === "b" || formatKey === "i") {
+        const editor = editorRef.current;
+        if (editor && !editorSelectionIsWithinTitleLine(editor)) {
+          const activeLine = getActiveLineElement(editor);
+          if (!isCodeLine(activeLine)) {
+            event.preventDefault();
+            applyFormat(formatKey === "b" ? "bold" : "italic");
+          }
+        }
+        return;
+      }
+    }
+
     if (addBlockMenu) {
       const count = ADD_BLOCK_OPTIONS.length;
       const selectedIndex = Math.min(
@@ -8123,6 +8527,18 @@ export function TaskDetailsPanel({
       const editor = editorRef.current;
       if (!editor) return;
 
+      if (imageDeleteConfirm) {
+        event.preventDefault();
+        return;
+      }
+
+      const wrappers = getImageWrappersForBackspaceDelete(editor);
+      if (wrappers.length > 0) {
+        event.preventDefault();
+        openImageDeleteConfirm(wrappers);
+        return;
+      }
+
       if (removeLeadingEmptyBodyLineOnBackspace(editor)) {
         event.preventDefault();
         syncEditorLineEmptyState(editor);
@@ -8144,40 +8560,22 @@ export function TaskDetailsPanel({
         scheduleEditorHeightSync();
         return;
       }
-
-      if (!imageDeleteConfirm) {
-        const selectionWrappers = getImageOnlySelectionWrappers(editor);
-        const wrapper =
-          selectionWrappers.length > 0
-            ? null
-            : getImageWrapperBeforeCollapsedCaret(editor);
-
-        if (selectionWrappers.length > 0 || wrapper) {
-          event.preventDefault();
-          openImageDeleteConfirm(
-            selectionWrappers.length > 0 ? selectionWrappers : [wrapper!],
-          );
-          return;
-        }
-      }
     }
 
-    if (event.key === "Delete" && !imageDeleteConfirm) {
+    if (event.key === "Delete") {
       const editor = editorRef.current;
-      if (editor) {
-        const selectionWrappers = getImageOnlySelectionWrappers(editor);
-        const wrapper =
-          selectionWrappers.length > 0
-            ? null
-            : getImageWrapperAfterCollapsedCaret(editor);
+      if (!editor) return;
 
-        if (selectionWrappers.length > 0 || wrapper) {
-          event.preventDefault();
-          openImageDeleteConfirm(
-            selectionWrappers.length > 0 ? selectionWrappers : [wrapper!],
-          );
-          return;
-        }
+      if (imageDeleteConfirm) {
+        event.preventDefault();
+        return;
+      }
+
+      const wrappers = getImageWrappersForDeleteKeyDelete(editor);
+      if (wrappers.length > 0) {
+        event.preventDefault();
+        openImageDeleteConfirm(wrappers);
+        return;
       }
     }
 
@@ -8374,7 +8772,23 @@ export function TaskDetailsPanel({
     const index = items.findIndex((item) => item.wrapper === wrapper);
     if (index < 0) return;
 
-    setImageLightbox({ items, index });
+    const image = wrapper.querySelector("img.detail-image");
+    const originRect =
+      image instanceof HTMLImageElement
+        ? readLightboxOriginRect(image)
+        : readLightboxOriginRect(wrapper);
+
+    setImageLightbox({ items, index, originRect });
+  }
+
+  function getActiveDetailImageOriginRect(): LightboxOriginRect | null {
+    const current = imageLightbox?.items[imageLightbox.index];
+    if (!current) return null;
+    const image = current.wrapper.querySelector("img.detail-image");
+    if (!(image instanceof HTMLImageElement)) {
+      return readLightboxOriginRect(current.wrapper);
+    }
+    return readLightboxOriginRect(image);
   }
 
   function stepImageLightbox(delta: -1 | 1) {
@@ -8395,10 +8809,10 @@ export function TaskDetailsPanel({
 
       const nextIndex = index + delta;
       if (nextIndex < 0 || nextIndex >= items.length) {
-        return { items, index };
+        return { items, index, originRect: null };
       }
 
-      return { items, index: nextIndex };
+      return { items, index: nextIndex, originRect: null };
     });
   }
 
@@ -8629,6 +9043,7 @@ export function TaskDetailsPanel({
       targets: buildImageDeleteConfirmTargets(wrappers),
     });
   }
+  openImageDeleteConfirmRef.current = openImageDeleteConfirm;
 
   function confirmPendingImageDelete() {
     const pending = imageDeleteConfirm;
@@ -9371,7 +9786,7 @@ export function TaskDetailsPanel({
   }
 
   function renderHeaderQuickFormatButtons() {
-    if (!task) return null;
+    if (!task || !showHeaderTypographyFormatting) return null;
 
     return (
       <div
@@ -9383,7 +9798,9 @@ export function TaskDetailsPanel({
           aria-label="Bold"
           aria-pressed={formatMenuInlineFormats.bold}
           className={`${HEADER_QUICK_FORMAT_BUTTON_CLASS} text-[15px] font-bold ${
-            formatMenuInlineFormats.bold ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS : ""
+            formatMenuInlineFormats.bold
+              ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS
+              : ""
           }`}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => handleHeaderQuickFormatApply("bold")}
@@ -9395,7 +9812,9 @@ export function TaskDetailsPanel({
           aria-label="Italic"
           aria-pressed={formatMenuInlineFormats.italic}
           className={`${HEADER_QUICK_FORMAT_BUTTON_CLASS} ${
-            formatMenuInlineFormats.italic ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS : ""
+            formatMenuInlineFormats.italic
+              ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS
+              : ""
           }`}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => handleHeaderQuickFormatApply("italic")}
@@ -9544,16 +9963,32 @@ export function TaskDetailsPanel({
                   onPreviewFamily={previewFontFamilyOnSelection}
                   onPreviewFamilyClear={clearTextColorLivePreview}
                 />
-                <DetailFontSizeControl
-                  formatToolbar
-                  value={formatMenuFontSize}
-                  open={openModalFormatDropdown === "size"}
-                  onOpenChange={(open) =>
-                    setModalFormatDropdownOpen("size", open)
-                  }
-                  onSelect={applyFormatFontSize}
+                <DetailFormatTypographyDropdown
+                  variant="header"
+                  open={openModalFormatDropdown === "typography"}
+                  onOpenChange={(open) => {
+                    setModalFormatDropdownOpen("typography", open);
+                    if (open) {
+                      syncFormatMenuFontState();
+                    }
+                  }}
+                  blockType={formatMenuBlockType}
+                  size={formatMenuFontSize}
+                  onSelectBlockType={applyFormatBlockType}
+                  onSelectSize={applyFormatFontSize}
+                  onSelectPreset={applyFormatTypographyPreset}
+                  onBeforeFontSizeStep={prepareFormatFontSizeStep}
                   onPreviewSize={previewFontSizeOnSelection}
                   onPreviewSizeClear={clearTextColorLivePreview}
+                  isBlockTypeDisabled={(type) => {
+                    const editor = editorRef.current;
+                    if (!editor) return true;
+
+                    const line = getActiveLineElement(editor);
+                    if (!line || isCodeLine(line)) return true;
+
+                    return isTitleLine(editor, line) && type !== "h1";
+                  }}
                 />
               </div>
             ) : null}
@@ -9661,6 +10096,7 @@ export function TaskDetailsPanel({
     <section
       ref={panelRef}
       data-task-details-panel
+      data-task-details-task-id={taskId ?? undefined}
       data-task-details-layout={layout}
       data-details-fullscreen={detailsFullscreen ? "true" : undefined}
       className={`task-details-panel-background relative flex min-h-0 min-w-[300px] flex-1 flex-col${
@@ -9875,40 +10311,61 @@ export function TaskDetailsPanel({
                   </span>
               </div>
                 {renderHeaderQuickFormatButtons()}
-                <span className="text-[#cacaca] px-1" aria-hidden="true">
-                  |
-                </span>
-                <div
-                  ref={headerFormatControlsRef}
-                  className="flex items-center gap-1"
-                  onMouseDown={rememberHeaderFormatSelectionOnPointerDown}
-                >
-                  <DetailFontFamilyControl
-                    formatToolbar
-                    value={formatMenuFontFamily}
-                    open={openHeaderFormatDropdown === "family"}
-                    onOpenChange={(open) =>
-                      setHeaderFormatDropdownOpen("family", open)
-                    }
-                    onSelect={applyFormatFontFamily}
-                    onPreviewFamily={previewFontFamilyOnSelection}
-                    onPreviewFamilyClear={clearTextColorLivePreview}
-                  />
-                  <span className="text-[#cacaca]" aria-hidden="true">
-                    |
-                  </span>
-                  <DetailFontSizeControl
-                    formatToolbar
-                    value={formatMenuFontSize}
-                    open={openHeaderFormatDropdown === "size"}
-                    onOpenChange={(open) =>
-                      setHeaderFormatDropdownOpen("size", open)
-                    }
-                    onSelect={applyFormatFontSize}
-                    onPreviewSize={previewFontSizeOnSelection}
-                    onPreviewSizeClear={clearTextColorLivePreview}
-                  />
-                  {showHeaderClearFormatting ? (
+                {showHeaderTypographyFormatting ? (
+                  <>
+                    <span className="text-[#cacaca] px-1" aria-hidden="true">
+                      |
+                    </span>
+                    <div
+                      ref={headerFormatControlsRef}
+                      className="flex items-center gap-1"
+                      onMouseDown={rememberHeaderFormatSelectionOnPointerDown}
+                    >
+                      <DetailFontFamilyControl
+                        formatToolbar
+                        value={formatMenuFontFamily}
+                        open={openHeaderFormatDropdown === "family"}
+                        onOpenChange={(open) =>
+                          setHeaderFormatDropdownOpen("family", open)
+                        }
+                        onSelect={applyFormatFontFamily}
+                        onPreviewFamily={previewFontFamilyOnSelection}
+                        onPreviewFamilyClear={clearTextColorLivePreview}
+                      />
+                      <span className="text-[#cacaca]" aria-hidden="true">
+                        |
+                      </span>
+                      <DetailFormatTypographyDropdown
+                        variant="header"
+                        open={openHeaderFormatDropdown === "typography"}
+                        onOpenChange={(open) => {
+                          setHeaderFormatDropdownOpen("typography", open);
+                          if (open) {
+                            syncFormatMenuFontState();
+                          }
+                        }}
+                        blockType={formatMenuBlockType}
+                        size={formatMenuFontSize}
+                        onSelectBlockType={applyFormatBlockType}
+                        onSelectSize={applyFormatFontSize}
+                        onSelectPreset={applyFormatTypographyPreset}
+                        onBeforeFontSizeStep={prepareFormatFontSizeStep}
+                        onPreviewSize={previewFontSizeOnSelection}
+                        onPreviewSizeClear={clearTextColorLivePreview}
+                        isBlockTypeDisabled={(type) => {
+                          const editor = editorRef.current;
+                          if (!editor) return true;
+
+                          const line = getActiveLineElement(editor);
+                          if (!line || isCodeLine(line)) return true;
+
+                          return isTitleLine(editor, line) && type !== "h1";
+                        }}
+                      />
+                    </div>
+                  </>
+                ) : null}
+                {showHeaderTypographyFormatting && showHeaderClearFormatting ? (
                     <>
                       <div className="text-[#cacaca]" aria-hidden="true">
                         |
@@ -9923,7 +10380,7 @@ export function TaskDetailsPanel({
                             captureFormatSelectionFromEditor();
                             clearFormatting();
                           }}
-                          className={`flex size-8 cursor-pointer items-center justify-center rounded-full px-2.5 text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+                          className={`flex size-[34px] cursor-pointer items-center justify-center rounded-full px-2.5 text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
                         >
                           <LuRemoveFormatting className="size-[18px]" />
                         </button>
@@ -9937,7 +10394,6 @@ export function TaskDetailsPanel({
                       </div>
                     </>
                   ) : null}
-                </div>
               </div>
             </>
           ) : (
@@ -10110,6 +10566,7 @@ export function TaskDetailsPanel({
                   top: rect.top,
                   width: rect.width,
                   height: rect.height,
+                  borderRadius: rect.borderRadius,
                 }}
               />
             ))}
@@ -10646,8 +11103,8 @@ export function TaskDetailsPanel({
                     }}
                   >
                     <LuRemoveFormatting
-                      className={` text-[16px] text-[#5e5e66] dark:text-[#ffffff] cursor-pointer`}
-                  />
+                      className={`text-[16px] ${FORMAT_TOOLBAR_ICON_COLOR}`}
+                    />
                   </button>
                 </FormatToolbarTooltipWrap>
 
@@ -10799,6 +11256,8 @@ export function TaskDetailsPanel({
           hasNext={imageLightbox.index < imageLightbox.items.length - 1}
           onPrevious={() => stepImageLightbox(-1)}
           onNext={() => stepImageLightbox(1)}
+          originRect={imageLightbox.originRect}
+          getOriginRect={getActiveDetailImageOriginRect}
           onClose={() => setImageLightbox(null)}
           onCrop={
             isCroppableImageSrc(

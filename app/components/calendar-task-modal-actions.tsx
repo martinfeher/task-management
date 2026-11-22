@@ -21,6 +21,10 @@ export type CalendarTaskModalActions = {
     targetListId: string,
   ) => void;
   onDeleteTask?: (taskId: string) => void | Promise<void>;
+  onDeleteRecurringOccurrence?: (
+    taskId: string,
+    occurrenceDateKey: string,
+  ) => void | Promise<void>;
 };
 
 const CalendarTaskModalActionsContext =

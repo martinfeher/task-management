@@ -223,6 +223,7 @@ type SidebarProps = {
       folderId: string | null;
       color: string | null;
       viewMode?: "stack" | "kanban";
+      defaultCreateAsNote?: boolean;
     },
   ) => void;
   onRenameFolder: (folderId: string, name: string) => void;
@@ -2492,7 +2493,7 @@ export function Sidebar({
         folders={orderedFolders}
         onConfirm={(values) => {
           if (editList) {
-            onUpdateList(editList.id, values);
+            void onUpdateList(editList.id, values);
             setOrderedLists((current) =>
               current.map((item) =>
                 item.id === editList.id
@@ -2502,6 +2503,7 @@ export function Sidebar({
                       folderId: values.folderId,
                       color: values.color,
                       viewMode: values.viewMode,
+                      defaultCreateAsNote: values.defaultCreateAsNote,
                     }
                   : item,
               ),

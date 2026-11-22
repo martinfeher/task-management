@@ -18,6 +18,7 @@ export type EditListModalValues = {
   folderId: string | null;
   color: string | null;
   viewMode: ListViewMode;
+  defaultCreateAsNote: boolean;
 };
 
 type EditListModalProps = {
@@ -44,6 +45,7 @@ export function EditListModal({
   const [folderId, setFolderId] = useState<string | null>(null);
   const [color, setColor] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<ListViewMode>("stack");
+  const [defaultCreateAsNote, setDefaultCreateAsNote] = useState(false);
   const [isMounted, setIsMounted] = useState(open);
   const [isEntered, setIsEntered] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -76,6 +78,7 @@ export function EditListModal({
     setFolderId(list.folderId ?? null);
     setColor(list.color ?? null);
     setViewMode(list.viewMode ?? "stack");
+    setDefaultCreateAsNote(Boolean(list.defaultCreateAsNote));
 
     requestAnimationFrame(() => {
       inputRef.current?.focus();
@@ -105,6 +108,7 @@ export function EditListModal({
       folderId,
       color,
       viewMode,
+      defaultCreateAsNote,
     });
   }
 
@@ -217,6 +221,35 @@ export function EditListModal({
                 Kanban
               </button>
             </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-sm text-zinc-900 dark:text-zinc-50">
+                Create notes by default
+              </p>
+              <p className="mt-0.5 text-[11px] leading-snug text-zinc-500 dark:text-zinc-400">
+                New items in this list open as notes instead of tasks.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={defaultCreateAsNote}
+              onClick={() => setDefaultCreateAsNote((current) => !current)}
+              className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                defaultCreateAsNote
+                  ? "bg-[#6bd29d]"
+                  : "bg-zinc-300 dark:bg-zinc-700"
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block size-4 rounded-full bg-white transition-transform dark:bg-zinc-900 ${
+                  defaultCreateAsNote ? "translate-x-[18px]" : "translate-x-0.5"
+                }`}
+              />
+            </button>
           </div>
 
           <div>

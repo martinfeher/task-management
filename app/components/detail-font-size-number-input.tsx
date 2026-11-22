@@ -9,7 +9,7 @@ import {
 } from "./detail-fonts";
 
 const DETAIL_FONT_SIZE_NUMBER_INPUT_CLASS =
-  "h-7 w-full min-w-[2.5rem] rounded-md border-0 bg-zinc-100 px-1 tabular-nums text-center text-[12px] font-medium outline-none focus:ring-2 focus:ring-emerald-600/40 dark:bg-zinc-800 text-[#3d3d3f] dark:text-[#f5f5f6]";
+  "h-7 w-full min-w-[2.5rem] rounded-md border-0 bg-zinc-100 px-1 tabular-nums text-center text-[12px] font-medium outline-none focus:ring-2 focus:ring-emerald-600/40 dark:bg-zinc-800 text-[#5F5F67] dark:text-[#f5f5f6]";
 
 type DetailFontSizeNumberInputProps = {
   value: DetailFontSizeOption;

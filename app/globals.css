@@ -337,6 +337,7 @@
   --panel-text-task-detail-textarea-background: #ffffff;
   --panel-text-task-detail-textarea-border: #e4e4e7;
   --panel-text-task-detail-header-icon-hover-background: #f4f4f5;
+  --task-details-selection-background: #eeeef7;
   --panel-text-task-modal-chrome-background: #f8f8fa;
   --font-app: var(--font-inter);
   --calendar-task-surface-shadow:
@@ -530,8 +531,6 @@ body {
   scrollbar-gutter: stable;
   background-color: var(--panel-text-task-detail-textarea-background);
   border: 1px solid var(--panel-text-task-detail-textarea-border);
-  --task-details-selection-background: #eaeaf4;
-  --task-details-selection-radius: 8px;
 }
 
 .task-details-editor--selection-layer {
@@ -553,12 +552,7 @@ body {
 
 .task-details-selection-highlight {
   z-index: 0;
-  background-color: var(--task-details-selection-background, #EEEEF7);
-  border-radius: var(--task-details-selection-radius, 8px);
-}
-
-.dark .task-details-selection-highlight {
-  background-color: color-mix(in srgb, #3f3f46 72%, #6366f1 28%);
+  background-color: var(--task-details-selection-background, #eeeef7);
 }
 
 .task-details-editor[data-format-highlight-menu-open="true"] ::selection,
@@ -582,12 +576,8 @@ body {
   font-size: var(--task-editor-default-font-size, 15px);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .task-details-editor[data-font-size-animating="true"]
-    .detail-line
-    :is(span, font, a, b, strong, i, em, u, mark) {
-    transition: font-size 220ms ease-out;
-  }
+.task-details-editor {
+  text-rendering: geometricPrecision;
 }
 
 .task-details-editor .detail-line {
@@ -1055,7 +1045,7 @@ body {
   background: rgba(0, 0, 0, 0.1);
   -webkit-backdrop-filter: blur(1.5px);
   backdrop-filter: blur(1.5px);
-  animation: task-detail-image-lightbox-backdrop-in 0.25s ease-out forwards;
+  animation: task-detail-image-lightbox-backdrop-in 0.175s ease-out forwards;
 }
 
 @keyframes task-detail-image-lightbox-backdrop-in {
@@ -1082,8 +1072,34 @@ body {
   }
 }
 
-.task-detail-image-lightbox-image {
-  animation: task-detail-image-lightbox-reveal 0.39s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.task-detail-image-lightbox-image--reveal {
+  animation: task-detail-image-lightbox-reveal 0.273s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.task-detail-image-lightbox-image--shared {
+  animation: none;
+  filter: none;
+  opacity: 1;
+  transform-origin: center center;
+}
+
+.task-detail-image-lightbox--closing {
+  animation: task-detail-image-lightbox-backdrop-out 0.273s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes task-detail-image-lightbox-backdrop-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.detail-image-wrapper[data-lightbox-active="true"] .detail-image {
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1092,7 +1108,13 @@ body {
     opacity: 1;
   }
 
-  .task-detail-image-lightbox-image {
+  .task-detail-image-lightbox--closing {
+    animation: none;
+    opacity: 0;
+  }
+
+  .task-detail-image-lightbox-image--reveal,
+  .task-detail-image-lightbox-image--shared {
     animation: none;
     filter: none;
     opacity: 1;
@@ -1852,6 +1874,52 @@ body {
   border: none;
   background-color: transparent;
 }
+
+.search-to-detail-handoff {
+  position: fixed;
+  z-index: 10050;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: 12px;
+  border: 1px solid rgb(228 228 231);
+  background: var(--panel-text-task-detail-textarea-background, #ffffff);
+  box-shadow:
+    0 8px 24px rgba(15, 23, 42, 0.12),
+    0 2px 8px rgba(15, 23, 42, 0.06);
+  will-change: transform;
+}
+
+.search-to-detail-handoff__inner {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.task-details-panel[data-search-handoff-target-pending] [data-task-details-content] {
+  opacity: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .search-to-detail-handoff {
+    border-color: rgb(63 63 70);
+    box-shadow:
+      0 8px 24px rgba(0, 0, 0, 0.42),
+      0 2px 8px rgba(0, 0, 0, 0.28);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-to-detail-handoff {
+    display: none;
+  }
+
+  .task-details-panel[data-search-handoff-target-pending] [data-task-details-content] {
+    opacity: 1;
+  }
+}
 .search-result-content-preview .detail-line {
   line-height: var(
     --detail-line-height,
@@ -2057,9 +2125,18 @@ body {
   --calendar-task-column-right-inset: calc(2% + 3px);
 }
 
-[data-calendar-grid-view="days"] .calendar-task-item:not(.calendar-timed-task-block),
-[data-calendar-grid-view="week"] .calendar-task-item:not(.calendar-timed-task-block),
-[data-calendar-grid-view="weeks"] .calendar-task-item:not(.calendar-timed-task-block) {
+[data-calendar-grid-view="days"]
+  .calendar-task-item:not(.calendar-timed-task-block):not(
+    .calendar-task-drop-preview
+  ):not(.calendar-task-drag-source-placeholder),
+[data-calendar-grid-view="week"]
+  .calendar-task-item:not(.calendar-timed-task-block):not(
+    .calendar-task-drop-preview
+  ):not(.calendar-task-drag-source-placeholder),
+[data-calendar-grid-view="weeks"]
+  .calendar-task-item:not(.calendar-timed-task-block):not(
+    .calendar-task-drop-preview
+  ):not(.calendar-task-drag-source-placeholder) {
   padding-left: 12px;
 }
 
@@ -2246,6 +2323,23 @@ body {
   );
 }
 
+.calendar-task-image-thumb,
+.calendar-task-image-thumb-overflow {
+  transform-origin: center center;
+  transition: transform 300ms ease;
+}
+
+.calendar-task-item:hover:not(.calendar-task-dragging) .calendar-task-image-thumb,
+.calendar-task-item:hover:not(.calendar-task-dragging)
+  .calendar-task-image-thumb-overflow {
+  transform: scale(
+    calc(
+      (var(--calendar-task-image-thumb-size) + 2px) /
+        var(--calendar-task-image-thumb-size)
+    )
+  );
+}
+
 .calendar-task-title--single-line {
   transform: translateY(-1px);
   overflow: hidden;
@@ -2397,6 +2491,24 @@ body {
   align-items: center;
 }
 
+.calendar-task-modal--recurring-popup {
+  overflow: hidden;
+}
+
+.calendar-task-modal--recurring-popup [data-task-details-panel] {
+  height: 100%;
+  min-height: 0;
+}
+
+.calendar-task-modal--recurring-popup footer {
+  flex-shrink: 0;
+  border-top: 1px solid rgb(235 235 235);
+}
+
+.dark .calendar-task-modal--recurring-popup footer {
+  border-top-color: rgb(39 39 42);
+}
+
 .calendar-task-modal .task-details-editor .detail-image {
   border: 1.5px solid var(--task-detail-image-border);
   border-radius: 0.5rem;
@@ -2527,7 +2639,7 @@ body {
 
 /* Room for above-row hover tooltips without clipping at the scroll top edge. */
 .list-panel-scroll--tooltip-clearance {
-  --list-panel-tooltip-clearance: 40px;
+  --list-panel-tooltip-clearance: 52px;
   padding-top: var(--list-panel-tooltip-clearance);
   margin-top: calc(-1 * var(--list-panel-tooltip-clearance));
   pointer-events: none;
@@ -2535,6 +2647,42 @@ body {
 
 .list-panel-scroll--tooltip-clearance > * {
   pointer-events: auto;
+}
+
+/*
+ * First rows overlap the add-task bar (z-20). Above tooltips would sit under it,
+ * so show them below the trigger on the first item in each task list section.
+ */
+.list-panel-scroll--tooltip-clearance ul > li:first-child .task-list-row-hover-tooltip {
+  top: calc(100% + 10px);
+  bottom: auto;
+}
+
+.list-panel-scroll--tooltip-clearance
+  ul
+  > li:first-child
+  .task-list-row-hover-tooltip.app-hover-tooltip-above-center {
+  left: 50%;
+  transform: translate(-50%, -4px) scale(0.96);
+}
+
+.list-panel-scroll--tooltip-clearance ul > li:first-child .group:hover .task-list-row-hover-tooltip.app-hover-tooltip-above-center,
+.list-panel-scroll--tooltip-clearance
+  ul
+  > li:first-child
+  [class*="group/"]:hover
+  .task-list-row-hover-tooltip.app-hover-tooltip-above-center {
+  transform: translate(-50%, 0) scale(1);
+}
+
+.list-panel-scroll--tooltip-clearance ul > li:first-child .task-list-row-hover-tooltip::after {
+  top: auto;
+  bottom: 100%;
+  border-top-color: transparent;
+  border-bottom-color: var(
+    --app-tooltip-arrow-color,
+    var(--app-tooltip-background, #3f3f46)
+  );
 }
 
 /* Sidebar lists: scrollbar sits on the left edge of the task list column. */
@@ -3164,10 +3312,83 @@ body {
   );
 }
 
-/* Task list row image previews: square; 20px default, 22px on row hover only. */
+/* Task list row image previews: square; 20px default, scales from center on row hover. */
 .task-list-image-thumbs {
   --task-list-image-thumb-size: 20px;
-  --task-list-image-thumb-hover-size: 22px;
+  --task-list-image-thumb-hover-scale: 1.1;
+  --task-list-image-thumb-motion-duration: 1000ms;
+  --task-list-image-thumb-motion-ease: ease-out;
+  --task-list-image-thumb-divider: #ffffff;
+  pointer-events: none;
+  --task-list-image-thumb-highlight: color-mix(
+    in srgb,
+    #faf6ff 62%,
+    transparent
+  );
+  position: relative;
+  transform-origin: center center;
+  transition:
+    transform var(--task-list-image-thumb-motion-duration)
+      var(--task-list-image-thumb-motion-ease);
+}
+
+.task-list-image-thumbs::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 0;
+  width: calc(100% + 14px);
+  height: calc(100% + 12px);
+  border-radius: 10px;
+  opacity: 0;
+  background: radial-gradient(
+    circle at center,
+    var(--task-list-image-thumb-highlight) 0%,
+    transparent 70%
+  );
+  transform: translate(-50%, -50%);
+  transition:
+    opacity var(--task-list-image-thumb-motion-duration)
+      var(--task-list-image-thumb-motion-ease);
+  pointer-events: none;
+}
+
+.task-list-image-thumbs > .task-list-image-thumb,
+.task-list-image-thumbs > .task-list-image-thumb-overflow {
+  position: relative;
+  z-index: 1;
+}
+
+.dark .task-list-image-thumbs {
+  --task-list-image-thumb-divider: #18181b;
+}
+
+.group:hover .task-list-image-thumbs {
+  --task-list-image-thumb-divider: #faf6ff;
+  transform: scale(var(--task-list-image-thumb-hover-scale));
+}
+
+.group:hover .task-list-image-thumbs::before {
+  opacity: 1;
+}
+
+.task-list-image-thumbs:has(.task-list-image-thumb[data-active="true"]) {
+  --task-list-image-thumb-divider: #e9ebee;
+  --task-list-image-thumb-highlight: color-mix(
+    in srgb,
+    #e9ebee 75%,
+    transparent
+  );
+}
+
+.group:hover .task-list-image-thumbs:has(.task-list-image-thumb[data-active="true"]) {
+  --task-list-image-thumb-divider: #e5e8eb;
+  --task-list-image-thumb-highlight: color-mix(
+    in srgb,
+    #e5e8eb 80%,
+    transparent
+  );
 }
 
 .task-list-image-thumb {
@@ -3175,11 +3396,22 @@ body {
   width: var(--task-list-image-thumb-size);
   height: var(--task-list-image-thumb-size);
   aspect-ratio: 1 / 1;
+  border: 2px solid var(--task-list-image-thumb-divider);
+  transition:
+    border-color var(--task-list-image-thumb-motion-duration)
+      var(--task-list-image-thumb-motion-ease),
+    box-shadow var(--task-list-image-thumb-motion-duration)
+      var(--task-list-image-thumb-motion-ease);
 }
 
-.group:hover .task-list-image-thumb {
-  width: var(--task-list-image-thumb-hover-size);
-  height: var(--task-list-image-thumb-hover-size);
+.task-list-image-thumb-overflow {
+  box-sizing: border-box;
+  width: var(--task-list-image-thumb-size);
+  height: var(--task-list-image-thumb-size);
+  border: 2px solid var(--task-list-image-thumb-divider);
+  transition:
+    border-color var(--task-list-image-thumb-motion-duration)
+      var(--task-list-image-thumb-motion-ease);
 }
 
 /* Selected task row: hide quick actions while the pointer is elsewhere on the list,

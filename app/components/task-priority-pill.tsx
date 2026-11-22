@@ -25,6 +25,8 @@ type TaskPriorityPillProps = {
   className?: string;
   interactive?: boolean;
   menuOpen?: boolean;
+  /** When false, the pill does not show its own hover tooltip (e.g. row opens a hover menu). */
+  showHoverTooltip?: boolean;
   onToggleMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
   buttonRef?: RefObject<HTMLButtonElement | null>;
 };
@@ -37,6 +39,7 @@ export function TaskPriorityPill({
   className = "",
   interactive = false,
   menuOpen = false,
+  showHoverTooltip = true,
   onToggleMenu,
   buttonRef,
 }: TaskPriorityPillProps) {
@@ -48,6 +51,7 @@ export function TaskPriorityPill({
       className={className}
       interactive={interactive}
       menuOpen={menuOpen}
+      showHoverTooltip={showHoverTooltip}
       onToggleMenu={onToggleMenu}
       buttonRef={buttonRef}
     />
@@ -59,6 +63,7 @@ function TaskPriorityPillInner({
   className,
   interactive,
   menuOpen,
+  showHoverTooltip,
   onToggleMenu,
   buttonRef,
 }: {
@@ -66,6 +71,7 @@ function TaskPriorityPillInner({
   className: string;
   interactive: boolean;
   menuOpen: boolean;
+  showHoverTooltip: boolean;
   onToggleMenu?: (event: MouseEvent<HTMLButtonElement>) => void;
   buttonRef?: RefObject<HTMLButtonElement | null>;
 }) {
@@ -162,11 +168,15 @@ function TaskPriorityPillInner({
             onToggleMenu?.(event);
           }}
           onMouseEnter={() => {
-            if (!menuOpen) {
+            if (showHoverTooltip && !menuOpen) {
               setShowTooltip(true);
             }
           }}
-          onMouseLeave={() => setShowTooltip(false)}
+          onMouseLeave={() => {
+            if (showHoverTooltip) {
+              setShowTooltip(false);
+            }
+          }}
         >
           {pill}
         </button>
@@ -180,7 +190,7 @@ function TaskPriorityPillInner({
           <span aria-label={ariaLabel}>{pill}</span>
         </span>
       )}
-      {showTooltip && !menuOpen
+      {showHoverTooltip && showTooltip && !menuOpen
         ? createPortal(
             <span
               ref={tooltipRef}

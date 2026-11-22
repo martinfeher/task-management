@@ -29,6 +29,11 @@ import {
   formatDueTimeLabel,
 } from "@/lib/task-due-time";
 import { useCalendarHoveredTaskId } from "./calendar-task-hover-preview";
+import {
+  CALENDAR_SIDEBAR_GRID_DAY_HIGHLIGHT_MIN_DAY_COUNT,
+  CALENDAR_SIDEBAR_GRID_DAY_HIGHLIGHT_MIN_TASK_COUNT,
+  CalendarSidebarGridDayHighlightProvider,
+} from "./calendar-sidebar-grid-day-highlight";
 import { CalendarModalNavigationTaskPreview } from "./calendar-modal-navigation-task-preview";
 import { CALENDAR_SIDEBAR_HOVER_PREVIEW_CLEAR_MS } from "@/lib/calendar-sidebar-hover-preview";
 import { rememberCalendarTaskOpenOrigin } from "@/lib/calendar-task-modal-position";
@@ -41,7 +46,7 @@ import {
   highlightSearchMatch,
 } from "@/lib/highlight-search-match";
 
-const CALENDAR_SIDEBAR_COMPLETE_UNDO_MS = 9000;
+const CALENDAR_SIDEBAR_COMPLETE_UNDO_MS = 6000;
 
 /** Month view keeps the task sidebar closed by default below this width (list calendar). */
 export const CALENDAR_MONTH_SIDEBAR_DEFAULT_MIN_VIEWPORT_PX = 1700;
@@ -473,6 +478,8 @@ export function CalendarViewSidebarLayout({
   );
 
   const [modalTaskId, setModalTaskId] = useState<string | null>(null);
+  const [sidebarGridDayHighlightHover, setSidebarGridDayHighlightHover] =
+    useState(false);
   const sidebarTaskHoverPreviewClearTimerRef = useRef<number | null>(null);
   const [sidebarTaskHoverPreview, setSidebarTaskHoverPreview] = useState<{
     task: TaskListItem;
@@ -545,6 +552,7 @@ export function CalendarViewSidebarLayout({
       }
 
       cancelSidebarTaskHoverPreviewClear();
+      setSidebarGridDayHighlightHover(true);
       setSidebarTaskHoverPreview({
         task,
         anchorRect: DOMRect.fromRect(anchor.getBoundingClientRect()),
@@ -561,6 +569,7 @@ export function CalendarViewSidebarLayout({
   );
 
   const handleSidebarTaskHoverEnd = useCallback(() => {
+    setSidebarGridDayHighlightHover(false);
     scheduleSidebarTaskHoverPreviewClear();
   }, [scheduleSidebarTaskHoverPreviewClear]);
 
@@ -658,7 +667,42 @@ export function CalendarViewSidebarLayout({
     [closeTaskEditorForTask, onToggleTask, tasks],
   );
 
+  useEffect(() => {
+    if (!sidebarOpen) {
+      setSidebarGridDayHighlightHover(false);
+    }
+  }, [sidebarOpen]);
+
   const isSearching = searchQuery.trim().length > 0;
+
+  const sidebarGridHighlightDateKeys = useMemo(() => {
+    if (!sidebarOpen || !sidebarGridDayHighlightHover) {
+      return new Set<string>();
+    }
+
+    const listedTasks = isSearching
+      ? getCalendarSidebarSearchResults(searchTasks, searchQuery, focusDate)
+      : getCalendarSidebarUpcomingTasks(tasks, focusDate);
+
+    if (listedTasks.length < CALENDAR_SIDEBAR_GRID_DAY_HIGHLIGHT_MIN_TASK_COUNT) {
+      return new Set<string>();
+    }
+
+    const groups = groupCalendarSidebarTasksByDate(listedTasks);
+    if (groups.length < CALENDAR_SIDEBAR_GRID_DAY_HIGHLIGHT_MIN_DAY_COUNT) {
+      return new Set<string>();
+    }
+
+    return new Set(groups.map((group) => group.dateKey));
+  }, [
+    focusDate,
+    isSearching,
+    searchQuery,
+    searchTasks,
+    sidebarGridDayHighlightHover,
+    sidebarOpen,
+    tasks,
+  ]);
 
   const navigableTaskIds = useMemo(() => {
     if (isSearching) {
@@ -839,7 +883,11 @@ export function CalendarViewSidebarLayout({
 
   return (
     <>
-      {layoutBody}
+      <CalendarSidebarGridDayHighlightProvider
+        highlightedDateKeys={sidebarGridHighlightDateKeys}
+      >
+        {layoutBody}
+      </CalendarSidebarGridDayHighlightProvider>
 
       {visibleTaskId ? (
         <CalendarTaskModal

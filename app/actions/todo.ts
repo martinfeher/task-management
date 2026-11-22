@@ -29,8 +29,8 @@ import {
 import { persistTaskDetailsUpdate, persistTaskRename } from "@/lib/task-version-persistence";
 import { stampTaskFields } from "@/lib/task-field-clock";
 import {
-  plainTextToTaskDetails,
   taskDetailsHasContent,
+  taskDetailsToPlainText,
 } from "@/lib/task-details-content";
 import {
   advanceDueDate,
@@ -733,11 +733,6 @@ export async function convertTaskToNote(taskId: string) {
     throw new Error("Task not found");
   }
 
-  const nextDetails =
-    !taskDetailsHasContent(task.details) && task.name.trim()
-      ? plainTextToTaskDetails(task.name.trim())
-      : task.details;
-
   const updated = await prisma.task.update({
     where: { id: taskId },
     data: {
@@ -752,9 +747,14 @@ export async function convertTaskToNote(taskId: string) {
     },
   });
 
-  if (nextDetails !== task.details) {
-    await persistTaskDetailsUpdate(taskId, nextDetails, userId);
-    updated.details = nextDetails;
+  const title = task.name.trim();
+  if (
+    title &&
+    taskDetailsHasContent(updated.details) &&
+    taskDetailsToPlainText(updated.details) === title
+  ) {
+    await persistTaskDetailsUpdate(taskId, "", userId);
+    updated.details = "";
   }
 
   await stampTaskFields(taskId, ["isNote", "completed"]);
@@ -812,7 +812,23 @@ export type UpdateTodoListInput = {
   folderId: string | null;
   color: string | null;
   viewMode?: ListViewMode;
+  defaultCreateAsNote?: boolean;
 };
+
+async function resolveCreateTaskIsNote(
+  listId: string,
+  userId: string,
+  explicit?: boolean,
+): Promise<boolean> {
+  if (explicit !== undefined) return explicit;
+
+  const list = await prisma.todoList.findFirst({
+    where: { id: listId, userId },
+    select: { defaultCreateAsNote: true },
+  });
+
+  return Boolean(list?.defaultCreateAsNote);
+}
 
 export async function updateTodoList(listId: string, input: UpdateTodoListInput) {
   const { id: userId } = await requireUser();
@@ -841,6 +857,7 @@ export async function updateTodoList(listId: string, input: UpdateTodoListInput)
       name: string;
       color: string | null;
       viewMode?: ListViewMode;
+      defaultCreateAsNote?: boolean;
       folderId?: string | null;
       position?: number;
     } = {
@@ -851,6 +868,8 @@ export async function updateTodoList(listId: string, input: UpdateTodoListInput)
     if (input.viewMode) {
       data.viewMode = input.viewMode;
     }
+
+    data.defaultCreateAsNote = Boolean(input.defaultCreateAsNote);
 
     if (input.folderId !== existing.folderId) {
       data.folderId = input.folderId;
@@ -1171,6 +1190,8 @@ export async function createTask(
   const { id: userId } = await requireUser();
   await requireOwnedList(listId, userId);
 
+  const isNote = await resolveCreateTaskIsNote(listId, userId, options?.isNote);
+
   const task = await prisma.$transaction(async (tx) => {
     await tx.task.updateMany({
       where: { listId, userId },
@@ -1183,7 +1204,7 @@ export async function createTask(
         name,
         position: 0,
         important: false,
-        isNote: options?.isNote ?? false,
+        isNote,
         dueDate: dueDate ? new Date(`${dueDate}T12:00:00`) : null,
         userId,
       },

@@ -1,7 +1,9 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ComponentProps,
@@ -16,6 +18,14 @@ import {
   LuX,
 } from "react-icons/lu";
 
+import {
+  getLightboxExpandTransform,
+  prefersReducedImageLightboxMotion,
+  TASK_DETAIL_IMAGE_LIGHTBOX_EXPAND_EASING,
+  TASK_DETAIL_IMAGE_LIGHTBOX_EXPAND_MS,
+  type LightboxOriginRect,
+} from "./task-detail-image-lightbox-transition";
+
 type TaskDetailImageLightboxProps = {
   src: string;
   alt: string;
@@ -29,13 +39,17 @@ type TaskDetailImageLightboxProps = {
   onPrevious?: () => void;
   onNext?: () => void;
   taskTitle?: string | null;
+  /** Editor thumbnail rect when the preview opened (shared-element expand). */
+  originRect?: LightboxOriginRect | null;
+  /** Re-measure thumbnail on close (e.g. after scroll). */
+  getOriginRect?: () => LightboxOriginRect | null;
 };
 
 /** Above calendar task modal (`z-[10050]`) and detail date menus (`z-[10060]`). */
 const TASK_DETAIL_IMAGE_LIGHTBOX_Z_CLASS = "z-[10070]";
 
 /** Delay after the preview image loads before the top-right controls fade in. */
-const CONTROLS_REVEAL_DELAY_MS = 250;
+const CONTROLS_REVEAL_DELAY_MS = 175;
 
 /** Min rendered height for the preview image. */
 const LIGHTBOX_IMAGE_MIN_HEIGHT_CLASS = "min-h-[170px]";
@@ -97,11 +111,30 @@ export function TaskDetailImageLightbox({
   onPrevious,
   onNext,
   taskTitle,
+  originRect = null,
+  getOriginRect,
 }: TaskDetailImageLightboxProps) {
   const imageRef = useRef<HTMLImageElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
+  const closingRef = useRef(false);
+  const expandPlayedRef = useRef(false);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [revealedSrc, setRevealedSrc] = useState<string | null>(null);
-  const controlsVisible = revealedSrc === src;
+  const [useSharedTransition, setUseSharedTransition] = useState(
+    Boolean(originRect) && !prefersReducedImageLightboxMotion(),
+  );
+  const [backdropVisible, setBackdropVisible] = useState(true);
+  const controlsVisible = revealedSrc === src && backdropVisible;
+
+  const revealControls = useCallback(
+    (delayMs: number) => {
+      const timer = window.setTimeout(() => {
+        setRevealedSrc(src);
+      }, delayMs);
+      return () => window.clearTimeout(timer);
+    },
+    [src],
+  );
 
   // Image may already be cached/complete before React attaches onLoad.
   useEffect(() => {
@@ -111,16 +144,91 @@ export function TaskDetailImageLightbox({
     }
   }, [src]);
 
-  // Reveal the controls a beat after the image has loaded.
   useEffect(() => {
-    if (loadedSrc !== src) return;
+    setLoadedSrc(null);
+    setRevealedSrc(null);
+    expandPlayedRef.current = false;
+    closingRef.current = false;
+    setBackdropVisible(true);
+    setUseSharedTransition(
+      Boolean(originRect) && !prefersReducedImageLightboxMotion(),
+    );
+  }, [originRect, src]);
 
-    const timer = window.setTimeout(() => {
-      setRevealedSrc(src);
-    }, CONTROLS_REVEAL_DELAY_MS);
+  useLayoutEffect(() => {
+    if (
+      !useSharedTransition ||
+      !originRect ||
+      loadedSrc !== src ||
+      expandPlayedRef.current
+    ) {
+      return;
+    }
 
-    return () => window.clearTimeout(timer);
-  }, [loadedSrc, src]);
+    const image = imageRef.current;
+    if (!image) return;
+
+    const target = image.getBoundingClientRect();
+    const fromTransform = getLightboxExpandTransform(originRect, target);
+    if (fromTransform === "none") {
+      setUseSharedTransition(false);
+      return;
+    }
+
+    expandPlayedRef.current = true;
+    image.style.transform = fromTransform;
+    image.style.transition = "none";
+    image.style.willChange = "transform";
+
+    const frame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        image.style.transition = `transform ${TASK_DETAIL_IMAGE_LIGHTBOX_EXPAND_MS}ms ${TASK_DETAIL_IMAGE_LIGHTBOX_EXPAND_EASING}`;
+        image.style.transform = "none";
+      });
+    });
+
+    const cleanupReveal = revealControls(
+      TASK_DETAIL_IMAGE_LIGHTBOX_EXPAND_MS + 40,
+    );
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      cleanupReveal();
+    };
+  }, [loadedSrc, originRect, revealControls, src, useSharedTransition]);
+
+  // Fallback reveal when not using shared transition.
+  useEffect(() => {
+    if (useSharedTransition || loadedSrc !== src) return;
+    return revealControls(CONTROLS_REVEAL_DELAY_MS);
+  }, [loadedSrc, revealControls, src, useSharedTransition]);
+
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+
+    const reducedMotion = prefersReducedImageLightboxMotion();
+    const collapseOrigin = getOriginRect?.() ?? originRect;
+    const image = imageRef.current;
+
+    if (!collapseOrigin || reducedMotion || !image) {
+      onClose();
+      return;
+    }
+
+    closingRef.current = true;
+    setRevealedSrc(null);
+    setBackdropVisible(false);
+
+    const target = image.getBoundingClientRect();
+    const toTransform = getLightboxExpandTransform(collapseOrigin, target);
+
+    image.style.transition = `transform ${TASK_DETAIL_IMAGE_LIGHTBOX_EXPAND_MS}ms ${TASK_DETAIL_IMAGE_LIGHTBOX_EXPAND_EASING}`;
+    image.style.transform = toTransform;
+
+    window.setTimeout(() => {
+      onClose();
+    }, TASK_DETAIL_IMAGE_LIGHTBOX_EXPAND_MS);
+  }, [getOriginRect, onClose, originRect]);
 
   const showGalleryNav = imageCount > 1;
   const galleryTitleTrimmed = taskTitle?.trim() ?? "";
@@ -138,7 +246,7 @@ export function TaskDetailImageLightbox({
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        onClose();
+        requestClose();
         return;
       }
 
@@ -161,16 +269,28 @@ export function TaskDetailImageLightbox({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [hasNext, hasPrevious, onClose, onNext, onPrevious]);
+  }, [hasNext, hasPrevious, onNext, onPrevious, requestClose]);
 
   const ariaLabel =
     imageCount > 1
       ? `${alt || "Image preview"}, ${imageIndex + 1} of ${imageCount}`
       : alt || "Image preview";
 
+  const imageClassName = [
+    "task-detail-image-lightbox-image h-auto w-auto max-w-full cursor-auto select-none rounded-[7px] object-contain shadow-[0_18px_50px_rgba(15,23,42,0.18)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.45)]",
+    LIGHTBOX_IMAGE_MIN_HEIGHT_CLASS,
+    LIGHTBOX_IMAGE_MAX_HEIGHT_CLASS,
+    useSharedTransition
+      ? "task-detail-image-lightbox-image--shared"
+      : "task-detail-image-lightbox-image--reveal",
+  ].join(" ");
+
   return createPortal(
     <div
-      className={`task-detail-image-lightbox fixed inset-0 ${TASK_DETAIL_IMAGE_LIGHTBOX_Z_CLASS} flex cursor-auto flex-col`}
+      ref={shellRef}
+      className={`task-detail-image-lightbox fixed inset-0 ${TASK_DETAIL_IMAGE_LIGHTBOX_Z_CLASS} flex cursor-auto flex-col ${
+        backdropVisible ? "" : "task-detail-image-lightbox--closing"
+      }`}
       role="dialog"
       aria-modal="true"
       aria-label={galleryTitle && showGalleryNav ? undefined : ariaLabel}
@@ -183,7 +303,7 @@ export function TaskDetailImageLightbox({
       <div
         className="absolute inset-0 z-0 cursor-auto"
         aria-hidden="true"
-        onClick={onClose}
+        onClick={requestClose}
       />
       <div className="relative z-10 flex min-h-0 flex-1 cursor-auto flex-col pointer-events-none">
       {showGalleryNav && galleryTitle ? (
@@ -254,7 +374,7 @@ export function TaskDetailImageLightbox({
             aria-label="Close preview"
             onClick={(event) => {
               event.stopPropagation();
-              onClose();
+              requestClose();
             }}
           >
             <LuX className="size-[14.5px]" aria-hidden="true" />
@@ -266,7 +386,7 @@ export function TaskDetailImageLightbox({
           src={src}
           alt={alt}
           onLoad={() => setLoadedSrc(src)}
-          className={`task-detail-image-lightbox-image h-auto w-auto max-w-full cursor-auto select-none rounded-[8px] object-contain shadow-[0_18px_50px_rgba(15,23,42,0.18)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.45)] ${LIGHTBOX_IMAGE_MIN_HEIGHT_CLASS} ${LIGHTBOX_IMAGE_MAX_HEIGHT_CLASS}`}
+          className={imageClassName}
           draggable={false}
         />
         {showGalleryNav ? (

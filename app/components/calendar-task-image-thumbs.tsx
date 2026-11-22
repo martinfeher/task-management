@@ -24,6 +24,11 @@ export function CalendarTaskImageThumbs({
 
   const visible = availableSrcs.slice(0, maxVisible);
   const extraCount = availableSrcs.length - visible.length;
+  const thumbBoxStyle = {
+    width: thumbSizePx,
+    height: thumbSizePx,
+    ["--calendar-task-image-thumb-size" as string]: `${thumbSizePx}px`,
+  };
 
   return (
     <span
@@ -48,19 +53,13 @@ export function CalendarTaskImageThumbs({
             setFailedSrcs((current) => new Set(current).add(src))
           }
           className="calendar-task-image-thumb shrink-0 rounded-[8px] bg-white/90 object-cover ring-1 ring-black/10"
-          style={{
-            width: thumbSizePx,
-            height: thumbSizePx,
-          }}
+          style={thumbBoxStyle}
         />
       ))}
       {extraCount > 0 ? (
         <span
-          className="flex shrink-0 items-center justify-center rounded-[8px] bg-white/85 px-0.5 text-[10px] font-medium leading-none text-zinc-700 ring-1 ring-black/10"
-          style={{
-            width: thumbSizePx,
-            height: thumbSizePx,
-          }}
+          className="calendar-task-image-thumb-overflow flex shrink-0 items-center justify-center rounded-[8px] bg-white/85 px-0.5 text-[10px] font-medium leading-none text-zinc-700 ring-1 ring-black/10"
+          style={thumbBoxStyle}
         >
           +{extraCount}
         </span>

@@ -7,7 +7,11 @@ import { CalendarCurrentTimeLine } from "./calendar-current-time-line";
 import type { CalendarStartTaskOptions } from "@/lib/calendar-start-task";
 import { CalendarPeriodNavigation } from "./calendar-period-navigation";
 import { formatDayMonthYear } from "./calendar-mini-month";
-import { type CalendarTaskEditorCallbacks } from "./calendar-task-modal";
+import {
+  getCalendarTaskClickAnchorRect,
+  type CalendarTaskEditorCallbacks,
+} from "./calendar-task-modal";
+import { rememberCalendarTaskEditorSession } from "@/lib/calendar-task-editor-context";
 import type { TaskListItem, TodoList } from "./todo-app";
 import type { TaskDueTime } from "@/lib/task-due-time";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
@@ -54,6 +58,7 @@ import {
   bindCalendarTaskDrag,
   getActiveCalendarDropSlot,
   CALENDAR_ALL_DAY_TO_TIMED_DEFAULT_DURATION_MINUTES,
+  getCalendarTaskDisplayDateKey,
   getCalendarTaskDragPreviewDuration,
   isCalendarTaskAtDragSource,
   shouldHideCalendarAllDayTaskDuringInternalDrag,
@@ -120,6 +125,9 @@ type CalendarDayViewProps = {
     dateValue: string | null,
     dueTime: TaskDueTime,
   ) => void;
+  onRecurringScheduleChange?: (
+    request: import("@/lib/calendar-recurring-schedule-change").CalendarRecurringScheduleChangeRequest,
+  ) => boolean;
 } & CalendarTaskEditorCallbacks & {
   onStartCalendarTask?: (
     options: CalendarStartTaskOptions,
@@ -175,6 +183,7 @@ export function CalendarDayView({
   onSetTaskDueDateAndTime,
   onSetTaskDueDate,
   onSetTaskDueTime,
+  onRecurringScheduleChange,
   onDetailsSaved,
   onTaskHasDetailsKnown,
   onTaskRenamed,
@@ -413,7 +422,10 @@ export function CalendarDayView({
   function handleCalendarTaskClick(
     event: React.MouseEvent<HTMLElement>,
     task: TaskListItem,
+    day?: Date,
   ) {
+    const resolvedDay = day ?? selectedDay;
+    if (!resolvedDay) return;
     event.stopPropagation();
 
     if (suppressTaskClickRef.current) {
@@ -421,6 +433,13 @@ export function CalendarDayView({
       return;
     }
 
+    const occurrenceDateKey =
+      getCalendarTaskDisplayDateKey(task) ?? toDateKey(resolvedDay);
+    rememberCalendarTaskEditorSession({
+      taskId: task.id,
+      occurrenceDateKey,
+      anchorRect: getCalendarTaskClickAnchorRect(event.currentTarget),
+    });
     onSelectTask(task.id);
   }
 
@@ -445,6 +464,7 @@ export function CalendarDayView({
       onSetTaskDueDate,
       onSetTaskDueTime,
       onSetTaskDueDateAndTime,
+      onRecurringScheduleChange,
       dragStateRef,
       suppressTaskClickRef,
       setDropTargetSlot: handleSetDropTargetSlot,
@@ -720,7 +740,7 @@ export function CalendarDayView({
                   task={task}
                   onClick={(event) => {
                     event.stopPropagation();
-                    handleCalendarTaskClick(event, task);
+                    handleCalendarTaskClick(event, task, selectedDay);
                   }}
                   onPointerDown={(event) => {
                     handleCalendarTaskPointerDown(event, task, selectedDay);
@@ -933,7 +953,9 @@ export function CalendarDayView({
                       hourHeightPx={HOUR_HEIGHT_PX}
                       selected={task.id === selectedTaskId}
                       canInteract={canDragTasks}
-                      onTaskClick={handleCalendarTaskClick}
+                      onTaskClick={(event, timedTask) =>
+                        handleCalendarTaskClick(event, timedTask, selectedDay)
+                      }
                       onSetTaskDueDate={onSetTaskDueDate}
                       onSetTaskDueTime={onSetTaskDueTime}
                       onSetTaskDueDateAndTime={onSetTaskDueDateAndTime}

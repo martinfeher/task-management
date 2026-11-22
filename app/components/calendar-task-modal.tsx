@@ -21,16 +21,25 @@ import {
   TaskDetailsPanel,
   type TaskDetailsSaveController,
 } from "./task-details-panel";
-import type { TaskRecurrenceRule } from "@/lib/task-recurrence";
+import {
+  parseRecurrenceRule,
+  type TaskRecurrenceRule,
+} from "@/lib/task-recurrence";
+import { peekCalendarTaskEditorSession } from "@/lib/calendar-task-editor-context";
 import {
   CALENDAR_TASK_MODAL_CONTENT_SWITCH_MS,
   CALENDAR_TASK_MODAL_CLOSE_TRANSITION_EASING,
   CALENDAR_TASK_MODAL_CLOSE_TRANSITION_MS,
+  CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_EASING,
+  CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_MS,
   CALENDAR_TASK_MODAL_MIN_HEIGHT_PX,
   CALENDAR_TASK_MODAL_OPEN_TRANSITION_EASING,
   CALENDAR_TASK_MODAL_OPEN_TRANSITION_MS,
   CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX,
   CALENDAR_TASK_MODAL_WIDTH_PX,
+  CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX,
+  CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX,
+  computeCalendarRecurringTaskPopupStyle,
   findCalendarTaskCloseTarget,
   peekCalendarTaskOpenOrigin,
   type CalendarTaskModalAnchorRect,
@@ -63,6 +72,7 @@ export type CalendarTaskSnapshot = {
   dueTimeMinutes: number | null;
   dueDurationMinutes: number | null;
   dueTimeZone: string;
+  recurrenceRule?: string | null;
 };
 
 export type CalendarTaskEditorCallbacks = {
@@ -155,6 +165,26 @@ export function CalendarTaskModal({
     "idle" | "in"
   >("idle");
   const modalTask = useCalendarTaskModalTask(displayedTaskId);
+  const editorSession = useMemo(
+    () => peekCalendarTaskEditorSession(taskId),
+    [taskId],
+  );
+  const isRecurringSidePopup = useMemo(() => {
+    if (isHoverPreview || isNewTaskDraft) return false;
+    const rule = parseRecurrenceRule(
+      modalTask?.recurrenceRule ?? taskSnapshot?.recurrenceRule,
+    );
+    return Boolean(rule && editorSession?.anchorRect);
+  }, [
+    editorSession?.anchorRect,
+    isHoverPreview,
+    isNewTaskDraft,
+    modalTask?.recurrenceRule,
+    taskSnapshot?.recurrenceRule,
+  ]);
+  const [recurringPopupStyle, setRecurringPopupStyle] =
+    useState<CSSProperties | null>(null);
+  const showPinnedModalBackdrop = showBackdrop && !isRecurringSidePopup;
   const navPreviewClearTimerRef = useRef<number | null>(null);
   const [navigationPreview, setNavigationPreview] = useState<{
     task: TaskListItem;
@@ -207,13 +237,17 @@ export function CalendarTaskModal({
   // a plain close when there is no visible item to shrink into.
   const handleCloseAnimated = useCallback(async () => {
     if (isClosing) return;
+    if (isRecurringSidePopup) {
+      await handleClose();
+      return;
+    }
 
     const dialog = dialogRef.current;
     const container = dialog?.parentElement;
     const canAnimate =
       !isHoverPreview &&
       !isNewTaskDraft &&
-      showBackdrop &&
+      showPinnedModalBackdrop &&
       !isImagePreviewOpen &&
       dialog &&
       container &&
@@ -317,7 +351,8 @@ export function CalendarTaskModal({
     isImagePreviewOpen,
     isNewTaskDraft,
     onClose,
-    showBackdrop,
+    isRecurringSidePopup,
+    showPinnedModalBackdrop,
   ]);
 
   const handleMarkTaskComplete = useCallback(
@@ -514,13 +549,26 @@ export function CalendarTaskModal({
                   await handleClose();
                 }
               : undefined,
+            onDeleteRecurringOccurrence:
+              editorSession?.occurrenceDateKey &&
+              modalActions.onDeleteRecurringOccurrence
+                ? async (deletedTaskId: string, occurrenceDateKey: string) => {
+                    await modalActions.onDeleteRecurringOccurrence?.(
+                      deletedTaskId,
+                      occurrenceDateKey,
+                    );
+                    await handleClose();
+                  }
+                : undefined,
+            recurrenceOccurrenceDateKey:
+              editorSession?.occurrenceDateKey ?? null,
             showLabelsAfterCopyLink: true,
             openMenusOnHover: true,
             hideDelete: isNewTaskDraft,
             deleteButtonVariant: "icon" as const,
           }
         : null,
-    [handleClose, isNewTaskDraft, modalActions, modalTask],
+    [editorSession?.occurrenceDateKey, handleClose, isNewTaskDraft, modalActions, modalTask],
   );
 
   useEffect(() => {
@@ -558,8 +606,40 @@ export function CalendarTaskModal({
     setFocusNoteAtEndRequest((current) => current + 1);
   }, [displayedTaskId, isHoverPreview]);
 
+  useLayoutEffect(() => {
+    if (!isRecurringSidePopup || !editorSession?.anchorRect) {
+      setRecurringPopupStyle(null);
+      return;
+    }
+
+    function updatePosition() {
+      const calendarPanel = document.querySelector<HTMLElement>(".calendar-panel");
+      const panelBounds = calendarPanel
+        ? {
+            left: calendarPanel.getBoundingClientRect().left,
+            right: calendarPanel.getBoundingClientRect().right,
+          }
+        : undefined;
+      if (!editorSession) return;
+      setRecurringPopupStyle(
+        computeCalendarRecurringTaskPopupStyle(
+          editorSession.anchorRect,
+          panelBounds,
+        ),
+      );
+    }
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [editorSession?.anchorRect, isRecurringSidePopup]);
+
   useEffect(() => {
-    if (isHoverPreview || !showBackdrop) return;
+    if (isHoverPreview || !showPinnedModalBackdrop) return;
 
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -575,17 +655,17 @@ export function CalendarTaskModal({
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [handleCloseAnimated, isHoverPreview, showBackdrop]);
+  }, [handleCloseAnimated, isHoverPreview, showPinnedModalBackdrop]);
 
   const clipSidebarBackdrop =
-    showBackdrop &&
+    showPinnedModalBackdrop &&
     !isHoverPreview &&
     sidebarBackdropClip?.enabled === true;
 
   const [backdropClipStyle, setBackdropClipStyle] =
     useState<CSSProperties | null>(null);
 
-  const allowBackgroundInteraction = isHoverPreview || !showBackdrop;
+  const allowBackgroundInteraction = isHoverPreview || !showPinnedModalBackdrop;
   const leaveSidebarInteractive =
     clipSidebarBackdrop && !allowBackgroundInteraction;
 
@@ -600,7 +680,7 @@ export function CalendarTaskModal({
   // Calendar item -> modal: a ghost in the item's color grows from the clicked
   // item's rectangle to the modal's rectangle while the modal fades in on top.
   useLayoutEffect(() => {
-    if (isHoverPreview || isNewTaskDraft || !showBackdrop) return;
+    if (isHoverPreview || isNewTaskDraft || !showPinnedModalBackdrop) return;
 
     const dialog = dialogRef.current;
     const container = dialog?.parentElement;
@@ -678,7 +758,7 @@ export function CalendarTaskModal({
       dialogAnimation.cancel();
       ghost.remove();
     };
-  }, [isHoverPreview, isNewTaskDraft, showBackdrop]);
+  }, [isHoverPreview, isNewTaskDraft, showPinnedModalBackdrop]);
 
   /** While an image preview covers the modal, shrink it to a small clickable chip bottom-right. */
   const isMinimizedForImagePreview = isImagePreviewOpen && !isHoverPreview;
@@ -764,9 +844,10 @@ export function CalendarTaskModal({
 
   return createPortal(
     <div
-      className={`fixed inset-0 flex items-center justify-center ${
-        isMinimizedForImagePreview ? "z-[10080]" : "z-[10050]"
-      } ${
+      className={`fixed inset-0 ${
+        isRecurringSidePopup ? "" : "flex items-center justify-center"
+      } ${isMinimizedForImagePreview ? "z-[10080]" : "z-[10050]"} ${
+        isRecurringSidePopup ||
         allowBackgroundInteraction ||
         leaveSidebarInteractive ||
         isMinimizedForImagePreview ||
@@ -774,9 +855,13 @@ export function CalendarTaskModal({
           ? "pointer-events-none"
           : ""
       }`}
-      style={{ padding: CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX }}
+      style={
+        isRecurringSidePopup
+          ? undefined
+          : { padding: CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX }
+      }
     >
-      {showBackdrop ? (
+      {showPinnedModalBackdrop ? (
         isHoverPreview ? (
           <div
             className={`pointer-events-none fixed inset-0 ${CALENDAR_TASK_MODAL_HOVER_BACKDROP_CLASS}`}
@@ -807,32 +892,51 @@ export function CalendarTaskModal({
         aria-modal={allowBackgroundInteraction ? undefined : true}
         aria-label={isHoverPreview ? "Task preview" : "Edit task"}
         className={`${dialogClassName} ${
+          isRecurringSidePopup ? "calendar-task-modal--recurring-popup" : ""
+        } ${
           isHoverPreview
             ? `${hoverPreviewVisible ? "pointer-events-auto" : "pointer-events-none"} shadow-[0_10px_23px_rgba(0,0,0,0.09)] ring-1 ring-zinc-200/80 transition-[opacity,transform] ease-[cubic-bezier(0.22,1,0.36,1)] dark:ring-zinc-800 ${
                 hoverPreviewVisible
                   ? "scale-100 opacity-100"
                   : "scale-[0.985] opacity-0"
               }`
-            : `transition-transform duration-[420ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${
-                leaveSidebarInteractive || isMinimizedForImagePreview
-                  ? "pointer-events-auto"
-                  : ""
-              }`
+            : isRecurringSidePopup
+              ? "pointer-events-auto shadow-[0_10px_23px_rgba(0,0,0,0.09)] ring-1 ring-zinc-200/80 dark:ring-zinc-800"
+              : `transition-transform motion-reduce:transition-none ${
+                  leaveSidebarInteractive ||
+                  isMinimizedForImagePreview ||
+                  isRecurringSidePopup
+                    ? "pointer-events-auto"
+                    : ""
+                }`
         }`}
         style={{
-          width: CALENDAR_TASK_MODAL_WIDTH_PX,
+          ...(isRecurringSidePopup
+            ? {
+                width: CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX,
+                ["--calendar-task-modal-height" as string]: `${CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX}px`,
+                ...(recurringPopupStyle ?? {}),
+              }
+            : {
+                width: CALENDAR_TASK_MODAL_WIDTH_PX,
+              }),
           ...(isHoverPreview
             ? {
                 minHeight: CALENDAR_TASK_MODAL_MIN_HEIGHT_PX,
                 transitionDuration: `${CALENDAR_SIDEBAR_HOVER_PREVIEW_TRANSITION_MS}ms`,
               }
-            : {
-                ["--calendar-task-modal-height" as string]: `${CALENDAR_TASK_MODAL_MIN_HEIGHT_PX}px`,
-                transform: minimizedTransform ?? "none",
-                ...(isMinimizedForImagePreview
-                  ? { boxShadow: "0 12px 36px rgba(0, 0, 0, 0.35)" }
-                  : null),
-              }),
+            : isRecurringSidePopup
+              ? null
+              : {
+                  ["--calendar-task-modal-height" as string]: `${CALENDAR_TASK_MODAL_MIN_HEIGHT_PX}px`,
+                  transform: minimizedTransform ?? "none",
+                  transitionDuration: `${CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_MS}ms`,
+                  transitionTimingFunction:
+                    CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_EASING,
+                  ...(isMinimizedForImagePreview
+                    ? { boxShadow: "0 12px 36px rgba(0, 0, 0, 0.35)" }
+                    : null),
+                }),
         }}
         onMouseDown={(event) => event.stopPropagation()}
         onMouseEnter={isHoverPreview ? onHoverPreviewPointerEnter : undefined}
@@ -925,5 +1029,9 @@ export function getCalendarTaskSnapshot(
     dueTimeMinutes: task.dueTimeMinutes,
     dueDurationMinutes: task.dueDurationMinutes,
     dueTimeZone: task.dueTimeZone,
+    recurrenceRule:
+      "recurrenceRule" in task
+        ? ((task as { recurrenceRule?: string | null }).recurrenceRule ?? null)
+        : null,
   };
 }

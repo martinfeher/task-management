@@ -69,22 +69,15 @@ export const FORMAT_TOOLBAR_ICON_SIZE_CLASS = "size-[18px]";
 export const FORMAT_TOOLBAR_ICON_TEXT_CLASS = "text-[17px]";
 export const FORMAT_TOOLBAR_TEXT_COLOR_ICON_SIZE_CLASS = "size-[20px]";
 
-/** 10% brighter than Tailwind zinc-700 / zinc-200 */
-export const FORMAT_TOOLBAR_ICON_COLOR = "text-[#525259] dark:text-[#e7e7e9]";
-/** 10% brighter than Tailwind zinc-600 / zinc-300 */
-export const FORMAT_TOOLBAR_ICON_COLOR_MUTED = "text-[#63636b] dark:text-[#d8d8dc]";
-/** Line height trigger: 2px smaller than `FORMAT_TOOLBAR_ICON_SIZE_CLASS`, 15% brighter than muted. */
+export const FORMAT_TOOLBAR_ICON_COLOR = "text-zinc-600 dark:text-zinc-400";
+export const FORMAT_TOOLBAR_ICON_COLOR_MUTED = FORMAT_TOOLBAR_ICON_COLOR;
 const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_SIZE_CLASS = "size-[16px]";
-const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_COLOR =
-  "text-[#7a7a81] dark:text-[#dedee1]";
-/** 10% brighter than Tailwind zinc-500 */
-export const FORMAT_TOOLBAR_CHEVRON_COLOR = "text-[#7f7f87]";
-/** 10% brighter than Tailwind zinc-800 / zinc-100 */
+const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_COLOR = FORMAT_TOOLBAR_ICON_COLOR;
+export const FORMAT_TOOLBAR_CHEVRON_COLOR = FORMAT_TOOLBAR_ICON_COLOR;
 export const FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR =
-  "text-[#3d3d3f] dark:text-[#f5f5f6]";
+  "text-[#545457] dark:text-[#f5f5f6]";
 
-/** Default text-color trigger icon — intentionally unchanged */
-const FORMAT_TOOLBAR_TEXT_COLOR_ICON_COLOR = "text-zinc-700 dark:text-zinc-200";
+const FORMAT_TOOLBAR_TEXT_COLOR_ICON_COLOR = FORMAT_TOOLBAR_ICON_COLOR;
 
 export const FORMAT_TOOLBAR_DROPDOWN_TRIGGER_CLASS =
   `flex h-8 cursor-pointer items-center gap-0.5 rounded-lg px-2 text-sm ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800`;
@@ -132,7 +125,7 @@ const FORMAT_TOOLBAR_OVERFLOW_MENU_CLASS =
   `${FORMAT_TOOLBAR_OVERFLOW_MENU_BASE_CLASS} overflow-hidden`;
 
 const FORMAT_TOOLBAR_OVERFLOW_MENU_TRIGGER_CLASS =
-  "flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800";
+  `flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800 ${FORMAT_TOOLBAR_ICON_COLOR}`;
 
 const FORMAT_TOOLBAR_OVERFLOW_MENU_ITEM_CLASS =
   "menu-item-hover-focus flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-sm text-zinc-900 hover:bg-zinc-100 dark:text-zinc-50 dark:hover:bg-zinc-800";
@@ -257,8 +250,11 @@ const FORMAT_TOOLBAR_TYPOGRAPHY_MENU_CLASS = `${FORMAT_TOOLBAR_DROPDOWN_MENU_CLA
 const FORMAT_TOOLBAR_TYPOGRAPHY_TRIGGER_CLASS =
   `flex h-27px min-w-0 cursor-pointer items-center gap-0.5 rounded-full px-[6px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-none hover:bg-white! dark:hover:bg-zinc-700/80`;
 
+const FORMAT_HEADER_TYPOGRAPHY_TRIGGER_CLASS =
+  `flex h-[27px] min-w-[2rem] cursor-pointer items-center justify-center rounded-full px-2 ${FORMAT_TOOLBAR_ICON_COLOR} transition-none hover:bg-zinc-100/90 dark:hover:bg-zinc-700/80`;
+
 const FORMAT_TOOLBAR_TYPOGRAPHY_STEPPER_CLASS =
-  "menu-item-hover-focus flex size-[25px] shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-600 transition-none! hover:bg-white! dark:text-zinc-300 dark:hover:bg-zinc-700/80";
+  `menu-item-hover-focus flex size-[25px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-none! hover:bg-white! dark:hover:bg-zinc-700/80 ${FORMAT_TOOLBAR_ICON_COLOR}`;
 
 function isTypographyPresetActive(
   preset: DetailTypographyPreset,
@@ -453,6 +449,8 @@ type DropdownShellProps = {
   align?: "left" | "right" | "center";
   menuRef?: RefObject<HTMLDivElement | null>;
   menuAnchorExtraGapPx?: number;
+  /** Keep the menu open while the pointer leaves (e.g. native color picker). */
+  hoverCloseDisabled?: boolean;
   trigger: ReactNode;
   children: ReactNode;
 };
@@ -483,6 +481,7 @@ function FormatToolbarDropdownShell({
   align = "left",
   menuRef,
   menuAnchorExtraGapPx = 0,
+  hoverCloseDisabled = false,
   trigger,
   children,
 }: DropdownShellProps) {
@@ -569,6 +568,12 @@ function FormatToolbarDropdownShell({
     };
   }, [open, updateMenuPosition, children]);
 
+  useEffect(() => {
+    if (hoverCloseDisabled) {
+      clearCloseTimer();
+    }
+  }, [hoverCloseDisabled]);
+
   function clearCloseTimer() {
     if (closeTimerRef.current !== null) {
       window.clearTimeout(closeTimerRef.current);
@@ -582,6 +587,8 @@ function FormatToolbarDropdownShell({
   }
 
   function handleMouseLeave() {
+    if (hoverCloseDisabled) return;
+
     clearCloseTimer();
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null;
@@ -825,6 +832,7 @@ export function DetailFormatTextColorDropdown({
   const placement = useFormatToolbarAnchorPlacement();
   const menuRef = useRef<HTMLDivElement>(null);
   const customColorInputRef = useRef<HTMLInputElement>(null);
+  const [customColorPickerOpen, setCustomColorPickerOpen] = useState(false);
   const [previewColor, setPreviewColor] = useState<string | null>(null);
   const [previewPosition, setPreviewPosition] = useState({ top: 0, left: 0 });
   const previewContent = previewText?.trim() ?? "";
@@ -863,11 +871,60 @@ export function DetailFormatTextColorDropdown({
     setPreviewColor(null);
   }
 
+  function closeCustomColorPicker() {
+    setCustomColorPickerOpen(false);
+  }
+
+  function openCustomColorPicker() {
+    const input = customColorInputRef.current;
+    if (!input) return;
+
+    setCustomColorPickerOpen(true);
+    requestAnimationFrame(() => {
+      if (typeof input.showPicker === "function") {
+        try {
+          input.showPicker();
+          return;
+        } catch {
+          // Fall back to programmatic click when showPicker is blocked.
+        }
+      }
+      input.click();
+    });
+  }
+
   useEffect(() => {
     if (!open) {
       clearPreview();
+      closeCustomColorPicker();
     }
   }, [open]);
+
+  useEffect(() => {
+    const input = customColorInputRef.current;
+    if (!input) return;
+
+    // React's input typings omit the native color-picker `cancel` event.
+    input.addEventListener("cancel", closeCustomColorPicker);
+    return () => input.removeEventListener("cancel", closeCustomColorPicker);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    if (!customColorPickerOpen) return;
+
+    function handleWindowFocus() {
+      // The native picker often returns focus before `input` blur fires.
+      window.setTimeout(() => {
+        if (document.activeElement !== customColorInputRef.current) {
+          closeCustomColorPicker();
+        }
+      }, 0);
+    }
+
+    window.addEventListener("focus", handleWindowFocus);
+    return () => window.removeEventListener("focus", handleWindowFocus);
+  }, [customColorPickerOpen]);
 
   useEffect(() => {
     if (!previewColor) return;
@@ -890,6 +947,7 @@ export function DetailFormatTextColorDropdown({
       <FormatToolbarDropdownShell
         open={open}
         onOpenChange={onOpenChange}
+        hoverCloseDisabled={customColorPickerOpen}
         ariaLabel="Text color"
         tooltipId="format-toolbar-text-color-tooltip"
         tooltipLabel="Text color"
@@ -943,10 +1001,11 @@ export function DetailFormatTextColorDropdown({
                   aria-label="Custom color"
                   aria-describedby="format-toolbar-text-color-custom-tooltip"
                   className={FORMAT_TEXT_COLOR_CUSTOM_CHIP_CLASS}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    customColorInputRef.current?.click();
+                  onMouseDown={(event) => {
+                    event.preventDefault();
+                    setCustomColorPickerOpen(true);
                   }}
+                  onClick={openCustomColorPicker}
                 >
                   <span
                     aria-hidden="true"
@@ -965,6 +1024,10 @@ export function DetailFormatTextColorDropdown({
                   aria-hidden="true"
                   className="pointer-events-none absolute size-0 opacity-0"
                   value={toNativeColorInputValue(selectedTextColor)}
+                  onFocus={() => setCustomColorPickerOpen(true)}
+                  onBlur={() => {
+                    window.setTimeout(() => closeCustomColorPicker(), 200);
+                  }}
                   onInput={(event) => {
                     onPreviewTextColorChange?.(event.currentTarget.value);
                   }}
@@ -972,6 +1035,8 @@ export function DetailFormatTextColorDropdown({
                     const nextColor = event.target.value;
                     onPreviewTextColorChange?.(nextColor);
                     onSelectTextColor(nextColor);
+                    closeCustomColorPicker();
+                    onOpenChange(false);
                   }}
                 />
                 <span
@@ -1170,6 +1235,7 @@ export function DetailFormatListDropdown({
       tooltipLabel="List type"
       menuClassName={FORMAT_TOOLBAR_LIST_BLOCK_MENU_CLASS}
       menuAnchorExtraGapPx={3}
+      triggerClassName={FORMAT_TOOLBAR_DROPDOWN_TRIGGER_CLASS}
       trigger={
         <>
           <BulletListIcon
@@ -1213,6 +1279,8 @@ type DetailFormatTypographyDropdownProps = {
   onPreviewSizeClear?: () => void;
   /** Restore the editor selection before +/- steps (toolbar clicks collapse selection). */
   onBeforeFontSizeStep?: () => void;
+  /** Task details header: show only the numeric size in the trigger. */
+  variant?: "toolbar" | "header";
 };
 
 export function DetailFormatTypographyDropdown({
@@ -1227,7 +1295,9 @@ export function DetailFormatTypographyDropdown({
   onPreviewSize,
   onPreviewSizeClear,
   onBeforeFontSizeStep,
+  variant = "toolbar",
 }: DetailFormatTypographyDropdownProps) {
+  const sizeOnlyTrigger = variant === "header";
   const styleLabel = getTypographyStyleLabel(blockType, size);
   const sliderMin = MIN_DETAIL_FONT_SIZE_PX;
   const sliderMax = MAX_DETAIL_FONT_SIZE_PX;
@@ -1288,45 +1358,63 @@ export function DetailFormatTypographyDropdown({
 
   return (
     <div
-      className="flex h-[31px] py-[5px]! items-center gap-px rounded-full bg-zinc-100/80 px-px dark:bg-zinc-800/70"
+      className={
+        sizeOnlyTrigger
+          ? "flex items-center"
+          : "flex h-[31px] py-[5px]! items-center gap-px rounded-full bg-zinc-100/80 px-px dark:bg-zinc-800/70"
+      }
       onMouseLeave={() => onPreviewSizeClear?.()}
     >
-      <button
-        type="button"
-        className={FORMAT_TOOLBAR_TYPOGRAPHY_STEPPER_CLASS}
-        aria-label="Decrease font size"
-        onPointerDown={handleFontSizeStepPointerDown}
-        onClick={() => stepSize(-1)}
-      >
-        <LuMinus className="size-3" aria-hidden="true" />
-      </button>
+      {!sizeOnlyTrigger ? (
+        <button
+          type="button"
+          className={FORMAT_TOOLBAR_TYPOGRAPHY_STEPPER_CLASS}
+          aria-label="Decrease font size"
+          onPointerDown={handleFontSizeStepPointerDown}
+          onClick={() => stepSize(-1)}
+        >
+          <LuMinus className="size-3" aria-hidden="true" />
+        </button>
+      ) : null}
 
       <FormatToolbarDropdownShell
         open={open}
         onOpenChange={onOpenChange}
-        ariaLabel="Text style and font size"
+        ariaLabel={sizeOnlyTrigger ? "Font size" : "Text style and font size"}
         tooltipId="format-toolbar-typography-tooltip"
-        tooltipLabel="Text style & size"
+        tooltipLabel={sizeOnlyTrigger ? "Font size" : "Text style & size"}
         align="center"
-        triggerClassName={FORMAT_TOOLBAR_TYPOGRAPHY_TRIGGER_CLASS}
+        triggerClassName={
+          sizeOnlyTrigger
+            ? FORMAT_HEADER_TYPOGRAPHY_TRIGGER_CLASS
+            : FORMAT_TOOLBAR_TYPOGRAPHY_TRIGGER_CLASS
+        }
         menuClassName={FORMAT_TOOLBAR_TYPOGRAPHY_MENU_CLASS}
         menuAnchorExtraGapPx={3}
         trigger={
-          <>
+          sizeOnlyTrigger ? (
             <span
-              className={`shrink-0 text-[11.5px] mr-[2px] font-medium tabular-nums ${FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR}`}
+              className={`text-[12px] font-medium tabular-nums ${FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR}`}
             >
               {size}
             </span>
-            <span
-              className={`max-w-[5.5rem] truncate text-[9px] ${FORMAT_TOOLBAR_FONT_SIZE_SELECTED_COLOR}`}
-            >
-              {styleLabel}
-            </span>
-            <LuChevronDown
-              className={`size-3 shrink-0 ${FORMAT_TOOLBAR_CHEVRON_COLOR}`}
-            />
-          </>
+          ) : (
+            <>
+              <span
+                className={`shrink-0 text-[11.5px] mr-[2px] font-medium tabular-nums ${FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR}`}
+              >
+                {size}
+              </span>
+              <span
+                className={`max-w-[5.5rem] truncate text-[9px] ${FORMAT_TOOLBAR_FONT_SIZE_SELECTED_COLOR}`}
+              >
+                {styleLabel}
+              </span>
+              <LuChevronDown
+                className={`size-3 shrink-0 ${FORMAT_TOOLBAR_CHEVRON_COLOR}`}
+              />
+            </>
+          )
         }
       >
         <div className="pb-1" onMouseLeave={() => onPreviewSizeClear?.()}>
@@ -1421,21 +1509,23 @@ export function DetailFormatTypographyDropdown({
               onPointerDown={handleFontSizeStepPointerDown}
               onClick={() => stepSize(1)}
             >
-              <LuPlus className="size-3.5" aria-hidden="true" />
+              <LuPlus className="size-3.5" />
             </button>
           </div>
         </div>
       </FormatToolbarDropdownShell>
 
-      <button
-        type="button"
-        className={FORMAT_TOOLBAR_TYPOGRAPHY_STEPPER_CLASS}
-        aria-label="Increase font size"
-        onPointerDown={handleFontSizeStepPointerDown}
-        onClick={() => stepSize(1)}
-      >
-        <LuPlus className="size-3" aria-hidden="true" />
-      </button>
+      {!sizeOnlyTrigger ? (
+        <button
+          type="button"
+          className={FORMAT_TOOLBAR_TYPOGRAPHY_STEPPER_CLASS}
+          aria-label="Increase font size"
+          onPointerDown={handleFontSizeStepPointerDown}
+          onClick={() => stepSize(1)}
+        >
+          <LuPlus className="size-3" />
+        </button>
+      ) : null}
     </div>
   );
 }

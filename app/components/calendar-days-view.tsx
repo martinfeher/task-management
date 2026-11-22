@@ -14,7 +14,11 @@ import { CalendarTaskTitle } from "./calendar-task-title";
 import { CalendarPeriodNavigation } from "./calendar-period-navigation";
 import { CalendarCurrentTimeLine } from "./calendar-current-time-line";
 import type { CalendarStartTaskOptions } from "@/lib/calendar-start-task";
-import { type CalendarTaskEditorCallbacks } from "./calendar-task-modal";
+import {
+  getCalendarTaskClickAnchorRect,
+  type CalendarTaskEditorCallbacks,
+} from "./calendar-task-modal";
+import { rememberCalendarTaskEditorSession } from "@/lib/calendar-task-editor-context";
 import type { TaskListItem, TodoList } from "./todo-app";
 import type { TaskDueTime } from "@/lib/task-due-time";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
@@ -61,6 +65,7 @@ import {
   bindCalendarTaskDrag,
   CALENDAR_ALL_DAY_TO_TIMED_DEFAULT_DURATION_MINUTES,
   getActiveCalendarDropSlot,
+  getCalendarTaskDisplayDateKey,
   getCalendarTaskDragPreviewDuration,
   isCalendarTaskAtDragSource,
   shouldHideCalendarAllDayTaskDuringInternalDrag,
@@ -89,6 +94,10 @@ import {
 } from "@/lib/use-calendar-viewport-hour-height";
 import { useCalendarTimedGridScrollSession } from "@/lib/use-calendar-timed-grid-scroll-session";
 import type { CalendarSidebarSyncProps } from "./calendar-view-sidebar-layout";
+import {
+  CALENDAR_SIDEBAR_GRID_DAY_HIGHLIGHT_BG_CLASS,
+  useCalendarSidebarGridDayHighlightDateKeys,
+} from "./calendar-sidebar-grid-day-highlight";
 import {
   CalendarTimedTaskBlock,
   CalendarTaskCompletionCheckbox,
@@ -147,6 +156,9 @@ type CalendarMultiDayViewProps = {
     dateValue: string | null,
     dueTime: TaskDueTime,
   ) => void;
+  onRecurringScheduleChange?: (
+    request: import("@/lib/calendar-recurring-schedule-change").CalendarRecurringScheduleChangeRequest,
+  ) => boolean;
 } & CalendarTaskEditorCallbacks & {
   onStartCalendarTask?: (
     options: CalendarStartTaskOptions,
@@ -253,6 +265,7 @@ export function CalendarMultiDayView({
   onSetTaskDueDateAndTime,
   onSetTaskDueDate,
   onSetTaskDueTime,
+  onRecurringScheduleChange,
   onDetailsSaved,
   onTaskHasDetailsKnown,
   onTaskRenamed,
@@ -508,6 +521,20 @@ export function CalendarMultiDayView({
     return sidebarFocusDate !== undefined && isSameDay(day, sidebarFocusDate);
   }
 
+  const sidebarGridHighlightDateKeys =
+    useCalendarSidebarGridDayHighlightDateKeys();
+
+  function getSidebarGridDayColumnSurfaceClass(
+    dateKey: string,
+    isDaySelected: boolean,
+  ) {
+    if (isDaySelected) return "";
+    if (sidebarGridHighlightDateKeys.has(dateKey)) {
+      return `${CALENDAR_SIDEBAR_GRID_DAY_HIGHLIGHT_BG_CLASS} dark:bg-zinc-900/50`;
+    }
+    return "bg-white dark:bg-zinc-950";
+  }
+
   function handleAllDayClick(
     _event: React.MouseEvent<HTMLElement>,
     day: Date,
@@ -558,6 +585,7 @@ export function CalendarMultiDayView({
   function handleCalendarTaskClick(
     event: React.MouseEvent<HTMLElement>,
     task: TaskListItem,
+    day: Date,
   ) {
     event.stopPropagation();
 
@@ -566,6 +594,12 @@ export function CalendarMultiDayView({
       return;
     }
 
+    const occurrenceDateKey = getCalendarTaskDisplayDateKey(task) ?? toDateKey(day);
+    rememberCalendarTaskEditorSession({
+      taskId: task.id,
+      occurrenceDateKey,
+      anchorRect: getCalendarTaskClickAnchorRect(event.currentTarget),
+    });
     onSelectTask(task.id);
   }
 
@@ -590,6 +624,7 @@ export function CalendarMultiDayView({
       onSetTaskDueDate,
       onSetTaskDueTime,
       onSetTaskDueDateAndTime,
+      onRecurringScheduleChange,
       dragStateRef,
       suppressTaskClickRef,
       setDropTargetSlot: handleSetDropTargetSlot,
@@ -750,12 +785,13 @@ export function CalendarMultiDayView({
                 >
                   <div className="bg-white dark:bg-zinc-950" />
                   {visibleDays.map((day, dayIndex) => {
+                    const dateKey = toDateKey(day);
                     const isToday = isSameDay(day, today);
                     const isDaySelected = isSelectedDay(day);
                     const headerCellClassName = `pt-1 pb-[5px] py-2 text-center transition-colors ${getSelectedDayColumnDividerClass(dayIndex, visibleDays, isSelectedDay)} ${
                       isDaySelected
                         ? `${SELECTED_DAY_COLUMN_CLASS} rounded-t-[8px] ${SELECTED_DAY_ROW_BORDER_CLASS}`
-                        : `${SELECTED_DAY_ROW_BORDER_CLASS} bg-white dark:bg-zinc-950`
+                        : `${SELECTED_DAY_ROW_BORDER_CLASS} ${getSidebarGridDayColumnSurfaceClass(dateKey, isDaySelected)}`
                     }`;
                     const dayHeaderLabel = (
                       <>
@@ -889,7 +925,11 @@ export function CalendarMultiDayView({
                           `transition-colors ${getSelectedDayColumnDividerClass(dayIndex, visibleDays, isSelectedDay)} ${
                             isDaySelected
                               ? `${SELECTED_DAY_COLUMN_CLASS} ${SELECTED_DAY_ROW_BORDER_CLASS}`
-                              : `${SELECTED_DAY_ROW_BORDER_CLASS} bg-white hover:bg-zinc-50 dark:bg-zinc-950 dark:hover:bg-zinc-900/60`
+                              : `${SELECTED_DAY_ROW_BORDER_CLASS} ${getSidebarGridDayColumnSurfaceClass(dateKey, isDaySelected)} ${
+                                  sidebarGridHighlightDateKeys.has(dateKey)
+                                    ? ""
+                                    : "hover:bg-zinc-50 dark:hover:bg-zinc-900/60"
+                                }`
                           }`,
                         )}`}
                         style={{ height: allDayRowHeightPx }}
@@ -934,7 +974,7 @@ export function CalendarMultiDayView({
                                 task={task}
                                 onClick={(event) => {
                                   event.stopPropagation();
-                                  handleCalendarTaskClick(event, task);
+                                  handleCalendarTaskClick(event, task, day);
                                 }}
                                 onPointerDown={(event) => {
                                   event.stopPropagation();
@@ -1084,7 +1124,10 @@ export function CalendarMultiDayView({
                       ? "bg-blue-50/40 dark:bg-blue-950/20"
                       : isDaySelected
                         ? SELECTED_DAY_COLUMN_CLASS
-                        : ""
+                        : getSidebarGridDayColumnSurfaceClass(
+                            dateKey,
+                            isDaySelected,
+                          )
                   }`}
                   onClick={(event) => handleTimeGridClick(event, day)}
                 >
@@ -1214,7 +1257,9 @@ export function CalendarMultiDayView({
                           hourHeightPx={hourHeightPx}
                           selected={task.id === selectedTaskId}
                           canInteract={canDragTasks}
-                          onTaskClick={handleCalendarTaskClick}
+                          onTaskClick={(event, timedTask) =>
+                            handleCalendarTaskClick(event, timedTask, day)
+                          }
                           onSetTaskDueDate={onSetTaskDueDate}
                           onSetTaskDueTime={onSetTaskDueTime}
                           onSetTaskDueDateAndTime={onSetTaskDueDateAndTime}

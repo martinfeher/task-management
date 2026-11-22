@@ -1003,7 +1003,7 @@ export function CalendarTimedTaskBlock({
           }}
           className={`flex h-full flex-col ${
             centerContentVertically ? "justify-center" : "justify-start"
-          } overflow-hidden py-0.5 pr-4 text-left leading-tight ${CALENDAR_TASK_FONT_CLASS} ${
+          } overflow-hidden pt-0.5 pb-6 pr-4 text-left leading-tight ${CALENDAR_TASK_FONT_CLASS} ${
             canInteract ? "cursor-pointer touch-none" : "cursor-pointer"
           }`}
           style={{

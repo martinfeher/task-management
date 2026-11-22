@@ -15,6 +15,7 @@ import {
   logEditorEnterDebug,
   traceEditorEnterDebug,
 } from "./detail-enter-debug";
+import { runWithDetailLineFlip } from "./detail-line-flip";
 
 export const DETAIL_LINE_CLASS = "detail-line";
 export const MAX_LIST_INDENT_LEVEL = 16;
@@ -1215,6 +1216,23 @@ export function applyBlockTypeToSelection(
   selectionRange?: Range | null,
   explicitLines?: HTMLElement[],
 ) {
+  // Heading / list changes apply instantly; lines below glide into place (FLIP).
+  runWithDetailLineFlip(editor, () =>
+    applyBlockTypeToSelectionImmediate(
+      editor,
+      type,
+      selectionRange,
+      explicitLines,
+    ),
+  );
+}
+
+function applyBlockTypeToSelectionImmediate(
+  editor: HTMLElement,
+  type: LineBlockType,
+  selectionRange?: Range | null,
+  explicitLines?: HTMLElement[],
+) {
   ensureBlockLines(editor);
 
   let selectedLines: HTMLElement[];
@@ -1675,6 +1693,10 @@ export function removeLeadingEmptyBodyLineOnBackspace(
 
   const activeLine = getActiveLineElement(editor);
   if (!activeLine || isTitleLine(editor, activeLine)) {
+    return false;
+  }
+
+  if (activeLine.querySelector(".detail-image-wrapper")) {
     return false;
   }
 
@@ -2540,6 +2562,105 @@ function isDetailImageWrapper(node: Node | null): node is HTMLElement {
   );
 }
 
+function detailImageWrapperInSubtree(node: Node): HTMLElement | null {
+  if (isDetailImageWrapper(node)) {
+    return node;
+  }
+  if (node instanceof HTMLElement) {
+    const wrappers = node.querySelectorAll(".detail-image-wrapper");
+    if (wrappers.length > 0) {
+      return wrappers[wrappers.length - 1] as HTMLElement;
+    }
+  }
+  return null;
+}
+
+/** Nearest image wrapper in the editable content immediately before the caret. */
+function getDetailImageWrapperBeforeCaretPosition(
+  startContainer: Node,
+  startOffset: number,
+): HTMLElement | null {
+  if (startContainer.nodeType === Node.ELEMENT_NODE && startOffset > 0) {
+    const before = startContainer.childNodes[startOffset - 1];
+    const hit = detailImageWrapperInSubtree(before);
+    if (hit) return hit;
+  }
+
+  if (startOffset !== 0) return null;
+
+  let node: Node | null = startContainer;
+  while (node) {
+    const previous = node.previousSibling;
+    if (previous) {
+      const hit = detailImageWrapperInSubtree(previous);
+      if (hit) return hit;
+    }
+
+    const parent: Node | null = node.parentNode;
+    if (!(parent instanceof HTMLElement)) break;
+    if (parent.classList.contains(DETAIL_LINE_CLASS)) break;
+    node = parent;
+  }
+
+  return null;
+}
+
+function isCaretAtStartOfLineContent(line: HTMLElement, range: Range) {
+  const beforeCaret = document.createRange();
+  try {
+    beforeCaret.selectNodeContents(line);
+    beforeCaret.setEnd(range.startContainer, range.startOffset);
+  } catch {
+    return false;
+  }
+
+  if (beforeCaret.toString().replace(/[\u200B\uFEFF]/g, "").trim() !== "") {
+    return false;
+  }
+
+  return !beforeCaret.cloneContents().querySelector(".detail-image-wrapper");
+}
+
+/**
+ * Floated images on the line above can still wrap the current line; Backspace at
+ * the start of this line deletes that image even though it lives in the previous row.
+ */
+function getFloatedImageWrapperFromPreviousLine(
+  editor: HTMLElement,
+  range: Range,
+): HTMLElement | null {
+  const line = lineElementForRangePoint(range.startContainer, editor);
+  if (!line || !isCaretAtStartOfLineContent(line, range)) {
+    return null;
+  }
+
+  const lines = getLineElements(editor);
+  const lineIndex = lines.indexOf(line);
+  if (lineIndex < 2) return null;
+
+  const previousLine = lines[lineIndex - 1];
+  if (isTitleLine(editor, previousLine)) return null;
+
+  const previousWithoutImages = previousLine.cloneNode(true) as HTMLElement;
+  previousWithoutImages
+    .querySelectorAll(".detail-image-wrapper")
+    .forEach((wrapper) => wrapper.remove());
+  if (
+    (previousWithoutImages.textContent ?? "")
+      .replace(/\u00a0|\u200B/g, " ")
+      .trim() !== ""
+  ) {
+    return null;
+  }
+
+  const floatedWrappers = getLineImageWrappers(previousLine).filter(
+    (wrapper) => wrapper.dataset.imageRow !== "true",
+  );
+  return floatedWrappers.length > 0
+    ? floatedWrappers[floatedWrappers.length - 1]!
+    : null;
+}
+
 export function getImageWrapperBeforeCollapsedCaret(
   editor: HTMLElement,
 ): HTMLElement | null {
@@ -2551,21 +2672,16 @@ export function getImageWrapperBeforeCollapsedCaret(
 
   const { startContainer, startOffset } = range;
 
-  if (startContainer.nodeType === Node.ELEMENT_NODE && startOffset > 0) {
-    const before = startContainer.childNodes[startOffset - 1];
-    if (isDetailImageWrapper(before)) {
-      return before;
-    }
-  }
+  const adjacent = getDetailImageWrapperBeforeCaretPosition(
+    startContainer,
+    startOffset,
+  );
+  if (adjacent) return adjacent;
 
-  if (startContainer.nodeType === Node.TEXT_NODE && startOffset === 0) {
-    const before = startContainer.previousSibling;
-    if (isDetailImageWrapper(before)) {
-      return before;
-    }
-  }
+  const fromLine = getImageWrapperBeforeCaretInLine(editor, range);
+  if (fromLine) return fromLine;
 
-  return null;
+  return getFloatedImageWrapperFromPreviousLine(editor, range);
 }
 
 export function getImageWrapperAfterCollapsedCaret(
@@ -2586,7 +2702,107 @@ export function getImageWrapperAfterCollapsedCaret(
     }
   }
 
-  return null;
+  const wrapper = getImageWrapperAfterCaretInLine(editor, range);
+  return wrapper;
+}
+
+function lineElementForRangePoint(
+  container: Node,
+  editor: HTMLElement,
+): HTMLElement | null {
+  const line =
+    (container instanceof Element
+      ? container.closest(`.${DETAIL_LINE_CLASS}`)
+      : container.parentElement?.closest(`.${DETAIL_LINE_CLASS}`)) ?? null;
+  if (!(line instanceof HTMLElement) || !editor.contains(line)) {
+    return null;
+  }
+  return line;
+}
+
+function rangeContentIsWhitespaceAndImagesOnly(fragment: DocumentFragment) {
+  const text =
+    fragment.textContent
+      ?.replace(/\u00a0/g, " ")
+      .replace(/[\u200B\uFEFF]/g, "")
+      .replace(/\s/g, "") ?? "";
+  return text === "" && fragment.querySelector(".detail-image-wrapper") !== null;
+}
+
+function getImageWrapperBeforeCaretInLine(
+  editor: HTMLElement,
+  range: Range,
+): HTMLElement | null {
+  const line = lineElementForRangePoint(range.startContainer, editor);
+  if (!line) return null;
+
+  const beforeCaret = document.createRange();
+  try {
+    beforeCaret.setStart(line, 0);
+    beforeCaret.setEnd(range.startContainer, range.startOffset);
+  } catch {
+    return null;
+  }
+
+  if (!rangeContentIsWhitespaceAndImagesOnly(beforeCaret.cloneContents())) {
+    return null;
+  }
+
+  const wrappers = getLineImageWrappers(line).filter((wrapper) =>
+    beforeCaret.intersectsNode(wrapper),
+  );
+  return wrappers.length > 0 ? wrappers[wrappers.length - 1]! : null;
+}
+
+function getImageWrapperAfterCaretInLine(
+  editor: HTMLElement,
+  range: Range,
+): HTMLElement | null {
+  const line = lineElementForRangePoint(range.startContainer, editor);
+  if (!line) return null;
+
+  const afterCaret = document.createRange();
+  try {
+    afterCaret.setStart(range.startContainer, range.startOffset);
+    afterCaret.setEnd(line, line.childNodes.length);
+  } catch {
+    return null;
+  }
+
+  if (!rangeContentIsWhitespaceAndImagesOnly(afterCaret.cloneContents())) {
+    return null;
+  }
+
+  const wrappers = getLineImageWrappers(line).filter((wrapper) =>
+    afterCaret.intersectsNode(wrapper),
+  );
+  return wrappers.length > 0 ? wrappers[0]! : null;
+}
+
+/** Wrappers that Backspace would remove (selected images or image directly before caret). */
+export function getImageWrappersForBackspaceDelete(
+  editor: HTMLElement,
+): HTMLElement[] {
+  const selected = getImageOnlySelectionWrappers(editor);
+  if (selected.length > 0) {
+    return selected;
+  }
+
+  const wrapper = getImageWrapperBeforeCollapsedCaret(editor);
+  return wrapper ? [wrapper] : [];
+}
+
+/** Wrappers that Delete would remove (selected images or image directly after caret). */
+export function getImageWrappersForDeleteKeyDelete(
+  editor: HTMLElement,
+): HTMLElement[] {
+  const selected = getImageOnlySelectionWrappers(editor);
+  if (selected.length > 0) {
+    return selected;
+  }
+
+  const wrapper = getImageWrapperAfterCollapsedCaret(editor);
+  return wrapper ? [wrapper] : [];
 }
 
 export function getImageOnlySelectionWrappers(

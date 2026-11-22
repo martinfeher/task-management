@@ -4,7 +4,9 @@ import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
 import {
   getRecurringOccurrenceDateKeys,
   parseRecurrenceRule,
+  type RecurrenceOccurrenceOverride,
 } from "@/lib/task-recurrence";
+import { normalizeDueTimeZone } from "@/lib/task-due-time";
 
 export type CalendarDateRange = {
   start: Date;
@@ -20,12 +22,29 @@ export type CalendarTimedTasksByDate = {
   timed: CalendarTaskOccurrence[];
 };
 
+function applyOccurrenceOverride(
+  task: TaskListItem,
+  override: RecurrenceOccurrenceOverride,
+): TaskListItem {
+  return {
+    ...task,
+    dueTimeMinutes: override.dueTimeMinutes,
+    dueDurationMinutes: override.dueDurationMinutes,
+    dueTimeZone: normalizeDueTimeZone(override.dueTimeZone ?? task.dueTimeZone),
+  };
+}
+
 function createOccurrenceTask(
   task: TaskListItem,
   dateKey: string,
+  rule = parseRecurrenceRule(task.recurrenceRule),
 ): CalendarTaskOccurrence {
+  const override = rule?.occurrenceOverrides?.[dateKey];
+  const base =
+    override != null ? applyOccurrenceOverride(task, override) : task;
+
   return {
-    ...task,
+    ...base,
     dueDate: `${dateKey}T12:00:00.000Z`,
     calendarOccurrenceDateKey: dateKey,
   };
@@ -77,7 +96,7 @@ export function expandTaskForCalendarRange(
       return [];
     }
 
-    return [createOccurrenceTask(task, anchorDateKey)];
+    return [createOccurrenceTask(task, anchorDateKey, rule)];
   }
 
   return getRecurringOccurrenceDateKeys(
@@ -85,7 +104,7 @@ export function expandTaskForCalendarRange(
     rule,
     rangeStart,
     rangeEnd,
-  ).map((dateKey) => createOccurrenceTask(task, dateKey));
+  ).map((dateKey) => createOccurrenceTask(task, dateKey, rule));
 }
 
 export function buildTasksByDateForRange(

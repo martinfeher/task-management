@@ -14,7 +14,11 @@ import { CalendarTaskTitle } from "./calendar-task-title";
 import { CalendarPeriodNavigation } from "./calendar-period-navigation";
 import { CalendarCurrentTimeLine } from "./calendar-current-time-line";
 import type { CalendarStartTaskOptions } from "@/lib/calendar-start-task";
-import { type CalendarTaskEditorCallbacks } from "./calendar-task-modal";
+import {
+  getCalendarTaskClickAnchorRect,
+  type CalendarTaskEditorCallbacks,
+} from "./calendar-task-modal";
+import { rememberCalendarTaskEditorSession } from "@/lib/calendar-task-editor-context";
 import type { TaskListItem, TodoList } from "./todo-app";
 import type { TaskDueTime } from "@/lib/task-due-time";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
@@ -93,6 +97,7 @@ import {
   bindCalendarTaskDrag,
   getActiveCalendarDropSlot,
   CALENDAR_ALL_DAY_TO_TIMED_DEFAULT_DURATION_MINUTES,
+  getCalendarTaskDisplayDateKey,
   getCalendarTaskDragPreviewDuration,
   isCalendarTaskAtDragSource,
   shouldHideCalendarAllDayTaskDuringInternalDrag,
@@ -149,6 +154,9 @@ type CalendarWeekViewProps = {
     dateValue: string | null,
     dueTime: TaskDueTime,
   ) => void;
+  onRecurringScheduleChange?: (
+    request: import("@/lib/calendar-recurring-schedule-change").CalendarRecurringScheduleChangeRequest,
+  ) => boolean;
 } & CalendarTaskEditorCallbacks & {
   onStartCalendarTask?: (
     options: CalendarStartTaskOptions,
@@ -281,6 +289,7 @@ export function CalendarWeekView({
   onSetTaskDueDate,
   onSetTaskDueTime,
   onSetTaskDueDateAndTime,
+  onRecurringScheduleChange,
   onDetailsSaved,
   onTaskHasDetailsKnown,
   onTaskRenamed,
@@ -552,6 +561,7 @@ export function CalendarWeekView({
   function handleCalendarTaskClick(
     event: React.MouseEvent<HTMLElement>,
     task: TaskListItem,
+    day: Date,
   ) {
     event.stopPropagation();
 
@@ -560,6 +570,12 @@ export function CalendarWeekView({
       return;
     }
 
+    const occurrenceDateKey = getCalendarTaskDisplayDateKey(task) ?? toDateKey(day);
+    rememberCalendarTaskEditorSession({
+      taskId: task.id,
+      occurrenceDateKey,
+      anchorRect: getCalendarTaskClickAnchorRect(event.currentTarget),
+    });
     onSelectTask(task.id);
   }
 
@@ -584,6 +600,7 @@ export function CalendarWeekView({
       onSetTaskDueDate,
       onSetTaskDueTime,
       onSetTaskDueDateAndTime,
+      onRecurringScheduleChange,
       dragStateRef,
       suppressTaskClickRef,
       setDropTargetSlot: handleSetDropTargetSlot,
@@ -892,7 +909,7 @@ export function CalendarWeekView({
                                     task={task}
                                     onClick={(event) => {
                                       event.stopPropagation();
-                                      handleCalendarTaskClick(event, task);
+                                      handleCalendarTaskClick(event, task, day);
                                     }}
                                     onPointerDown={(event) => {
                                       event.stopPropagation();
@@ -1192,7 +1209,9 @@ export function CalendarWeekView({
                           hourHeightPx={hourHeightPx}
                           selected={task.id === selectedTaskId}
                           canInteract={canDragTasks}
-                          onTaskClick={handleCalendarTaskClick}
+                          onTaskClick={(event, timedTask) =>
+                            handleCalendarTaskClick(event, timedTask, day)
+                          }
                           onSetTaskDueDate={onSetTaskDueDate}
                           onSetTaskDueTime={onSetTaskDueTime}
                           onSetTaskDueDateAndTime={onSetTaskDueDateAndTime}

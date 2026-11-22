@@ -161,16 +161,27 @@ export async function getTodoData(userId: string) {
 
   return {
     folders,
-    lists: lists.map(({ id, name, color, folderId, position, viewMode }) => ({
-      id,
-      name,
-      color,
-      folderId,
-      position,
-      viewMode: (viewMode === "kanban" ? "kanban" : "stack") as
-        | "stack"
-        | "kanban",
-    })),
+    lists: lists.map(
+      ({
+        id,
+        name,
+        color,
+        folderId,
+        position,
+        viewMode,
+        defaultCreateAsNote,
+      }) => ({
+        id,
+        name,
+        color,
+        folderId,
+        position,
+        viewMode: (viewMode === "kanban" ? "kanban" : "stack") as
+          | "stack"
+          | "kanban",
+        defaultCreateAsNote: Boolean(defaultCreateAsNote),
+      }),
+    ),
     kanbanColumnsByList: Object.fromEntries(
       lists.map((list) => [list.id, list.kanbanColumns]),
     ),

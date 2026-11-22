@@ -40,6 +40,7 @@ export type PanelTextElementKey =
   | "taskDetailTextareaBackground"
   | "taskDetailTextareaBorder"
   | "taskDetailHeaderIconHoverBackground"
+  | "taskDetailSelectionHighlight"
   | "taskModalChromeBackground";
 
 export type PanelTextColorValue = {
@@ -84,6 +85,7 @@ export const PANEL_TEXT_ELEMENT_KEYS: PanelTextElementKey[] = [
   "taskDetailTextareaBackground",
   "taskDetailTextareaBorder",
   "taskDetailHeaderIconHoverBackground",
+  "taskDetailSelectionHighlight",
   "taskModalChromeBackground",
 ];
 
@@ -120,6 +122,7 @@ export const PANEL_TEXT_ELEMENT_LABELS: Record<PanelTextElementKey, string> = {
   taskDetailTextareaBackground: "Textarea background",
   taskDetailTextareaBorder: "Textarea border",
   taskDetailHeaderIconHoverBackground: "Top bar icon hover background",
+  taskDetailSelectionHighlight: "Selected text highlight",
   taskModalChromeBackground:
     "Calendar task modal chrome (header, footer, margins)",
 };
@@ -172,6 +175,7 @@ export const PANEL_TEXT_ELEMENT_GROUPS: Array<{
       "taskDetailTextareaBackground",
       "taskDetailTextareaBorder",
       "taskDetailHeaderIconHoverBackground",
+      "taskDetailSelectionHighlight",
       "taskModalChromeBackground",
     ],
   },
@@ -211,6 +215,7 @@ export const PANEL_TEXT_ELEMENT_CSS_VARS: Record<PanelTextElementKey, string> =
     taskDetailTextareaBorder: "--panel-text-task-detail-textarea-border",
     taskDetailHeaderIconHoverBackground:
       "--panel-text-task-detail-header-icon-hover-background",
+    taskDetailSelectionHighlight: "--task-details-selection-background",
     taskModalChromeBackground: "--panel-text-task-modal-chrome-background",
   };
 
@@ -221,6 +226,7 @@ const DEFAULT_PANEL_TEXT_COLOR_OVERRIDES: Partial<
   taskDetailTextareaBackground: "#ffffff",
   taskDetailTextareaBorder: "#e4e4e7",
   taskDetailHeaderIconHoverBackground: "#f4f4f5",
+  taskDetailSelectionHighlight: "#eeeef7",
   taskModalChromeBackground: "#f8f8fa",
   listNavHoverBackground: "#efeff1",
   listItemsHoverBackground: "#f4f4f5",
@@ -262,6 +268,7 @@ const DEFAULT_SHADES: Record<PanelTextElementKey, PanelTextShadeToken> = {
   taskDetailTextareaBackground: "zinc-50",
   taskDetailTextareaBorder: "zinc-200",
   taskDetailHeaderIconHoverBackground: "zinc-100",
+  taskDetailSelectionHighlight: "zinc-200",
   taskModalChromeBackground: "zinc-100",
 };
 

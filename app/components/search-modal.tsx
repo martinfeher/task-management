@@ -9,6 +9,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { BiSearch } from "react-icons/bi";
 import {
@@ -34,6 +35,7 @@ import {
   getLabelPillClassName,
   getLabelPillStyle,
 } from "@/lib/label-colors";
+import { runSearchToDetailHandoff } from "@/lib/search-to-detail-handoff";
 import type { SearchTask, TaskLabel } from "./todo-app";
 import {
   SearchModalPreviewContentSkeleton,
@@ -336,12 +338,14 @@ function SearchModalFooter() {
 
 type SearchTaskPreviewPanelProps = {
   task: SearchTask | null;
+  handoffRef?: RefObject<HTMLDivElement | null>;
   onOpenTask?: (task: SearchTask) => void;
   onClose?: () => void;
 };
 
 function SearchTaskPreviewPanel({
   task,
+  handoffRef,
   onOpenTask,
   onClose,
 }: SearchTaskPreviewPanelProps) {
@@ -441,7 +445,11 @@ function SearchTaskPreviewPanel({
   }
 
   return (
-    <div className="flex h-full flex-col overflow-hidden">
+    <div
+      ref={handoffRef}
+      data-search-preview-handoff
+      className="flex h-full flex-col overflow-hidden"
+    >
       <button
         type="button"
         onClick={(event) => handleOpenTask(event)}
@@ -462,6 +470,7 @@ function SearchTaskPreviewPanel({
       </button>
       <button
         type="button"
+        data-search-preview-handoff-content
         onClick={(event) => handleOpenTask(event)}
         className="min-h-0 flex-1 overflow-y-auto bg-[#fafafc] px-3.5 py-1.5 text-left transition-colors hover:bg-zinc-100/60 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/30 cursor-pointer"
       >
@@ -515,6 +524,7 @@ export function SearchModal({
   const resultRefs = useRef<(HTMLLIElement | null)[]>([]);
   const pendingDetailFetchesRef = useRef(new Set<string>());
   const queryRef = useRef(query);
+  const previewHandoffRef = useRef<HTMLDivElement>(null);
   const prevOpenRef = useRef(false);
   const isFiltering = query !== deferredQuery;
 
@@ -727,6 +737,25 @@ export function SearchModal({
     };
   }, [activeIndex, onClose, open, results]);
 
+  function beginSearchOpenHandoff(task: SearchTask) {
+    if (!showSplitLayout || previewTask?.id !== task.id) {
+      return false;
+    }
+
+    const handoffRoot = previewHandoffRef.current;
+    if (!handoffRoot) return false;
+
+    const contentSource =
+      handoffRoot.querySelector<HTMLElement>(
+        "[data-search-preview-handoff-content]",
+      ) ?? handoffRoot;
+
+    return runSearchToDetailHandoff({
+      sourceEl: contentSource,
+      taskId: task.id,
+    });
+  }
+
   function selectTask(task: SearchTask, event?: React.MouseEvent) {
     if (
       event &&
@@ -739,6 +768,7 @@ export function SearchModal({
       return;
     }
 
+    beginSearchOpenHandoff(task);
     onSelectTask(task.id, task.listId);
     onClose();
   }
@@ -1018,6 +1048,7 @@ export function SearchModal({
                 <div className="min-h-0 min-w-0 flex-1 bg-[#fefeff] dark:bg-zinc-950/40">
                   <SearchTaskPreviewPanel
                     task={previewTask}
+                    handoffRef={previewHandoffRef}
                     onOpenTask={(task) => selectTask(task)}
                     onClose={onClose}
                   />

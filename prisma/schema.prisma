@@ -117,7 +117,9 @@ model TodoList {
   color         String?
   position      Int            @default(0)
   folderId      String?
-  viewMode      String         @default("stack")
+  viewMode                String         @default("stack")
+  /// New items in this list are notes instead of tasks when true.
+  defaultCreateAsNote     Boolean        @default(false)
   folder        ListFolder?    @relation(fields: [folderId], references: [id], onDelete: SetNull)
   tasks         Task[]
   kanbanColumns KanbanColumn[]

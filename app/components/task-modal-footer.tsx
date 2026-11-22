@@ -33,6 +33,7 @@ import { TaskPriorityFlagIcon } from "./task-priority-icon";
 import { TaskPrioritySelector } from "./task-priority-selector";
 import type { TodoList } from "./todo-app";
 import { ConfirmModal } from "./confirm-modal";
+import { CalendarRecurrenceScopePopover } from "./calendar-recurrence-scope-popover";
 
 const MODAL_FOOTER_ACTION_COLOR = "#a4a4a4";
 
@@ -183,6 +184,11 @@ type TaskModalFooterProps = {
     targetListId: string,
   ) => void;
   onDeleteTask?: (taskId: string) => void | Promise<void>;
+  recurrenceOccurrenceDateKey?: string | null;
+  onDeleteRecurringOccurrence?: (
+    taskId: string,
+    occurrenceDateKey: string,
+  ) => void | Promise<void>;
   /** When true, assigned labels render as pills (still ordered before Move to / Copy link). */
   showLabelsAfterCopyLink?: boolean;
   hideDelete?: boolean;
@@ -359,6 +365,8 @@ export function TaskModalFooter({
   onLabelsChanged,
   onMoveTaskToList,
   onDeleteTask,
+  recurrenceOccurrenceDateKey = null,
+  onDeleteRecurringOccurrence,
   showLabelsAfterCopyLink = false,
   hideDelete = false,
   deleteButtonVariant = "text",
@@ -372,6 +380,8 @@ export function TaskModalFooter({
   const [isLabelSubmitting, setIsLabelSubmitting] = useState(false);
   const [copyLinkMessage, setCopyLinkMessage] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const [recurringDeleteScopeOpen, setRecurringDeleteScopeOpen] = useState(false);
+  const deleteScopeAnchorRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
   const labelMenuAnchorRef = useRef<HTMLDivElement>(null);
   const labelMenuPortalRef = useRef<HTMLDivElement>(null);
@@ -578,13 +588,36 @@ export function TaskModalFooter({
     closeMenus();
   }
 
+  const hasRecurringDeleteScope = Boolean(
+    recurrenceOccurrenceDateKey &&
+      onDeleteRecurringOccurrence &&
+      onDeleteTask,
+  );
+
   function handleDeleteClick() {
     closeMenus();
+    if (hasRecurringDeleteScope) {
+      setRecurringDeleteScopeOpen(true);
+      return;
+    }
     setDeleteConfirmOpen(true);
   }
 
   function confirmDeleteTask() {
     setDeleteConfirmOpen(false);
+    void Promise.resolve(onDeleteTask?.(taskId));
+  }
+
+  function handleDeleteRecurringOccurrence() {
+    setRecurringDeleteScopeOpen(false);
+    if (!recurrenceOccurrenceDateKey || !onDeleteRecurringOccurrence) return;
+    void Promise.resolve(
+      onDeleteRecurringOccurrence(taskId, recurrenceOccurrenceDateKey),
+    );
+  }
+
+  function handleDeleteEntireRecurringSeries() {
+    setRecurringDeleteScopeOpen(false);
     void Promise.resolve(onDeleteTask?.(taskId));
   }
 
@@ -819,23 +852,35 @@ export function TaskModalFooter({
       )}
 
       {hasDeleteActions ? (
-        deleteButtonVariant === "icon" ? (
-          <ModalFooterPortaledIconButton
-            tooltipId={MODAL_FOOTER_DELETE_TOOLTIP_ID}
-            ariaLabel="Delete task"
-            tooltipText="Delete task"
-            onClick={handleDeleteClick}
-            className={`${MODAL_FOOTER_ICON_BUTTON_CLASS} ml-auto -mr-1.5 hover:text-red-500 dark:hover:text-red-400`}
-          >
-            <MdDeleteOutline className="size-[18px]" />
-          </ModalFooterPortaledIconButton>
-        ) : (
-          <FooterTextButton ariaLabel="Delete task" onClick={handleDeleteClick}>
-            Delete
-          </FooterTextButton>
-        )
+        <div ref={deleteScopeAnchorRef} className="ml-auto -mr-1.5 shrink-0">
+          {deleteButtonVariant === "icon" ? (
+            <ModalFooterPortaledIconButton
+              tooltipId={MODAL_FOOTER_DELETE_TOOLTIP_ID}
+              ariaLabel="Delete task"
+              tooltipText="Delete task"
+              onClick={handleDeleteClick}
+              className={`${MODAL_FOOTER_ICON_BUTTON_CLASS} hover:text-red-500 dark:hover:text-red-400`}
+            >
+              <MdDeleteOutline className="size-[18px]" />
+            </ModalFooterPortaledIconButton>
+          ) : (
+            <FooterTextButton ariaLabel="Delete task" onClick={handleDeleteClick}>
+              Delete
+            </FooterTextButton>
+          )}
+        </div>
       ) : null}
     </div>
+    <CalendarRecurrenceScopePopover
+      open={recurringDeleteScopeOpen}
+      anchorRef={deleteScopeAnchorRef}
+      title="Delete repeating task"
+      primaryLabel="Delete this occurrence"
+      secondaryLabel="Delete all repeating tasks"
+      onPrimary={handleDeleteRecurringOccurrence}
+      onSecondary={handleDeleteEntireRecurringSeries}
+      onDismiss={() => setRecurringDeleteScopeOpen(false)}
+    />
     <ConfirmModal
       open={deleteConfirmOpen}
       title="Delete task"

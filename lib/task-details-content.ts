@@ -116,3 +116,21 @@ export function resolveTaskDetailsForSave(
     ? nextDetails
     : savedDetails;
 }
+
+/** Note editor shows the title in the first line; drop body that only repeats the title. */
+export function noteDetailsWithoutRedundantTitle(
+  title: string,
+  details: string,
+  isNote: boolean,
+) {
+  if (!isNote) return details;
+
+  const trimmedTitle = title.trim();
+  if (!trimmedTitle || !taskDetailsHasContent(details)) return details;
+
+  if (taskDetailsToPlainText(details) === trimmedTitle) {
+    return "";
+  }
+
+  return details;
+}

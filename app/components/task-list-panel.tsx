@@ -60,8 +60,8 @@ import type { TaskListItem, TodoList, AddTaskOptions } from "./todo-app";
 import type { TaskDueTime } from "@/lib/task-due-time";
 import type { TaskRecurrenceRule } from "@/lib/task-recurrence";
 import {
+  buildNaturalLanguageTaskPreview,
   parseNaturalLanguageTask,
-  summarizeNaturalLanguageParse,
 } from "@/lib/natural-language-task";
 import { resolveCalendarSlotFromPoint } from "@/lib/calendar-drag";
 import type { CalendarExternalDragTarget } from "@/lib/calendar-time-grid";
@@ -552,6 +552,8 @@ const TASK_ROW_CONTEXT_MENU_HEIGHT = 350;
 /** Tallest the row menu gets; decides whether it opens below or above its icon. */
 const TASK_ROW_MENU_ANCHOR_HEIGHT = 420;
 const ADD_TASK_METADATA_MENU_HOVER_CLOSE_MS = 120;
+/** Extra grace time for the priority hover menu (bridge gap + avoid open/close flicker). */
+const TASK_ROW_PRIORITY_MENU_HOVER_CLOSE_MS = 220;
 /** Delay before hover-preview opens row metadata menus (date, label, priority, ⋮). */
 const TASK_ROW_METADATA_MENU_HOVER_OPEN_MS = 100;
 /** Horizontal nudge (px, to the right) of the three-dots menu from its anchor. */
@@ -617,6 +619,7 @@ type TaskListPanelProps = {
   preselectedLabelId?: string | null;
   preselectedLabelName?: string | null;
   listId?: string | null;
+  defaultCreateAsNote?: boolean;
   onAddTask: (name: string, options?: AddTaskOptions) => void | Promise<void>;
   onToggleTask: (taskId: string) => void;
   onSelectTask: (taskId: string) => void | Promise<void>;
@@ -704,6 +707,7 @@ export function TaskListPanel({
   preselectedLabelId = null,
   preselectedLabelName = null,
   listId = null,
+  defaultCreateAsNote = false,
   onAddTask,
   onToggleTask,
   onSelectTask,
@@ -748,11 +752,28 @@ export function TaskListPanel({
   const isListCalendarToggleActive =
     (isListCalendarOpen && !listCalendarShowingDetails) || isListCalendarPreview;
   const [newTaskName, setNewTaskName] = useState("");
-  const newTaskParsePreview = useMemo(() => {
+  const defaultAddItemKind = useMemo(() => {
+    const createAsNote =
+      defaultCreateAsNote ||
+      (listId
+        ? Boolean(lists.find((item) => item.id === listId)?.defaultCreateAsNote)
+        : title
+          ? Boolean(
+              lists.find((item) => item.name === title)?.defaultCreateAsNote,
+            )
+          : false);
+
+    return createAsNote ? "note" : "task";
+  }, [defaultCreateAsNote, listId, lists, title]);
+
+  const newTaskParsed = useMemo(() => {
     if (!newTaskName.trim()) return null;
-    const parsed = parseNaturalLanguageTask(newTaskName, { lists });
-    return summarizeNaturalLanguageParse(parsed);
+    return parseNaturalLanguageTask(newTaskName, { lists });
   }, [lists, newTaskName]);
+  const newTaskParsePreview = useMemo(() => {
+    if (!newTaskParsed) return null;
+    return buildNaturalLanguageTaskPreview(newTaskName, newTaskParsed);
+  }, [newTaskName, newTaskParsed]);
   const [newTaskDueDate, setNewTaskDueDate] = useState<string | null>(null);
   const [newTaskDueTime, setNewTaskDueTime] = useState<TaskDueTime | null>(null);
   const [newTaskPriority, setNewTaskPriority] = useState<TaskPriorityLevel | null>(
@@ -762,6 +783,24 @@ export function TaskListPanel({
   const [addTaskAvailableLabels, setAddTaskAvailableLabels] = useState<Label[]>(
     [],
   );
+  const parsedAddTaskLabelId = useMemo(() => {
+    const labelName = newTaskParsed?.label;
+    if (!labelName) return null;
+
+    const lowered = labelName.toLowerCase();
+    return (
+      addTaskAvailableLabels.find((item) => item.label.toLowerCase() === lowered)
+        ?.id ?? null
+    );
+  }, [addTaskAvailableLabels, newTaskParsed?.label]);
+  const effectiveNewTaskDueDate =
+    newTaskDueDate ?? newTaskParsed?.dueDate ?? null;
+  const effectiveNewTaskDueTime =
+    newTaskDueTime ?? newTaskParsed?.dueTime ?? null;
+  const effectiveNewTaskPriority =
+    newTaskPriority ?? newTaskParsed?.priority ?? null;
+  const hasEffectiveAddTaskLabel =
+    addTaskLabelIds.length > 0 || parsedAddTaskLabelId !== null;
   const [addTaskLabelQuery, setAddTaskLabelQuery] = useState("");
   const [isAddTaskLabelSubmitting, setIsAddTaskLabelSubmitting] =
     useState(false);
@@ -1755,8 +1794,11 @@ export function TaskListPanel({
     clearTaskRowPriorityMenuCloseTimer();
     taskRowPriorityMenuCloseTimerRef.current = window.setTimeout(() => {
       taskRowPriorityMenuCloseTimerRef.current = null;
+      if (taskPriorityMenuRef.current?.matches(":hover")) {
+        return;
+      }
       setOpenPriorityMenuTaskId(null);
-    }, ADD_TASK_METADATA_MENU_HOVER_CLOSE_MS);
+    }, TASK_ROW_PRIORITY_MENU_HOVER_CLOSE_MS);
   }
 
   function focusAddTaskInput() {
@@ -1833,7 +1875,8 @@ export function TaskListPanel({
     }
 
     const rawInput = newTaskName.trim();
-    const parsed = parseNaturalLanguageTask(rawInput, { lists });
+    const parsed =
+      newTaskParsed ?? parseNaturalLanguageTask(rawInput, { lists });
     const taskName = parsed.name.trim() || rawInput;
     const manualDueDate = newTaskDueDate;
     const manualDueTime = newTaskDueTime;
@@ -1848,6 +1891,7 @@ export function TaskListPanel({
 
     const addOptions: AddTaskOptions = {
       keepFormOpen: true,
+      ...(defaultAddItemKind === "note" ? { isNote: true } : {}),
       ...(manualDueDate !== null || parsed.dueDate
         ? { dueDate: manualDueDate ?? parsed.dueDate }
         : {}),
@@ -3581,7 +3625,7 @@ export function TaskListPanel({
                   </button>
 
                   {isSortMenuOpen && (
-                    <div className="absolute right-0 top-full z-50 min-w-[267px] pt-1">
+                    <div className="absolute right-0 top-full z-50 min-w-[255px] pt-1">
                       {(() => {
                         const current = activeSort ?? DEFAULT_SORT_OPTION;
                         const isManual = isManualSortOption(current);
@@ -3653,7 +3697,7 @@ export function TaskListPanel({
                             <span className="flex size-[14px] shrink-0 items-center justify-center">
                               {item.isActive ? (
                                 <LuCheck
-                                  className="size-[14px]"
+                                  className="size-[14px] text-[#00d500]"
                                   aria-hidden="true"
                                 />
                               ) : null}
@@ -3732,7 +3776,7 @@ export function TaskListPanel({
                             </div>
 
                             {isGroupSubmenuOpen ? (
-                              <div className="absolute right-full top-0 z-50 min-w-[200px] pr-1">
+                              <div className="absolute right-full top-0 z-50 min-w-[188px] pr-1">
                                 <div
                                   role="menu"
                                   aria-label="Group by"
@@ -3783,10 +3827,17 @@ export function TaskListPanel({
                     value={newTaskName}
                     onChange={(event) => setNewTaskName(event.target.value)}
                     placeholder={
-                      title ? `New task in "${title}"` : "New task"
+                      title
+                        ? `New ${defaultAddItemKind} in "${title}"`
+                        : `New ${defaultAddItemKind} — @label p1`
                     }
-                    aria-label="Task name"
-                    title="Add task (Ctrl+Enter / Cmd+Enter)"
+                    aria-label={
+                      defaultAddItemKind === "note" ? "Note title" : "Task name"
+                    }
+                    aria-describedby={
+                      newTaskParsePreview ? "add-task-nl-preview" : undefined
+                    }
+                    title="Natural language dates, @labels, p1–p3, and times work here (Ctrl+Enter / Cmd+Enter)"
                     className="add-task-input min-w-0 flex-1 bg-transparent py-1.5 text-sm ptxt-700 outline-none dark:ptxt-50 placeholder:text-[14px]"
                
                     onKeyDown={(event) => {
@@ -3826,7 +3877,7 @@ export function TaskListPanel({
                     <button
                       type="button"
                       aria-label={
-                        newTaskDueDate
+                        effectiveNewTaskDueDate
                           ? "Change due date and time"
                           : "Set due date and time"
                       }
@@ -3836,7 +3887,7 @@ export function TaskListPanel({
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={openAddTaskDateMenu}
                       className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#eef0f3] dark:hover:bg-zinc-800 ${
-                        newTaskDueDate || newTaskDueTime
+                        effectiveNewTaskDueDate || effectiveNewTaskDueTime
                           ? "text-[#4873c7] dark:text-[#7da2ff]"
                           : ""
                       }`}
@@ -3869,14 +3920,16 @@ export function TaskListPanel({
                         <TaskDatePicker
                           className={`relative z-50 overflow-visible rounded-2xl ${FROSTED_POPOVER_SURFACE_CLASS} ${TASK_LIST_METADATA_POPOVER_SHADOW_CLASS}`}
                           onDateInputFocusChange={handleTaskDateInputFocusChange}
-                          dueDate={newTaskDueDate}
+                          dueDate={effectiveNewTaskDueDate}
                           dueTimeMinutes={
-                            newTaskDueTime?.dueTimeMinutes ?? null
+                            effectiveNewTaskDueTime?.dueTimeMinutes ?? null
                           }
                           dueDurationMinutes={
-                            newTaskDueTime?.dueDurationMinutes ?? null
+                            effectiveNewTaskDueTime?.dueDurationMinutes ?? null
                           }
-                          dueTimeZone={newTaskDueTime?.dueTimeZone ?? null}
+                          dueTimeZone={
+                            effectiveNewTaskDueTime?.dueTimeZone ?? null
+                          }
                           onSelectDate={(dateValue) => {
                             setNewTaskDueDate(dateValue);
                             if (dateValue === null) {
@@ -3907,7 +3960,7 @@ export function TaskListPanel({
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={openAddTaskLabelMenu}
                       className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#eef0f3] dark:hover:bg-zinc-800 ${
-                        addTaskLabelIds.length > 0
+                        hasEffectiveAddTaskLabel
                           ? "text-[#4873c7] dark:text-[#7da2ff]"
                           : ""
                       }`}
@@ -3973,14 +4026,14 @@ export function TaskListPanel({
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={openAddTaskPriorityMenu}
                       className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#eef0f3] dark:hover:bg-zinc-800 ${
-                        newTaskPriority !== null
+                        effectiveNewTaskPriority !== null
                           ? "text-[#4873c7] dark:text-[#7da2ff]"
                           : ""
                       }`}
                     >
                       <TaskPriorityFlagIcon
-                        level={newTaskPriority}
-                        outline={newTaskPriority === null}
+                        level={effectiveNewTaskPriority}
+                        outline={effectiveNewTaskPriority === null}
                         className="size-[14px] text-[#a3a3b1]! hover:text-[#767984]  ptxt-400!"
                       />
                     </button>
@@ -3998,7 +4051,7 @@ export function TaskListPanel({
                       <div className="absolute left-1/2 top-full z-[1000] mt-1 w-max -translate-x-1/2">
                         <div className="w-fit shrink-0">
                         <TaskPriorityMenu
-                          selectedPriority={newTaskPriority}
+                          selectedPriority={effectiveNewTaskPriority}
                           onSelectPriority={(priority) => {
                             setNewTaskPriority(priority);
                             setIsAddTaskPriorityMenuOpen(false);
@@ -4023,7 +4076,10 @@ export function TaskListPanel({
                   </button>
                 </form>
                 {newTaskParsePreview ? (
-                  <p className="mt-1 px-1 text-[11px] ptxt-400 dark:ptxt-500">
+                  <p
+                    id="add-task-nl-preview"
+                    className="mt-1 px-1 text-[11px] font-medium text-[#4873c7] dark:text-[#7da2ff]"
+                  >
                     {newTaskParsePreview}
                   </p>
                 ) : null}

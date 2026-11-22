@@ -56,8 +56,10 @@ import { dispatchArchivedTasksAdded } from "@/lib/archive-events";
 import { markTaskRestoredForFade } from "@/lib/task-restore-fade";
 import type { TaskRecurrenceRule } from "@/lib/task-recurrence";
 import {
+  addExcludedRecurrenceDateKey,
   getRecurrenceUndoMessage,
   parseRecurrenceRule,
+  setRecurrenceOccurrenceOverride,
 } from "@/lib/task-recurrence";
 import {
   COMPACT_LAYOUT_MEDIA_QUERY,
@@ -220,6 +222,7 @@ export type TodoList = {
   folderId?: string | null;
   position?: number;
   viewMode?: "stack" | "kanban";
+  defaultCreateAsNote?: boolean;
 };
 
 export type CompletedTask = Task & {
@@ -321,7 +324,7 @@ function withPinnedDefaults(tasksByList: Record<string, Task[]>) {
 }
 
 const UNDO_VISIBLE_MS = 7000;
-const COMPLETION_UNDO_VISIBLE_MS = 9000;
+const COMPLETION_UNDO_VISIBLE_MS = 6000;
 const CHECKBOX_COMPLETE_ANIMATION_MS = 280;
 const COMPLETION_TEXT_REMOVE_EARLY_MS = 1500;
 const COMPLETION_REMOVE_MS = Math.max(
@@ -2374,6 +2377,7 @@ export function TodoApp({
         color: list.color,
         folderId: list.folderId,
         position: list.position,
+        defaultCreateAsNote: false,
       },
     ]);
     setTasksByList((current) => ({ ...current, [list.id]: [] }));
@@ -2410,6 +2414,7 @@ export function TodoApp({
       folderId: string | null;
       color: string | null;
       viewMode?: "stack" | "kanban";
+      defaultCreateAsNote?: boolean;
     },
   ) {
     await updateTodoListInDb(listId, input);
@@ -2422,6 +2427,10 @@ export function TodoApp({
               folderId: input.folderId,
               color: input.color,
               viewMode: input.viewMode ?? item.viewMode ?? "stack",
+              defaultCreateAsNote:
+                input.defaultCreateAsNote !== undefined
+                  ? input.defaultCreateAsNote
+                  : (item.defaultCreateAsNote ?? false),
             }
           : item,
       ),
@@ -2865,6 +2874,9 @@ export function TodoApp({
         : null);
     if (!targetListId) return;
 
+    const targetList = lists.find((item) => item.id === targetListId);
+    const createAsNote = options?.isNote ?? Boolean(targetList?.defaultCreateAsNote);
+
     const dueDateValue =
       options?.dueDate !== undefined
         ? options.dueDate
@@ -2873,7 +2885,7 @@ export function TodoApp({
           : getTodayDateValue();
     const markImportant = displayedActiveView === "important";
     const task = await createTask(targetListId, name.trim(), dueDateValue, {
-      isNote: options?.isNote ?? false,
+      isNote: createAsNote,
     });
 
     if (markImportant) {
@@ -2914,7 +2926,7 @@ export function TodoApp({
     }
 
     const createdSubtasks: Task[] = [];
-    if (subtasksEnabled && options?.subtasks?.length && !options?.isNote) {
+    if (subtasksEnabled && options?.subtasks?.length && !createAsNote) {
       for (const subtaskName of options.subtasks) {
         const subtask = await createSubtask(task.id, subtaskName);
         createdSubtasks.push({
@@ -2954,7 +2966,7 @@ export function TodoApp({
       priority: resolvedPriority,
       pinned: false,
       important: markImportant,
-      isNote: Boolean(options?.isNote),
+      isNote: createAsNote,
       parentId: null,
       labels: resolvedLabels,
     };
@@ -2985,7 +2997,11 @@ export function TodoApp({
     const { name, dueDate, details, listId, dueTimeMinutes = null } = payload;
     if (!name.trim() || !listId) return;
 
-    const task = await createTask(listId, name.trim(), dueDate);
+    const list = lists.find((item) => item.id === listId);
+    const createAsNote = Boolean(list?.defaultCreateAsNote);
+    const task = await createTask(listId, name.trim(), dueDate, {
+      isNote: createAsNote,
+    });
     const detailsHtml = plainTextToTaskDetails(details);
 
     if (detailsHtml) {
@@ -3022,7 +3038,7 @@ export function TodoApp({
       priority: null,
       pinned: false,
       important: false,
-      isNote: false,
+      isNote: createAsNote,
       parentId: null,
       labels: [],
     };
@@ -3051,7 +3067,9 @@ export function TodoApp({
     const { dueDate, listId, dueTimeMinutes = null } = payload;
     if (!listId) return null;
 
-    const task = await createTask(listId, "", dueDate);
+    const list = lists.find((item) => item.id === listId);
+    const createAsNote = Boolean(list?.defaultCreateAsNote);
+    const task = await createTask(listId, "", dueDate, { isNote: createAsNote });
 
     let resolvedDueTimeMinutes: number | null = null;
     let resolvedDueDurationMinutes: number | null = null;
@@ -3083,7 +3101,7 @@ export function TodoApp({
       priority: null,
       pinned: false,
       important: false,
-      isNote: false,
+      isNote: Boolean(task.isNote),
       parentId: null,
       labels: [],
     };
@@ -3512,6 +3530,100 @@ export function TodoApp({
       details: "",
       listId: inboxListId,
     });
+  }
+
+  async function deleteRecurringOccurrence(
+    taskId: string,
+    occurrenceDateKey: string,
+  ) {
+    const task = Object.values(tasksByListRef.current)
+      .flat()
+      .find((item) => item.id === taskId);
+    if (!task) return;
+
+    const rule = parseRecurrenceRule(task.recurrenceRule);
+    if (!rule) {
+      await deleteTaskById(taskId);
+      return;
+    }
+
+    const nextRule = addExcludedRecurrenceDateKey(rule, occurrenceDateKey);
+    await setTaskRecurrence(taskId, nextRule);
+  }
+
+  async function applyRecurringScheduleChangeFollowing(
+    request: import("@/lib/calendar-recurring-schedule-change").CalendarRecurringScheduleChangeRequest,
+  ) {
+    const { task, targetSlot, nextDueTime } = request;
+    if (nextDueTime) {
+      await setTaskDueDateAndTime(task.id, targetSlot.dateKey, nextDueTime);
+      return;
+    }
+
+    await setTaskDueDate(task.id, targetSlot.dateKey);
+  }
+
+  async function applyRecurringScheduleChangeThisOnly(
+    request: import("@/lib/calendar-recurring-schedule-change").CalendarRecurringScheduleChangeRequest,
+  ) {
+    const { task, sourceDateKey, targetSlot, nextDueTime } = request;
+    const rule = parseRecurrenceRule(task.recurrenceRule);
+    if (!rule) return;
+
+    if (
+      sourceDateKey === targetSlot.dateKey &&
+      nextDueTime &&
+      nextDueTime.dueTimeMinutes !== null
+    ) {
+      const nextRule = setRecurrenceOccurrenceOverride(rule, sourceDateKey, {
+        dueTimeMinutes: nextDueTime.dueTimeMinutes,
+        dueDurationMinutes: nextDueTime.dueDurationMinutes,
+        dueTimeZone: nextDueTime.dueTimeZone,
+      });
+      await setTaskRecurrence(task.id, nextRule);
+      return;
+    }
+
+    const nextRule = addExcludedRecurrenceDateKey(rule, sourceDateKey);
+    await setTaskRecurrence(task.id, nextRule);
+
+    const duplicated = await duplicateTaskInDb(task.id);
+    await updateTaskRecurrenceInDb(duplicated.id, null);
+    if (nextDueTime) {
+      await updateTaskDueDateAndTimeInDb(
+        duplicated.id,
+        targetSlot.dateKey,
+        nextDueTime,
+      );
+    } else {
+      await updateTaskDueDateInDb(duplicated.id, targetSlot.dateKey);
+    }
+
+    const newTask: Task = {
+      id: duplicated.id,
+      name: duplicated.name,
+      completed: duplicated.completed,
+      details: duplicated.details,
+      hasDetails: taskDetailsHasContent(duplicated.details),
+      dueDate: new Date(`${targetSlot.dateKey}T00:00:00`).toISOString(),
+      dueTimeMinutes: nextDueTime?.dueTimeMinutes ?? null,
+      dueDurationMinutes: nextDueTime?.dueDurationMinutes ?? null,
+      dueTimeZone: nextDueTime?.dueTimeZone ?? duplicated.dueTimeZone,
+      calendarColor: duplicated.calendarColor,
+      recurrenceRule: null,
+      priority: duplicated.priority,
+      pinned: duplicated.pinned,
+      important: duplicated.important,
+      isNote: duplicated.isNote,
+      parentId: duplicated.parentId,
+      kanbanColumnId: duplicated.kanbanColumnId ?? null,
+      labels: duplicated.labels,
+    };
+
+    setTasksByList((current) => ({
+      ...current,
+      [duplicated.listId]: [newTask, ...(current[duplicated.listId] ?? [])],
+    }));
   }
 
   async function setTaskRecurrence(
@@ -4436,6 +4548,9 @@ export function TodoApp({
     onStartCalendarTask: startCalendarTask,
     labels,
     onDeleteTask: deleteTaskById,
+    onDeleteRecurringOccurrence: deleteRecurringOccurrence,
+    onApplyRecurringScheduleChangeThisOnly: applyRecurringScheduleChangeThisOnly,
+    onApplyRecurringScheduleChangeFollowing: applyRecurringScheduleChangeFollowing,
     defaultListId: inboxListId,
     onExpandCalendarTaskToPanel: expandCalendarTaskFromModal,
   } as const;
@@ -4775,6 +4890,7 @@ export function TodoApp({
                   preselectedLabelId={displayedLabelId}
                   preselectedLabelName={displayedLabel?.label ?? null}
                   listId={taskListPanelListId}
+                  defaultCreateAsNote={Boolean(selectedList?.defaultCreateAsNote)}
                   onAddTask={addTask}
                   onToggleTask={toggleTask}
                   onSelectTask={handleTaskListSelect}
@@ -4997,6 +5113,7 @@ export function TodoApp({
                 preselectedLabelId={displayedLabelId}
                 preselectedLabelName={displayedLabel?.label ?? null}
                 listId={taskListPanelListId}
+                defaultCreateAsNote={Boolean(selectedList?.defaultCreateAsNote)}
                 onAddTask={addTask}
                 onToggleTask={toggleTask}
                 onSelectTask={handleTaskListSelect}

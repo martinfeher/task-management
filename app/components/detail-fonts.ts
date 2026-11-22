@@ -16,11 +16,7 @@ import {
 import {
   resetDetailLineHeightOnLines,
 } from "./detail-line-height";
-import {
-  playDetailFontSizeTransition,
-  snapshotTextFontSizesInRange,
-  shouldAnimateDetailFontSize,
-} from "./detail-font-size-animation";
+import { runWithDetailLineFlip } from "./detail-line-flip";
 import { sanitizePastedHtml as sanitizePastedHtmlCore } from "./detail-paste";
 
 export const PASTE_BATCH_ATTR = "data-paste-batch";
@@ -1263,33 +1259,32 @@ export function applyDetailFontSize(
 
   if (!canApplyDetailFont(editor, range)) return false;
 
-  const rangeForAnimation = range.cloneRange();
-  const shouldAnimate =
-    options?.animate !== false && shouldAnimateDetailFontSize();
-  const fontSizesBefore = shouldAnimate
-    ? snapshotTextFontSizesInRange(editor, rangeForAnimation)
-    : null;
+  // The new size is applied instantly; lines that move glide into place (FLIP).
+  const applied = runWithDetailLineFlip(
+    editor,
+    () => {
+      let didApply = false;
 
-  let applied = false;
+      if (size === getDefaultDetailFontSizePx()) {
+        removeStylePropertyFromRange(range.cloneRange(), "fontSize");
+        restoreSelectionRange(range);
+        didApply = true;
+      } else {
+        didApply = applyStyleToSelection(
+          editor,
+          { fontSize: `${size}px` },
+          range,
+        );
+      }
 
-  if (size === getDefaultDetailFontSizePx()) {
-    removeStylePropertyFromRange(range.cloneRange(), "fontSize");
-    restoreSelectionRange(range);
-    applied = true;
-  } else {
-    applied = applyStyleToSelection(
-      editor,
-      { fontSize: `${size}px` },
-      range,
-    );
-  }
+      if (didApply) {
+        syncListLineMarkerMetricsForRange(editor, range);
+      }
 
-  if (applied) {
-    syncListLineMarkerMetricsForRange(editor, range);
-    if (fontSizesBefore) {
-      playDetailFontSizeTransition(editor, rangeForAnimation, fontSizesBefore);
-    }
-  }
+      return didApply;
+    },
+    { animate: options?.animate },
+  );
 
   return applied;
 }

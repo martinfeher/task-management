@@ -142,6 +142,12 @@ export async function createKanbanTask(
     throw new Error("Kanban column not found");
   }
 
+  const listSettings = await prisma.todoList.findFirst({
+    where: { id: listId, userId },
+    select: { defaultCreateAsNote: true },
+  });
+  const isNote = Boolean(listSettings?.defaultCreateAsNote);
+
   const task = await prisma.$transaction(async (tx) => {
     const aggregate = await tx.task.aggregate({
       where: {
@@ -160,6 +166,7 @@ export async function createKanbanTask(
         name: trimmedName,
         position: (aggregate._max.position ?? -1) + 1,
         important: false,
+        isNote,
         userId,
       },
     });

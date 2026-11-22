@@ -187,7 +187,8 @@ function resolveClickedLabelPillAnchor(
 }
 const TASK_PRIORITY_MENU_WIDTH = 196;
 const TASK_PRIORITY_MENU_HEIGHT = 72;
-const TASK_PRIORITY_MENU_GAP = 4;
+const TASK_PRIORITY_MENU_GAP = 8;
+const TASK_PRIORITY_MENU_HOVER_BRIDGE_PX = 10;
 
 function getTaskListPanelScrollBounds(anchor: HTMLElement | null) {
   const viewportPadding = 8;
@@ -768,7 +769,7 @@ export function TaskListTaskRow({
           <span
             id={`note-icon-tooltip-${task.id}`}
             role="tooltip"
-            className="add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium"
+            className="add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium"
           >
             Note
           </span>
@@ -860,7 +861,7 @@ export function TaskListTaskRow({
                       <span
                         id={`subtask-collapse-tooltip-${task.id}`}
                         role="tooltip"
-                        className="add-task-date-tooltip add-task-date-tooltip-sm app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap font-medium"
+                        className="add-task-date-tooltip add-task-date-tooltip-sm task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap font-medium"
                       >
                         Collapse subtasks
                       </span>
@@ -933,7 +934,7 @@ export function TaskListTaskRow({
                   <span
                     id={`subtask-toggle-tooltip-${task.id}`}
                     role="tooltip"
-                    className="add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium"
+                    className="add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium"
                   >
                     Subtasks
                   </span>
@@ -1086,7 +1087,7 @@ export function TaskListTaskRow({
                 <span
                   id={`set-date-tooltip-${task.id}`}
                   role="tooltip"
-                  className={`add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
+                  className={`add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
                     isDatePickerOpen ? "opacity-0" : ""
                   }`}
                 >
@@ -1175,7 +1176,7 @@ export function TaskListTaskRow({
                 <span
                   id={`set-label-tooltip-${task.id}`}
                   role="tooltip"
-                  className={`add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
+                  className={`add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
                     isLabelMenuOpen ? "opacity-0" : ""
                   }`}
                 >
@@ -1213,7 +1214,7 @@ export function TaskListTaskRow({
                 <span
                   id={`set-priority-tooltip-${task.id}`}
                   role="tooltip"
-                  className={`add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
+                  className={`add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
                     isPriorityMenuOpen ? "opacity-0" : ""
                   }`}
                 >
@@ -1239,6 +1240,7 @@ export function TaskListTaskRow({
                 priority={task.priority}
                 interactive={hasPriorityActions}
                 menuOpen={isPriorityMenuOpen}
+                showHoverTooltip={!hasPriorityActions}
                 buttonRef={priorityMenuButtonRef}
                 onToggleMenu={() => onTogglePriorityMenu(task.id)}
               />
@@ -1370,16 +1372,35 @@ export function TaskListTaskRow({
             )
           : null}
 
-        {isPriorityMenuOpen && priorityMenuPosition
+        {isPriorityMenuOpen
           ? createPortal(
               <TaskRowMenuTransition
+                solid
                 innerRef={taskPriorityMenuRef}
+                active={priorityMenuPosition !== null}
                 data-task-priority-menu
                 className="fixed z-50"
                 style={{
-                  top: priorityMenuPosition.top,
-                  bottom: priorityMenuPosition.bottom,
-                  left: priorityMenuPosition.left,
+                  top:
+                    priorityMenuPosition?.placement === "below"
+                      ? (priorityMenuPosition.top ?? 0) -
+                        TASK_PRIORITY_MENU_HOVER_BRIDGE_PX
+                      : priorityMenuPosition?.top,
+                  bottom:
+                    priorityMenuPosition?.placement === "above"
+                      ? (priorityMenuPosition.bottom ?? 0) -
+                        TASK_PRIORITY_MENU_HOVER_BRIDGE_PX
+                      : priorityMenuPosition?.bottom,
+                  left: priorityMenuPosition?.left ?? 0,
+                  paddingTop:
+                    priorityMenuPosition?.placement === "below"
+                      ? TASK_PRIORITY_MENU_HOVER_BRIDGE_PX
+                      : undefined,
+                  paddingBottom:
+                    priorityMenuPosition?.placement === "above"
+                      ? TASK_PRIORITY_MENU_HOVER_BRIDGE_PX
+                      : undefined,
+                  visibility: priorityMenuPosition ? "visible" : "hidden",
                 }}
                 onMouseEnter={keepPriorityMenuPreviewOpen}
                 onMouseLeave={() => onScheduleClosePriorityMenu?.()}

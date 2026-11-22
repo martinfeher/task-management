@@ -50,13 +50,13 @@ export function TaskListImageThumbs({
             setFailedSrcs((current) => new Set(current).add(src))
           }
           data-active={active ? "true" : undefined}
-          className={`task-list-image-thumb shrink-0 rounded-[6px] border-2 border-white bg-zinc-100 object-cover shadow-[0_3px_8px_rgba(0,0,0,0.01)] transition-[width,height,border-width,box-shadow] duration-[400ms] group-hover:border-0 group-hover:shadow-none data-[active=true]:border-0 data-[active=true]:shadow-none dark:border-zinc-900 dark:bg-zinc-800 dark:group-hover:border-0 dark:data-[active=true]:border-0 ${
+          className={`task-list-image-thumb shrink-0 rounded-[6px] bg-zinc-100 object-cover shadow-[0_3px_8px_rgba(0,0,0,0.01)] group-hover:shadow-none dark:bg-zinc-800 ${
             index > 0 ? "-ml-2" : ""
           }`}
         />
       ))}
       {extraCount > 0 ? (
-        <span className="-ml-2 flex size-[20px] shrink-0 items-center justify-center rounded-[6px] border-2 border-white bg-zinc-200 px-0.5 text-[10px] font-medium leading-none text-zinc-600 dark:border-zinc-900 dark:bg-zinc-700 dark:text-zinc-300">
+        <span className="task-list-image-thumb-overflow -ml-2 flex shrink-0 items-center justify-center rounded-[6px] bg-zinc-200 px-0.5 text-[10px] font-medium leading-none text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300">
           +{extraCount}
         </span>
       ) : null}

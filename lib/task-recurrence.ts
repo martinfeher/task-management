@@ -1,8 +1,16 @@
 export type RecurrenceFrequency = "daily" | "weekdays" | "weekly" | "monthly";
 
+export type RecurrenceOccurrenceOverride = {
+  dueTimeMinutes: number | null;
+  dueDurationMinutes: number | null;
+  dueTimeZone?: string;
+};
+
 export type TaskRecurrenceRule = {
   frequency: RecurrenceFrequency;
   interval: number;
+  excludedDateKeys?: string[];
+  occurrenceOverrides?: Record<string, RecurrenceOccurrenceOverride>;
 };
 
 export function parseRecurrenceRule(
@@ -26,10 +34,66 @@ export function parseRecurrenceRule(
         ? Math.floor(parsed.interval)
         : 1;
 
-    return { frequency: parsed.frequency, interval };
+    const excludedDateKeys = Array.isArray(parsed.excludedDateKeys)
+      ? parsed.excludedDateKeys.filter(
+          (key): key is string => typeof key === "string" && /^\d{4}-\d{2}-\d{2}$/.test(key),
+        )
+      : undefined;
+
+    const occurrenceOverrides = normalizeOccurrenceOverrides(
+      parsed.occurrenceOverrides,
+    );
+
+    return {
+      frequency: parsed.frequency,
+      interval,
+      ...(excludedDateKeys?.length ? { excludedDateKeys } : {}),
+      ...(occurrenceOverrides ? { occurrenceOverrides } : {}),
+    };
   } catch {
     return null;
   }
+}
+
+function normalizeOccurrenceOverrides(
+  value: unknown,
+): Record<string, RecurrenceOccurrenceOverride> | undefined {
+  if (!value || typeof value !== "object") return undefined;
+
+  const entries = Object.entries(value as Record<string, unknown>);
+  const overrides: Record<string, RecurrenceOccurrenceOverride> = {};
+
+  for (const [dateKey, raw] of entries) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey) || !raw || typeof raw !== "object") {
+      continue;
+    }
+
+    const record = raw as Partial<RecurrenceOccurrenceOverride>;
+    const dueTimeMinutes =
+      record.dueTimeMinutes === null ||
+      (typeof record.dueTimeMinutes === "number" &&
+        Number.isFinite(record.dueTimeMinutes))
+        ? record.dueTimeMinutes
+        : undefined;
+    const dueDurationMinutes =
+      record.dueDurationMinutes === null ||
+      (typeof record.dueDurationMinutes === "number" &&
+        Number.isFinite(record.dueDurationMinutes))
+        ? record.dueDurationMinutes
+        : undefined;
+
+    if (dueTimeMinutes === undefined) continue;
+
+    overrides[dateKey] = {
+      dueTimeMinutes,
+      dueDurationMinutes: dueDurationMinutes ?? null,
+      ...(typeof record.dueTimeZone === "string"
+        ? { dueTimeZone: record.dueTimeZone }
+        : {}),
+    };
+  }
+
+  return Object.keys(overrides).length > 0 ? overrides : undefined;
 }
 
 export function serializeRecurrenceRule(rule: TaskRecurrenceRule | null): string | null {
@@ -38,7 +102,36 @@ export function serializeRecurrenceRule(rule: TaskRecurrenceRule | null): string
   return JSON.stringify({
     frequency: rule.frequency,
     interval: Math.max(1, Math.floor(rule.interval)),
+    ...(rule.excludedDateKeys?.length
+      ? { excludedDateKeys: rule.excludedDateKeys }
+      : {}),
+    ...(rule.occurrenceOverrides
+      ? { occurrenceOverrides: rule.occurrenceOverrides }
+      : {}),
   });
+}
+
+export function addExcludedRecurrenceDateKey(
+  rule: TaskRecurrenceRule,
+  dateKey: string,
+): TaskRecurrenceRule {
+  const excluded = new Set(rule.excludedDateKeys ?? []);
+  excluded.add(dateKey);
+  return { ...rule, excludedDateKeys: [...excluded].sort() };
+}
+
+export function setRecurrenceOccurrenceOverride(
+  rule: TaskRecurrenceRule,
+  dateKey: string,
+  override: RecurrenceOccurrenceOverride,
+): TaskRecurrenceRule {
+  return {
+    ...rule,
+    occurrenceOverrides: {
+      ...(rule.occurrenceOverrides ?? {}),
+      [dateKey]: override,
+    },
+  };
 }
 
 function startOfLocalDay(date: Date) {
@@ -209,12 +302,17 @@ export function getRecurringOccurrenceDateKeys(
   const keys: string[] = [];
   safety = 0;
 
+  const excluded = new Set(rule.excludedDateKeys ?? []);
+
   while (cursor <= end && safety < maxOccurrences) {
     if (cursor >= start) {
       const year = cursor.getFullYear();
       const month = String(cursor.getMonth() + 1).padStart(2, "0");
       const day = String(cursor.getDate()).padStart(2, "0");
-      keys.push(`${year}-${month}-${day}`);
+      const key = `${year}-${month}-${day}`;
+      if (!excluded.has(key)) {
+        keys.push(key);
+      }
     }
 
     const next = advanceDueDate(cursor, rule);

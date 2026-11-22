@@ -21,8 +21,12 @@ import {
   toCalendarDueDateKey,
 } from "@/lib/calendar-start-task";
 import {
+  getCalendarTaskClickAnchorRect,
   type CalendarTaskEditorCallbacks,
 } from "./calendar-task-modal";
+import { rememberCalendarTaskEditorSession } from "@/lib/calendar-task-editor-context";
+import type { CalendarRecurringScheduleChangeRequest } from "@/lib/calendar-recurring-schedule-change";
+import { CalendarRecurrenceScopePopover } from "./calendar-recurrence-scope-popover";
 import { CalendarTaskModalActionsProvider } from "./calendar-task-modal-actions";
 import { CalendarDayView } from "./calendar-day-view";
 import { CalendarPeriodNavigation } from "./calendar-period-navigation";
@@ -84,6 +88,7 @@ import {
   CALENDAR_TASK_DRAGGING_CLASS,
   CALENDAR_TASK_DRAG_CURSOR,
   CALENDAR_TASK_DRAG_THRESHOLD_PX,
+  getCalendarTaskDisplayDateKey,
   getCalendarTaskDragSurface,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
@@ -203,6 +208,16 @@ type CalendarPanelProps = {
   ) => void;
   labels?: TaskLabel[];
   onDeleteTask?: (taskId: string) => void | Promise<void>;
+  onDeleteRecurringOccurrence?: (
+    taskId: string,
+    occurrenceDateKey: string,
+  ) => void | Promise<void>;
+  onApplyRecurringScheduleChangeThisOnly?: (
+    request: CalendarRecurringScheduleChangeRequest,
+  ) => void | Promise<void>;
+  onApplyRecurringScheduleChangeFollowing?: (
+    request: CalendarRecurringScheduleChangeRequest,
+  ) => void | Promise<void>;
 } & CalendarTaskEditorCallbacks & {
   onStartCalendarTask?: (
     payload: StartCalendarTaskRequest,
@@ -819,6 +834,12 @@ export function CalendarMonthView({
       return;
     }
 
+    const occurrenceDateKey = getCalendarTaskDisplayDateKey(task) ?? toDateKey(day);
+    rememberCalendarTaskEditorSession({
+      taskId: task.id,
+      occurrenceDateKey,
+      anchorRect: getCalendarTaskClickAnchorRect(event.currentTarget),
+    });
     setSelectedDate(day);
     onSelectTask(task.id);
   }
@@ -1151,6 +1172,16 @@ type CalendarViewsPanelProps = {
   onLabelsChanged?: () => void;
   labels?: TaskLabel[];
   onDeleteTask?: (taskId: string) => void | Promise<void>;
+  onDeleteRecurringOccurrence?: (
+    taskId: string,
+    occurrenceDateKey: string,
+  ) => void | Promise<void>;
+  onApplyRecurringScheduleChangeThisOnly?: (
+    request: CalendarRecurringScheduleChangeRequest,
+  ) => void | Promise<void>;
+  onApplyRecurringScheduleChangeFollowing?: (
+    request: CalendarRecurringScheduleChangeRequest,
+  ) => void | Promise<void>;
 } & CalendarTaskEditorCallbacks & {
   onStartCalendarTask?: (
     payload: StartCalendarTaskRequest,
@@ -1196,6 +1227,9 @@ export function CalendarViewsPanel({
   onLabelsChanged,
   labels = [],
   onDeleteTask,
+  onDeleteRecurringOccurrence,
+  onApplyRecurringScheduleChangeThisOnly,
+  onApplyRecurringScheduleChangeFollowing,
   onDetailsSaved,
   onTaskHasDetailsKnown,
   onTaskRenamed,
@@ -1344,6 +1378,23 @@ export function CalendarViewsPanel({
     }
   }, [activeView, standaloneCalendar]);
 
+  const handleRecurringScheduleChange = useCallback(
+    (request: CalendarRecurringScheduleChangeRequest) => {
+      if (
+        !onApplyRecurringScheduleChangeThisOnly &&
+        !onApplyRecurringScheduleChangeFollowing
+      ) {
+        return false;
+      }
+      setRecurringScheduleChangeRequest(request);
+      return true;
+    },
+    [
+      onApplyRecurringScheduleChangeFollowing,
+      onApplyRecurringScheduleChangeThisOnly,
+    ],
+  );
+
   const calendarTaskModalActions = useMemo(
     () => ({
       tasks,
@@ -1354,6 +1405,7 @@ export function CalendarViewsPanel({
       onLabelsChanged,
       onMoveTaskToList,
       onDeleteTask,
+      onDeleteRecurringOccurrence,
     }),
     [
       tasks,
@@ -1363,12 +1415,15 @@ export function CalendarViewsPanel({
       onToggleTaskLabel,
       onLabelsChanged,
       onMoveTaskToList,
+      onDeleteRecurringOccurrence,
       onDeleteTask,
     ],
   );
   const [taskEditorModalId, setTaskEditorModalId] = useState<string | null>(
     null,
   );
+  const [recurringScheduleChangeRequest, setRecurringScheduleChangeRequest] =
+    useState<CalendarRecurringScheduleChangeRequest | null>(null);
   const [newCalendarTaskDraftId, setNewCalendarTaskDraftId] = useState<
     string | null
   >(null);
@@ -1745,6 +1800,7 @@ export function CalendarViewsPanel({
             onSetTaskDueDate={onSetTaskDueDate}
             onSetTaskDueTime={onSetTaskDueTime}
             onSetTaskDueDateAndTime={onSetTaskDueDateAndTime}
+            onRecurringScheduleChange={handleRecurringScheduleChange}
             onDetailsSaved={onDetailsSaved}
             onTaskHasDetailsKnown={onTaskHasDetailsKnown}
             onTaskRenamed={onTaskRenamed}
@@ -1777,6 +1833,7 @@ export function CalendarViewsPanel({
             onSetTaskDueDate={onSetTaskDueDate}
             onSetTaskDueTime={onSetTaskDueTime}
             onSetTaskDueDateAndTime={onSetTaskDueDateAndTime}
+            onRecurringScheduleChange={handleRecurringScheduleChange}
             onDetailsSaved={onDetailsSaved}
             onTaskHasDetailsKnown={onTaskHasDetailsKnown}
             onTaskRenamed={onTaskRenamed}
@@ -1809,6 +1866,7 @@ export function CalendarViewsPanel({
             onSetTaskDueDate={onSetTaskDueDate}
             onSetTaskDueTime={onSetTaskDueTime}
             onSetTaskDueDateAndTime={onSetTaskDueDateAndTime}
+            onRecurringScheduleChange={handleRecurringScheduleChange}
             onDetailsSaved={onDetailsSaved}
             onTaskHasDetailsKnown={onTaskHasDetailsKnown}
             onTaskRenamed={onTaskRenamed}
@@ -1897,6 +1955,28 @@ export function CalendarViewsPanel({
     </CalendarTaskMoveUndoProvider>
     </CalendarTaskModalActionsProvider>
     </CalendarTaskHoverPreviewProvider>
+    <CalendarRecurrenceScopePopover
+      open={Boolean(recurringScheduleChangeRequest)}
+      anchorRect={recurringScheduleChangeRequest?.anchorRect ?? null}
+      title="Change repeating task time"
+      primaryLabel="Change this task only"
+      secondaryLabel="Change all following tasks"
+      onPrimary={() => {
+        const request = recurringScheduleChangeRequest;
+        setRecurringScheduleChangeRequest(null);
+        if (request) {
+          void onApplyRecurringScheduleChangeThisOnly?.(request);
+        }
+      }}
+      onSecondary={() => {
+        const request = recurringScheduleChangeRequest;
+        setRecurringScheduleChangeRequest(null);
+        if (request) {
+          void onApplyRecurringScheduleChangeFollowing?.(request);
+        }
+      }}
+      onDismiss={() => setRecurringScheduleChangeRequest(null)}
+    />
     </CalendarTaskColorMenuProvider>
   );
 }
@@ -1943,6 +2023,9 @@ export function CalendarPanel({
   onExpandCalendarTaskToPanel,
   labels = [],
   onDeleteTask,
+  onDeleteRecurringOccurrence,
+  onApplyRecurringScheduleChangeThisOnly,
+  onApplyRecurringScheduleChangeFollowing,
 }: CalendarPanelProps) {
   return (
     <section className="relative z-[4000] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white dark:bg-zinc-950 calendar-panel">
@@ -1968,6 +2051,13 @@ export function CalendarPanel({
         onMoveTaskToList={onMoveTaskToList}
         labels={labels}
         onDeleteTask={onDeleteTask}
+        onDeleteRecurringOccurrence={onDeleteRecurringOccurrence}
+        onApplyRecurringScheduleChangeThisOnly={
+          onApplyRecurringScheduleChangeThisOnly
+        }
+        onApplyRecurringScheduleChangeFollowing={
+          onApplyRecurringScheduleChangeFollowing
+        }
         onDetailsSaved={onDetailsSaved}
         onTaskHasDetailsKnown={onTaskHasDetailsKnown}
         onTaskRenamed={onTaskRenamed}

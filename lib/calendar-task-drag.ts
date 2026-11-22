@@ -18,6 +18,9 @@ import {
   type TaskDueTime,
 } from "@/lib/task-due-time";
 import type { TaskListItem } from "@/app/components/todo-app";
+import { parseRecurrenceRule } from "@/lib/task-recurrence";
+import type { CalendarRecurringScheduleChangeRequest } from "@/lib/calendar-recurring-schedule-change";
+import { getCalendarTaskClickAnchorRect } from "@/lib/calendar-task-modal-position";
 import {
   buildCalendarTaskMoveSnapshot,
   type CalendarTaskMoveSnapshot,
@@ -265,6 +268,10 @@ export function applyCalendarTaskDrop(
     dateValue: string | null,
     dueTime: TaskDueTime,
   ) => void,
+  onRecurringScheduleChange?: (
+    request: CalendarRecurringScheduleChangeRequest,
+  ) => boolean,
+  dragSurface?: HTMLElement | null,
 ) {
   const dateChanged = targetSlot.dateKey !== dragState.sourceDateKey;
 
@@ -293,6 +300,29 @@ export function applyCalendarTaskDrop(
       dueDurationMinutes: null,
       dueTimeZone: normalizeDueTimeZone(task.dueTimeZone),
     };
+  }
+
+  const timeChanged =
+    dateChanged || targetSlot.dueTimeMinutes !== dragState.sourceTimeMinutes;
+  const rule = parseRecurrenceRule(task.recurrenceRule);
+  if (
+    rule &&
+    timeChanged &&
+    onRecurringScheduleChange &&
+    dragSurface
+  ) {
+    const anchorRect = getCalendarTaskClickAnchorRect(dragSurface);
+    const deferred = onRecurringScheduleChange({
+      task,
+      sourceDateKey: dragState.sourceDateKey,
+      sourceTimeMinutes: dragState.sourceTimeMinutes,
+      targetSlot,
+      nextDueTime,
+      anchorRect,
+    });
+    if (deferred) {
+      return;
+    }
   }
 
   // When both the date and the time change together, apply them in a single
@@ -337,6 +367,9 @@ type BindCalendarTaskDragOptions = {
   ) => void;
   onDragEnd?: (didMove: boolean) => void;
   onCalendarTaskMoved?: (snapshot: CalendarTaskMoveSnapshot) => void;
+  onRecurringScheduleChange?: (
+    request: CalendarRecurringScheduleChangeRequest,
+  ) => boolean;
 };
 
 export function bindCalendarTaskDrag(
@@ -357,6 +390,7 @@ export function bindCalendarTaskDrag(
     onDragMove,
     onDragEnd,
     onCalendarTaskMoved,
+    onRecurringScheduleChange,
   }: BindCalendarTaskDragOptions,
 ) {
   if (
@@ -436,6 +470,8 @@ export function bindCalendarTaskDrag(
           onSetTaskDueDate,
           onSetTaskDueTime,
           onSetTaskDueDateAndTime,
+          onRecurringScheduleChange,
+          dragSurface,
         );
       }
     }

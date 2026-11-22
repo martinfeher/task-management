@@ -92,6 +92,21 @@ function parseHourMinute(
 }
 
 function extractTime(text: string) {
+  const namedTimes: Array<{ pattern: RegExp; minutes: number }> = [
+    { pattern: /\b(?:at\s+)?noon\b/i, minutes: 12 * 60 },
+    { pattern: /\b(?:at\s+)?midnight\b/i, minutes: 0 },
+    { pattern: /\b(?:this\s+evening|tonight)\b/i, minutes: 18 * 60 },
+  ];
+
+  for (const entry of namedTimes) {
+    const match = text.match(entry.pattern);
+    if (!match) continue;
+    return {
+      dueTimeMinutes: entry.minutes,
+      text: stripSegment(text, entry.pattern),
+    };
+  }
+
   const patterns = [
     /\b(?:at|@)\s*(\d{1,2})(?::(\d{2}))?\s*(a\.?m\.?|p\.?m\.?)?\b/i,
     /\b(\d{1,2}):(\d{2})\s*(a\.?m\.?|p\.?m\.?)?\b/i,
@@ -333,6 +348,54 @@ function extractDueDate(text: string, now: Date) {
   apply(/\btoday\b/i, () => today);
   apply(/\btomorrow\b/i, () => addDays(today, 1));
 
+  apply(/\bin\s+(\d+)\s+days?\b/i, (match) => {
+    const days = parseInt(match[1], 10);
+    if (!Number.isFinite(days) || days < 0) return null;
+    return addDays(today, days);
+  });
+
+  apply(/\bin\s+(\d+)\s+weeks?\b/i, (match) => {
+    const weeks = parseInt(match[1], 10);
+    if (!Number.isFinite(weeks) || weeks < 0) return null;
+    return addDays(today, weeks * 7);
+  });
+
+  const monthNames =
+    "january|february|march|april|may|june|july|august|september|october|november|december";
+  const monthPattern = new RegExp(
+    `\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${monthNames})\\b|\\b(${monthNames})\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`,
+    "i",
+  );
+  apply(monthPattern, (match) => {
+    const monthText = (match[2] ?? match[3] ?? "").toLowerCase();
+    const monthMap: Record<string, number> = {
+      january: 0,
+      february: 1,
+      march: 2,
+      april: 3,
+      may: 4,
+      june: 5,
+      july: 6,
+      august: 7,
+      september: 8,
+      october: 9,
+      november: 10,
+      december: 11,
+    };
+    const month = monthMap[monthText];
+    if (month === undefined) return null;
+
+    const day = parseInt(match[1] ?? match[4] ?? "", 10);
+    if (!Number.isFinite(day)) return null;
+
+    let candidate = new Date(today.getFullYear(), month, day, 12, 0, 0, 0);
+    if (candidate.getMonth() !== month) return null;
+    if (candidate < today) {
+      candidate = new Date(today.getFullYear() + 1, month, day, 12, 0, 0, 0);
+    }
+    return candidate;
+  });
+
   apply(/\b(?:next week|sometime next week)\b/i, () => {
     const day = today.getDay();
     const daysUntilNextMonday = (8 - day) % 7 || 7;
@@ -477,6 +540,24 @@ export function parseNaturalLanguageTask(
     listId: listResult.listId,
     subtasks: subtaskResult.subtasks,
   };
+}
+
+export function buildNaturalLanguageTaskPreview(
+  input: string,
+  parsed: NaturalLanguageTaskParse,
+): string | null {
+  const summary = summarizeNaturalLanguageParse(parsed);
+  const trimmed = input.trim();
+  const renamed =
+    parsed.name.length > 0 && parsed.name.toLowerCase() !== trimmed.toLowerCase();
+
+  if (renamed && summary) {
+    return `“${parsed.name}” · ${summary}`;
+  }
+  if (renamed) {
+    return `Task name: “${parsed.name}”`;
+  }
+  return summary;
 }
 
 export function summarizeNaturalLanguageParse(
