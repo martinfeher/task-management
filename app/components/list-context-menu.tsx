@@ -32,6 +32,7 @@ type ListContextMenuProps = {
   onRemove: () => void;
   onMoveToFolder?: (folderId: string | null) => void;
   onHoverAway?: () => void;
+  onPointerEnter?: () => void;
 };
 
 const MENU_WIDTH = 176;
@@ -88,6 +89,7 @@ export function ListContextMenu({
   onRemove,
   onMoveToFolder,
   onHoverAway,
+  onPointerEnter,
 }: ListContextMenuProps) {
   const [isMoveSubmenuOpen, setIsMoveSubmenuOpen] = useState(false);
   const menuHoverAwayCloseTimerRef = useRef<number | null>(null);
@@ -151,7 +153,10 @@ export function ListContextMenu({
         top: fixedPosition.top,
         left: fixedPosition.left,
       }}
-      onMouseEnter={clearMenuHoverAwayCloseTimer}
+      onMouseEnter={() => {
+        clearMenuHoverAwayCloseTimer();
+        onPointerEnter?.();
+      }}
       onMouseLeave={scheduleMenuHoverAwayClose}
     >
       <div

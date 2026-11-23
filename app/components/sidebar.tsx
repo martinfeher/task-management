@@ -274,6 +274,8 @@ const SIDEBAR_ROW_MENU_WRAPPER_CLASS =
 
 /** Left fraction of a list row that opens the task-list hover preview. */
 const LIST_ROW_TASK_PREVIEW_HOVER_WIDTH_FRACTION = 0.7;
+const SIDEBAR_LIST_MENU_HOVER_OPEN_MS = 100;
+const SIDEBAR_LIST_MENU_HOVER_CLOSE_MS = 120;
 
 function isPointerInListRowTaskPreviewZone(
   clientX: number,
@@ -450,6 +452,9 @@ export function Sidebar({
   const [editingListId, setEditingListId] = useState<string | null>(null);
   const [listNameDraft, setListNameDraft] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
+  const listMenuOpenTimerRef = useRef<number | null>(null);
+  const listMenuCloseTimerRef = useRef<number | null>(null);
+  const hoverOpenedListMenuIdRef = useRef<string | null>(null);
   const folderMenuRef = useRef<HTMLDivElement>(null);
   const labelMenuRef = useRef<HTMLDivElement>(null);
   const listPanelScrollRef = useRef<HTMLElement>(null);
@@ -812,9 +817,72 @@ export function Sidebar({
     return `${itemClassName} sidebar-list-nav-item group ${SIDEBAR_NAV_ITEM_SIZE_CLASS} ptxt-900 dark:ptxt-50`;
   }
 
+  function clearListMenuOpenTimer() {
+    if (listMenuOpenTimerRef.current !== null) {
+      window.clearTimeout(listMenuOpenTimerRef.current);
+      listMenuOpenTimerRef.current = null;
+    }
+  }
+
+  function clearListMenuCloseTimer() {
+    if (listMenuCloseTimerRef.current !== null) {
+      window.clearTimeout(listMenuCloseTimerRef.current);
+      listMenuCloseTimerRef.current = null;
+    }
+  }
+
   function closeListMenu() {
+    clearListMenuOpenTimer();
+    clearListMenuCloseTimer();
+    hoverOpenedListMenuIdRef.current = null;
     setOpenMenuListId(null);
     setListMenuPosition(null);
+  }
+
+  function pinHoverOpenedListMenu() {
+    clearListMenuCloseTimer();
+    hoverOpenedListMenuIdRef.current = null;
+  }
+
+  function openListMenuFromHover(
+    listId: string,
+    button: HTMLButtonElement,
+  ) {
+    clearListMenuCloseTimer();
+    if (openMenuListId === listId) return;
+
+    closeFolderMenu();
+    setOpenMenuLabelId(null);
+    setLabelMenuPosition(null);
+
+    const row = button.closest<HTMLElement>("[data-sidebar-list-row]");
+    const rect = (row ?? button).getBoundingClientRect();
+    hoverOpenedListMenuIdRef.current = listId;
+    openListMenu(listId, getListContextMenuPositionFromRowAnchor(rect));
+  }
+
+  function hoverOpenListMenu(listId: string, button: HTMLButtonElement) {
+    clearListMenuOpenTimer();
+    clearListMenuCloseTimer();
+    if (openMenuListId === listId) return;
+
+    listMenuOpenTimerRef.current = window.setTimeout(() => {
+      listMenuOpenTimerRef.current = null;
+      openListMenuFromHover(listId, button);
+    }, SIDEBAR_LIST_MENU_HOVER_OPEN_MS);
+  }
+
+  function scheduleCloseListMenuOnHover() {
+    clearListMenuOpenTimer();
+    clearListMenuCloseTimer();
+    if (hoverOpenedListMenuIdRef.current === null) return;
+
+    listMenuCloseTimerRef.current = window.setTimeout(() => {
+      listMenuCloseTimerRef.current = null;
+      if (hoverOpenedListMenuIdRef.current === null) return;
+      hoverOpenedListMenuIdRef.current = null;
+      closeListMenu();
+    }, SIDEBAR_LIST_MENU_HOVER_CLOSE_MS);
   }
 
   function closeFolderMenu() {
@@ -892,11 +960,17 @@ export function Sidebar({
     listId: string,
     button: HTMLButtonElement,
   ) {
+    clearListMenuOpenTimer();
     if (openMenuListId === listId) {
+      if (hoverOpenedListMenuIdRef.current === listId) {
+        pinHoverOpenedListMenu();
+        return;
+      }
       closeListMenu();
       return;
     }
 
+    pinHoverOpenedListMenu();
     const row = button.closest<HTMLElement>("[data-sidebar-list-row]");
     const rect = (row ?? button).getBoundingClientRect();
     openListMenu(listId, getListContextMenuPositionFromRowAnchor(rect));
@@ -1757,6 +1831,10 @@ export function Sidebar({
             aria-haspopup="menu"
             className={`${getSidebarRowMenuButtonClass(openMenuListId === list.id)} -mr-[6px]`}
             onPointerDown={(event) => event.stopPropagation()}
+            onMouseEnter={(event) => {
+              hoverOpenListMenu(list.id, event.currentTarget);
+            }}
+            onMouseLeave={scheduleCloseListMenuOnHover}
             onClick={(event) => {
               event.stopPropagation();
               toggleListMenuFromButton(list.id, event.currentTarget);
@@ -2459,6 +2537,7 @@ export function Sidebar({
           folders={orderedFolders}
           currentFolderId={openListMenuItem.folderId ?? null}
           onHoverAway={closeListMenu}
+          onPointerEnter={clearListMenuCloseTimer}
           onEdit={() => openEditListModal(openListMenuItem)}
           onRename={() => openRenameModal(openListMenuItem)}
           onRemove={() => openRemoveModal(openListMenuItem)}

@@ -14,7 +14,9 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
+import { BiRevision } from "react-icons/bi";
 import { LuList } from "react-icons/lu";
+import { parseRecurrenceRule } from "@/lib/task-recurrence";
 import type { CalendarDropSlot } from "@/lib/calendar-time-grid";
 import { fetchTaskById } from "@/lib/task-details-api";
 import {
@@ -40,6 +42,7 @@ import {
   formatCalendarTaskTimeRange,
   getDefaultTaskDurationMinutes,
 } from "./calendar-timed-task-block";
+import { CalendarTaskImageThumbs } from "./calendar-task-image-thumbs";
 
 export const CALENDAR_TASK_HOVER_PREVIEW_WIDTH_PX = 280;
 const PREVIEW_WIDTH = CALENDAR_TASK_HOVER_PREVIEW_WIDTH_PX;
@@ -288,12 +291,23 @@ export function CalendarTaskHoverPreviewCard({ task }: { task: TaskListItem }) {
     task.details,
     task.name,
   );
+  const repeats = Boolean(parseRecurrenceRule(task.recurrenceRule));
+  const hasImages = Boolean(task.imageSrcs && task.imageSrcs.length > 0);
+  const showListAndImagesRow = Boolean(task.listName) || hasImages;
 
   return (
     <div className="flex flex-col gap-2.5 px-[15px] py-[10px]">
       <div className="flex flex-col gap-1">
         <div className="flex min-w-0 items-start gap-2">
-          <p className={`${PREVIEW_TITLE_CLASS} min-w-0 flex-1`}>{task.name}</p>
+          <div className="flex min-w-0 flex-1 items-start gap-0.5">
+            <p className={`${PREVIEW_TITLE_CLASS} min-w-0`}>{task.name}</p>
+            {repeats ? (
+              <BiRevision
+                className="mt-0.5 size-3 shrink-0 text-[#3C3C3E] opacity-70"
+                aria-label="Repeats"
+              />
+            ) : null}
+          </div>
           {timeLabel ? (
             <span className={PREVIEW_TIME_CLASS}>{timeLabel}</span>
           ) : null}
@@ -313,17 +327,31 @@ export function CalendarTaskHoverPreviewCard({ task }: { task: TaskListItem }) {
         ) : null}
       </div>
 
-      <div
-        className={`flex flex-col gap-1.5 ${
-          descriptionLines.length === 0 ? "-mt-1" : ""
-        }`}
-      >
-        {task.listName ? (
-          <PreviewMetaRow icon={<LuList className="h-[14px] w-[14px]" />}>
-            {task.listName}
-          </PreviewMetaRow>
-        ) : null}
-      </div>
+      {showListAndImagesRow ? (
+        <div
+          className={`flex min-w-0 items-center gap-2 ${
+            descriptionLines.length === 0 ? "-mt-1" : ""
+          }`}
+        >
+          {task.listName ? (
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <PreviewMetaRow icon={<LuList className="h-[14px] w-[14px]" />}>
+                {task.listName}
+              </PreviewMetaRow>
+            </div>
+          ) : (
+            <span className="min-w-0 flex-1" aria-hidden />
+          )}
+          {hasImages && task.imageSrcs ? (
+            <CalendarTaskImageThumbs
+              srcs={task.imageSrcs}
+              thumbSizePx={26}
+              maxVisible={4}
+              gapPx={4}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       {task.labels.length > 0 ? (
         <div className="flex min-w-0 flex-wrap items-center gap-1">
@@ -399,6 +427,7 @@ export function CalendarTaskHoverPreviewProvider({
   const activeElementRef = useRef<HTMLElement | null>(null);
   const cursorRef = useRef({ x: 0, y: 0 });
   const dragPreviewActiveRef = useRef(false);
+  const draggingTaskRef = useRef<TaskListItem | null>(null);
   const suppressHoverUntilRef = useRef(0);
   const suppressHoverTimerRef = useRef<number | null>(null);
 
@@ -445,10 +474,68 @@ export function CalendarTaskHoverPreviewProvider({
 
   const hide = useCallback(() => {
     dragPreviewActiveRef.current = false;
+    draggingTaskRef.current = null;
     activeTaskIdRef.current = null;
     activeElementRef.current = null;
     setPreview(null);
   }, []);
+
+  const dragPreviewPositionOptions = useMemo<PreviewPositionOptions>(
+    () => ({ mode: "cursor", cursorOffsetPx }),
+    [cursorOffsetPx],
+  );
+
+  const openDragPreview = useCallback(
+    (
+      task: TaskListItem,
+      clientX: number,
+      clientY: number,
+      slot: CalendarDropSlot | null,
+    ) => {
+      const taskForPreview = taskWithResolvedDetails(task);
+      const anchorRect = DOMRect.fromRect({
+        x: clientX,
+        y: clientY,
+        width: 0,
+        height: 0,
+      });
+      const { left, top } = getPreviewPosition(
+        anchorRect,
+        clientX,
+        dragPreviewPositionOptions,
+        null,
+      );
+
+      setPreview({
+        task: taskForPreview,
+        x: left,
+        y: top,
+        dragPreview: true,
+        scheduleOverride: slot
+          ? {
+              dueTimeMinutes: slot.dueTimeMinutes,
+              dueDate: slot.dateKey,
+            }
+          : null,
+      });
+
+      if (
+        !taskDetailsHasContent(taskForPreview.details) &&
+        task.hasDetails
+      ) {
+        void loadTaskDetailsForPreview(task).then((details) => {
+          if (draggingTaskRef.current?.id !== task.id) return;
+
+          setPreview((previous) =>
+            previous?.dragPreview && previous.task.id === task.id
+              ? { ...previous, task: { ...previous.task, details } }
+              : previous,
+          );
+        });
+      }
+    },
+    [dragPreviewPositionOptions],
+  );
 
   const colorMenuActions = useCalendarTaskColorMenuActions();
 
@@ -481,17 +568,33 @@ export function CalendarTaskHoverPreviewProvider({
   }, [hide]);
 
   const startDragPreview = useCallback(
-    (_task: TaskListItem, _clientX: number, _clientY: number) => {
-      beginTaskDrag();
+    (task: TaskListItem, clientX: number, clientY: number) => {
+      if (!enabled) {
+        beginTaskDrag();
+        return;
+      }
+
+      dragPreviewActiveRef.current = true;
+      draggingTaskRef.current = task;
+      activeTaskIdRef.current = null;
+      activeElementRef.current = null;
+      openDragPreview(task, clientX, clientY, null);
     },
-    [beginTaskDrag],
+    [beginTaskDrag, enabled, openDragPreview],
   );
 
   const updateDragPreview = useCallback(
-    (_clientX: number, _clientY: number, _slot: CalendarDropSlot | null) => {
+    (clientX: number, clientY: number, slot: CalendarDropSlot | null) => {
       if (!dragPreviewActiveRef.current) return;
+
+      const task = draggingTaskRef.current;
+      if (!task) return;
+
+      if (!enabled) return;
+
+      openDragPreview(task, clientX, clientY, slot);
     },
-    [],
+    [enabled, openDragPreview],
   );
 
   const endDragPreview = endTaskDrag;
