@@ -56,7 +56,6 @@ import {
   taskMatchesEntityScope,
   type TaskListEntityScope,
 } from "./task-list-entity-filter";
-import { APP_HOVER_TOOLTIP_ABOVE_CENTER } from "@/lib/app-hover-tooltip-classes";
 import {
   TaskRowContextMenu,
 } from "./task-row-context-menu";
@@ -3335,7 +3334,9 @@ export function TaskListPanel({
           onToggleTask={onToggleTask}
           onTitleDraftChange={(taskId, value) => {
             setTitleDraft(value);
-            onTaskNameChange?.(taskId, value);
+            if (value.trim()) {
+              onTaskNameChange?.(taskId, value);
+            }
           }}
           onCommitTitleEdit={handleTitleEditBlur}
           onTitleKeyDown={handleTitleKeyDown}
@@ -3903,7 +3904,6 @@ export function TaskListPanel({
                       }
                       aria-haspopup="dialog"
                       aria-expanded={isAddTaskDatePickerOpen}
-                      aria-describedby="add-task-calendar-tooltip"
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={openAddTaskDateMenu}
                       className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#eef0f3] dark:hover:bg-zinc-800 ${
@@ -3914,15 +3914,6 @@ export function TaskListPanel({
                     >
                       <TaskSetDateIcon className="size-[20px] ptxt-400 group-hover:text-[#767984] " />
                     </button>
-                    <span
-                      id="add-task-calendar-tooltip"
-                      role="tooltip"
-                      className={`add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_CENTER} pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
-                        isAddTaskDatePickerOpen ? "opacity-0" : ""
-                      }`}
-                    >
-                      date
-                    </span>
                     {isAddTaskDatePickerOpen ? (
                       <div className="absolute left-0 right-0 top-full z-[1000] mt-1 flex justify-center">
                         <div
@@ -3978,7 +3969,6 @@ export function TaskListPanel({
                       aria-label="label"
                       aria-haspopup="dialog"
                       aria-expanded={isAddTaskLabelMenuOpen}
-                      aria-describedby="add-task-label-tooltip"
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={openAddTaskLabelMenu}
                       className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#eef0f3] dark:hover:bg-zinc-800 ${
@@ -3989,15 +3979,6 @@ export function TaskListPanel({
                     >
                       <LiaTagSolid className="size-4 text-[#acadb2] hover:text-[#767984]" />
                     </button>
-                    <span
-                      id="add-task-label-tooltip"
-                      role="tooltip"
-                      className={`add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_CENTER} pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
-                        isAddTaskLabelMenuOpen ? "opacity-0" : ""
-                      }`}
-                    >
-                      label
-                    </span>
                     {isAddTaskLabelMenuOpen ? (
                       <div className="absolute left-1/2 top-full z-[1000] mt-1 w-max -translate-x-1/2">
                         <div className="w-fit shrink-0">
@@ -4044,7 +4025,6 @@ export function TaskListPanel({
                       aria-label="priority"
                       aria-haspopup="dialog"
                       aria-expanded={isAddTaskPriorityMenuOpen}
-                      aria-describedby="add-task-priority-tooltip"
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={openAddTaskPriorityMenu}
                       className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#eef0f3] dark:hover:bg-zinc-800 ${
@@ -4059,15 +4039,6 @@ export function TaskListPanel({
                         className="size-[14px] text-[#a3a3b1]! hover:text-[#767984]  ptxt-400!"
                       />
                     </button>
-                    <span
-                      id="add-task-priority-tooltip"
-                      role="tooltip"
-                      className={`add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_CENTER} pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
-                        isAddTaskPriorityMenuOpen ? "opacity-0" : ""
-                      }`}
-                    >
-                      priority
-                    </span>
                     </div>
                     {isAddTaskPriorityMenuOpen ? (
                       <div className="absolute left-1/2 top-full z-[1000] mt-1 w-max -translate-x-1/2">

@@ -2226,7 +2226,7 @@ const FORMAT_MENU_BELOW_FIRST_SELECTED_LINE_GAP = 30;
 const FORMAT_MENU_BELOW_TRANSFORM_OFFSET_PX = 8;
 const FORMAT_MENU_ESTIMATED_HEIGHT = 44;
 
-const TASK_DETAILS_SELECTION_HORIZONTAL_PAD_PX = 4;
+const TASK_DETAILS_SELECTION_HORIZONTAL_PAD_PX = 5.5;
 const TASK_DETAILS_SELECTION_HEIGHT_RATIO = 0.92;
 /** Extra highlight height below the text, as a fraction of line height. */
 const TASK_DETAILS_SELECTION_UNDER_TEXT_EXTRA_LINE_HEIGHT_RATIO = 0.1;
@@ -3335,12 +3335,52 @@ export function TaskDetailsPanel({
     [],
   );
 
+  const resolveEditableTitle = useCallback((rawTitle: string) => {
+    const trimmed = rawTitle.trim();
+    const savedName = taskNameRef.current.trim();
+    return trimmed || savedName;
+  }, []);
+
+  const revertEmptyTitleToSavedBaseline = useCallback(() => {
+    const savedName = taskNameRef.current.trim();
+    if (!savedName) return false;
+
+    const editor = editorRef.current;
+    if (!editor || !isReadyRef.current) return false;
+
+    const currentTitle = getEditorTitle(editor);
+    if (currentTitle) return false;
+
+    ensureBlockLines(editor);
+    ensureTitleLine(editor);
+    const titleLine = getLineElements(editor)[0];
+    if (!titleLine) return false;
+
+    titleLine.textContent = savedName;
+    syncEditorLineEmptyState(editor);
+    detailsRef.current = normalizeDetails(editor.innerHTML);
+    syncedTitleRef.current = savedName;
+
+    setTask((current) =>
+      current ? { ...current, name: savedName } : current,
+    );
+
+    const currentTaskId = taskIdRef.current;
+    if (currentTaskId) {
+      onTaskRenamed(currentTaskId, savedName);
+    }
+
+    return true;
+  }, [onTaskRenamed]);
+
   const rememberPendingLocalSave = useCallback(() => {
     const currentTaskId = taskIdRef.current;
     if (!currentTaskId || !isReadyRef.current) return;
 
     const { title, details } = readCurrentSplitContent();
-    const titleChanged = Boolean(title) && title !== taskNameRef.current;
+    const resolvedTitle = resolveEditableTitle(title);
+    const titleChanged =
+      Boolean(title.trim()) && title.trim() !== taskNameRef.current.trim();
     const resolvedDetails = resolveDetailsForPersistence(
       details,
       savedDetailsRef.current,
@@ -3349,21 +3389,28 @@ export function TaskDetailsPanel({
     if (resolvedDetails !== savedDetailsRef.current || titleChanged) {
       localPendingByTaskRef.current.set(currentTaskId, {
         details: resolvedDetails,
-        title,
+        title: resolvedTitle,
       });
       return;
     }
 
     localPendingByTaskRef.current.delete(currentTaskId);
-  }, [readCurrentSplitContent, resolveDetailsForPersistence]);
+  }, [
+    readCurrentSplitContent,
+    resolveDetailsForPersistence,
+    resolveEditableTitle,
+  ]);
 
   const captureTaskSnapshotForSwitch = useCallback((currentTaskId: string) => {
+    revertEmptyTitleToSavedBaseline();
+
     if (editorRef.current) {
       detailsRef.current = normalizeDetails(editorRef.current.innerHTML);
     }
 
     const editorHtml = detailsRef.current;
     const { title, details } = splitEditorContent(editorHtml);
+    const resolvedTitle = resolveEditableTitle(title);
     const resolvedDetails = resolveDetailsForPersistence(
       details,
       savedDetailsRef.current,
@@ -3371,16 +3418,20 @@ export function TaskDetailsPanel({
 
     if (
       resolvedDetails !== savedDetailsRef.current ||
-      (Boolean(title) && title !== taskNameRef.current)
+      (Boolean(title.trim()) && title.trim() !== taskNameRef.current.trim())
     ) {
       localPendingByTaskRef.current.set(currentTaskId, {
         details: resolvedDetails,
-        title,
+        title: resolvedTitle,
       });
     }
 
-    return { title, details: resolvedDetails };
-  }, [resolveDetailsForPersistence]);
+    return { title: resolvedTitle, details: resolvedDetails };
+  }, [
+    resolveDetailsForPersistence,
+    resolveEditableTitle,
+    revertEmptyTitleToSavedBaseline,
+  ]);
 
   const clearPendingLocalSave = useCallback((currentTaskId: string) => {
     localPendingByTaskRef.current.delete(currentTaskId);
@@ -3392,7 +3443,8 @@ export function TaskDetailsPanel({
       pendingLocal?: { details: string; title: string },
     ) => {
       const loadedDetails = normalizeDetails(loadedTask.details);
-      const effectiveName = pendingLocal?.title || loadedTask.name;
+      const effectiveName =
+        pendingLocal?.title?.trim() || loadedTask.name.trim() || loadedTask.name;
       const effectiveDetails = noteDetailsWithoutRedundantTitle(
         effectiveName,
         resolveTaskDetailsForLoad(pendingLocal?.details, loadedDetails),
@@ -3475,7 +3527,16 @@ export function TaskDetailsPanel({
     if (modalCreateAction) {
       setModalCreateHasTitle(Boolean(title));
     }
-    if (!title || title === syncedTitleRef.current) return;
+
+    if (!title) {
+      if (titleSyncTimerRef.current !== null) {
+        window.clearTimeout(titleSyncTimerRef.current);
+        titleSyncTimerRef.current = null;
+      }
+      return;
+    }
+
+    if (title === syncedTitleRef.current) return;
 
     syncedTitleRef.current = title;
     setTask((current) =>
@@ -4070,6 +4131,7 @@ export function TaskDetailsPanel({
     const currentTaskId = taskIdRef.current;
     if (!currentTaskId || !isReadyRef.current) return;
 
+    revertEmptyTitleToSavedBaseline();
     const snapshot = captureTaskSnapshotForSwitch(currentTaskId);
     const savedDetailsBaseline = savedDetailsRef.current;
     const savedNameBaseline = taskNameRef.current;
@@ -4105,6 +4167,7 @@ export function TaskDetailsPanel({
     captureTaskSnapshotForSwitch,
     persistTaskContent,
     rememberPendingLocalSave,
+    revertEmptyTitleToSavedBaseline,
     waitForSaveIdle,
   ]);
 
@@ -6938,7 +7001,7 @@ export function TaskDetailsPanel({
             : savedDetailsAtSwitch;
         taskDetailsCache.set(previousTaskId, {
           id: previousTaskId,
-          name: snapshotForSwitch.title || taskNameAtSwitch,
+          name: snapshotForSwitch.title.trim() || taskNameAtSwitch,
           completed: currentTask?.completed ?? existing?.completed ?? false,
           isNote: currentTask?.isNote ?? existing?.isNote ?? false,
           details: detailsToCache,

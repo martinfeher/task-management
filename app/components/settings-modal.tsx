@@ -617,7 +617,7 @@ export function SettingsModal({
 
   return (
     <div
-      className={`search-modal-overlay fixed inset-0 z-10000 flex items-start justify-center p-4 pt-[8vh] ${
+      className={`search-modal-overlay fixed inset-0 z-10000 flex items-start justify-center p-4 pt-[calc(8vh+22px)] ${
         isMounted ? "is-visible" : ""
       }`}
       style={revealStyle}

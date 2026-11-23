@@ -873,7 +873,7 @@ body {
   )::before {
   content: "press / to access commands, start writing";
   position: absolute;
-  left: 3px;
+  left: 1px;
   /* Center on the line box so it lines up with the "+" line control. */
   top: 50%;
   transform: translateY(-50%);
@@ -2937,10 +2937,14 @@ body {
   color: #9D9DB5;
 }
 
-/* Folder expand chevron: one transform property so open/close and hover stay in sync. */
+/* Folder expand chevron: transform animates on hover only while collapsed. */
 .sidebar-folder-chevron {
   transform: rotate(-90deg);
   transform-origin: center;
+  transition: color 200ms ease;
+}
+
+.sidebar-folder-row[data-folder-chevron-open="false"] .sidebar-folder-chevron {
   transition:
     transform 200ms ease,
     color 200ms ease;
@@ -2950,12 +2954,8 @@ body {
   transform: rotate(0deg);
 }
 
-.sidebar-folder-row:hover .sidebar-folder-chevron {
+.sidebar-folder-row[data-folder-chevron-open="false"]:hover .sidebar-folder-chevron {
   transform: rotate(0deg);
-}
-
-.sidebar-folder-row[data-folder-chevron-open="true"]:hover .sidebar-folder-chevron {
-  transform: rotate(90deg);
 }
 
 .sidebar-folder-row:hover .sidebar-folder-chevron {
@@ -3440,7 +3440,7 @@ body {
 }
 
 .task-item-date-picker-popover {
-  border-radius: 14px 14px 12px 12px;
+  border-radius: 17px;
   border: 1px solid #efeff2;
   background-color: rgb(255 255 255);
   box-shadow: 0 7px 17px rgba(0, 0, 0, 0.06);

@@ -39,6 +39,8 @@ type TaskLabelSelectorProps = {
   className?: string;
 };
 
+export const TASK_LABEL_SELECTOR_WIDTH_PX = 213;
+
 const LABEL_SELECTOR_SURFACE_CLASS = {
   solid: `bg-white dark:bg-zinc-900 ${TASK_LIST_METADATA_POPOVER_SHADOW_CLASS}`,
   frosted: FROSTED_POPOVER_SURFACE_CLASS,
@@ -253,11 +255,12 @@ export function TaskLabelSelector({
       role="dialog"
       aria-label="Add label"
       data-task-label-menu
-      className={`w-[220px] shrink-0 overflow-visible rounded-3xl ${
+      className={`shrink-0 overflow-visible rounded-3xl ${
         isModalContextSurface
           ? ""
           : "border border-[#eaeaea] dark:border-zinc-700"
       } ${LABEL_SELECTOR_SURFACE_CLASS[surface]} ${className ?? ""}`}
+      style={{ width: TASK_LABEL_SELECTOR_WIDTH_PX }}
       onMouseDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >

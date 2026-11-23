@@ -25,8 +25,8 @@ const USER_AVATAR_COLOR = "#7c3aed";
 /** Account popover button/shell spacing scaled to 88% (12% tighter). */
 const ACCOUNT_MENU_BTN_X = "px-[8.8px]";
 const ACCOUNT_MENU_BTN_Y = "py-[7px]";
-const ACCOUNT_MENU_SECTION_X = "px-[7px]";
-const ACCOUNT_MENU_SECTION_Y = "py-[7px]";
+const ACCOUNT_MENU_SECTION_X = "px-[4px]";
+const ACCOUNT_MENU_SECTION_Y = "py-[3px]";
 const ACCOUNT_MENU_ROW_GAP = "gap-[8.8px]";
 /** Right-aligned shortcut / badge column in account menu rows. */
 const ACCOUNT_MENU_TRAILING_CLASS =
@@ -197,7 +197,7 @@ export function SidebarAccountMenu({
       onMouseLeave={handleAccountAreaPointerLeave}
     >
       {isOpen ? (
-        <div className="absolute bottom-full left-0 right-0 z-20 translate-y-[9px] pb-2">
+        <div className="absolute bottom-full left-0 right-0 z-20 translate-y-[8px] pb-2">
           <div
             className={`overflow-hidden rounded-[20px] border border-zinc-200 text-left backdrop-blur-[4px] dark:border-zinc-700 ${FROSTED_POPOVER_SURFACE_CLASS}`}
             role="menu"

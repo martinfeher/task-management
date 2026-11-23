@@ -497,10 +497,10 @@ function SearchModalResultRow({
       )}
       <div className="min-w-0 flex-1 cursor-pointer py-2.5 text-left">
         <span
-          className={`block truncate text-sm font-medium ${
+          className={`block truncate text-[14px] font-medium ${
             task.completed
               ? "text-zinc-400 dark:text-zinc-500"
-              : "text-zinc-900 dark:text-zinc-50"
+              : "text-zinc-800 dark:text-zinc-50"
           }`}
         >
           {highlightSearchMatch(
@@ -1081,9 +1081,6 @@ export function SearchModal({
 
   function handleEntityFilterChange(filter: EntityFilter) {
     setEntityFilter(filter);
-    requestAnimationFrame(() => {
-      focusSearchInputSelectAll();
-    });
   }
 
   function handleClearSearch() {
@@ -1306,6 +1303,39 @@ export function SearchModal({
               </button>
             ))}
           </div>
+          {showEntityFilterBar ? (
+            <div
+              className="mt-2.5 flex flex-wrap items-center gap-1"
+              role="tablist"
+              aria-label="Show tasks or notes"
+            >
+              {ENTITY_FILTER_TABS.map((tab) => {
+                const count = entityFilterCounts?.[tab.id] ?? 0;
+                const isActive = entityFilter === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => handleEntityFilterChange(tab.id)}
+                    className={getEntityFilterTabClassName(isActive)}
+                  >
+                    <span>{tab.label}</span>
+                    <span
+                      className={
+                        isActive
+                          ? "text-zinc-500 dark:text-zinc-300"
+                          : "text-zinc-400 dark:text-zinc-500"
+                      }
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
         </div>
 
         <div className="search-modal-body min-h-0 flex-1">
@@ -1331,39 +1361,6 @@ export function SearchModal({
             <>
               <div className="flex min-h-0 min-w-0 flex-1">
                 <div className="flex min-h-0 w-[calc(42%-20px)] shrink-0 flex-col overflow-y-auto border-r border-zinc-200 dark:border-zinc-800">
-                  {showEntityFilterBar ? (
-                    <div
-                      className="sticky top-0 z-10 flex items-center gap-1 border-b border-zinc-100 bg-white/95 px-3 py-2 backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/95"
-                      role="tablist"
-                      aria-label="Show tasks or notes"
-                    >
-                      {ENTITY_FILTER_TABS.map((tab) => {
-                        const count = entityFilterCounts?.[tab.id] ?? 0;
-                        const isActive = entityFilter === tab.id;
-                        return (
-                          <button
-                            key={tab.id}
-                            type="button"
-                            role="tab"
-                            aria-selected={isActive}
-                            onClick={() => handleEntityFilterChange(tab.id)}
-                            className={getEntityFilterTabClassName(isActive)}
-                          >
-                            <span>{tab.label}</span>
-                            <span
-                              className={
-                                isActive
-                                  ? "text-zinc-500 dark:text-zinc-300"
-                                  : "text-zinc-300 dark:text-zinc-600"
-                              }
-                            >
-                              {count}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : null}
                   <ul
                     role="listbox"
                     aria-activedescendant={

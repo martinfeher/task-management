@@ -27,7 +27,7 @@ export function UndoButton({
       type="button"
       onClick={onUndo}
       aria-label={ariaLabel ?? `Undo ${message.toLowerCase()}`}
-      className="fixed bottom-3.5 left-2 z-[10060] flex max-w-[min(calc(100vw-1rem),360px)] cursor-pointer items-center gap-3 rounded-full bg-[#444456]/60 px-4 py-2.5 text-[13px] font-medium text-white shadow-[0_7px_17px_rgba(0,0,0,0.25)] ring-1 ring-zinc-700/60 backdrop-blur-[4px] transition-[background-color] hover:bg-[#444456]/70 dark:text-zinc-50 dark:ring-zinc-500 lg:left-[var(--undo-after-sidebar-left)]"
+      className="fixed bottom-3.5 left-2 z-[10060] flex max-w-[min(calc(100vw-1rem),360px)] cursor-pointer items-center gap-3 rounded-full bg-[#444456]/60 px-[14.5px] py-[8.5px] text-[13px] font-medium text-white shadow-[0_7px_17px_rgba(0,0,0,0.25)] ring-1 ring-zinc-700/60 backdrop-blur-[4px] transition-[background-color] hover:bg-[#444456]/70 dark:text-zinc-50 dark:ring-zinc-500 lg:left-[var(--undo-after-sidebar-left)]"
       style={
         {
           "--undo-after-sidebar-left": `${SIDEBAR_PANEL_WIDTH_PX + UNDO_AFTER_SIDEBAR_GAP_PX + UNDO_EXTRA_OFFSET_PX}px`,

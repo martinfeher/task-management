@@ -3303,6 +3303,8 @@ export function TodoApp({
   );
 
   const handleTaskRenamed = useCallback((taskId: string, name: string) => {
+    if (!name.trim()) return;
+
     setTasksByList((current) => {
       const next = { ...current };
 
@@ -3457,7 +3459,10 @@ export function TodoApp({
   );
 
   async function renameTask(taskId: string, name: string) {
-    const updatedTask = await renameTaskInDb(taskId, name);
+    const trimmed = name.trim();
+    if (!trimmed) return;
+
+    const updatedTask = await renameTaskInDb(taskId, trimmed);
     handleTaskRenamed(taskId, updatedTask.name);
   }
 

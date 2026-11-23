@@ -252,7 +252,7 @@ async function fileFromEmbeddedImageSrc(src: string) {
     if (!blob.type.startsWith("image/") && blob.size === 0) return null;
 
     const mimeType = blob.type.startsWith("image/") ? blob.type : "image/png";
-    return blobToUploadFile(blob, `pasted-image.${extensionForImageMime(mimeType)}`);
+    return blobToUploadFile(blob, `pasted-image.${taskImageExtensionForMime(mimeType)}`);
   }
 
   return null;

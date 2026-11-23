@@ -91,8 +91,8 @@ const TASK_DATE_PICKER_SCALE = 0.85;
 const TASK_DATE_PICKER_LIST_PANEL_SCALE_FACTOR = 0.88;
 const TASK_DATE_PICKER_LIST_PANEL_SCALE =
   TASK_DATE_PICKER_SCALE * TASK_DATE_PICKER_LIST_PANEL_SCALE_FACTOR;
-const TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX = 14;
-const TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX = 12;
+const TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX = 17;
+const TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX = 17;
 const TASK_DATE_PICKER_SHELL_BORDER_COLOR = "#efeff2";
 /** Repeat flyout — slightly larger than the trigger, anchored to its edge. */
 const TASK_PICKER_FOOTER_SUBMENU_SCALE = 1.15;
@@ -2189,7 +2189,7 @@ export function TaskDatePicker({
       </div>
 
       <div
-        className="flex items-center justify-between gap-2 rounded-b-[12px] border-t px-3 py-2.5"
+        className="flex items-center justify-between gap-2 rounded-b-[17px] border-t px-3 py-2.5"
         style={{
           borderColor: PICKER_BORDER,
           backgroundColor: PICKER_MUTED,

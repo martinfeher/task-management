@@ -2426,16 +2426,19 @@ export function Sidebar({
 
         </nav>
 
+        {onNavigateBack && onNavigateForward ? (
+          <div className="shrink-0 bg-transparent! px-2 pb-[5px] pt-1">
+            <SidebarNavigationArrows
+              canGoBack={canNavigateBack}
+              canGoForward={canNavigateForward}
+              onBack={onNavigateBack}
+              onForward={onNavigateForward}
+            />
+          </div>
+        ) : null}
+
         <div className="relative shrink-0 border-t border-zinc-200 dark:border-zinc-800">
-          <div className="flex flex-col gap-2 px-2 pb-1.5 pt-1.5">
-            {onNavigateBack && onNavigateForward ? (
-              <SidebarNavigationArrows
-                canGoBack={canNavigateBack}
-                canGoForward={canNavigateForward}
-                onBack={onNavigateBack}
-                onForward={onNavigateForward}
-              />
-            ) : null}
+          <div className="flex flex-col gap-0.5 px-2 pb-1.5 pt-1.5">
             {session?.user ? (
               <SidebarAccountMenu
                 user={session.user}

@@ -27,7 +27,11 @@ import {
   TaskRowContextMenu,
   type TaskRowContextMenuView,
 } from "./task-row-context-menu";
-import { TaskLabelSelector, type Label } from "./task-label-selector";
+import {
+  TaskLabelSelector,
+  TASK_LABEL_SELECTOR_WIDTH_PX,
+  type Label,
+} from "./task-label-selector";
 import { TaskLabelPills } from "./task-label-pills";
 import { TaskListImageThumbs } from "./task-list-image-thumbs";
 import { TaskPriorityMenu } from "./task-priority-menu";
@@ -159,13 +163,12 @@ type TaskListTaskRowProps = {
   showSubtaskCollapseToggle?: boolean;
 };
 
-const TASK_LABEL_SELECTOR_WIDTH = 220;
 const TASK_LABEL_SELECTOR_GAP = 4;
 const TASK_LABEL_SELECTOR_MAX_HEIGHT = 360;
 
 function computeTaskLabelSelectorPosition(rect: DOMRect) {
   return computeAnchoredMenuPosition(rect, {
-    menuWidth: TASK_LABEL_SELECTOR_WIDTH,
+    menuWidth: TASK_LABEL_SELECTOR_WIDTH_PX,
     menuHeight: TASK_LABEL_SELECTOR_MAX_HEIGHT,
     gap: TASK_LABEL_SELECTOR_GAP,
     align: "center",
