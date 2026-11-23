@@ -36,8 +36,10 @@ import { DetailFontSizeNumberInput } from "./detail-font-size-number-input";
 import { BulletListIcon } from "./line-control-icons";
 import { DetailLineHeightControl } from "./detail-line-height-control";
 import type { DetailLineHeightOption } from "./detail-line-height";
+import { TASK_DETAIL_HEADER_FORMAT_MENU_SURFACE_CLASS } from "@/lib/task-detail-header-format-menu-surface";
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
 import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
+import { TaskRowMenuTransition } from "./task-row-menu-transition";
 
 /** Shared hover surface for task-detail header + floating format controls. */
 const FORMAT_TOOLBAR_CONTROL_HOVER_CLASS = TASK_DETAILS_HEADER_ICON_HOVER_CLASS;
@@ -459,6 +461,8 @@ type DropdownShellProps = {
   menuAnchorExtraGapPx?: number;
   /** Keep the menu open while the pointer leaves (e.g. native color picker). */
   hoverCloseDisabled?: boolean;
+  /** Task detail header: date-picker-style enter/exit motion on the portaled menu. */
+  headerMenuMotion?: boolean;
   trigger: ReactNode;
   children: ReactNode;
 };
@@ -490,6 +494,7 @@ function FormatToolbarDropdownShell({
   menuRef,
   menuAnchorExtraGapPx = 0,
   hoverCloseDisabled = false,
+  headerMenuMotion = false,
   trigger,
   children,
 }: DropdownShellProps) {
@@ -658,44 +663,87 @@ function FormatToolbarDropdownShell({
 
         {open && typeof document !== "undefined"
           ? createPortal(
-              <div
-                data-format-toolbar-dropdown-portal
-                className={`fixed ${FORMAT_TOOLBAR_DROPDOWN_PORTAL_Z_CLASS}`}
-                style={{
-                  top: menuPosition?.top ?? -10000,
-                  left: menuPosition?.left ?? -10000,
-                }}
-                onMouseEnter={handleMouseEnter}
-                onMouseLeave={handleMouseLeave}
-              >
-                <div
-                  ref={resolvedMenuRef}
-                  role="menu"
-                  aria-label={ariaLabel}
-                  className={`${surfaceClassName} overflow-visible`}
-                  style={menuStyle}
-                  onMouseDown={(event) => {
-                    const target = event.target;
-                    if (
-                      target instanceof HTMLInputElement &&
-                      (target.type === "range" || target.type === "number")
-                    ) {
-                      return;
-                    }
-                    event.preventDefault();
+              headerMenuMotion ? (
+                <TaskRowMenuTransition
+                  solid
+                  active={menuPosition !== null}
+                  data-format-toolbar-dropdown-portal
+                  className={`fixed ${FORMAT_TOOLBAR_DROPDOWN_PORTAL_Z_CLASS}`}
+                  style={{
+                    top: menuPosition?.top ?? -10000,
+                    left: menuPosition?.left ?? -10000,
                   }}
+                  onMouseEnter={handleMouseEnter}
+                  onMouseLeave={handleMouseLeave}
                 >
                   <div
-                    className={`${
-                      menuAllowsVisibleOverflow
-                        ? "overflow-visible"
-                        : "overflow-hidden"
-                    } rounded-[inherit] ${menuScrollClassName}`}
+                    ref={resolvedMenuRef}
+                    role="menu"
+                    aria-label={ariaLabel}
+                    className={`${surfaceClassName} overflow-visible`}
+                    style={menuStyle}
+                    onMouseDown={(event) => {
+                      const target = event.target;
+                      if (
+                        target instanceof HTMLInputElement &&
+                        (target.type === "range" || target.type === "number")
+                      ) {
+                        return;
+                      }
+                      event.preventDefault();
+                    }}
                   >
-                    {children}
+                    <div
+                      className={`${
+                        menuAllowsVisibleOverflow
+                          ? "overflow-visible"
+                          : "overflow-hidden"
+                      } rounded-[inherit] ${menuScrollClassName}`}
+                    >
+                      {children}
+                    </div>
+                  </div>
+                </TaskRowMenuTransition>
+              ) : (
+                <div
+                  data-format-toolbar-dropdown-portal
+                  className={`fixed ${FORMAT_TOOLBAR_DROPDOWN_PORTAL_Z_CLASS}`}
+                  style={{
+                    top: menuPosition?.top ?? -10000,
+                    left: menuPosition?.left ?? -10000,
+                  }}
+                  onMouseEnter={handleMouseEnter}
+                  onMouseLeave={handleMouseLeave}
+                >
+                  <div
+                    ref={resolvedMenuRef}
+                    role="menu"
+                    aria-label={ariaLabel}
+                    className={`${surfaceClassName} overflow-visible`}
+                    style={menuStyle}
+                    onMouseDown={(event) => {
+                      const target = event.target;
+                      if (
+                        target instanceof HTMLInputElement &&
+                        (target.type === "range" || target.type === "number")
+                      ) {
+                        return;
+                      }
+                      event.preventDefault();
+                    }}
+                  >
+                    <div
+                      className={`${
+                        menuAllowsVisibleOverflow
+                          ? "overflow-visible"
+                          : "overflow-hidden"
+                      } rounded-[inherit] ${menuScrollClassName}`}
+                    >
+                      {children}
+                    </div>
                   </div>
                 </div>
-              </div>,
+              ),
               document.body,
             )
           : null}
@@ -812,6 +860,31 @@ function HighlightColorSwatchButton({
   );
 }
 
+export const FORMAT_NATIVE_COLOR_PICKER_OPEN_DATASET_KEY =
+  "formatNativeColorPickerOpen" as const;
+
+export function isFormatNativeColorPickerOpen() {
+  if (typeof document === "undefined") return false;
+  return (
+    document.documentElement.dataset[FORMAT_NATIVE_COLOR_PICKER_OPEN_DATASET_KEY] ===
+    "true"
+  );
+}
+
+function setFormatNativeColorPickerOpenFlag(open: boolean) {
+  if (typeof document === "undefined") return;
+  if (open) {
+    document.documentElement.dataset[FORMAT_NATIVE_COLOR_PICKER_OPEN_DATASET_KEY] =
+      "true";
+  } else {
+    delete document.documentElement.dataset[
+      FORMAT_NATIVE_COLOR_PICKER_OPEN_DATASET_KEY
+    ];
+  }
+}
+
+const FORMAT_NATIVE_COLOR_PICKER_BLUR_CLOSE_MS = 400;
+
 type DetailFormatTextColorDropdownProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -840,6 +913,7 @@ export function DetailFormatTextColorDropdown({
   const placement = useFormatToolbarAnchorPlacement();
   const menuRef = useRef<HTMLDivElement>(null);
   const customColorInputRef = useRef<HTMLInputElement>(null);
+  const customPickerBlurCloseTimerRef = useRef<number | null>(null);
   const [customColorPickerOpen, setCustomColorPickerOpen] = useState(false);
   const [previewColor, setPreviewColor] = useState<string | null>(null);
   const [previewPosition, setPreviewPosition] = useState({ top: 0, left: 0 });
@@ -879,8 +953,24 @@ export function DetailFormatTextColorDropdown({
     setPreviewColor(null);
   }
 
+  function clearCustomPickerBlurCloseTimer() {
+    if (customPickerBlurCloseTimerRef.current !== null) {
+      window.clearTimeout(customPickerBlurCloseTimerRef.current);
+      customPickerBlurCloseTimerRef.current = null;
+    }
+  }
+
   function closeCustomColorPicker() {
+    clearCustomPickerBlurCloseTimer();
     setCustomColorPickerOpen(false);
+  }
+
+  function scheduleCustomPickerCloseAfterBlur() {
+    clearCustomPickerBlurCloseTimer();
+    customPickerBlurCloseTimerRef.current = window.setTimeout(() => {
+      customPickerBlurCloseTimerRef.current = null;
+      closeCustomColorPicker();
+    }, FORMAT_NATIVE_COLOR_PICKER_BLUR_CLOSE_MS);
   }
 
   function openCustomColorPicker() {
@@ -924,19 +1014,11 @@ export function DetailFormatTextColorDropdown({
   }, [open]);
 
   useEffect(() => {
-    if (!customColorPickerOpen) return;
-
-    function handleWindowFocus() {
-      // The native picker often returns focus before `input` blur fires.
-      window.setTimeout(() => {
-        if (document.activeElement !== customColorInputRef.current) {
-          closeCustomColorPicker();
-        }
-      }, 0);
-    }
-
-    window.addEventListener("focus", handleWindowFocus);
-    return () => window.removeEventListener("focus", handleWindowFocus);
+    setFormatNativeColorPickerOpenFlag(customColorPickerOpen);
+    return () => {
+      clearCustomPickerBlurCloseTimer();
+      setFormatNativeColorPickerOpenFlag(false);
+    };
   }, [customColorPickerOpen]);
 
   useEffect(() => {
@@ -1038,11 +1120,14 @@ export function DetailFormatTextColorDropdown({
                   aria-hidden="true"
                   className="pointer-events-none absolute size-0 opacity-0"
                   value={toNativeColorInputValue(selectedTextColor)}
-                  onFocus={() => setCustomColorPickerOpen(true)}
-                  onBlur={() => {
-                    window.setTimeout(() => closeCustomColorPicker(), 200);
+                  onFocus={() => {
+                    clearCustomPickerBlurCloseTimer();
+                    setCustomColorPickerOpen(true);
                   }}
+                  onBlur={scheduleCustomPickerCloseAfterBlur}
                   onInput={(event) => {
+                    clearCustomPickerBlurCloseTimer();
+                    setCustomColorPickerOpen(true);
                     onPreviewTextColorChange?.(event.currentTarget.value);
                   }}
                   onChange={(event) => {
@@ -1312,6 +1397,9 @@ export function DetailFormatTypographyDropdown({
   variant = "toolbar",
 }: DetailFormatTypographyDropdownProps) {
   const sizeOnlyTrigger = variant === "header";
+  const headerTypographyMenuClassName = sizeOnlyTrigger
+    ? `${FORMAT_TOOLBAR_TYPOGRAPHY_MENU_CLASS} ${TASK_DETAIL_HEADER_FORMAT_MENU_SURFACE_CLASS}`
+    : FORMAT_TOOLBAR_TYPOGRAPHY_MENU_CLASS;
   const styleLabel = getTypographyStyleLabel(blockType, size);
   const sliderMin = MIN_DETAIL_FONT_SIZE_PX;
   const sliderMax = MAX_DETAIL_FONT_SIZE_PX;
@@ -1398,12 +1486,13 @@ export function DetailFormatTypographyDropdown({
         tooltipId="format-toolbar-typography-tooltip"
         tooltipLabel={sizeOnlyTrigger ? "Font size" : "Text style & size"}
         align="center"
+        headerMenuMotion={sizeOnlyTrigger}
         triggerClassName={
           sizeOnlyTrigger
             ? FORMAT_HEADER_TYPOGRAPHY_TRIGGER_CLASS
             : FORMAT_TOOLBAR_TYPOGRAPHY_TRIGGER_CLASS
         }
-        menuClassName={FORMAT_TOOLBAR_TYPOGRAPHY_MENU_CLASS}
+        menuClassName={headerTypographyMenuClassName}
         menuAnchorExtraGapPx={3}
         trigger={
           sizeOnlyTrigger ? (

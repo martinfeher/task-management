@@ -12,8 +12,10 @@ import {
   FORMAT_TOOLBAR_FONT_FAMILY_ITEM_CLASS,
   FORMAT_TOOLBAR_FONT_FAMILY_MENU_CLASS,
 } from "./detail-format-toolbar-menus";
+import { TASK_DETAIL_HEADER_FORMAT_MENU_SURFACE_CLASS } from "@/lib/task-detail-header-format-menu-surface";
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
 import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
+import { TaskRowMenuTransition } from "./task-row-menu-transition";
 
 type DetailFontFamilyControlProps = {
   value: DetailFontFamilyId;
@@ -28,7 +30,7 @@ type DetailFontFamilyControlProps = {
 
 const menuPanelClassName = `overflow-visible rounded-lg py-1 ${FROSTED_POPOVER_SURFACE_CLASS}`;
 
-const formatToolbarMenuPanelClassName = `format-toolbar-dropdown-menu ${FORMAT_TOOLBAR_FONT_FAMILY_MENU_CLASS}`;
+const formatToolbarMenuPanelClassName = `format-toolbar-dropdown-menu ${FORMAT_TOOLBAR_FONT_FAMILY_MENU_CLASS} ${TASK_DETAIL_HEADER_FORMAT_MENU_SURFACE_CLASS}`;
 
 const FORMAT_TOOLBAR_HEADER_TRIGGER_ACTIVE_CLASS =
   "task-details-header-format-active";
@@ -130,36 +132,71 @@ export function DetailFontFamilyControl({
               : "left-0"
           }`}
         >
-          <div
-            role="listbox"
-            aria-label="Font family"
-            className={`${
-              formatToolbar ? formatToolbarMenuPanelClassName : menuPanelClassName
-            } min-w-[168px] overflow-visible`}
-            onMouseLeave={() => onPreviewFamilyClear?.()}
-          >
-            <div className="max-h-64 overflow-y-auto overflow-x-hidden rounded-[inherit]">
-            {fontOptions.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                role="option"
-                aria-selected={value !== "mixed" && option.id === value}
-                className={`${formatToolbar ? FORMAT_TOOLBAR_FONT_FAMILY_ITEM_CLASS : menuItemClassName} ${
-                  value !== "mixed" && option.id === value
-                    ? "bg-zinc-100 dark:bg-zinc-800"
-                    : ""
-                }`}
-                style={option.value ? { fontFamily: option.value } : undefined}
-                onMouseDown={(event) => event.preventDefault()}
-                onMouseEnter={() => onPreviewFamily?.(option.id)}
-                onClick={() => onSelect(option.id)}
+          {formatToolbar ? (
+            <TaskRowMenuTransition solid active>
+              <div
+                role="listbox"
+                aria-label="Font family"
+                className={`${formatToolbarMenuPanelClassName} min-w-[168px] overflow-visible`}
+                onMouseLeave={() => onPreviewFamilyClear?.()}
               >
-                {option.label}
-              </button>
-            ))}
+                <div className="max-h-64 overflow-y-auto overflow-x-hidden rounded-[inherit]">
+                  {fontOptions.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="option"
+                      aria-selected={value !== "mixed" && option.id === value}
+                      className={`${FORMAT_TOOLBAR_FONT_FAMILY_ITEM_CLASS} ${
+                        value !== "mixed" && option.id === value
+                          ? "bg-zinc-100 dark:bg-zinc-800"
+                          : ""
+                      }`}
+                      style={
+                        option.value ? { fontFamily: option.value } : undefined
+                      }
+                      onMouseDown={(event) => event.preventDefault()}
+                      onMouseEnter={() => onPreviewFamily?.(option.id)}
+                      onClick={() => onSelect(option.id)}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </TaskRowMenuTransition>
+          ) : (
+            <div
+              role="listbox"
+              aria-label="Font family"
+              className={`${menuPanelClassName} min-w-[168px] overflow-visible`}
+              onMouseLeave={() => onPreviewFamilyClear?.()}
+            >
+              <div className="max-h-64 overflow-y-auto overflow-x-hidden rounded-[inherit]">
+                {fontOptions.map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="option"
+                    aria-selected={value !== "mixed" && option.id === value}
+                    className={`${menuItemClassName} ${
+                      value !== "mixed" && option.id === value
+                        ? "bg-zinc-100 dark:bg-zinc-800"
+                        : ""
+                    }`}
+                    style={
+                      option.value ? { fontFamily: option.value } : undefined
+                    }
+                    onMouseDown={(event) => event.preventDefault()}
+                    onMouseEnter={() => onPreviewFamily?.(option.id)}
+                    onClick={() => onSelect(option.id)}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       ) : null}
     </div>

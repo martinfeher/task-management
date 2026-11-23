@@ -52,7 +52,7 @@ const TASK_DETAIL_IMAGE_LIGHTBOX_Z_CLASS = "z-[10070]";
 const CONTROLS_REVEAL_DELAY_MS = 175;
 
 /** Min rendered height for the preview image. */
-const LIGHTBOX_IMAGE_MIN_HEIGHT_CLASS = "min-h-[170px]";
+const LIGHTBOX_IMAGE_MIN_HEIGHT_CLASS = "min-h-[350px]";
 
 /** Max preview height (92% of the viewport); the frame hugs the image so controls stay on it. */
 const LIGHTBOX_IMAGE_MAX_HEIGHT_CLASS = "max-h-[92vh]";
@@ -96,7 +96,7 @@ function LightboxImageControlButton({
 }
 
 const LIGHTBOX_GALLERY_NAV_BUTTON_CLASS =
-  "flex size-10 cursor-pointer items-center justify-center rounded-full border-0 bg-[rgba(120,120,128,0.75)] text-white shadow-[0_8px_24px_rgba(0,0,0,0.1)] backdrop-blur-[4px] transition-[background-color,color] hover:bg-[rgba(120,120,128,0.88)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:bg-white/25 disabled:text-white/50 disabled:shadow-none disabled:backdrop-blur-[4px]";
+  "flex size-10 cursor-pointer items-center justify-center rounded-full border-0 bg-[#88888f]/75 text-white shadow-[0_8px_24px_rgba(0,0,0,0.1)] backdrop-blur-[4px] transition-[background-color,color] hover:bg-[#88888f]/88 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:bg-white/25 disabled:text-white/50 disabled:shadow-none disabled:backdrop-blur-[4px]";
 
 export function TaskDetailImageLightbox({
   src,

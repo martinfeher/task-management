@@ -66,6 +66,13 @@ import {
   getDefaultDetailLineHeight,
   useTaskEditorDefaults,
 } from "@/lib/task-editor-defaults-settings";
+import { TASK_DETAIL_SELECTION_SETTINGS_CHANGE_EVENT } from "@/lib/task-detail-selection-settings";
+import {
+  getAverageForegroundColorInRange,
+  getSelectionHighlightBaseColor,
+  getSelectionTextBrightnessCoefficient,
+  resolveSelectionHighlightBackground,
+} from "@/lib/task-details-selection-highlight";
 import {
   applyBlockTypeToSelection,
   getBlockLinesContentsRange,
@@ -86,12 +93,14 @@ import {
   getLineIndex,
   placeCaretBelowWrapper,
   tryPlaceCaretBesideImageAtPoint,
+  shouldAllowNativeTextSelectionBesideFloatedImage,
   getSelectedListBlockLines,
   getSelectedBlockLinesInRange,
   indentListLines,
   handleClickBelowLastLine,
   insertImagesIntoEditor,
   refreshAnimatedDetailImages,
+  toggleDetailGifPlayback,
   insertTypedLineBelowLine,
   repairPastedEditorStructure,
   insertHtmlAtSelection,
@@ -138,6 +147,7 @@ import {
   syncLineEmptyState,
   syncListLineMarkerMetrics,
   toggleChecklistLine,
+  insertPdfAttachmentsIntoEditor,
 } from "./detail-lines";
 import { DETAIL_LINES_FLIP_END_EVENT } from "./detail-line-flip";
 import {
@@ -154,6 +164,15 @@ import {
   uploadImageFile,
   uploadImageFiles,
 } from "./detail-images";
+import {
+  editorDropOverlayMessage,
+  getEditorDropFileKind,
+  getPdfFilesFromDataTransfer,
+  type EditorDropFileKind,
+  deleteUploadedTaskFile,
+  extractTaskFileFilename,
+  uploadPdfFiles,
+} from "./detail-files";
 import {
   getImageDragTarget,
   startImagePointerInteraction,
@@ -222,6 +241,7 @@ import { DetailFontFamilyControl } from "./detail-font-family-control";
 import {
   DetailFormatHighlightColorDropdown,
   DetailFormatTextColorDropdown,
+  isFormatNativeColorPickerOpen,
   DetailFormatFontFamilyDropdown,
   DetailFormatTypographyDropdown,
   type DetailTypographyPreset,
@@ -2218,6 +2238,7 @@ type TaskDetailsSelectionHighlightRect = {
   height: number;
   /** Selection corner radius in px ((font size ÷ 2.5) × line-height ratio for that line). */
   borderRadius: number;
+  backgroundColor: string;
 };
 
 function groupSelectionClientRectsByLine(rects: DOMRect[]) {
@@ -2271,6 +2292,11 @@ function getEditorSelectionHighlightRects(
   const lineMetrics = getSelectionTextRectLineMetrics(range);
   const editorFontSizePx =
     Number.parseFloat(window.getComputedStyle(editor).fontSize) || 15;
+  const selectionBackgroundColor = resolveSelectionHighlightBackground(
+    getSelectionHighlightBaseColor(),
+    getAverageForegroundColorInRange(editor, range),
+    getSelectionTextBrightnessCoefficient(),
+  );
   const highlights: TaskDetailsSelectionHighlightRect[] = [];
 
   for (const lineRects of groupSelectionClientRectsByLine(clientRects)) {
@@ -2319,6 +2345,7 @@ function getEditorSelectionHighlightRects(
       width: right - left + pad * 2,
       height: highlightHeight,
       borderRadius,
+      backgroundColor: selectionBackgroundColor,
     });
   }
 
@@ -2713,6 +2740,87 @@ function scrollActiveLineIntoEditorView(editor: HTMLElement) {
   }
 }
 
+/** When Enter splits a line in the lower part of the viewport, scroll so the caret row stays put. */
+const TASK_DETAILS_EDITOR_ENTER_NEAR_BOTTOM_ROWS = 3;
+
+type TaskDetailsEditorEnterScrollAnchor = {
+  lineTopInView: number;
+  distanceFromBottom: number;
+  rowHeight: number;
+};
+
+function getTaskDetailsEditorScrollContainer(editor: HTMLElement) {
+  if (editor.scrollHeight > editor.clientHeight + 1) {
+    return editor;
+  }
+
+  let node: HTMLElement | null = editor.parentElement;
+  while (node) {
+    if (node.scrollHeight > node.clientHeight + 1) {
+      const overflowY = window.getComputedStyle(node).overflowY;
+      if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") {
+        return node;
+      }
+    }
+    if (node.hasAttribute("data-task-details-panel")) {
+      break;
+    }
+    node = node.parentElement;
+  }
+
+  return editor;
+}
+
+function captureTaskDetailsEditorEnterScrollAnchor(
+  editor: HTMLElement,
+): TaskDetailsEditorEnterScrollAnchor | null {
+  const activeLine = getActiveLineElement(editor);
+  if (!activeLine) return null;
+
+  const scrollContainer = getTaskDetailsEditorScrollContainer(editor);
+  const containerRect = scrollContainer.getBoundingClientRect();
+  const lineRect = activeLine.getBoundingClientRect();
+  const rowHeight = Math.max(lineRect.height, 1);
+
+  return {
+    lineTopInView: lineRect.top - containerRect.top,
+    distanceFromBottom: containerRect.bottom - lineRect.bottom,
+    rowHeight,
+  };
+}
+
+function applyTaskDetailsEditorEnterNearBottomScroll(
+  editor: HTMLElement,
+  anchor: TaskDetailsEditorEnterScrollAnchor,
+) {
+  if (
+    anchor.distanceFromBottom >
+    anchor.rowHeight * TASK_DETAILS_EDITOR_ENTER_NEAR_BOTTOM_ROWS
+  ) {
+    return;
+  }
+
+  const activeLine = getActiveLineElement(editor);
+  if (!activeLine) return;
+
+  const scrollContainer = getTaskDetailsEditorScrollContainer(editor);
+  if (scrollContainer.scrollHeight <= scrollContainer.clientHeight + 1) {
+    return;
+  }
+
+  const containerRect = scrollContainer.getBoundingClientRect();
+  const lineRect = activeLine.getBoundingClientRect();
+  const currentTopInView = lineRect.top - containerRect.top;
+  const delta = currentTopInView - anchor.lineTopInView;
+  if (Math.abs(delta) < 0.5) return;
+
+  const maxScrollTop = scrollContainer.scrollHeight - scrollContainer.clientHeight;
+  scrollContainer.scrollTop = Math.min(
+    maxScrollTop,
+    Math.max(0, scrollContainer.scrollTop + delta),
+  );
+}
+
 function isPointerInLineControlsGutter(clientX: number, editor: HTMLElement) {
   const rect = editor.getBoundingClientRect();
   return clientX - rect.left <= TASK_DETAILS_LINE_CONTROLS_GUTTER_PX;
@@ -2830,7 +2938,9 @@ export function TaskDetailsPanel({
   const [dropIndicator, setDropIndicator] = useState<DropIndicatorState | null>(null);
   const [editorSelectionHighlightRects, setEditorSelectionHighlightRects] =
     useState<TaskDetailsSelectionHighlightRect[]>([]);
-  const [isImageDropActive, setIsImageDropActive] = useState(false);
+  const [editorDropKind, setEditorDropKind] = useState<EditorDropFileKind | null>(
+    null,
+  );
   const [isDetailsBodyLoading, setIsDetailsBodyLoading] = useState(false);
   const [imageLightbox, setImageLightbox] = useState<{
     items: DetailImageLightboxItem[];
@@ -2884,7 +2994,13 @@ export function TaskDetailsPanel({
   const [imageEditToast, setImageEditToast] = useState<string | null>(null);
   const imageEditToastTimerRef = useRef<number | null>(null);
   const [imageDeleteConfirm, setImageDeleteConfirm] = useState<{
-    targets: Array<{ wrapper: HTMLElement; filename: string | null }>;
+    targets: Array<{
+      wrapper: HTMLElement;
+      filename: string | null;
+      previewSrc: string;
+      kind: "image" | "file";
+      displayName?: string;
+    }>;
   } | null>(null);
   const imageDeleteConfirmRef = useRef(imageDeleteConfirm);
   imageDeleteConfirmRef.current = imageDeleteConfirm;
@@ -2993,6 +3109,9 @@ export function TaskDetailsPanel({
   const pendingEditorHeightSyncOptionsRef = useRef<{
     scrollActiveLineIntoView?: boolean;
   } | null>(null);
+  const enterScrollAnchorRef = useRef<TaskDetailsEditorEnterScrollAnchor | null>(
+    null,
+  );
   const formatMenuRef = useRef<HTMLDivElement>(null);
   const headerFormatControlsRef = useRef<HTMLDivElement>(null);
   const headerFormatActionsRef = useRef<HTMLDivElement>(null);
@@ -3119,7 +3238,7 @@ export function TaskDetailsPanel({
   const pendingHistoryLabelRef = useRef(EDITOR_HISTORY_DEFAULT_LABEL);
   const isApplyingHistoryRef = useRef(false);
   const isReadyRef = useRef(false);
-  const imageDropDepthRef = useRef(0);
+  const editorFileDropDepthRef = useRef(0);
   const inputNormalizeFrameRef = useRef<number | null>(null);
   const inputNormalizeTimerRef = useRef<number | null>(null);
   const formatMenuTimerRef = useRef<number | null>(null);
@@ -4259,6 +4378,11 @@ export function TaskDetailsPanel({
         editor.scrollTop = 0;
       }
 
+      const enterAnchor = enterScrollAnchorRef.current;
+      if (enterAnchor) {
+        enterScrollAnchorRef.current = null;
+        applyTaskDetailsEditorEnterNearBottomScroll(editor, enterAnchor);
+      }
     },
     [isModalLayout, isRecurringCalendarModal, task],
   );
@@ -4275,6 +4399,31 @@ export function TaskDetailsPanel({
   useLayoutEffect(() => {
     syncEditorSelectionHighlights();
   }, [openFormatDropdown, syncEditorSelectionHighlights, textColorPreviewHoverActive]);
+
+  useEffect(() => {
+    function handleSelectionHighlightSettingsChange() {
+      syncEditorSelectionHighlights();
+    }
+
+    window.addEventListener(
+      TASK_DETAIL_SELECTION_SETTINGS_CHANGE_EVENT,
+      handleSelectionHighlightSettingsChange,
+    );
+    window.addEventListener(
+      "todolist:panel-text-colors-change",
+      handleSelectionHighlightSettingsChange,
+    );
+    return () => {
+      window.removeEventListener(
+        TASK_DETAIL_SELECTION_SETTINGS_CHANGE_EVENT,
+        handleSelectionHighlightSettingsChange,
+      );
+      window.removeEventListener(
+        "todolist:panel-text-colors-change",
+        handleSelectionHighlightSettingsChange,
+      );
+    };
+  }, [syncEditorSelectionHighlights]);
 
   const handleEditorScroll = useCallback(() => {
     updateLineControls();
@@ -6942,6 +7091,10 @@ export function TaskDetailsPanel({
         return;
       }
 
+      if (isFormatNativeColorPickerOpen()) {
+        return;
+      }
+
       // Toolbar dropdown menus (text color, highlight, …) are portaled to
       // document.body, so they are not inside `formatMenuRef`. Treating a click
       // on them as "outside" closed the toolbar and reverted the selection
@@ -7589,6 +7742,7 @@ export function TaskDetailsPanel({
 
       await insertImagesIntoEditor(editor, sources, referenceLine, {
         fromClipboard: options?.fromClipboard,
+        displayNames: files.map((file) => file.name),
       });
       syncEditorContent();
       recordHistorySnapshot(
@@ -7608,6 +7762,49 @@ export function TaskDetailsPanel({
         error instanceof Error && error.message.includes("too large")
           ? "Image is too large (max 8 MB)."
           : "Image upload failed.",
+      );
+      scheduleAutoSave();
+    }
+  }
+
+  async function insertPdfsFromFiles(
+    files: File[],
+    referenceLine?: HTMLElement | null,
+  ) {
+    const editor = editorRef.current;
+    const currentTaskId = taskIdRef.current;
+
+    if (!editor || files.length === 0 || !currentTaskId) return;
+
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+
+    try {
+      markSavePending();
+      await waitForSaveIdle();
+
+      const attachments = await uploadPdfFiles(currentTaskId, files);
+
+      if (taskIdRef.current !== currentTaskId || !editorRef.current) {
+        return;
+      }
+
+      await insertPdfAttachmentsIntoEditor(editor, attachments, referenceLine);
+      syncEditorContent();
+      recordHistorySnapshot("Insert PDF");
+      requestSave("immediate");
+      updateLineControls();
+      scheduleEditorHeightSync();
+    } catch (error) {
+      rememberPendingLocalSave();
+      saveStatusRef.current = "error";
+      setSaveStatus("error");
+      setSaveErrorMessage(
+        error instanceof Error && error.message.includes("too large")
+          ? "PDF is too large (max 25 MB)."
+          : "PDF upload failed.",
       );
       scheduleAutoSave();
     }
@@ -7846,38 +8043,41 @@ export function TaskDetailsPanel({
   }
 
   function handleEditorDragEnter(event: React.DragEvent<HTMLDivElement>) {
-    if (!hasImageFilesInDataTransfer(event.dataTransfer)) return;
+    const dropKind = getEditorDropFileKind(event.dataTransfer);
+    if (!dropKind) return;
 
     event.preventDefault();
-    imageDropDepthRef.current += 1;
-    setIsImageDropActive(true);
+    editorFileDropDepthRef.current += 1;
+    setEditorDropKind(dropKind);
   }
 
   function handleEditorDragOver(event: React.DragEvent<HTMLDivElement>) {
-    if (!hasImageFilesInDataTransfer(event.dataTransfer)) return;
+    const dropKind = getEditorDropFileKind(event.dataTransfer);
+    if (!dropKind) return;
 
     event.preventDefault();
     event.dataTransfer.dropEffect = "copy";
-    setIsImageDropActive(true);
+    setEditorDropKind(dropKind);
   }
 
   function handleEditorDragLeave(event: React.DragEvent<HTMLDivElement>) {
     const relatedTarget = event.relatedTarget as Node | null;
     if (relatedTarget && event.currentTarget.contains(relatedTarget)) return;
 
-    imageDropDepthRef.current -= 1;
-    if (imageDropDepthRef.current <= 0) {
-      imageDropDepthRef.current = 0;
-      setIsImageDropActive(false);
+    editorFileDropDepthRef.current -= 1;
+    if (editorFileDropDepthRef.current <= 0) {
+      editorFileDropDepthRef.current = 0;
+      setEditorDropKind(null);
     }
   }
 
   function handleEditorDrop(event: React.DragEvent<HTMLDivElement>) {
-    imageDropDepthRef.current = 0;
-    setIsImageDropActive(false);
+    editorFileDropDepthRef.current = 0;
+    setEditorDropKind(null);
 
-    const files = getImageFilesFromDataTransfer(event.dataTransfer);
-    if (files.length === 0) return;
+    const imageFiles = getImageFilesFromDataTransfer(event.dataTransfer);
+    const pdfFiles = getPdfFilesFromDataTransfer(event.dataTransfer);
+    if (imageFiles.length === 0 && pdfFiles.length === 0) return;
 
     event.preventDefault();
 
@@ -7885,7 +8085,12 @@ export function TaskDetailsPanel({
     if (!editor) return;
 
     const targetLine = getLineElementAtPoint(editor, event.clientY);
-    void insertImagesFromFiles(files, targetLine);
+    if (imageFiles.length > 0) {
+      void insertImagesFromFiles(imageFiles, targetLine);
+    }
+    if (pdfFiles.length > 0) {
+      void insertPdfsFromFiles(pdfFiles, targetLine);
+    }
   }
 
   function handleEditorBlur(event: React.FocusEvent<HTMLDivElement>) {
@@ -8154,6 +8359,11 @@ export function TaskDetailsPanel({
       if (
         !event.shiftKey &&
         !isMultiClick &&
+        !shouldAllowNativeTextSelectionBesideFloatedImage(
+          editor,
+          event.clientX,
+          event.clientY,
+        ) &&
         tryPlaceCaretBesideImageAtPoint(editor, event.clientX, event.clientY)
       ) {
         event.preventDefault();
@@ -8715,6 +8925,9 @@ export function TaskDetailsPanel({
       }
       if (!activeLine) return;
 
+      enterScrollAnchorRef.current =
+        captureTaskDetailsEditorEnterScrollAnchor(editor);
+
       if (isTitleLine(editor, activeLine)) {
         enterFromTitleLine(editor);
       } else if (isTextBodyPlaceholderLine(activeLine)) {
@@ -8973,6 +9186,7 @@ export function TaskDetailsPanel({
       target.closest(".detail-image-delete") ||
       target.closest(".detail-image-crop") ||
       target.closest(".detail-image-annotate") ||
+      target.closest(".detail-image-gif-toggle") ||
       target.closest("[data-resize]")
     ) {
       scheduleFormatMenuReveal();
@@ -9143,14 +9357,48 @@ export function TaskDetailsPanel({
   function buildImageDeleteConfirmTargets(wrappers: HTMLElement[]) {
     const currentTaskId = taskIdRef.current;
     return wrappers.map((wrapper) => {
+      if (wrapper.classList.contains("detail-file-attachment-wrapper")) {
+        const link = wrapper.querySelector("a.detail-file-attachment");
+        const href =
+          link instanceof HTMLAnchorElement ? link.getAttribute("href") ?? "" : "";
+        const displayName =
+          link?.getAttribute("data-detail-file-name")?.trim() || "File";
+        const filename =
+          currentTaskId && href
+            ? extractTaskFileFilename(currentTaskId, href)
+            : null;
+        return {
+          wrapper,
+          filename,
+          previewSrc: "",
+          kind: "file" as const,
+          displayName,
+        };
+      }
+
       const image = wrapper.querySelector("img.detail-image");
       const imageSrc =
         image instanceof HTMLImageElement ? image.getAttribute("src") ?? "" : "";
+      const previewSrc =
+        image instanceof HTMLImageElement
+          ? image.dataset.gifPlaySrc ||
+            image.currentSrc ||
+            imageSrc
+          : "";
+      const filenameSource =
+        image instanceof HTMLImageElement
+          ? image.dataset.gifPlaySrc || imageSrc
+          : imageSrc;
       const filename =
-        currentTaskId && imageSrc
-          ? extractTaskImageFilename(currentTaskId, imageSrc)
+        currentTaskId && filenameSource
+          ? extractTaskImageFilename(currentTaskId, filenameSource)
           : null;
-      return { wrapper, filename };
+      return {
+        wrapper,
+        filename,
+        previewSrc,
+        kind: "image" as const,
+      };
     });
   }
 
@@ -9169,7 +9417,8 @@ export function TaskDetailsPanel({
     if (!pending?.targets.length || !editor) return;
 
     const currentTaskId = taskIdRef.current;
-    const filenamesToDelete: string[] = [];
+    const imageFilenames: string[] = [];
+    const fileFilenames: string[] = [];
     let removedAny = false;
 
     for (const target of pending.targets) {
@@ -9180,7 +9429,11 @@ export function TaskDetailsPanel({
 
       removedAny = true;
       if (target.filename) {
-        filenamesToDelete.push(target.filename);
+        if (target.kind === "file") {
+          fileFilenames.push(target.filename);
+        } else {
+          imageFilenames.push(target.filename);
+        }
       }
     }
 
@@ -9192,24 +9445,45 @@ export function TaskDetailsPanel({
     }
 
     syncEditorContent();
+    const removedImages = pending.targets.some(
+      (target) => target.kind === "image",
+    );
+    const removedFiles = pending.targets.some((target) => target.kind === "file");
     recordHistorySnapshot(
-      pending.targets.length > 1 ? "Remove images" : "Remove image",
+      pending.targets.length > 1
+        ? removedImages && removedFiles
+          ? "Remove attachments"
+          : removedFiles
+            ? "Remove files"
+            : "Remove images"
+        : removedFiles
+          ? "Remove file"
+          : "Remove image",
     );
     requestSave("flush");
     updateLineControls();
 
-    if (currentTaskId && filenamesToDelete.length > 0) {
-      void (async () => {
-        await waitForSaveIdle();
-        if (taskIdRef.current !== currentTaskId) return;
-        for (const imageFilename of filenamesToDelete) {
-          try {
-            await deleteUploadedTaskImage(currentTaskId, imageFilename);
-          } catch {
-            // File cleanup is best-effort; content save is the source of truth.
+    if (currentTaskId) {
+      if (imageFilenames.length > 0 || fileFilenames.length > 0) {
+        void (async () => {
+          await waitForSaveIdle();
+          if (taskIdRef.current !== currentTaskId) return;
+          for (const imageFilename of imageFilenames) {
+            try {
+              await deleteUploadedTaskImage(currentTaskId, imageFilename);
+            } catch {
+              // File cleanup is best-effort; content save is the source of truth.
+            }
           }
-        }
-      })();
+          for (const fileFilename of fileFilenames) {
+            try {
+              await deleteUploadedTaskFile(currentTaskId, fileFilename);
+            } catch {
+              // File cleanup is best-effort; content save is the source of truth.
+            }
+          }
+        })();
+      }
     }
   }
 
@@ -9274,6 +9548,23 @@ export function TaskDetailsPanel({
       if (!imageSrc || !isCroppableImageSrc(imageSrc)) return;
 
       setImageCrop({ wrapper: imageWrapper, src: imageSrc });
+      return;
+    }
+
+    const gifToggleButton = (event.target as HTMLElement).closest(
+      ".detail-image-gif-toggle",
+    );
+    if (gifToggleButton) {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const imageWrapper = gifToggleButton.closest(".detail-image-wrapper");
+      if (!(imageWrapper instanceof HTMLElement)) return;
+
+      const image = imageWrapper.querySelector("img.detail-image");
+      if (!(image instanceof HTMLImageElement)) return;
+
+      toggleDetailGifPlayback(image);
       return;
     }
 
@@ -9379,15 +9670,15 @@ export function TaskDetailsPanel({
   }
 
   function handleDateMenuMouseLeave(event: React.MouseEvent) {
-    if (isModalLayout) return;
     if (isMovingWithinDateMenuSurface(event.relatedTarget)) return;
 
-    dateMenuHoverDismissedRef.current = false;
+    if (!isModalLayout) {
+      dateMenuHoverDismissedRef.current = false;
+    }
     scheduleDateMenuClose(event.clientX, event.clientY);
   }
 
   function handleDatePickerMouseLeave(event: React.MouseEvent) {
-    if (isModalLayout) return;
     if (isMovingWithinDateMenuSurface(event.relatedTarget)) return;
     scheduleDateMenuClose(event.clientX, event.clientY);
   }
@@ -10336,9 +10627,7 @@ export function TaskDetailsPanel({
                     onMouseEnter={
                       isModalLayout ? undefined : handleDateMenuMouseEnter
                     }
-                    onMouseLeave={
-                      isModalLayout ? undefined : handleDateMenuMouseLeave
-                    }
+                    onMouseLeave={handleDateMenuMouseLeave}
                   >
                     <button
                       ref={dateButtonRef}
@@ -10793,8 +11082,18 @@ export function TaskDetailsPanel({
             onDrop={handleEditorDrop}
             onPointerDownCapture={handleEditorWrapperPointerDownCapture}
           >
-            {isImageDropActive && (
-              <div className="pointer-events-none absolute inset-0 z-30 rounded-[30px] border-2 border-dashed border-blue-400 bg-blue-50/40 dark:border-blue-500 dark:bg-blue-950/20" />
+            {editorDropKind && (
+              <div
+                className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-[30px] border-2 border-dashed border-blue-400 bg-blue-50/50 p-4 dark:border-blue-500 dark:bg-blue-950/30"
+                role="status"
+                aria-live="polite"
+              >
+                <div className="max-w-sm rounded-xl border border-blue-200/80 bg-white/95 px-4 py-3 text-center shadow-sm dark:border-blue-800/60 dark:bg-zinc-900/95">
+                  <p className="text-sm font-medium text-zinc-800 dark:text-zinc-100">
+                    {editorDropOverlayMessage(editorDropKind, task?.isNote ?? false)}
+                  </p>
+                </div>
+              </div>
             )}
 
             {isDetailsBodyLoading ? (
@@ -10824,6 +11123,7 @@ export function TaskDetailsPanel({
                   width: rect.width,
                   height: rect.height,
                   borderRadius: rect.borderRadius,
+                  backgroundColor: rect.backgroundColor,
                 }}
               />
             ))}
@@ -10855,7 +11155,7 @@ export function TaskDetailsPanel({
               onKeyUp={handleEditorKeyUp}
               onMouseMove={handleEditorWrapperMouseMove}
               onScroll={handleEditorScroll}
-              className={`task-details-editor relative w-full resize-none rounded-xl pt-[8px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:cursor-pointer [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[28px] [&_.detail-line:first-child[data-line-type=h1]]:font-bold [&_.detail-line[data-line-type=h1]]:leading-[38px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:font-semibold [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:font-semibold [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_strike]:line-through [&_u]:underline ${
+              className={`task-details-editor relative w-full resize-none rounded-xl pt-[8px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[28px] [&_.detail-line:first-child[data-line-type=h1]]:font-bold [&_.detail-line[data-line-type=h1]]:leading-[38px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:font-semibold [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:font-semibold [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_strike]:line-through [&_u]:underline ${
                 isModalLayout
                   ? isRecurringCalendarModal
                     ? "task-details-editor--recurring-modal z-[1] min-h-0 flex-1 border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! overflow-x-hidden overflow-y-auto"
@@ -11567,17 +11867,75 @@ export function TaskDetailsPanel({
       />
       <ConfirmModal
         open={imageDeleteConfirm !== null}
-        panelClassName="rounded-[15px]"
-        title={
-          imageDeleteConfirm && imageDeleteConfirm.targets.length > 1
-            ? "Delete images"
-            : "Delete image"
-        }
-        message={
-          imageDeleteConfirm && imageDeleteConfirm.targets.length > 1
-            ? "Are you sure you want to delete these images? This cannot be undone."
-            : "Are you sure you want to delete this image? This cannot be undone."
-        }
+        panelClassName="rounded-[25px]"
+        title={(() => {
+          if (!imageDeleteConfirm) return "Delete";
+          const { targets } = imageDeleteConfirm;
+          if (targets.length > 1) {
+            const hasImages = targets.some((target) => target.kind === "image");
+            const hasFiles = targets.some((target) => target.kind === "file");
+            if (hasImages && hasFiles) return "Delete attachments";
+            if (hasFiles) return "Delete files";
+            return "Delete images";
+          }
+          return targets[0]?.kind === "file" ? "Delete file" : "Delete image";
+        })()}
+        titleAccessory={(() => {
+          if (!imageDeleteConfirm) return undefined;
+
+          const previewTargets = imageDeleteConfirm.targets.filter(
+            (target) => target.kind === "image" && target.previewSrc,
+          );
+          const fileTargets = imageDeleteConfirm.targets.filter(
+            (target) => target.kind === "file",
+          );
+          if (previewTargets.length === 0 && fileTargets.length === 0) {
+            return undefined;
+          }
+
+          const maxPreviews =
+            imageDeleteConfirm.targets.length > 1
+              ? Math.min(3, previewTargets.length)
+              : 1;
+
+          return (
+            <span className="flex max-w-[11rem] items-center gap-1">
+              {previewTargets.slice(0, maxPreviews).map((target, index) => (
+                <img
+                  key={`preview-${index}`}
+                  src={target.previewSrc}
+                  alt=""
+                  className="h-[25px] w-auto max-w-[5.5rem] rounded-[5px] border border-zinc-200 object-contain dark:border-zinc-700"
+                  draggable={false}
+                />
+              ))}
+              {fileTargets.length === 1 &&
+              imageDeleteConfirm.targets.length === 1 ? (
+                <span className="max-w-full truncate text-sm font-medium text-zinc-500 dark:text-zinc-400">
+                  {fileTargets[0]?.displayName}
+                </span>
+              ) : null}
+            </span>
+          );
+        })()}
+        message={(() => {
+          if (!imageDeleteConfirm) return "";
+          const { targets } = imageDeleteConfirm;
+          if (targets.length > 1) {
+            const hasImages = targets.some((target) => target.kind === "image");
+            const hasFiles = targets.some((target) => target.kind === "file");
+            if (hasImages && hasFiles) {
+              return "Are you sure you want to delete these attachments? This cannot be undone.";
+            }
+            if (hasFiles) {
+              return "Are you sure you want to delete these files? This cannot be undone.";
+            }
+            return "Are you sure you want to delete these images? This cannot be undone.";
+          }
+          return targets[0]?.kind === "file"
+            ? "Are you sure you want to delete this file? This cannot be undone."
+            : "Are you sure you want to delete this image? This cannot be undone.";
+        })()}
         confirmLabel="Delete"
         onConfirm={confirmPendingImageDelete}
         onCancel={() => setImageDeleteConfirm(null)}

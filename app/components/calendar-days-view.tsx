@@ -332,8 +332,7 @@ export function CalendarMultiDayView({
     dateKey: string;
     dueTimeMinutes: number;
   } | null>(null);
-  const { markTaskJustDropped, isTaskMaskedForDrop } =
-    useCalendarTaskDropRevealMask();
+  const { markTaskJustDropped } = useCalendarTaskDropRevealMask();
   const dragStateRef = useRef<CalendarTaskDragState | null>(null);
   const resizingTaskIdRef = useRef<string | null>(null);
   const suppressTaskClickRef = useRef(false);
@@ -375,8 +374,6 @@ export function CalendarMultiDayView({
     isTimedGridReady,
   );
   useCalendarTimedGridScrollSession(timeScrollRef, "days", isTimedGridReady);
-  // Days view always shows 15-minute grid guides (matches new-task hover snap).
-  const showQuarterHourGridLines = true;
   const [nowLineTop, setNowLineTop] = useState<number | null>(null);
 
   function getMinutesFromGridY(y: number) {
@@ -1064,9 +1061,6 @@ export function CalendarMultiDayView({
                                         isCalendarTaskPast(day, now, task),
                                     },
                                   ),
-                                  opacity: isTaskMaskedForDrop(task.id)
-                                    ? 0
-                                    : undefined,
                                 }}
                               >
                                 <CalendarTaskTitle
@@ -1204,13 +1198,7 @@ export function CalendarMultiDayView({
                       className="relative border-b border-zinc-200 dark:border-zinc-800"
                       style={{ height: hourHeightPx }}
                     >
-                      {showQuarterHourGridLines ? (
-                        <div className="pointer-events-none absolute inset-x-0 top-1/4 border-t border-dashed border-zinc-100 dark:border-zinc-800/80" />
-                      ) : null}
                       <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-zinc-100 dark:border-zinc-800/80" />
-                      {showQuarterHourGridLines ? (
-                        <div className="pointer-events-none absolute inset-x-0 top-3/4 border-t border-dashed border-zinc-100 dark:border-zinc-800/80" />
-                      ) : null}
                     </div>
                   ))}
 
@@ -1354,7 +1342,6 @@ export function CalendarMultiDayView({
                           onToggleTask={onToggleTask}
                           isCompleting={completingTaskIds?.has(task.id)}
                           isCheckAnimating={checkAnimatingTaskIds?.has(task.id)}
-                          isMaskedForDrop={isTaskMaskedForDrop(task.id)}
                           isPast={
                             now !== null &&
                             isCalendarTaskPast(day, now, {

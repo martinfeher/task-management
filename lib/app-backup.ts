@@ -22,6 +22,7 @@ const MAX_BACKUP_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024; // 1 GB
 
 const UPLOAD_TASKS_DIR = path.join(process.cwd(), "uploads", "tasks");
 const UPLOAD_AUDIO_DIR = path.join(process.cwd(), "uploads", "task-audio");
+const UPLOAD_FILES_DIR = path.join(process.cwd(), "uploads", "task-files");
 
 export type AppBackupManifest = {
   formatVersion: number;
@@ -181,6 +182,11 @@ async function populateBackupArchive(archive: Archiver, userId: string) {
     ...(await collectUploadFiles(
       UPLOAD_AUDIO_DIR,
       `${APP_BACKUP_UPLOADS_PREFIX}task-audio/`,
+      ownedTaskIds,
+    )),
+    ...(await collectUploadFiles(
+      UPLOAD_FILES_DIR,
+      `${APP_BACKUP_UPLOADS_PREFIX}task-files/`,
       ownedTaskIds,
     )),
   ];

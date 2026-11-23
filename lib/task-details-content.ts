@@ -43,7 +43,7 @@ export function plainTextToTaskDetails(text: string) {
 }
 
 const TASK_IMAGE_URL_PATTERN =
-  /\/api\/task-images\/[a-z0-9]+\/[a-z0-9-]+\.(?:jpe?g|png|gif|webp|svg)/gi;
+  /\/api\/task-images\/[a-z0-9]+\/[a-z0-9-]+\.(?:jpe?g|png|gif|webp|svg|bmp|avif|heic|heif)/gi;
 
 /** Stored task image URLs referenced in details HTML, in document order (unique). */
 export function extractTaskDetailImageSrcs(details: string): string[] {

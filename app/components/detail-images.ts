@@ -1,10 +1,16 @@
+import {
+  isSupportedTaskImageFile,
+  shouldUploadTaskImageWithoutProcessing,
+  TASK_IMAGE_NAME_PATTERN,
+  taskImageExtensionForMime,
+  taskImageMimeFromFileName,
+} from "@/lib/task-image-formats";
+
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_IMAGE_WIDTH = 1400;
-const IMAGE_FILE_NAME_PATTERN = /\.(png|jpe?g|gif|webp|svg|bmp|heic|heif)$/i;
 
 export function isImageFile(file: File) {
-  if (file.type.startsWith("image/")) return true;
-  return IMAGE_FILE_NAME_PATTERN.test(file.name);
+  return isSupportedTaskImageFile(file);
 }
 
 export function hasImageFilesInDataTransfer(dataTransfer: DataTransfer) {
@@ -20,37 +26,18 @@ function imageFileIdentity(file: File) {
   return `${file.name}:${file.size}:${file.lastModified}:${file.type}`;
 }
 
-function extensionForImageMime(mimeType: string) {
-  if (mimeType === "image/png") return "png";
-  if (mimeType === "image/webp") return "webp";
-  if (mimeType === "image/gif") return "gif";
-  if (mimeType === "image/svg+xml") return "svg";
-  if (mimeType === "image/jpeg") return "jpg";
-  return "png";
-}
-
-function mimeTypeFromFileName(name: string) {
-  const lower = name.toLowerCase();
-  if (lower.endsWith(".gif")) return "image/gif";
-  if (lower.endsWith(".png")) return "image/png";
-  if (lower.endsWith(".webp")) return "image/webp";
-  if (lower.endsWith(".svg")) return "image/svg+xml";
-  if (/\.jpe?g$/i.test(lower)) return "image/jpeg";
-  return null;
-}
-
 function normalizeClipboardImageFile(file: File) {
   const mime =
     (file.type.startsWith("image/") ? file.type : null) ??
-    mimeTypeFromFileName(file.name) ??
+    taskImageMimeFromFileName(file.name) ??
     "image/png";
 
   let name = file.name?.trim() ?? "";
   if (!name || name === "blob" || name.toLowerCase() === "image.png") {
-    name = `pasted-image.${extensionForImageMime(mime)}`;
-  } else if (!IMAGE_FILE_NAME_PATTERN.test(name)) {
+    name = `pasted-image.${taskImageExtensionForMime(mime)}`;
+  } else if (!TASK_IMAGE_NAME_PATTERN.test(name)) {
     const stem = name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : name;
-    name = `${stem || "pasted-image"}.${extensionForImageMime(mime)}`;
+    name = `${stem || "pasted-image"}.${taskImageExtensionForMime(mime)}`;
   }
 
   if (name === file.name && mime === file.type) {
@@ -131,7 +118,7 @@ async function readImageFileAsDataUrl(file: File) {
     reader.readAsDataURL(file);
   });
 
-  if (file.type === "image/gif" || file.type === "image/svg+xml") {
+  if (shouldUploadTaskImageWithoutProcessing(file)) {
     return originalDataUrl;
   }
 
@@ -178,16 +165,7 @@ function dataUrlToUploadFile(dataUrl: string, originalName: string) {
     bytes[index] = binary.charCodeAt(index);
   }
 
-  const extension =
-    mimeType === "image/png"
-      ? "png"
-      : mimeType === "image/webp"
-        ? "webp"
-        : mimeType === "image/gif"
-          ? "gif"
-          : mimeType === "image/svg+xml"
-            ? "svg"
-            : "jpg";
+  const extension = taskImageExtensionForMime(mimeType);
 
   return new File([bytes], originalName || `image.${extension}`, {
     type: mimeType,
@@ -201,7 +179,7 @@ async function prepareImageUploadFile(file: File) {
 
 export function extractTaskImageFilename(taskId: string, src: string) {
   const pattern = new RegExp(
-    `/api/task-images/${taskId}/([a-z0-9-]+\\.(?:jpe?g|png|gif|webp|svg))`,
+    `/api/task-images/${taskId}/([a-z0-9-]+\\.(?:jpe?g|png|gif|webp|svg|bmp|avif|heic|heif))`,
     "i",
   );
   return src.match(pattern)?.[1] ?? null;
@@ -220,7 +198,9 @@ export async function deleteUploadedTaskImage(taskId: string, filename: string) 
   }
 }
 export async function uploadImageFile(taskId: string, file: File) {
-  const uploadFile = await prepareImageUploadFile(file);
+  const uploadFile = shouldUploadTaskImageWithoutProcessing(file)
+    ? normalizeClipboardImageFile(file)
+    : await prepareImageUploadFile(file);
   const formData = new FormData();
   formData.append("file", uploadFile);
 
@@ -260,7 +240,7 @@ async function fileFromEmbeddedImageSrc(src: string) {
     const mimeType = src.match(/data:(.*?);/)?.[1] ?? "image/png";
     return dataUrlToUploadFile(
       src,
-      `pasted-image.${extensionForImageMime(mimeType)}`,
+      `pasted-image.${taskImageExtensionForMime(mimeType)}`,
     );
   }
 

@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  Fragment,
   useDeferredValue,
   useEffect,
   useMemo,
@@ -15,21 +14,27 @@ import { BiSearch } from "react-icons/bi";
 import {
   LuArrowDown,
   LuArrowUp,
+  LuChevronRight,
   LuCommand,
   LuCornerDownLeft,
-  LuX,
 } from "react-icons/lu";
-import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
+import { PiNoteLight } from "react-icons/pi";
 import { fetchTaskById } from "@/lib/task-details-api";
 import { buildTodoPath } from "@/lib/todo-routes";
 import { openInNewTabFromClick } from "@/lib/open-in-new-tab";
-import { taskDetailsHasContent } from "@/lib/task-details-content";
+import {
+  taskDetailsHasContent,
+  taskDetailsToPlainText,
+} from "@/lib/task-details-content";
 import {
   fetchLastSearchQuery,
   saveLastSearchQuery,
 } from "@/lib/search-settings-api";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
-import { highlightSearchMatch } from "@/lib/highlight-search-match";
+import {
+  highlightSearchMatch,
+  SEARCH_MODAL_HIGHLIGHT_CLASS,
+} from "@/lib/highlight-search-match";
 import {
   getLabelColor,
   getLabelPillClassName,
@@ -68,15 +73,59 @@ const SEARCH_RESULT_LIMIT = 50;
 const SEARCH_QUERY_SAVE_MS = 400;
 const detailsCache = new Map<string, string>();
 
-type SearchScope = "all" | "names" | "content" | "tasks" | "notes";
+/** Where the query must match: independent of task vs note. */
+type MatchScope = "all" | "names" | "content";
+/** Which entity types to show in the results list. */
+type EntityFilter = "all" | "tasks" | "notes";
 
-const SEARCH_SCOPE_TABS: { id: SearchScope; label: string }[] = [
+const MATCH_SCOPE_TABS: { id: MatchScope; label: string }[] = [
   { id: "all", label: "All" },
   { id: "names", label: "Names" },
   { id: "content", label: "Content" },
-  { id: "tasks", label: "Task" },
+];
+
+const ENTITY_FILTER_TABS: { id: EntityFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "tasks", label: "Tasks" },
   { id: "notes", label: "Notes" },
 ];
+
+function formatSearchResultDueDate(value: string | null) {
+  if (!value) return null;
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  }).format(date);
+}
+
+function groupSearchResultsByEntityType(results: IndexedSearchTask[]) {
+  const tasks = results.filter((task) => !task.isNote);
+  const notes = results.filter((task) => task.isNote);
+  return { tasks, notes };
+}
+
+function splitSearchTaskSections(results: IndexedSearchTask[]) {
+  const tasks = results.filter((task) => !task.isNote);
+  return {
+    openTasks: tasks.filter((task) => !task.completed),
+    completedTasks: tasks.filter((task) => task.completed),
+    notes: results.filter((task) => task.isNote),
+  };
+}
+
+function shouldPartitionResultsByEntityType(entityFilter: EntityFilter) {
+  return entityFilter === "all";
+}
+
+function partitionSearchResults(results: IndexedSearchTask[]) {
+  const { openTasks, completedTasks, notes } = splitSearchTaskSections(results);
+  return [...openTasks, ...notes, ...completedTasks];
+}
 
 const SEARCH_LABEL_PILL_MAX_WIDTH_PX = 80;
 
@@ -168,27 +217,35 @@ function buildSearchIndex(tasks: SearchTask[]) {
 
 function taskMatchesEntityType(
   task: IndexedSearchTask,
-  scope: SearchScope,
+  entityFilter: EntityFilter,
 ) {
-  if (scope === "tasks") return !task.isNote;
-  if (scope === "notes") return task.isNote;
+  if (entityFilter === "tasks") return !task.isNote;
+  if (entityFilter === "notes") return task.isNote;
   return true;
+}
+
+function taskMatchesMatchScope(
+  task: IndexedSearchTask,
+  query: string,
+  matchScope: MatchScope,
+) {
+  const trimmed = query.trim().toLowerCase();
+  const nameMatch = task.normalizedName.includes(trimmed);
+  const contentMatch = task.normalizedDetails.includes(trimmed);
+
+  if (matchScope === "names") return nameMatch;
+  if (matchScope === "content") return contentMatch;
+  return nameMatch || contentMatch;
 }
 
 function taskMatchesScope(
   task: IndexedSearchTask,
   query: string,
-  scope: SearchScope,
+  matchScope: MatchScope,
+  entityFilter: EntityFilter,
 ) {
-  if (!taskMatchesEntityType(task, scope)) return false;
-
-  const trimmed = query.trim().toLowerCase();
-  const nameMatch = task.normalizedName.includes(trimmed);
-  const contentMatch = task.normalizedDetails.includes(trimmed);
-
-  if (scope === "names") return nameMatch;
-  if (scope === "content") return contentMatch;
-  return nameMatch || contentMatch;
+  if (!taskMatchesEntityType(task, entityFilter)) return false;
+  return taskMatchesMatchScope(task, query, matchScope);
 }
 
 function isNameMatchWordStart(normalizedName: string, query: string, index: number) {
@@ -226,7 +283,7 @@ function getContentMatchRelevance(normalizedDetails: string, query: string) {
 function getSearchRelevanceScore(
   task: IndexedSearchTask,
   query: string,
-  scope: SearchScope,
+  matchScope: MatchScope,
 ) {
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) return 0;
@@ -234,8 +291,8 @@ function getSearchRelevanceScore(
   const nameScore = getNameMatchRelevance(task.normalizedName, trimmed);
   const contentScore = getContentMatchRelevance(task.normalizedDetails, trimmed);
 
-  if (scope === "names") return nameScore;
-  if (scope === "content") return contentScore;
+  if (matchScope === "names") return nameScore;
+  if (matchScope === "content") return contentScore;
 
   if (nameScore > 0) return nameScore;
   return contentScore;
@@ -245,11 +302,11 @@ function compareSearchResults(
   left: IndexedSearchTask,
   right: IndexedSearchTask,
   query: string,
-  scope: SearchScope,
+  matchScope: MatchScope,
 ) {
   const scoreDelta =
-    getSearchRelevanceScore(right, query, scope) -
-    getSearchRelevanceScore(left, query, scope);
+    getSearchRelevanceScore(right, query, matchScope) -
+    getSearchRelevanceScore(left, query, matchScope);
 
   if (scoreDelta !== 0) return scoreDelta;
 
@@ -259,7 +316,8 @@ function compareSearchResults(
 function filterTasks(
   index: IndexedSearchTask[],
   query: string,
-  scope: SearchScope,
+  matchScope: MatchScope,
+  entityFilter: EntityFilter = "all",
 ) {
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) return [];
@@ -268,7 +326,7 @@ function filterTasks(
   const completedMatches: IndexedSearchTask[] = [];
 
   for (const task of index) {
-    if (!taskMatchesScope(task, trimmed, scope)) continue;
+    if (!taskMatchesScope(task, trimmed, matchScope, entityFilter)) continue;
 
     if (task.completed) {
       completedMatches.push(task);
@@ -277,17 +335,33 @@ function filterTasks(
     }
   }
 
-  openMatches.sort((left, right) => compareSearchResults(left, right, trimmed, scope));
+  openMatches.sort((left, right) =>
+    compareSearchResults(left, right, trimmed, matchScope),
+  );
   completedMatches.sort((left, right) =>
-    compareSearchResults(left, right, trimmed, scope),
+    compareSearchResults(left, right, trimmed, matchScope),
   );
 
   return [...openMatches, ...completedMatches].slice(0, SEARCH_RESULT_LIMIT);
 }
 
-function SearchModalShortcutKey({ children }: { children: ReactNode }) {
+function SearchModalShortcutKey({
+  children,
+  variant = "default",
+}: {
+  children: ReactNode;
+  variant?: "default" | "escape";
+}) {
+  if (variant === "escape") {
+    return (
+      <kbd className="inline-flex h-[22px] min-w-[34px] items-center justify-center rounded-[7px] border border-[#d8d8df] bg-white px-2 text-[11px] font-medium leading-none tracking-normal text-[#6b6b75] shadow-[0_1px_0_#e8e8ed] dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-[0_1px_0_#3f3f46]">
+        {children}
+      </kbd>
+    );
+  }
+
   return (
-    <kbd className="inline-flex h-[1.0625rem] min-w-[1.0625rem] items-center justify-center rounded-[4.25px] border border-zinc-150 bg-white px-[0.2125rem] text-zinc-400 shadow-[0_1px_0_#e4e4e7] dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-[0_1px_0_#3f3f46]">
+    <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-zinc-200 bg-white px-[5px] text-[10px] leading-[14px] text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
       {children}
     </kbd>
   );
@@ -301,43 +375,162 @@ function SearchModalFooterAction({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-1.5 text-[11.5px] text-[#a4a4ba]! ">
+    <span className="inline-flex items-center gap-1.5">
       <span>{label}</span>
-      <span className="flex items-center">{children}</span>
-    </div>
+      <span className="inline-flex items-center gap-1">{children}</span>
+    </span>
   );
 }
 
-function SearchModalFooter() {
+function SearchModalFooter({ resultCount }: { resultCount: number }) {
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-8 gap-y-2 rounded-b-[24px] border-t border-zinc-200 bg-zinc-100/40 px-6 py-[12px] text-sm text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 dark:text-zinc-400">
-      <SearchModalFooterAction label="Select">
+    <div className="flex h-10 shrink-0 items-center gap-[18px] rounded-b-[24px] border-t border-[rgba(20,20,20,0.08)] bg-[#f5f7fa] px-4 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400">
+      <SearchModalFooterAction label="Navigate">
         <SearchModalShortcutKey>
-          <LuArrowUp className="size-[0.74375rem]" aria-hidden="true" />
+          <LuArrowUp className="size-3" aria-hidden="true" />
         </SearchModalShortcutKey>
         <SearchModalShortcutKey>
-          <LuArrowDown className="size-[0.74375rem]" aria-hidden="true" />
+          <LuArrowDown className="size-3" aria-hidden="true" />
         </SearchModalShortcutKey>
       </SearchModalFooterAction>
       <SearchModalFooterAction label="Open">
         <SearchModalShortcutKey>
-          <LuCornerDownLeft className="size-[0.74375rem]" aria-hidden="true" />
+          <LuCornerDownLeft className="size-3" aria-hidden="true" />
         </SearchModalShortcutKey>
       </SearchModalFooterAction>
-      <SearchModalFooterAction label="Open in New Window">
+      <SearchModalFooterAction label="Open in new window">
         <SearchModalShortcutKey>
-          <LuCommand className="size-[0.6375rem]" aria-hidden="true" />
+          <LuCommand className="size-[10px]" aria-hidden="true" />
         </SearchModalShortcutKey>
         <SearchModalShortcutKey>
-          <LuCornerDownLeft className="size-[0.74375rem]" aria-hidden="true" />
+          <LuCornerDownLeft className="size-3" aria-hidden="true" />
         </SearchModalShortcutKey>
       </SearchModalFooterAction>
+      <span className="ml-auto text-xs text-zinc-400 dark:text-zinc-500">
+        {resultCount} {resultCount === 1 ? "result" : "results"}
+      </span>
     </div>
+  );
+}
+
+type SearchModalResultRowProps = {
+  task: IndexedSearchTask;
+  index: number;
+  activeIndex: number;
+  highlightQuery: string;
+  unblurCompleted: boolean;
+  isCompleting: boolean;
+  isCheckAnimating: boolean;
+  onMouseEnter: () => void;
+  onSelect: (event: React.MouseEvent<HTMLLIElement>) => void;
+  onToggleTask: (taskId: string) => void;
+  resultRef: (element: HTMLLIElement | null) => void;
+};
+
+function SearchModalResultRow({
+  task,
+  index,
+  activeIndex,
+  highlightQuery,
+  unblurCompleted,
+  isCompleting,
+  isCheckAnimating,
+  onMouseEnter,
+  onSelect,
+  onToggleTask,
+  resultRef,
+}: SearchModalResultRowProps) {
+  const dueDateLabel = formatSearchResultDueDate(task.dueDate);
+  const metaLabel = task.isNote
+    ? `Note in ${task.listName}`
+    : dueDateLabel
+      ? `${task.listName} · ${dueDateLabel}`
+      : task.listName;
+
+  return (
+    <li
+      id={`search-result-${task.id}`}
+      ref={resultRef}
+      role="option"
+      aria-selected={index === activeIndex}
+      onMouseEnter={onMouseEnter}
+      onClick={onSelect}
+      className={`group mx-2 flex min-h-11 cursor-pointer items-center gap-3 rounded-[10px] px-2 transition-[filter] duration-150 ${
+        task.completed && !unblurCompleted ? "blur-[1px]" : ""
+      } ${
+        index === activeIndex
+          ? "bg-zinc-100 dark:bg-zinc-800"
+          : "hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+      }`}
+    >
+      {task.isNote ? (
+        <span
+          className="flex size-6 shrink-0 items-center justify-center text-zinc-400 dark:text-zinc-500"
+          aria-hidden="true"
+        >
+          <PiNoteLight
+            className="size-[18px]"
+            style={{ transform: "scaleX(0.785)" }}
+            strokeWidth={0.2}
+          />
+        </span>
+      ) : (
+        <TaskCompletionCheckbox
+          variant="box"
+          checkKey={task.id}
+          animateCheck={isCheckAnimating}
+          persistCheckmark={
+            task.completed && !isCheckAnimating && !isCompleting
+          }
+          checked={task.completed || isCheckAnimating || isCompleting}
+          onChange={isCompleting ? () => {} : () => onToggleTask(task.id)}
+          onClick={(event) => event.stopPropagation()}
+          className="shrink-0 self-center"
+          aria-label={
+            isCompleting
+              ? `${task.name} completed`
+              : task.completed
+                ? `Reopen ${task.name}`
+                : `Mark ${task.name} complete`
+          }
+        />
+      )}
+      <div className="min-w-0 flex-1 cursor-pointer py-2.5 text-left">
+        <span
+          className={`block truncate text-sm font-medium ${
+            task.completed
+              ? "text-zinc-400 dark:text-zinc-500"
+              : "text-zinc-900 dark:text-zinc-50"
+          }`}
+        >
+          {highlightSearchMatch(
+            task.name,
+            highlightQuery,
+            SEARCH_MODAL_HIGHLIGHT_CLASS,
+          )}
+        </span>
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-xs text-zinc-400 dark:text-zinc-500">
+            {metaLabel}
+          </span>
+          <SearchResultLabels labels={task.labels} maxVisible={2} />
+        </span>
+      </div>
+      {index === activeIndex ? (
+        <LuChevronRight
+          className="size-4 shrink-0 text-zinc-400 dark:text-zinc-500"
+          aria-hidden="true"
+        />
+      ) : (
+        <span className="size-4 shrink-0" aria-hidden="true" />
+      )}
+    </li>
   );
 }
 
 type SearchTaskPreviewPanelProps = {
   task: SearchTask | null;
+  highlightQuery: string;
   handoffRef?: RefObject<HTMLDivElement | null>;
   onOpenTask?: (task: SearchTask) => void;
   onClose?: () => void;
@@ -345,6 +538,7 @@ type SearchTaskPreviewPanelProps = {
 
 function SearchTaskPreviewPanel({
   task,
+  highlightQuery,
   handoffRef,
   onOpenTask,
   onClose,
@@ -424,6 +618,14 @@ function SearchTaskPreviewPanel({
     ? details
     : (fetchedDetails ?? detailsCache.get(task.id) ?? "");
   const hasContent = taskDetailsHasContent(previewDetails);
+  const previewHighlightQuery = highlightQuery.trim();
+  const previewPlainText = hasContent
+    ? taskDetailsToPlainText(previewDetails)
+    : "";
+  const previewTextLines = previewPlainText
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
 
   function handleOpenTask(event?: React.MouseEvent) {
     if (!task) return;
@@ -462,10 +664,14 @@ function SearchTaskPreviewPanel({
               : "text-zinc-900 dark:text-zinc-50"
           }`}
         >
-          {task.name}
+          {highlightSearchMatch(
+            task.name,
+            previewHighlightQuery,
+            SEARCH_MODAL_HIGHLIGHT_CLASS,
+          )}
         </h3>
         <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
-          {task.listName}
+          {task.isNote ? `Note in ${task.listName}` : task.listName}
         </p>
       </button>
       <button
@@ -485,10 +691,24 @@ function SearchTaskPreviewPanel({
             }`}
           >
             {hasContent ? (
-              <div
-                className="search-result-content-preview task-details-editor pointer-events-none w-full text-sm leading-relaxed text-zinc-700 dark:text-zinc-300"
-                dangerouslySetInnerHTML={{ __html: previewDetails }}
-              />
+              previewHighlightQuery && previewTextLines.length > 0 ? (
+                <div className="search-result-content-preview pointer-events-none w-full space-y-1 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
+                  {previewTextLines.map((line, index) => (
+                    <p key={`${index}-${line}`} className="whitespace-pre-wrap">
+                      {highlightSearchMatch(
+                        line,
+                        previewHighlightQuery,
+                        SEARCH_MODAL_HIGHLIGHT_CLASS,
+                      )}
+                    </p>
+                  ))}
+                </div>
+              ) : (
+                <div
+                  className="search-result-content-preview task-details-editor pointer-events-none w-full text-sm leading-relaxed text-zinc-700 dark:text-zinc-300"
+                  dangerouslySetInnerHTML={{ __html: previewDetails }}
+                />
+              )
             ) : (
               <p className="text-sm text-zinc-300 dark:text-zinc-500">
                 No content
@@ -512,7 +732,8 @@ export function SearchModal({
   onToggleTask,
 }: SearchModalProps) {
   const [query, setQuery] = useState("");
-  const [searchScope, setSearchScope] = useState<SearchScope>("all");
+  const [matchScope, setMatchScope] = useState<MatchScope>("all");
+  const [entityFilter, setEntityFilter] = useState<EntityFilter>("all");
   const [activeIndex, setActiveIndex] = useState(-1);
   const [detailsVersion, setDetailsVersion] = useState(0);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
@@ -566,10 +787,50 @@ export function SearchModal({
     [isMounted, tasks, detailsVersion],
   );
 
-  const results = useMemo(
-    () => filterTasks(searchIndex, deferredQuery, searchScope),
-    [deferredQuery, searchIndex, searchScope],
-  );
+  const results = useMemo(() => {
+    const filtered = filterTasks(
+      searchIndex,
+      deferredQuery,
+      matchScope,
+      entityFilter,
+    );
+    if (!shouldPartitionResultsByEntityType(entityFilter)) {
+      return filtered;
+    }
+    return partitionSearchResults(filtered);
+  }, [deferredQuery, searchIndex, matchScope, entityFilter]);
+
+  const matchScopeCounts = useMemo(() => {
+    const trimmed = deferredQuery.trim();
+    if (!trimmed) return null;
+
+    const counts = {} as Record<MatchScope, number>;
+    for (const scope of MATCH_SCOPE_TABS) {
+      counts[scope.id] = filterTasks(
+        searchIndex,
+        deferredQuery,
+        scope.id,
+        entityFilter,
+      ).length;
+    }
+    return counts;
+  }, [deferredQuery, searchIndex, entityFilter]);
+
+  const entityFilterCounts = useMemo(() => {
+    const trimmed = deferredQuery.trim();
+    if (!trimmed) return null;
+
+    const counts = {} as Record<EntityFilter, number>;
+    for (const tab of ENTITY_FILTER_TABS) {
+      counts[tab.id] = filterTasks(
+        searchIndex,
+        deferredQuery,
+        matchScope,
+        tab.id,
+      ).length;
+    }
+    return counts;
+  }, [deferredQuery, searchIndex, matchScope]);
 
   useEffect(() => {
     setActiveIndex(results.length > 0 ? 0 : -1);
@@ -584,7 +845,8 @@ export function SearchModal({
 
   useEffect(() => {
     if (!isMounted) {
-      setSearchScope("all");
+      setMatchScope("all");
+      setEntityFilter("all");
       setActiveIndex(-1);
       setDetailsVersion(0);
       setIsLoadingDetails(false);
@@ -657,7 +919,7 @@ export function SearchModal({
   }, [open]);
 
   useEffect(() => {
-    if (!open || searchScope === "names") {
+    if (!open || matchScope === "names") {
       setIsLoadingDetails(false);
       return;
     }
@@ -705,7 +967,7 @@ export function SearchModal({
     return () => {
       cancelled = true;
     };
-  }, [open, searchScope, tasks]);
+  }, [open, matchScope, tasks]);
 
   useEffect(() => {
     if (!open) return;
@@ -810,11 +1072,41 @@ export function SearchModal({
     selectTask(task);
   }
 
-  function handleSearchScopeChange(scope: SearchScope) {
-    setSearchScope(scope);
+  function handleMatchScopeChange(scope: MatchScope) {
+    setMatchScope(scope);
     requestAnimationFrame(() => {
       focusSearchInputSelectAll();
     });
+  }
+
+  function handleEntityFilterChange(filter: EntityFilter) {
+    setEntityFilter(filter);
+    requestAnimationFrame(() => {
+      focusSearchInputSelectAll();
+    });
+  }
+
+  function handleClearSearch() {
+    setQuery("");
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+    });
+  }
+
+  function getMatchScopeTabClassName(isActive: boolean) {
+    return `inline-flex items-center gap-1.5 rounded-full px-[13px] py-[5px] text-xs font-medium transition-colors cursor-pointer ${
+      isActive
+        ? "bg-blue-500 text-white dark:bg-blue-500"
+        : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+    }`;
+  }
+
+  function getEntityFilterTabClassName(isActive: boolean) {
+    return `inline-flex items-center gap-1 rounded-md px-2 py-[3px] text-[11px] font-medium transition-colors cursor-pointer ${
+      isActive
+        ? "bg-zinc-200/90 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100"
+        : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+    }`;
   }
 
   if (!isMounted) return null;
@@ -825,26 +1117,114 @@ export function SearchModal({
   const unblurCompleted = Boolean(previewTask?.completed);
   const showSplitLayout = trimmedQuery.length > 0 && results.length > 0;
   const emptyStateMessage =
-    searchScope === "names"
+    matchScope === "names"
       ? "Start typing to search task and note names"
-      : searchScope === "content"
+      : matchScope === "content"
         ? "Start typing to search content"
-        : searchScope === "tasks"
-          ? "Start typing to search tasks"
-          : searchScope === "notes"
-            ? "Start typing to search notes"
-            : "Start typing to search task names and content";
+        : "Start typing to search task names and content";
   const noResultsMessage =
-    searchScope === "notes" ? "No notes found" : "No tasks found";
-  const isSearchingContent =
-    searchScope === "content" ||
-    searchScope === "all" ||
-    searchScope === "tasks" ||
-    searchScope === "notes";
+    entityFilter === "notes"
+      ? "No notes found"
+      : entityFilter === "tasks"
+        ? "No tasks found"
+        : "No results found";
+  const isSearchingContent = matchScope === "content" || matchScope === "all";
   const showResultsSkeleton =
     isHydratingQuery ||
     (isLoadingDetails && Boolean(trimmedQuery) && isSearchingContent);
+  const { tasks: taskSectionResults, notes: noteSectionResults } =
+    groupSearchResultsByEntityType(results);
+  const showEntitySections =
+    shouldPartitionResultsByEntityType(entityFilter) &&
+    taskSectionResults.length > 0 &&
+    noteSectionResults.length > 0;
+  const showEntityFilterBar = Boolean(trimmedQuery) && Boolean(entityFilterCounts);
   const origin = revealOrigin ?? getDefaultSearchRevealOrigin();
+
+  function renderSearchResultSections() {
+    const items: ReactNode[] = [];
+
+    const appendResultGroup = (
+      group: IndexedSearchTask[],
+      sectionLabel: string | null,
+    ) => {
+      if (group.length === 0) return;
+
+      if (sectionLabel) {
+        items.push(
+          <li
+            key={`section-${sectionLabel}`}
+            role="presentation"
+            className="px-4 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.04em] text-zinc-400 dark:text-zinc-500"
+          >
+            {sectionLabel} · {group.length}
+          </li>,
+        );
+      }
+
+      group.forEach((task) => {
+        const index = results.indexOf(task);
+        if (index < 0) return;
+
+        const isFirstCompleted =
+          task.completed &&
+          (index === 0 || !results[index - 1]?.completed);
+
+        if (isFirstCompleted) {
+          items.push(
+            <li
+              key={`completed-before-${task.id}`}
+              role="presentation"
+              className="px-4 pb-1 pt-[10px] text-[10px] font-medium text-[#999999]"
+            >
+              Completed
+            </li>,
+          );
+        }
+
+        const isCompleting = completingTaskIds?.has(task.id) ?? false;
+        const isCheckAnimating = checkAnimatingTaskIds?.has(task.id) ?? false;
+
+        items.push(
+          <SearchModalResultRow
+            key={task.id}
+            task={task}
+            index={index}
+            activeIndex={activeIndex}
+            highlightQuery={highlightQuery}
+            unblurCompleted={unblurCompleted}
+            isCompleting={isCompleting}
+            isCheckAnimating={isCheckAnimating}
+            onMouseEnter={() => setActiveIndex(index)}
+            onSelect={(event) => selectTask(task, event)}
+            onToggleTask={onToggleTask}
+            resultRef={(element) => {
+              resultRefs.current[index] = element;
+            }}
+          />,
+        );
+      });
+    };
+
+    if (showEntitySections) {
+      const { openTasks, completedTasks } = splitSearchTaskSections(results);
+
+      if (openTasks.length > 0) {
+        // Section labels stay when All is selected; the filter bar already
+        // shows the overall counts, so keep these as lightweight dividers.
+        appendResultGroup(openTasks, "Tasks");
+      }
+      appendResultGroup(noteSectionResults, "Notes");
+      if (completedTasks.length > 0) {
+        appendResultGroup(completedTasks, null);
+      }
+      return items;
+    }
+
+    // Single-type filter: no redundant "Tasks · N" / "Notes · N" header.
+    appendResultGroup(results, null);
+    return items;
+  }
   const revealStyle = {
     "--search-reveal-x": `${origin.x}px`,
     "--search-reveal-y": `${origin.y}px`,
@@ -871,17 +1251,7 @@ export function SearchModal({
         }`}
         style={revealStyle}
       >
-        <div className="absolute right-2 top-2 z-20">
-          <button
-            type="button"
-            aria-label="Close search"
-            onClick={onClose}
-            className={`flex size-[29px] -mt-[2px] -mr-[2px] cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors bg-zinc-200/30 hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
-          >
-            <LuX className="size-[15px]" aria-hidden="true" />
-          </button>
-        </div>
-        <div className="shrink-0 border-b border-zinc-200 px-4 py-3 pr-12 dark:border-zinc-800">
+        <div className="shrink-0 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
           <h2 id="search-modal-title" className="sr-only">
             Search tasks
           </h2>
@@ -894,28 +1264,45 @@ export function SearchModal({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search tasks and notes"
-              className="h-[35px] w-full appearance-none bg-transparent text-[16px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-50 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
+              className="h-[35px] min-w-0 flex-1 appearance-none bg-transparent text-[16px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-50 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
             />
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                className="cursor-pointer text-[11.5px] font-medium text-zinc-400 transition-colors hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300"
+              >
+                Clear
+              </button>
+              <SearchModalShortcutKey variant="escape">esc</SearchModalShortcutKey>
+            </div>
           </div>
           <div
-            className="mt-2 flex flex-wrap gap-2"
+            className="mt-2 flex flex-wrap items-center gap-2"
             role="tablist"
-            aria-label="Search scope"
+            aria-label="Match in"
           >
-            {SEARCH_SCOPE_TABS.map((tab) => (
+            {MATCH_SCOPE_TABS.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 role="tab"
-                aria-selected={searchScope === tab.id}
-                onClick={() => handleSearchScopeChange(tab.id)}
-                className={`rounded-full px-[13px] py-[5px] text-xs font-medium transition-colors cursor-pointer ${
-                  searchScope === tab.id
-                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                    : "bg-zinc-200 text-zinc-600 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
-                }`}
+                aria-selected={matchScope === tab.id}
+                onClick={() => handleMatchScopeChange(tab.id)}
+                className={getMatchScopeTabClassName(matchScope === tab.id)}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                {matchScopeCounts ? (
+                  <span
+                    className={
+                      matchScope === tab.id
+                        ? "text-white/85"
+                        : "text-zinc-400 dark:text-zinc-500"
+                    }
+                  >
+                    {matchScopeCounts[tab.id]}
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>
@@ -944,6 +1331,39 @@ export function SearchModal({
             <>
               <div className="flex min-h-0 min-w-0 flex-1">
                 <div className="flex min-h-0 w-[calc(42%-20px)] shrink-0 flex-col overflow-y-auto border-r border-zinc-200 dark:border-zinc-800">
+                  {showEntityFilterBar ? (
+                    <div
+                      className="sticky top-0 z-10 flex items-center gap-1 border-b border-zinc-100 bg-white/95 px-3 py-2 backdrop-blur-sm dark:border-zinc-800 dark:bg-zinc-900/95"
+                      role="tablist"
+                      aria-label="Show tasks or notes"
+                    >
+                      {ENTITY_FILTER_TABS.map((tab) => {
+                        const count = entityFilterCounts?.[tab.id] ?? 0;
+                        const isActive = entityFilter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={isActive}
+                            onClick={() => handleEntityFilterChange(tab.id)}
+                            className={getEntityFilterTabClassName(isActive)}
+                          >
+                            <span>{tab.label}</span>
+                            <span
+                              className={
+                                isActive
+                                  ? "text-zinc-500 dark:text-zinc-300"
+                                  : "text-zinc-300 dark:text-zinc-600"
+                              }
+                            >
+                              {count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
                   <ul
                     role="listbox"
                     aria-activedescendant={
@@ -952,96 +1372,7 @@ export function SearchModal({
                         : undefined
                     }
                   >
-                    {results.map((task, index) => {
-                      const isFirstCompleted =
-                        task.completed &&
-                        (index === 0 || !results[index - 1]?.completed);
-                      const isCompleting = completingTaskIds?.has(task.id) ?? false;
-                      const isCheckAnimating =
-                        checkAnimatingTaskIds?.has(task.id) ?? false;
-
-                      return (
-                        <Fragment key={task.id}>
-                          {isFirstCompleted ? (
-                            <li
-                              role="presentation"
-                              className="px-4 pb-1 pt-[10px] text-[10px] font-medium text-[#999999]"
-                            >
-                              Completed
-                            </li>
-                          ) : null}
-                          <li
-                            id={`search-result-${task.id}`}
-                            ref={(element) => {
-                              resultRefs.current[index] = element;
-                            }}
-                            role="option"
-                            aria-selected={index === activeIndex}
-                            onMouseEnter={() => setActiveIndex(index)}
-                            onClick={(event) => selectTask(task, event)}
-                            className={`group flex min-h-11 cursor-pointer items-center gap-3 border-b border-zinc-100 px-4 transition-[filter] duration-150 dark:border-zinc-800 ${
-                              task.completed && !unblurCompleted
-                                ? "blur-[1px]"
-                                : ""
-                            } ${
-                              index === activeIndex
-                                ? "bg-zinc-100 dark:bg-zinc-800"
-                                : "hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
-                            }`}
-                          >
-                            <TaskCompletionCheckbox
-                              variant="box"
-                              checkKey={task.id}
-                              animateCheck={isCheckAnimating}
-                              persistCheckmark={
-                                task.completed &&
-                                !isCheckAnimating &&
-                                !isCompleting
-                              }
-                              checked={
-                                task.completed ||
-                                isCheckAnimating ||
-                                isCompleting
-                              }
-                              onChange={
-                                isCompleting
-                                  ? () => {}
-                                  : () => onToggleTask(task.id)
-                              }
-                              onClick={(event) => event.stopPropagation()}
-                              className="shrink-0 self-center"
-                              aria-label={
-                                isCompleting
-                                  ? `${task.name} completed`
-                                  : task.completed
-                                    ? `Reopen ${task.name}`
-                                    : `Mark ${task.name} complete`
-                              }
-                            />
-                            <div className="min-w-0 flex-1 cursor-pointer py-2.5 text-left">
-                              <span
-                                className={`block truncate text-sm ${
-                                  task.completed
-                                    ? "text-zinc-400 dark:text-zinc-500"
-                                    : "text-zinc-900 dark:text-zinc-50"
-                                }`}
-                              >
-                                {highlightSearchMatch(task.name, highlightQuery)}
-                              </span>
-                              <span className="flex min-w-0 items-center gap-2">
-                                <span className="truncate text-xs text-zinc-400 dark:text-zinc-500">
-                                  {task.listName}
-                                </span>
-                                <SearchResultLabels
-                                  labels={task.labels}
-                                  maxVisible={2}
-                                />
-                              </span>
-                            </div>
-                          </li>
-                        </Fragment>
-                      );
-                    })}
+                    {renderSearchResultSections()}
                   </ul>
                   {results.length >= SEARCH_RESULT_LIMIT && (
                     <p className="px-4 py-3 text-xs text-zinc-400 dark:text-zinc-500">
@@ -1053,6 +1384,7 @@ export function SearchModal({
                 <div className="min-h-0 min-w-0 flex-1 bg-[#fefeff] dark:bg-zinc-950/40">
                   <SearchTaskPreviewPanel
                     task={previewTask}
+                    highlightQuery={highlightQuery}
                     handoffRef={previewHandoffRef}
                     onOpenTask={(task) => selectTask(task)}
                     onClose={onClose}
@@ -1064,7 +1396,7 @@ export function SearchModal({
             </div>
           </div>
         </div>
-        <SearchModalFooter />
+        <SearchModalFooter resultCount={results.length} />
       </div>
     </div>
   );

@@ -51,11 +51,13 @@ import { taskDetailsHasContent } from "@/lib/task-details-content";
 
 export const CALENDAR_MIN_DURATION_MINUTES = 15;
 export const CALENDAR_TASK_CONTENT_PADDING_PX = 5;
+export const CALENDAR_DAY_VIEW_CONTENT_PADDING_PX = 12;
 export const CALENDAR_TASK_HORIZONTAL_PADDING_START_PX = 7;
 export const CALENDAR_TASK_HORIZONTAL_PADDING_END_PX = 6;
 export const CALENDAR_TASK_GRID_EXTRA_PADDING_START_PX = 4;
 export const CALENDAR_TASK_CONTENT_PADDING_LEFT = `var(--calendar-task-content-padding-start, ${CALENDAR_TASK_HORIZONTAL_PADDING_START_PX}px)`;
 export const CALENDAR_TASK_INNER_RADIUS_PX = 10;
+export const CALENDAR_DAY_VIEW_TASK_INNER_RADIUS_PX = 22;
 export const CALENDAR_TASK_OUTER_RADIUS_PX = 10;
 export const CALENDAR_TASK_DRAG_RADIUS_INCREASE_PX = 2;
 export const CALENDAR_TASK_OUTER_RADIUS_DRAG_PX =
@@ -287,10 +289,11 @@ function CalendarTaskTimedTitleSection({
         ) : null}
       </span>
       {pinTimeBelow && timeLabel.length > 0 ? (
-        <span className={`mt-[3px] truncate ${timeClassName}`}>{timeLabel}</span>
+        <span className={`mt-[3px] ml-[3px]! mt-[2px] truncate ${timeClassName}`}>{timeLabel}</span>
       ) : null}
       {detailsExcerpt.length > 0 ? (
-        <p className="calendar-task-block-details mt-0.5 ml-1 min-h-0 line-clamp-2 shrink overflow-hidden text-[13.5px] leading-4 text-[#9090a2] dark:text-[#9090a2]">
+        <p className="calendar-task-block-details mt-2 ml-2 min-h-0 line-clamp-2 shrink overflow-hidden text-[13px] leading-4 text-[#899EB9 121 131)]!">
+        {/* <p className="calendar-task-block-details mt-2 ml-2 min-h-0 line-clamp-2 shrink overflow-hidden text-[13px] leading-4 text-[#7A7F89 121 131)]!"> */}
           {detailsExcerpt}
         </p>
       ) : null}
@@ -946,7 +949,6 @@ type CalendarTimedTaskBlockProps = {
   onResizeEnd?: () => void;
   onDragStart?: () => void;
   onDropped?: (taskId: string) => void;
-  isMaskedForDrop?: boolean;
   onToggleTask?: (taskId: string) => void;
   isCompleting?: boolean;
   isCheckAnimating?: boolean;
@@ -980,7 +982,6 @@ export function CalendarTimedTaskBlock({
   onResizeEnd,
   onDragStart,
   onDropped,
-  isMaskedForDrop = false,
   onToggleTask,
   isCompleting = false,
   isCheckAnimating = false,
@@ -990,8 +991,20 @@ export function CalendarTimedTaskBlock({
   showInlineDetailsPreview = false,
 }: CalendarTimedTaskBlockProps) {
   const canResize = canInteract && Boolean(onSetTaskDueTime);
-  const contentPaddingTop = canResize ? RESIZE_HANDLE_PX : CALENDAR_TASK_CONTENT_PADDING_PX;
-  const contentPaddingBottom = canResize ? RESIZE_HANDLE_PX : CALENDAR_TASK_CONTENT_PADDING_PX;
+  const dayViewContentPadding = showInlineDetailsPreview
+    ? CALENDAR_DAY_VIEW_CONTENT_PADDING_PX
+    : null;
+  const resizeHandleHeightPx = dayViewContentPadding ?? RESIZE_HANDLE_PX;
+  const contentPaddingTop = canResize
+    ? resizeHandleHeightPx
+    : dayViewContentPadding ?? CALENDAR_TASK_CONTENT_PADDING_PX;
+  const contentPaddingBottom = canResize
+    ? resizeHandleHeightPx
+    : dayViewContentPadding ?? CALENDAR_TASK_CONTENT_PADDING_PX;
+  const contentPaddingLeft =
+    dayViewContentPadding ?? CALENDAR_TASK_HORIZONTAL_PADDING_START_PX;
+  const contentPaddingRight =
+    dayViewContentPadding ?? CALENDAR_TASK_HORIZONTAL_PADDING_END_PX;
   const availableContentHeight = height - contentPaddingTop - contentPaddingBottom;
   const centerContentVertically =
     isCalendarTimedTaskCompactSingleLine(availableContentHeight);
@@ -1001,11 +1014,7 @@ export function CalendarTimedTaskBlock({
   const colorMenuHandlers = useCalendarTaskColorMenu(task, {
     onBeforeOpen: () => hoverHandlers.onMouseLeave?.(),
   });
-  const {
-    startDragPreview,
-    updateDragPreview,
-    endDragPreview,
-  } = useCalendarTaskDragPreview();
+  const { beginTaskDrag, endDragPreview } = useCalendarTaskDragPreview();
   const recordCalendarTaskMove = useRecordCalendarTaskMove();
 
   return (
@@ -1017,13 +1026,18 @@ export function CalendarTimedTaskBlock({
       style={{
         top,
         height,
+        ...(showInlineDetailsPreview
+          ? {
+              ["--calendar-task-block-top" as string]: `${top}px`,
+              ["--calendar-task-block-height" as string]: `${height}px`,
+            }
+          : null),
         ...getCalendarTaskItemStyle(
           task.priority,
           task.calendarColor,
           calendarTaskDefaultColor,
           { past: isPast },
         ),
-        opacity: isMaskedForDrop ? 0 : undefined,
       }}
       onContextMenu={colorMenuHandlers.onContextMenu}
     >
@@ -1032,7 +1046,7 @@ export function CalendarTimedTaskBlock({
           aria-hidden="true"
           data-calendar-resize-handle="top"
           className="absolute inset-x-0 top-0 z-20 cursor-ns-resize touch-none"
-          style={{ height: RESIZE_HANDLE_PX }}
+          style={{ height: resizeHandleHeightPx }}
           onPointerDown={(event) =>
             bindCalendarTaskResizeTop(event, {
               task,
@@ -1049,7 +1063,11 @@ export function CalendarTimedTaskBlock({
 
       <div
         className="relative h-full overflow-hidden"
-        style={{ borderRadius: CALENDAR_TASK_INNER_RADIUS_PX }}
+        style={{
+          borderRadius: showInlineDetailsPreview
+            ? CALENDAR_DAY_VIEW_TASK_INNER_RADIUS_PX
+            : CALENDAR_TASK_INNER_RADIUS_PX,
+        }}
       >
         <div
           role="button"
@@ -1084,12 +1102,11 @@ export function CalendarTimedTaskBlock({
                 suppressTaskClickRef,
                 setDropTargetSlot,
                 resizingTaskIdRef,
-                onDragStart: (point) => {
+                onDragStart: () => {
                   onDragStart?.();
-                  startDragPreview?.(task, point.clientX, point.clientY);
-                },
-                onDragMove: (point, slot) => {
-                  updateDragPreview?.(point.clientX, point.clientY, slot);
+                  // Suppress the floating hover card while dragging — the
+                  // in-grid drop preview is the only ghost, so it stays put.
+                  beginTaskDrag?.();
                 },
                 onDragEnd: (didMove) => {
                   endDragPreview?.();
@@ -1103,14 +1120,14 @@ export function CalendarTimedTaskBlock({
           }}
           className={`flex h-full flex-col ${
             centerContentVertically ? "justify-center" : "justify-start"
-          } overflow-hidden pt-0.5 pb-6 pr-4 text-left leading-tight ${CALENDAR_TASK_FONT_CLASS} ${
-            canInteract ? "cursor-pointer touch-none" : "cursor-pointer"
-          }`}
+          } overflow-hidden text-left leading-tight ${CALENDAR_TASK_FONT_CLASS} ${
+            showInlineDetailsPreview ? "" : "pt-0.5 pb-6 pr-4"
+          } ${canInteract ? "cursor-pointer touch-none" : "cursor-pointer"}`}
           style={{
             paddingTop: contentPaddingTop,
             paddingBottom: contentPaddingBottom,
-            paddingLeft: CALENDAR_TASK_CONTENT_PADDING_LEFT,
-            paddingRight: CALENDAR_TASK_HORIZONTAL_PADDING_END_PX,
+            paddingLeft: contentPaddingLeft,
+            paddingRight: contentPaddingRight,
           }}
         >
           <CalendarTimedTaskContent
@@ -1134,7 +1151,7 @@ export function CalendarTimedTaskBlock({
           aria-hidden="true"
           data-calendar-resize-handle="bottom"
           className="absolute inset-x-0 bottom-0 z-20 cursor-ns-resize touch-none"
-          style={{ height: RESIZE_HANDLE_PX }}
+          style={{ height: resizeHandleHeightPx }}
           onPointerDown={(event) =>
             bindCalendarTaskResizeBottom(event, {
               task,

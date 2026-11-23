@@ -1,14 +1,14 @@
 import {
   useCallback,
-  useEffect,
-  useRef,
-  useState,
   type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { calendarTaskItemClassName } from "@/lib/calendar-layout";
 import { resolveCalendarSlotFromPoint } from "@/lib/calendar-drag";
-import type { CalendarDropSlot } from "@/lib/calendar-time-grid";
+import type {
+  CalendarDropSlot,
+  CalendarGridMetrics,
+} from "@/lib/calendar-time-grid";
 import { startOfLocalDay, toDateKey } from "@/lib/task-due-date";
 import { getDefaultTaskDurationMinutes } from "@/app/components/calendar-timed-task-block";
 import {
@@ -30,47 +30,12 @@ export const CALENDAR_TASK_DRAG_THRESHOLD_PX = 3;
 export const CALENDAR_ALL_DAY_TO_TIMED_DEFAULT_DURATION_MINUTES = 60;
 export const CALENDAR_TASK_DRAGGING_CLASS = "calendar-task-dragging";
 export const CALENDAR_TASK_DRAG_CURSOR = "move";
-// After a task is dropped onto a new slot, keep it invisible for a beat
-// before revealing it. This hides the intermediate re-renders/network
-// round trips that would otherwise make the task briefly "blink" to the
-// wrong spot before settling into its final position.
-export const CALENDAR_TASK_DROP_REVEAL_DELAY_MS = 170;
 
-// Dropping a task that changes column (a different day, or — for timed
-// tasks — leaving/entering the "at drag source" state) causes React to
-// unmount the dragged block and mount a fresh one at the new location, so a
-// plain DOM ref captured at pointerdown time is stale by the time the drop
-// resolves. Track "just dropped" masking as React state instead, keyed by
-// task id, so whichever element ends up rendering that task picks it up.
+/** Drop callbacks still call this; masking was removed to avoid a post-drop flash. */
 export function useCalendarTaskDropRevealMask() {
-  const [maskedTaskId, setMaskedTaskId] = useState<string | null>(null);
-  const timerRef = useRef<number | null>(null);
+  const markTaskJustDropped = useCallback((_taskId: string) => {}, []);
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-      }
-    };
-  }, []);
-
-  const markTaskJustDropped = useCallback((taskId: string) => {
-    if (timerRef.current !== null) {
-      window.clearTimeout(timerRef.current);
-    }
-    setMaskedTaskId(taskId);
-    timerRef.current = window.setTimeout(() => {
-      setMaskedTaskId((current) => (current === taskId ? null : current));
-      timerRef.current = null;
-    }, CALENDAR_TASK_DROP_REVEAL_DELAY_MS);
-  }, []);
-
-  const isTaskMaskedForDrop = useCallback(
-    (taskId: string) => maskedTaskId === taskId,
-    [maskedTaskId],
-  );
-
-  return { markTaskJustDropped, isTaskMaskedForDrop };
+  return { markTaskJustDropped };
 }
 
 export function getCalendarTaskDragPreviewDuration(
@@ -411,15 +376,28 @@ export function bindCalendarTaskDrag(
   const startX = event.clientX;
   const startY = event.clientY;
   const grabOffsetY = startY - dragSurface.getBoundingClientRect().top;
+  const timeGrid = dragSurface.closest<HTMLElement>("[data-calendar-time-grid]");
+  const frozenGridMetrics: CalendarGridMetrics = {
+    hourStart: Number(
+      timeGrid?.getAttribute("data-hour-start") ?? String(hourStart),
+    ),
+    hourHeightPx: Number(
+      timeGrid?.getAttribute("data-hour-height") ?? String(hourHeightPx),
+    ),
+    gridTopOffsetPx: Number(
+      timeGrid?.getAttribute("data-grid-top-offset") ?? String(hourHeightPx),
+    ),
+  };
   let dragStarted = false;
 
   function resolveSlotFromDragPoint(clientX: number, clientY: number) {
     return resolveCalendarSlotFromPoint(
       clientX,
       clientY,
-      hourStart,
-      hourHeightPx,
+      frozenGridMetrics.hourStart,
+      frozenGridMetrics.hourHeightPx,
       clientY - grabOffsetY,
+      frozenGridMetrics,
     );
   }
 

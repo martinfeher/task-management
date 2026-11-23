@@ -9,7 +9,7 @@ import {
   resolveCalendarTaskPreviewTask,
 } from "./calendar-task-hover-preview";
 
-const PREVIEW_ESTIMATED_HEIGHT = 240;
+const PREVIEW_ESTIMATED_HEIGHT = 252;
 const PREVIEW_VIEWPORT_PADDING_PX = 8;
 const MODAL_NAVIGATION_PREVIEW_OFFSET_X_PX = 20;
 const SIDEBAR_TASK_PREVIEW_GAP_PX = 9;

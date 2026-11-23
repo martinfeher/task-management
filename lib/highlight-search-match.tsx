@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 export const SEARCH_MODAL_HIGHLIGHT_CLASS =
-  "rounded-[2px] bg-[#f5fcd0] dark:bg-zinc-700";
+  "rounded-[2px] bg-zinc-200 dark:bg-zinc-600";
 
 export const CALENDAR_SIDEBAR_SEARCH_HIGHLIGHT_CLASS =
   "rounded-[2px] bg-zinc-200 dark:bg-zinc-600";

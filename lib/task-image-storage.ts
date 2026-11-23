@@ -1,30 +1,19 @@
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "fs/promises";
 import path from "path";
 import { randomUUID } from "crypto";
+import {
+  TASK_IMAGE_EXT_TO_MIME,
+  TASK_IMAGE_FILE_EXTENSIONS,
+  TASK_IMAGE_FILENAME_PATTERN,
+  TASK_IMAGE_MIME_TO_EXT,
+  taskImageMimeFromFileName,
+} from "@/lib/task-image-formats";
 
 export const MAX_TASK_IMAGE_BYTES = 8 * 1024 * 1024;
 
 const UPLOAD_ROOT = path.join(process.cwd(), "uploads", "tasks");
 
-const MIME_TO_EXT: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/gif": "gif",
-  "image/webp": "webp",
-  "image/svg+xml": "svg",
-};
-
-const EXT_TO_MIME: Record<string, string> = {
-  jpg: "image/jpeg",
-  jpeg: "image/jpeg",
-  png: "image/png",
-  gif: "image/gif",
-  webp: "image/webp",
-  svg: "image/svg+xml",
-};
-
 const SAFE_TASK_ID = /^[a-z0-9]+$/i;
-const SAFE_FILENAME = /^[a-z0-9-]+\.(jpe?g|png|gif|webp|svg)$/i;
 
 function assertSafeTaskId(taskId: string) {
   if (!SAFE_TASK_ID.test(taskId)) {
@@ -33,13 +22,13 @@ function assertSafeTaskId(taskId: string) {
 }
 
 function assertSafeFilename(filename: string) {
-  if (!SAFE_FILENAME.test(filename)) {
+  if (!TASK_IMAGE_FILENAME_PATTERN.test(filename)) {
     throw new Error("Invalid filename");
   }
 }
 
 function getExtensionForMime(mimeType: string) {
-  const extension = MIME_TO_EXT[mimeType.toLowerCase()];
+  const extension = TASK_IMAGE_MIME_TO_EXT[mimeType.toLowerCase()];
   if (!extension) {
     throw new Error("Unsupported image type");
   }
@@ -62,7 +51,7 @@ export function getTaskImagePath(taskId: string, filename: string) {
 export function getMimeTypeForFilename(filename: string) {
   assertSafeFilename(filename);
   const extension = filename.split(".").pop()?.toLowerCase() ?? "";
-  return EXT_TO_MIME[extension] ?? "application/octet-stream";
+  return TASK_IMAGE_EXT_TO_MIME[extension] ?? "application/octet-stream";
 }
 
 async function ensureTaskImageDir(taskId: string) {
@@ -74,9 +63,18 @@ export async function saveTaskImage(
   taskId: string,
   buffer: Buffer,
   mimeType: string,
+  originalFileName?: string,
 ) {
-  if (!mimeType.startsWith("image/")) {
-    throw new Error("File must be an image");
+  let resolvedMime = mimeType.toLowerCase();
+  if (!TASK_IMAGE_MIME_TO_EXT[resolvedMime] && originalFileName) {
+    const fromName = taskImageMimeFromFileName(originalFileName);
+    if (fromName) {
+      resolvedMime = fromName;
+    }
+  }
+
+  if (!TASK_IMAGE_MIME_TO_EXT[resolvedMime]) {
+    throw new Error("Unsupported image type");
   }
 
   if (buffer.byteLength > MAX_TASK_IMAGE_BYTES) {
@@ -85,7 +83,7 @@ export async function saveTaskImage(
 
   await ensureTaskImageDir(taskId);
 
-  const extension = getExtensionForMime(mimeType);
+  const extension = getExtensionForMime(resolvedMime);
   const filename = `${randomUUID()}.${extension}`;
   const filePath = getTaskImagePath(taskId, filename);
 
@@ -102,7 +100,7 @@ export function extractReferencedImageFilenames(
 
   const filenames = new Set<string>();
   const pattern = new RegExp(
-    `/api/task-images/${taskId}/([a-z0-9-]+\\.(?:jpe?g|png|gif|webp|svg))`,
+    `/api/task-images/${taskId}/([a-z0-9-]+\\.(${TASK_IMAGE_FILE_EXTENSIONS}))`,
     "gi",
   );
 
@@ -159,7 +157,10 @@ export async function cleanupOrphanedTaskImages(
 
   await Promise.all(
     existingFiles
-      .filter((filename) => SAFE_FILENAME.test(filename) && !referenced.has(filename))
+      .filter(
+        (filename) =>
+          TASK_IMAGE_FILENAME_PATTERN.test(filename) && !referenced.has(filename),
+      )
       .map((filename) => rm(getTaskImagePath(taskId, filename), { force: true })),
   );
 }
@@ -185,7 +186,9 @@ async function listSafeTaskImageFiles(taskId: string) {
 
   try {
     const existingFiles = await readdir(path.join(UPLOAD_ROOT, taskId));
-    return existingFiles.filter((filename) => SAFE_FILENAME.test(filename));
+    return existingFiles.filter((filename) =>
+      TASK_IMAGE_FILENAME_PATTERN.test(filename),
+    );
   } catch {
     return [];
   }

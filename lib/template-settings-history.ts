@@ -23,6 +23,12 @@ import {
   type TaskListBackgroundSettings,
 } from "@/lib/task-list-background-types";
 import {
+  areTaskDetailSelectionSettingsEqual,
+  getDefaultTaskDetailSelectionSettings,
+  normalizeTaskDetailSelectionSettings,
+  type TaskDetailSelectionSettings,
+} from "@/lib/task-detail-selection-settings-types";
+import {
   areTooltipSettingsEqual,
   getDefaultTooltipSettings,
   normalizeTooltipSettings,
@@ -35,6 +41,7 @@ export type TemplateSettingsSnapshot = {
   taskList: TaskListBackgroundSettings;
   calendarTask: CalendarTaskBackgroundSettings;
   tooltip: TooltipSettings;
+  taskDetailSelection: TaskDetailSelectionSettings;
 };
 
 export function cloneTemplateSettingsSnapshot(
@@ -52,7 +59,8 @@ export function areTemplateSettingsSnapshotsEqual(
     areSidebarBackgroundSettingsEqual(a.sidebar, b.sidebar) &&
     areTaskListBackgroundSettingsEqual(a.taskList, b.taskList) &&
     areCalendarTaskBackgroundSettingsEqual(a.calendarTask, b.calendarTask) &&
-    areTooltipSettingsEqual(a.tooltip, b.tooltip)
+    areTooltipSettingsEqual(a.tooltip, b.tooltip) &&
+    areTaskDetailSelectionSettingsEqual(a.taskDetailSelection, b.taskDetailSelection)
   );
 }
 
@@ -63,6 +71,7 @@ export function getDefaultTemplateSettingsSnapshot(): TemplateSettingsSnapshot {
     taskList: getDefaultTaskListBackgroundSettings(),
     calendarTask: getDefaultCalendarTaskBackgroundSettings(),
     tooltip: getDefaultTooltipSettings(),
+    taskDetailSelection: getDefaultTaskDetailSelectionSettings(),
   };
 }
 
@@ -84,5 +93,8 @@ export function normalizeTemplateSettingsSnapshot(
       candidate.calendarTask ?? null,
     ),
     tooltip: normalizeTooltipSettings(candidate.tooltip ?? null),
+    taskDetailSelection: normalizeTaskDetailSelectionSettings(
+      candidate.taskDetailSelection ?? null,
+    ),
   };
 }

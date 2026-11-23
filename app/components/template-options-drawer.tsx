@@ -31,6 +31,11 @@ import {
   MIN_TOOLTIP_CORNER_RADIUS_PX,
   useTooltipSettings,
 } from "@/lib/tooltip-settings";
+import {
+  MAX_TASK_DETAIL_SELECTION_TEXT_BRIGHTNESS_COEFFICIENT,
+  MIN_TASK_DETAIL_SELECTION_TEXT_BRIGHTNESS_COEFFICIENT,
+  useTaskDetailSelectionSettings,
+} from "@/lib/task-detail-selection-settings";
 import { TemplateHexColorPicker } from "./template-hex-color-picker";
 import { TemplateStylesSection } from "./template-styles-section";
 import { TemplateDataBackupSection } from "./template-data-backup-section";
@@ -49,6 +54,7 @@ type TemplateSettingsControllers = {
   taskList: ReturnType<typeof useTaskListBackground>;
   calendarTask: ReturnType<typeof useCalendarTaskBackground>;
   tooltip: ReturnType<typeof useTooltipSettings>;
+  taskDetailSelection: ReturnType<typeof useTaskDetailSelectionSettings>;
 };
 
 function captureTemplateSettingsSnapshot(
@@ -60,6 +66,7 @@ function captureTemplateSettingsSnapshot(
     taskList: controllers.taskList.currentSettings,
     calendarTask: controllers.calendarTask.currentSettings,
     tooltip: controllers.tooltip.currentSettings,
+    taskDetailSelection: controllers.taskDetailSelection.currentSettings,
   };
 }
 
@@ -72,6 +79,7 @@ function applyTemplateSettingsSnapshot(
   controllers.taskList.replaceSettings(snapshot.taskList);
   controllers.calendarTask.replaceSettings(snapshot.calendarTask);
   controllers.tooltip.replaceSettings(snapshot.tooltip);
+  controllers.taskDetailSelection.replaceSettings(snapshot.taskDetailSelection);
 }
 
 function areTemplateSettingsLoading(controllers: TemplateSettingsControllers) {
@@ -80,7 +88,8 @@ function areTemplateSettingsLoading(controllers: TemplateSettingsControllers) {
     controllers.sidebar.isLoading ||
     controllers.taskList.isLoading ||
     controllers.calendarTask.isLoading ||
-    controllers.tooltip.isLoading
+    controllers.tooltip.isLoading ||
+    controllers.taskDetailSelection.isLoading
   );
 }
 
@@ -159,6 +168,69 @@ function TemplateCornerRadiusInput({
         className="w-[4.75rem] rounded-md border border-zinc-300 bg-white px-1.5 py-1 font-mono text-xs text-zinc-800 outline-none focus:border-zinc-400 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-500"
       />
       <span className="text-xs text-zinc-500 dark:text-zinc-400">px</span>
+    </div>
+  );
+}
+
+function TemplateSelectionBrightnessCoefficientInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  function commitDraft() {
+    const parsed = Number.parseFloat(draft);
+    if (!Number.isFinite(parsed)) {
+      setDraft(String(value));
+      return;
+    }
+
+    const clamped = Math.max(
+      MIN_TASK_DETAIL_SELECTION_TEXT_BRIGHTNESS_COEFFICIENT,
+      Math.min(MAX_TASK_DETAIL_SELECTION_TEXT_BRIGHTNESS_COEFFICIENT, parsed),
+    );
+    const rounded = Math.round(clamped * 100) / 100;
+    onChange(rounded);
+    setDraft(String(rounded));
+  }
+
+  function stopInteraction(event: React.SyntheticEvent) {
+    event.stopPropagation();
+  }
+
+  return (
+    <div
+      className="flex shrink-0 items-center gap-1.5"
+      onClick={stopInteraction}
+      onPointerDown={stopInteraction}
+    >
+      <input
+        type="number"
+        min={MIN_TASK_DETAIL_SELECTION_TEXT_BRIGHTNESS_COEFFICIENT}
+        max={MAX_TASK_DETAIL_SELECTION_TEXT_BRIGHTNESS_COEFFICIENT}
+        step={0.05}
+        inputMode="decimal"
+        aria-label={label}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commitDraft}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            commitDraft();
+          }
+        }}
+        className="w-[4.75rem] rounded-md border border-zinc-300 bg-white px-1.5 py-1 font-mono text-xs text-zinc-800 outline-none focus:border-zinc-400 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:focus:border-zinc-500"
+      />
     </div>
   );
 }
@@ -340,6 +412,7 @@ export function TemplateOptionsDrawer() {
   const taskList = useTaskListBackground();
   const calendarTask = useCalendarTaskBackground();
   const tooltip = useTooltipSettings();
+  const taskDetailSelection = useTaskDetailSelectionSettings();
   const panelTextColors = usePanelTextColors();
   const settingsControllers = {
     panelTextColors,
@@ -347,6 +420,7 @@ export function TemplateOptionsDrawer() {
     taskList,
     calendarTask,
     tooltip,
+    taskDetailSelection,
   };
   const historyRef = useRef<TemplateSettingsSnapshot[]>([]);
   const historyIndexRef = useRef(0);
@@ -358,24 +432,28 @@ export function TemplateOptionsDrawer() {
     taskList.isDirty ||
     calendarTask.isDirty ||
     tooltip.isDirty ||
+    taskDetailSelection.isDirty ||
     panelTextColors.isDirty;
   const isSaving =
     sidebar.isSaving ||
     taskList.isSaving ||
     calendarTask.isSaving ||
     tooltip.isSaving ||
+    taskDetailSelection.isSaving ||
     panelTextColors.isSaving;
   const saveError =
     sidebar.saveError ??
     taskList.saveError ??
     calendarTask.saveError ??
     tooltip.saveError ??
+    taskDetailSelection.saveError ??
     panelTextColors.saveError;
   const saveSuccess =
     sidebar.saveSuccess ||
     taskList.saveSuccess ||
     calendarTask.saveSuccess ||
     tooltip.saveSuccess ||
+    taskDetailSelection.saveSuccess ||
     panelTextColors.saveSuccess;
 
   const applySnapshot = useCallback(
@@ -522,6 +600,7 @@ export function TemplateOptionsDrawer() {
       taskList: taskList.currentSettings,
       calendarTask: calendarTask.currentSettings,
       tooltip: tooltip.currentSettings,
+      taskDetailSelection: taskDetailSelection.currentSettings,
     }),
     [
       panelTextColors.settings,
@@ -529,6 +608,7 @@ export function TemplateOptionsDrawer() {
       taskList.currentSettings,
       calendarTask.currentSettings,
       tooltip.currentSettings,
+      taskDetailSelection.currentSettings,
     ],
   );
 
@@ -540,6 +620,7 @@ export function TemplateOptionsDrawer() {
         taskList.saveSettings(snapshot.taskList),
         calendarTask.saveSettings(snapshot.calendarTask),
         tooltip.saveSettings(snapshot.tooltip),
+        taskDetailSelection.saveSettings(snapshot.taskDetailSelection),
       ]);
     },
     [
@@ -548,6 +629,7 @@ export function TemplateOptionsDrawer() {
       taskList.saveSettings,
       calendarTask.saveSettings,
       tooltip.saveSettings,
+      taskDetailSelection.saveSettings,
     ],
   );
 
@@ -619,6 +701,26 @@ export function TemplateOptionsDrawer() {
                         }
                       />
                     ))}
+                    {group.title === "Task detail" ? (
+                      <div className="flex items-start justify-between gap-2 py-2">
+                        <div>
+                          <span className="block text-sm font-medium text-zinc-800 dark:text-zinc-100">
+                            Selection brightness coefficient
+                          </span>
+                          <span className="mt-0.5 block max-w-[11rem] text-[10px] leading-snug text-zinc-500 dark:text-zinc-400">
+                            Brightens the selected-text background when the
+                            selection is lighter than black. 0 turns this off.
+                          </span>
+                        </div>
+                        <TemplateSelectionBrightnessCoefficientInput
+                          label="Selection highlight brightness coefficient"
+                          value={
+                            taskDetailSelection.textBrightnessCoefficient
+                          }
+                          onChange={taskDetailSelection.setTextBrightnessCoefficient}
+                        />
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               ))}

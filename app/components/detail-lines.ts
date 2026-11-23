@@ -1755,7 +1755,9 @@ export function removeLeadingEmptyBodyLineOnBackspace(
     return false;
   }
 
-  if (activeLine.querySelector(".detail-image-wrapper")) {
+  if (
+    activeLine.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
+  ) {
     return false;
   }
 
@@ -1810,7 +1812,9 @@ export function removeEmptyLineAboveOnBackspace(editor: HTMLElement): boolean {
   const activeLine = getActiveLineElement(editor);
   if (!activeLine || isTitleLine(editor, activeLine)) return false;
   if (isCodeLine(activeLine) || isListBlockLine(activeLine)) return false;
-  if (activeLine.querySelector(".detail-image-wrapper")) return false;
+  if (activeLine.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)) {
+    return false;
+  }
 
   const lines = getLineElements(editor);
   const lineIndex = lines.indexOf(activeLine);
@@ -1819,7 +1823,7 @@ export function removeEmptyLineAboveOnBackspace(editor: HTMLElement): boolean {
   const previousLine = lines[lineIndex - 1];
   if (
     !isEmptyEditableBodyLine(editor, previousLine) ||
-    previousLine.querySelector(".detail-image-wrapper")
+    previousLine.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
   ) {
     return false;
   }
@@ -2373,13 +2377,182 @@ function createImageAnnotateButton() {
   return button;
 }
 
+const GIF_PLAY_ICON =
+  '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>';
+
+const GIF_PAUSE_ICON =
+  '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zm8 0h4v14h-4z" /></svg>';
+
+function createImageGifPlayPauseButton() {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "detail-image-gif-toggle task-detail-image-control-surface";
+  button.setAttribute("aria-label", "Pause GIF");
+  button.setAttribute("aria-pressed", "false");
+  button.contentEditable = "false";
+  button.innerHTML = GIF_PAUSE_ICON;
+  appendDetailImageControlTooltip(button, "gif-toggle", "Pause GIF");
+  return button;
+}
+
+function createImageGifTitleLabel(title: string) {
+  const label = document.createElement("span");
+  label.className = "detail-image-gif-title";
+  label.textContent = title;
+  label.contentEditable = "false";
+  return label;
+}
+
+function getDetailImageDisplayName(image: HTMLImageElement) {
+  const storedName = image.getAttribute("data-detail-image-name")?.trim();
+  if (storedName) return storedName;
+
+  const alt = image.getAttribute("alt")?.trim();
+  if (alt && alt !== "Embedded image") return alt;
+
+  const src = image.currentSrc || image.getAttribute("src") || "";
+  if (!src) return "GIF";
+
+  try {
+    const url = new URL(src, window.location.origin);
+    const segment = url.pathname.split("/").pop() ?? "";
+    if (segment) return decodeURIComponent(segment);
+  } catch {
+  /* use fallback */
+  }
+
+  const withoutQuery = src.split(/[?#]/)[0];
+  const lastSlash = withoutQuery.lastIndexOf("/");
+  const name = lastSlash >= 0 ? withoutQuery.slice(lastSlash + 1) : withoutQuery;
+  return decodeURIComponent(name || "GIF");
+}
+
+function updateDetailGifPlayPauseButton(
+  button: HTMLButtonElement,
+  paused: boolean,
+) {
+  button.setAttribute("aria-label", paused ? "Play GIF" : "Pause GIF");
+  button.setAttribute("aria-pressed", paused ? "true" : "false");
+  const tooltip = button.querySelector('[role="tooltip"]');
+  button.innerHTML = paused ? GIF_PLAY_ICON : GIF_PAUSE_ICON;
+  if (tooltip) {
+    tooltip.textContent = paused ? "Play GIF" : "Pause GIF";
+    button.appendChild(tooltip);
+  }
+}
+
+export function setDetailGifPaused(image: HTMLImageElement, paused: boolean) {
+  const wrapper = image.closest(".detail-image-wrapper");
+  const button = wrapper?.querySelector(".detail-image-gif-toggle");
+  if (!(button instanceof HTMLButtonElement)) return;
+
+  if (!paused) {
+    const playSrc = image.dataset.gifPlaySrc;
+    if (playSrc) {
+      image.src = "";
+      image.src = playSrc;
+    }
+    delete image.dataset.gifPausedSrc;
+    wrapper?.removeAttribute("data-gif-paused");
+    updateDetailGifPlayPauseButton(button, false);
+    return;
+  }
+
+  const capturePauseFrame = () => {
+    if (!image.complete || image.naturalWidth === 0) {
+      image.addEventListener("load", capturePauseFrame, { once: true });
+      return;
+    }
+
+    const currentSrc = image.currentSrc || image.getAttribute("src") || "";
+    if (
+      !image.dataset.gifPlaySrc &&
+      currentSrc &&
+      !currentSrc.startsWith("data:")
+    ) {
+      image.dataset.gifPlaySrc = currentSrc;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    try {
+      ctx.drawImage(image, 0, 0);
+      image.dataset.detailAnimated = "true";
+      image.dataset.gifPausedSrc = canvas.toDataURL("image/png");
+      image.src = image.dataset.gifPausedSrc;
+      wrapper?.setAttribute("data-gif-paused", "true");
+      updateDetailGifPlayPauseButton(button, true);
+    } catch {
+    /* tainted canvas */
+    }
+  };
+
+  capturePauseFrame();
+}
+
+export function toggleDetailGifPlayback(image: HTMLImageElement) {
+  const wrapper = image.closest(".detail-image-wrapper");
+  const paused = wrapper?.getAttribute("data-gif-paused") === "true";
+  setDetailGifPaused(image, !paused);
+}
+
+function ensureAnimatedImageChrome(wrapper: HTMLElement, image: HTMLImageElement) {
+  const animated = isAnimatedDetailImage(image);
+
+  if (!animated) {
+    wrapper
+      .querySelectorAll(".detail-image-gif-toggle, .detail-image-gif-title")
+      .forEach((node) => node.remove());
+    wrapper.removeAttribute("data-gif-paused");
+    delete image.dataset.gifPlaySrc;
+    delete image.dataset.gifPausedSrc;
+    return;
+  }
+
+  let toggle = wrapper.querySelector(".detail-image-gif-toggle");
+  if (!(toggle instanceof HTMLButtonElement)) {
+    toggle = createImageGifPlayPauseButton();
+    wrapper.appendChild(toggle);
+  } else {
+    ensureDetailImageControlTooltip(
+      toggle,
+      "gif-toggle",
+      wrapper.getAttribute("data-gif-paused") === "true"
+        ? "Play GIF"
+        : "Pause GIF",
+    );
+    updateDetailGifPlayPauseButton(
+      toggle,
+      wrapper.getAttribute("data-gif-paused") === "true",
+    );
+  }
+
+  let title = wrapper.querySelector(".detail-image-gif-title");
+  const displayName = getDetailImageDisplayName(image);
+  if (!(title instanceof HTMLElement)) {
+    title = createImageGifTitleLabel(displayName);
+    wrapper.appendChild(title);
+  } else {
+    title.textContent = displayName;
+  }
+
+  if (!imageControlsPaintAboveResizeHandles(wrapper)) {
+    wrapper.appendChild(toggle);
+    wrapper.appendChild(title);
+  }
+}
+
 function imageControlsPaintAboveResizeHandles(wrapper: HTMLElement) {
   const handles = wrapper.querySelector(".detail-image-resize-handles");
   if (!handles) return true;
 
   return Array.from(
     wrapper.querySelectorAll(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate",
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-gif-toggle, .detail-image-gif-title",
     ),
   ).every(
     (control) =>
@@ -2438,6 +2611,8 @@ function wrapImageWithControls(image: HTMLImageElement) {
     imageControls.forEach((control) => wrapper.appendChild(control));
   }
 
+  ensureAnimatedImageChrome(wrapper, image);
+
   return wrapper;
 }
 
@@ -2466,13 +2641,22 @@ function isAnimatedDetailImageSrc(src: string) {
   return /\.gif(?:$|[?#])/i.test(src) || /image\/gif/i.test(src);
 }
 
+function isAnimatedDetailImage(image: HTMLImageElement) {
+  if (image.dataset.detailAnimated === "true") return true;
+
+  const playSrc = image.dataset.gifPlaySrc ?? "";
+  const src = image.currentSrc || image.getAttribute("src") || "";
+  return isAnimatedDetailImageSrc(playSrc) || isAnimatedDetailImageSrc(src);
+}
+
 export function configureDetailImageElement(image: HTMLImageElement) {
   image.loading = "eager";
   image.decoding = "async";
+  const playSrc = image.dataset.gifPlaySrc ?? "";
   const src = image.currentSrc || image.getAttribute("src") || "";
-  if (isAnimatedDetailImageSrc(src)) {
+  if (isAnimatedDetailImageSrc(src) || isAnimatedDetailImageSrc(playSrc)) {
     image.dataset.detailAnimated = "true";
-  } else {
+  } else if (!playSrc) {
     delete image.dataset.detailAnimated;
   }
 }
@@ -2481,12 +2665,21 @@ export function refreshAnimatedDetailImages(root: ParentNode) {
   root.querySelectorAll("img.detail-image").forEach((node) => {
     if (!(node instanceof HTMLImageElement)) return;
 
+    const wrapper = node.closest(".detail-image-wrapper");
+    if (wrapper?.getAttribute("data-gif-paused") === "true") return;
+
     configureDetailImageElement(node);
-    const src = node.getAttribute("src");
-    if (!src || !isAnimatedDetailImageSrc(src)) return;
+    if (!isAnimatedDetailImage(node)) return;
+
+    const attributeSrc = node.getAttribute("src") || "";
+    const playSrc = node.dataset.gifPlaySrc;
+    if (!isAnimatedDetailImageSrc(playSrc || attributeSrc)) return;
+
+    const reloadSrc = playSrc || attributeSrc;
+    if (!reloadSrc || reloadSrc.startsWith("data:")) return;
 
     node.src = "";
-    node.src = src;
+    node.src = reloadSrc;
   });
 }
 
@@ -2506,6 +2699,7 @@ function createImageWrapper(src: string) {
   wrapper.appendChild(createImageCropButton());
   wrapper.appendChild(createImageAnnotateButton());
   prepareBlockImageWrapper(wrapper);
+  ensureAnimatedImageChrome(wrapper, image);
 
   return wrapper;
 }
@@ -2560,23 +2754,19 @@ function getLineContentRightEdge(line: HTMLElement) {
   return rect.right - paddingRight;
 }
 
-/**
- * When the pointer is in the empty space to the right of a floated image, places
- * the caret so the user can type text that wraps beside the image.
- */
-export function tryPlaceCaretBesideImageAtPoint(
+function isPointerInFloatedImageBesideBand(
   editor: HTMLElement,
   clientX: number,
   clientY: number,
-): boolean {
+): { line: HTMLElement; wrapper: HTMLElement } | null {
   const line = getLineElementAtPoint(editor, clientY);
-  if (!line || getLineIndex(editor, line) <= 0) return false;
+  if (!line || getLineIndex(editor, line) <= 0) return null;
 
   const contentRight = getLineContentRightEdge(line);
   const floatedWrappers = getLineImageWrappers(line).filter(
     (wrapper) => wrapper.dataset.imageRow !== "true",
   );
-  if (floatedWrappers.length === 0) return false;
+  if (floatedWrappers.length === 0) return null;
 
   const lineRect = line.getBoundingClientRect();
 
@@ -2588,37 +2778,118 @@ export function tryPlaceCaretBesideImageAtPoint(
       clientY >= rect.top - 1 &&
       clientY <= Math.max(rect.bottom, lineRect.bottom) + 1;
 
-    if (!inBesideBand) continue;
+    if (inBesideBand) return { line, wrapper };
+  }
 
-    const selection = window.getSelection();
-    if (!selection) return false;
+  return null;
+}
 
-    const caretFromPoint =
-      typeof document.caretRangeFromPoint === "function"
-        ? document.caretRangeFromPoint(clientX, clientY)
-        : null;
+/**
+ * True when mousedown should start a native drag-selection in text beside a
+ * floated image (do not call `preventDefault` on the beside-caret handler).
+ */
+export function shouldAllowNativeTextSelectionBesideFloatedImage(
+  editor: HTMLElement,
+  clientX: number,
+  clientY: number,
+): boolean {
+  const hit = isPointerInFloatedImageBesideBand(editor, clientX, clientY);
+  if (!hit) return false;
 
-    if (
-      caretFromPoint &&
-      line.contains(caretFromPoint.startContainer) &&
-      !wrapper.contains(caretFromPoint.startContainer)
-    ) {
-      selection.removeAllRanges();
-      selection.addRange(caretFromPoint);
-    } else {
-      placeCaretAfterImageWrapper(wrapper);
-    }
+  const caretFromPoint =
+    typeof document.caretRangeFromPoint === "function"
+      ? document.caretRangeFromPoint(clientX, clientY)
+      : null;
+  if (!caretFromPoint || !hit.line.contains(caretFromPoint.startContainer)) {
+    return false;
+  }
 
+  if (
+    hit.wrapper.contains(caretFromPoint.startContainer) ||
+    (caretFromPoint.startContainer instanceof Element &&
+      caretFromPoint.startContainer.closest(".detail-image-wrapper"))
+  ) {
+    return false;
+  }
+
+  if (caretFromPoint.startContainer.nodeType === Node.TEXT_NODE) {
     return true;
   }
 
-  return false;
+  const lineClone = hit.line.cloneNode(true) as HTMLElement;
+  lineClone.querySelectorAll(".detail-image-wrapper").forEach((node) => {
+    node.remove();
+  });
+  const lineText = (lineClone.textContent ?? "")
+    .replace(/\u200B|\u00a0/g, " ")
+    .trim();
+  if (lineText.length === 0) return false;
+
+  const container =
+    caretFromPoint.startContainer instanceof Element
+      ? caretFromPoint.startContainer
+      : caretFromPoint.startContainer.parentElement;
+  if (!container || hit.wrapper.contains(container)) return false;
+  if (container.tagName === "BR") return false;
+
+  return hit.line.contains(container);
 }
+
+/**
+ * When the pointer is in the empty space to the right of a floated image, places
+ * the caret so the user can type text that wraps beside the image.
+ */
+export function tryPlaceCaretBesideImageAtPoint(
+  editor: HTMLElement,
+  clientX: number,
+  clientY: number,
+): boolean {
+  const hit = isPointerInFloatedImageBesideBand(editor, clientX, clientY);
+  if (!hit) return false;
+
+  const selection = window.getSelection();
+  if (!selection) return false;
+
+  const caretFromPoint =
+    typeof document.caretRangeFromPoint === "function"
+      ? document.caretRangeFromPoint(clientX, clientY)
+      : null;
+
+  if (
+    caretFromPoint &&
+    hit.line.contains(caretFromPoint.startContainer) &&
+    !hit.wrapper.contains(caretFromPoint.startContainer)
+  ) {
+    selection.removeAllRanges();
+    selection.addRange(caretFromPoint);
+  } else {
+    placeCaretAfterImageWrapper(hit.wrapper);
+  }
+
+  return true;
+}
+
+const DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS = "detail-file-attachment-wrapper";
+const DETAIL_DELETABLE_ATTACHMENT_SELECTOR =
+  ".detail-image-wrapper, .detail-file-attachment-wrapper";
 
 function isDetailImageWrapper(node: Node | null): node is HTMLElement {
   return (
     node instanceof HTMLElement && node.classList.contains("detail-image-wrapper")
   );
+}
+
+function isDetailFileAttachmentWrapper(node: Node | null): node is HTMLElement {
+  return (
+    node instanceof HTMLElement &&
+    node.classList.contains(DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS)
+  );
+}
+
+function isDetailDeletableAttachmentWrapper(
+  node: Node | null,
+): node is HTMLElement {
+  return isDetailImageWrapper(node) || isDetailFileAttachmentWrapper(node);
 }
 
 function detailImageWrapperInSubtree(node: Node): HTMLElement | null {
@@ -2634,6 +2905,21 @@ function detailImageWrapperInSubtree(node: Node): HTMLElement | null {
   return null;
 }
 
+function detailDeletableAttachmentWrapperInSubtree(
+  node: Node,
+): HTMLElement | null {
+  if (isDetailDeletableAttachmentWrapper(node)) {
+    return node;
+  }
+  if (node instanceof HTMLElement) {
+    const wrappers = node.querySelectorAll(DETAIL_DELETABLE_ATTACHMENT_SELECTOR);
+    if (wrappers.length > 0) {
+      return wrappers[wrappers.length - 1] as HTMLElement;
+    }
+  }
+  return null;
+}
+
 /** Nearest image wrapper in the editable content immediately before the caret. */
 function getDetailImageWrapperBeforeCaretPosition(
   startContainer: Node,
@@ -2641,7 +2927,7 @@ function getDetailImageWrapperBeforeCaretPosition(
 ): HTMLElement | null {
   if (startContainer.nodeType === Node.ELEMENT_NODE && startOffset > 0) {
     const before = startContainer.childNodes[startOffset - 1];
-    const hit = detailImageWrapperInSubtree(before);
+    const hit = detailDeletableAttachmentWrapperInSubtree(before);
     if (hit) return hit;
   }
 
@@ -2651,7 +2937,7 @@ function getDetailImageWrapperBeforeCaretPosition(
   while (node) {
     const previous = node.previousSibling;
     if (previous) {
-      const hit = detailImageWrapperInSubtree(previous);
+      const hit = detailDeletableAttachmentWrapperInSubtree(previous);
       if (hit) return hit;
     }
 
@@ -2756,7 +3042,7 @@ export function getImageWrapperAfterCollapsedCaret(
 
   if (startContainer.nodeType === Node.ELEMENT_NODE) {
     const after = startContainer.childNodes[startOffset];
-    if (isDetailImageWrapper(after)) {
+    if (isDetailDeletableAttachmentWrapper(after)) {
       return after;
     }
   }
@@ -2785,7 +3071,10 @@ function rangeContentIsWhitespaceAndImagesOnly(fragment: DocumentFragment) {
       ?.replace(/\u00a0/g, " ")
       .replace(/[\u200B\uFEFF]/g, "")
       .replace(/\s/g, "") ?? "";
-  return text === "" && fragment.querySelector(".detail-image-wrapper") !== null;
+  return (
+    text === "" &&
+    fragment.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR) !== null
+  );
 }
 
 function getImageWrapperBeforeCaretInLine(
@@ -2807,7 +3096,7 @@ function getImageWrapperBeforeCaretInLine(
     return null;
   }
 
-  const wrappers = getLineImageWrappers(line).filter((wrapper) =>
+  const wrappers = getLineDeletableAttachmentWrappers(line).filter((wrapper) =>
     beforeCaret.intersectsNode(wrapper),
   );
   return wrappers.length > 0 ? wrappers[wrappers.length - 1]! : null;
@@ -2832,7 +3121,7 @@ function getImageWrapperAfterCaretInLine(
     return null;
   }
 
-  const wrappers = getLineImageWrappers(line).filter((wrapper) =>
+  const wrappers = getLineDeletableAttachmentWrappers(line).filter((wrapper) =>
     afterCaret.intersectsNode(wrapper),
   );
   return wrappers.length > 0 ? wrappers[0]! : null;
@@ -2874,7 +3163,7 @@ export function getImageOnlySelectionWrappers(
   if (!editor.contains(range.commonAncestorContainer)) return [];
 
   const wrappers = Array.from(
-    editor.querySelectorAll(".detail-image-wrapper"),
+    editor.querySelectorAll(DETAIL_DELETABLE_ATTACHMENT_SELECTOR),
   ).filter(
     (node): node is HTMLElement =>
       node instanceof HTMLElement && range.intersectsNode(node),
@@ -2892,12 +3181,18 @@ export function getImageOnlySelectionWrappers(
 
   for (const node of Array.from(fragment.querySelectorAll("*"))) {
     if (!(node instanceof HTMLElement)) continue;
-    if (node.closest(".detail-image-wrapper")) continue;
+    if (node.closest(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)) continue;
     if (node.tagName === "BR") continue;
     return [];
   }
 
   return wrappers;
+}
+
+function getLineDeletableAttachmentWrappers(line: HTMLElement) {
+  return Array.from(
+    line.querySelectorAll(DETAIL_DELETABLE_ATTACHMENT_SELECTOR),
+  ).filter((element): element is HTMLElement => element instanceof HTMLElement);
 }
 
 function insertImageWrapperIntoLine(
@@ -3253,11 +3548,113 @@ function startClipboardRevealAnimation(wrapper: HTMLElement) {
   window.setTimeout(cleanup, 650);
 }
 
+function createPdfAttachmentWrapper(url: string, displayName: string) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "detail-file-attachment-wrapper";
+  wrapper.setAttribute("contenteditable", "false");
+
+  const link = document.createElement("a");
+  link.className = "detail-file-attachment";
+  link.href = url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.setAttribute("data-detail-file", "pdf");
+  link.setAttribute("data-detail-file-name", displayName);
+
+  const icon = document.createElement("span");
+  icon.className = "detail-file-attachment-icon";
+  icon.setAttribute("aria-hidden", "true");
+  icon.textContent = "PDF";
+
+  const name = document.createElement("span");
+  name.className = "detail-file-attachment-name";
+  name.textContent = displayName;
+
+  link.append(icon, name);
+  wrapper.appendChild(link);
+
+  return wrapper;
+}
+
+function insertFileAttachmentIntoLine(
+  editor: HTMLElement,
+  line: HTMLElement,
+  wrapper: HTMLElement,
+) {
+  const selection = window.getSelection();
+  const range =
+    selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+
+  if (range && line.contains(range.startContainer)) {
+    range.deleteContents();
+    range.insertNode(wrapper);
+  } else {
+    line.appendChild(wrapper);
+  }
+
+  if (!wrapper.nextSibling) {
+    wrapper.after(document.createElement("br"));
+  }
+
+  const selectionAfter = window.getSelection();
+  if (!selectionAfter) return;
+
+  const caretRange = document.createRange();
+  caretRange.setStartAfter(wrapper);
+  caretRange.collapse(true);
+  selectionAfter.removeAllRanges();
+  selectionAfter.addRange(caretRange);
+  editor.focus();
+}
+
+export async function insertPdfAttachmentsIntoEditor(
+  editor: HTMLElement,
+  attachments: Array<{ url: string; displayName: string }>,
+  referenceLine?: HTMLElement | null,
+) {
+  if (attachments.length === 0) return;
+
+  ensureBlockLines(editor);
+  ensureTitleLine(editor);
+
+  const lines = getLineElements(editor);
+  let targetLine =
+    referenceLine && lines.includes(referenceLine)
+      ? referenceLine
+      : getActiveLineElement(editor);
+
+  if (!targetLine || getLineIndex(editor, targetLine) === 0) {
+    targetLine = lines[1] ?? createLineElement("<br>", "text");
+    if (!lines.includes(targetLine)) {
+      const titleLine = lines[0];
+      if (titleLine) {
+        titleLine.after(targetLine);
+      } else {
+        editor.appendChild(targetLine);
+      }
+    }
+  }
+
+  for (const attachment of attachments) {
+    const wrapper = createPdfAttachmentWrapper(
+      attachment.url,
+      attachment.displayName,
+    );
+    insertFileAttachmentIntoLine(editor, targetLine, wrapper);
+
+    const nextLine = createLineElement("<br>", "text");
+    targetLine.after(nextLine);
+    targetLine = nextLine;
+  }
+
+  syncLineEmptyState(editor);
+}
+
 export async function insertImagesIntoEditor(
   editor: HTMLElement,
   imageSources: string[],
   referenceLine?: HTMLElement | null,
-  options?: { fromClipboard?: boolean },
+  options?: { fromClipboard?: boolean; displayNames?: string[] },
 ) {
   if (imageSources.length === 0) return;
 
@@ -3282,10 +3679,19 @@ export async function insertImagesIntoEditor(
     }
   }
 
-  for (const source of imageSources) {
+  for (let index = 0; index < imageSources.length; index += 1) {
+    const source = imageSources[index];
     const wrapper = createImageWrapper(source);
     const image = wrapper.querySelector("img.detail-image");
     if (image instanceof HTMLImageElement) {
+      const displayName = options?.displayNames?.[index]?.trim();
+      if (displayName) {
+        image.setAttribute("data-detail-image-name", displayName);
+        if (isAnimatedDetailImageSrc(source)) {
+          image.alt = displayName;
+        }
+        ensureAnimatedImageChrome(wrapper, image);
+      }
       await waitForInitialImageDisplaySize(image);
     }
 

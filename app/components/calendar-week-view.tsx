@@ -330,8 +330,7 @@ export function CalendarWeekView({
   const [resizePreview, setResizePreview] =
     useState<CalendarTaskResizePreview | null>(null);
   const [resizingTaskId, setResizingTaskId] = useState<string | null>(null);
-  const { markTaskJustDropped, isTaskMaskedForDrop } =
-    useCalendarTaskDropRevealMask();
+  const { markTaskJustDropped } = useCalendarTaskDropRevealMask();
   const dragStateRef = useRef<CalendarTaskDragState | null>(null);
   const resizingTaskIdRef = useRef<string | null>(null);
   const suppressTaskClickRef = useRef(false);
@@ -343,6 +342,7 @@ export function CalendarWeekView({
     timeScrollRef,
     hourColumnRef,
     isTimedGridReady,
+    draggingTaskPreview !== null || dropTargetSlot !== null,
   );
   const timedGridScrollView = visibleWeekCount > 1 ? "weeks" : "week";
   useCalendarTimedGridScrollSession(
@@ -934,9 +934,6 @@ export function CalendarWeekView({
                                             isCalendarTaskPast(day, now, task),
                                         },
                                       ),
-                                      opacity: isTaskMaskedForDrop(task.id)
-                                        ? 0
-                                        : undefined,
                                     }}
                                   >
                                     <CalendarTaskTitle
@@ -1225,7 +1222,6 @@ export function CalendarWeekView({
                           onToggleTask={onToggleTask}
                           isCompleting={completingTaskIds?.has(task.id)}
                           isCheckAnimating={checkAnimatingTaskIds?.has(task.id)}
-                          isMaskedForDrop={isTaskMaskedForDrop(task.id)}
                           isPast={
                             now !== null &&
                             isCalendarTaskPast(day, now, {

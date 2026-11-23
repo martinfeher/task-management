@@ -113,6 +113,10 @@ import {
   readTaskListPanelWidthFromStorage,
   saveTaskListPanelWidth,
 } from "@/lib/task-list-panel-width-settings";
+import {
+  useAppNavigationHistory,
+  type AppNavigationSnapshot,
+} from "@/lib/app-navigation-history";
 import { Sidebar } from "./sidebar";
 import { CalendarPanel, CalendarViewsPanel } from "./calendar-panel";
 import {
@@ -1046,6 +1050,7 @@ export function TodoApp({
   const taskListWidthRef = useRef(taskListWidth);
   const pendingPathRef = useRef<string | null>(null);
   const currentRouteRef = useRef<TodoRoute>(bootRoute);
+  const isApplyingAppNavigationRef = useRef(false);
   taskListWidthRef.current = taskListWidth;
 
   const selectTaskImmediate = useCallback(
@@ -2697,6 +2702,7 @@ export function TodoApp({
   );
 
   useEffect(() => {
+    if (isApplyingAppNavigationRef.current) return;
     setKanbanModalTaskId(null);
   }, [activeView, selectedListId, showKanbanListView]);
 
@@ -4630,6 +4636,96 @@ export function TodoApp({
     [addSubtask],
   );
 
+  const getAppNavigationSnapshot = useCallback((): AppNavigationSnapshot => {
+    return {
+      activeView,
+      selectedListId,
+      selectedTaskId,
+      selectedLabelId,
+      isListCalendarOpen,
+      isListCalendarPreview,
+      listCalendarShowingDetails,
+      listCalendarView,
+      listCalendarMultiDayCount,
+      listCalendarMultiWeekCount,
+      calendarView,
+      calendarMultiDayCount,
+      calendarMultiWeekCount,
+      kanbanModalTaskId,
+      taskDetailsFullscreen,
+    };
+  }, [
+    activeView,
+    calendarMultiDayCount,
+    calendarMultiWeekCount,
+    calendarView,
+    isListCalendarOpen,
+    isListCalendarPreview,
+    kanbanModalTaskId,
+    listCalendarMultiDayCount,
+    listCalendarMultiWeekCount,
+    listCalendarShowingDetails,
+    listCalendarView,
+    selectedLabelId,
+    selectedListId,
+    selectedTaskId,
+    taskDetailsFullscreen,
+  ]);
+
+  const applyAppNavigationSnapshot = useCallback(
+    (snapshot: AppNavigationSnapshot) => {
+      isApplyingAppNavigationRef.current = true;
+
+      setActiveView(snapshot.activeView);
+      setSelectedListId(snapshot.selectedListId);
+      setSelectedLabelId(snapshot.selectedLabelId);
+      setSelectedTaskId(snapshot.selectedTaskId);
+      setIsListCalendarOpen(snapshot.isListCalendarOpen);
+      setIsListCalendarPreview(snapshot.isListCalendarPreview);
+      setListCalendarShowingDetails(snapshot.listCalendarShowingDetails);
+      setListCalendarView(snapshot.listCalendarView);
+      setListCalendarMultiDayCount(snapshot.listCalendarMultiDayCount);
+      setListCalendarMultiWeekCount(snapshot.listCalendarMultiWeekCount);
+      setCalendarView(snapshot.calendarView);
+      setCalendarMultiDayCount(snapshot.calendarMultiDayCount);
+      setCalendarMultiWeekCount(snapshot.calendarMultiWeekCount);
+      setKanbanModalTaskId(snapshot.kanbanModalTaskId);
+      setTaskDetailsFullscreen(snapshot.taskDetailsFullscreen);
+
+      if (snapshot.activeView === "calendar") {
+        setCalendarPanelView(snapshot.calendarView);
+      }
+      if (snapshot.isListCalendarOpen || snapshot.isListCalendarPreview) {
+        setListCalendarPanelView(snapshot.listCalendarView);
+      }
+
+      const route = getRouteFromAppState({
+        activeView: snapshot.activeView,
+        selectedListId: snapshot.selectedListId,
+        selectedTaskId: snapshot.selectedTaskId,
+        selectedLabelId: snapshot.selectedLabelId,
+        isListCalendarOpen: snapshot.isListCalendarOpen,
+        listCalendarView: snapshot.listCalendarView,
+        listCalendarMultiDayCount: snapshot.listCalendarMultiDayCount,
+        listCalendarMultiWeekCount: snapshot.listCalendarMultiWeekCount,
+        calendarView: snapshot.calendarView,
+        calendarMultiDayCount: snapshot.calendarMultiDayCount,
+        calendarMultiWeekCount: snapshot.calendarMultiWeekCount,
+      });
+      const path = buildTodoPath(route);
+      pendingPathRef.current = path;
+      currentRouteRef.current = route;
+      window.history.replaceState(null, "", path);
+    },
+    [],
+  );
+
+  const appNavigation = useAppNavigationHistory({
+    getCurrentSnapshot: getAppNavigationSnapshot,
+    applySnapshot: applyAppNavigationSnapshot,
+    isApplyingRef: isApplyingAppNavigationRef,
+  });
+
   const calendarPanelSharedProps = {
     tasks: calendarTasks,
     searchTasks,
@@ -4741,6 +4837,10 @@ export function TodoApp({
           drawerOpen={sidebarDrawerOpen}
           onDrawerClose={() => setSidebarDrawerOpen(false)}
           taskDropHighlightListId={sidebarListDropTarget?.listId ?? null}
+          canNavigateBack={appNavigation.canGoBack}
+          canNavigateForward={appNavigation.canGoForward}
+          onNavigateBack={appNavigation.goBack}
+          onNavigateForward={appNavigation.goForward}
         />
         ) : (
           <div
@@ -4808,6 +4908,10 @@ export function TodoApp({
               drawerOpen={sidebarDrawerOpen}
               onDrawerClose={() => setSidebarDrawerOpen(false)}
               taskDropHighlightListId={sidebarListDropTarget?.listId ?? null}
+              canNavigateBack={appNavigation.canGoBack}
+              canNavigateForward={appNavigation.canGoForward}
+              onNavigateBack={appNavigation.goBack}
+              onNavigateForward={appNavigation.goForward}
             />
           </div>
         )}

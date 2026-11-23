@@ -2202,7 +2202,7 @@ export function TaskDatePicker({
           <button
             type="button"
             onClick={handleClearDateAndTime}
-            className="rounded-lg px-3 py-1.5 text-sm text-zinc-500 transition-colors hover:bg-white/80 cursor-pointer"
+            className="rounded-lg px-3 py-1.5 text-sm text-zinc-600 transition-colors hover:bg-white/80 cursor-pointer"
           >
             Clear
           </button>

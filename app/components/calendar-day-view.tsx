@@ -225,8 +225,7 @@ export function CalendarDayView({
   const [resizePreview, setResizePreview] =
     useState<CalendarTaskResizePreview | null>(null);
   const [resizingTaskId, setResizingTaskId] = useState<string | null>(null);
-  const { markTaskJustDropped, isTaskMaskedForDrop } =
-    useCalendarTaskDropRevealMask();
+  const { markTaskJustDropped } = useCalendarTaskDropRevealMask();
   const dragStateRef = useRef<CalendarTaskDragState | null>(null);
   const resizingTaskIdRef = useRef<string | null>(null);
   const suppressTaskClickRef = useRef(false);
@@ -760,7 +759,6 @@ export function CalendarDayView({
                           isCalendarTaskPast(selectedDay, now, task),
                       },
                     ),
-                    opacity: isTaskMaskedForDrop(task.id) ? 0 : undefined,
                   }}
                 >
                   <CalendarTaskTitle
@@ -969,7 +967,6 @@ export function CalendarDayView({
                       onToggleTask={onToggleTask}
                       isCompleting={completingTaskIds?.has(task.id)}
                       isCheckAnimating={checkAnimatingTaskIds?.has(task.id)}
-                      isMaskedForDrop={isTaskMaskedForDrop(task.id)}
                       isPast={
                         now !== null &&
                         isCalendarTaskPast(selectedDay, now, {

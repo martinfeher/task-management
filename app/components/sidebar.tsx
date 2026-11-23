@@ -66,6 +66,7 @@ import { RenameListModal } from "./rename-list-modal";
 import { FiSettings } from "react-icons/fi";
 import { getListColor } from "@/lib/list-colors";
 import { SidebarAccountMenu } from "./sidebar-account-menu";
+import { SidebarNavigationArrows } from "./sidebar-navigation-arrows";
 import { LabelContextMenu, clampLabelContextMenuPosition } from "./label-context-menu";
 import {
   ListContextMenu,
@@ -252,6 +253,10 @@ type SidebarProps = {
   drawerOpen?: boolean;
   onDrawerClose?: () => void;
   taskDropHighlightListId?: string | null;
+  canNavigateBack?: boolean;
+  canNavigateForward?: boolean;
+  onNavigateBack?: () => void;
+  onNavigateForward?: () => void;
 };
 
 const LIST_DRAG_THRESHOLD_PX = 5;
@@ -370,6 +375,10 @@ export function Sidebar({
   drawerOpen = false,
   onDrawerClose,
   taskDropHighlightListId = null,
+  canNavigateBack = false,
+  canNavigateForward = false,
+  onNavigateBack,
+  onNavigateForward,
 }: SidebarProps) {
   const { presentation: sidebarBackground } = useSidebarBackground();
   const { importantEnabled } = useImportantEnabled();
@@ -2082,6 +2091,7 @@ export function Sidebar({
                 <div key={folder.id} className="flex flex-col">
                   <div
                     data-folder-id={folder.id}
+                    data-folder-chevron-open={showChevronOpen ? "true" : "false"}
                     data-sidebar-reorder-row="folder"
                     data-sidebar-reorder-id={folder.id}
                     onPointerDown={(event) => {
@@ -2115,7 +2125,7 @@ export function Sidebar({
                         onSidebarHoverEnd?.();
                       }
                     }}
-                    className={`group/folder relative ml-[11px] mb-1 flex h-[34px] cursor-pointer items-center rounded-md pr-3 pl-1.5 transition-[background-color] duration-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60 ${
+                    className={`sidebar-folder-row relative ml-[11px] mb-1 flex h-[34px] cursor-pointer items-center rounded-md pr-3 pl-1.5 transition-[background-color] duration-200 hover:bg-zinc-200/60 dark:hover:bg-zinc-800/60 ${
                       isListDragOver
                         ? "bg-zinc-200/70 ring-2 ring-inset ring-blue-400 dark:bg-zinc-800/70 dark:ring-blue-500"
                         : isFolderHovered
@@ -2136,17 +2146,9 @@ export function Sidebar({
                       </span>
                       <span className="relative ml-1 mt-[1px] mb-[1px] shrink-0">
                         <BiChevronDown
-                          className={`size-4 text-[#c7c7ce] group-hover/folder:text-[#a3a3aa] transition-transform duration-200 ${
-                            showChevronOpen ? "" : "-rotate-90"
-                          }`}
+                          className="sidebar-folder-chevron size-4 text-[#c7c7ce]"
                           aria-hidden="true"
                         />
-                        <span
-                          role="tooltip"
-                          className="add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+8px)] z-[200] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium"
-                        >
-                          {isExpanded ? "Fold" : "Unfold"}
-                        </span>
                       </span>
                     </div>
                     <div className={SIDEBAR_ROW_MENU_WRAPPER_CLASS}>
@@ -2426,6 +2428,14 @@ export function Sidebar({
 
         <div className="relative shrink-0 border-t border-zinc-200 dark:border-zinc-800">
           <div className="flex flex-col gap-2 px-2 pb-1.5 pt-1.5">
+            {onNavigateBack && onNavigateForward ? (
+              <SidebarNavigationArrows
+                canGoBack={canNavigateBack}
+                canGoForward={canNavigateForward}
+                onBack={onNavigateBack}
+                onForward={onNavigateForward}
+              />
+            ) : null}
             {session?.user ? (
               <SidebarAccountMenu
                 user={session.user}

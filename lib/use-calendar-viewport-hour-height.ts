@@ -54,10 +54,14 @@ export function useCalendarViewportHourHeight(
   scrollRef: RefObject<HTMLElement | null>,
   hourColumnRef: RefObject<HTMLElement | null>,
   ready = true,
+  /** When true, keep the current hour height (e.g. while dragging a task). */
+  lock = false,
 ) {
   const [hourHeightPx, setHourHeightPx] = useState(CALENDAR_FALLBACK_HOUR_HEIGHT_PX);
   const hourHeightRef = useRef(hourHeightPx);
   hourHeightRef.current = hourHeightPx;
+  const lockRef = useRef(lock);
+  lockRef.current = lock;
 
   useLayoutEffect(() => {
     if (!ready) return;
@@ -71,6 +75,10 @@ export function useCalendarViewportHourHeight(
     );
 
     const measure = () => {
+      // Resizing the grid mid-drag remaps pointer Y to a different time and
+      // makes the drop preview jump (often upward).
+      if (lockRef.current) return;
+
       if (!mediaQuery.matches) {
         setHourHeightPx(CALENDAR_FALLBACK_HOUR_HEIGHT_PX);
         return;
@@ -129,7 +137,7 @@ export function useCalendarViewportHourHeight(
       observer.disconnect();
       mediaQuery.removeEventListener("change", handleMediaQueryChange);
     };
-  }, [hourColumnRef, ready, scrollRef]);
+  }, [hourColumnRef, lock, ready, scrollRef]);
 
   return hourHeightPx;
 }

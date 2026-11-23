@@ -1,6 +1,5 @@
 import {
   CALENDAR_TASK_FONT_CLASS,
-  CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS,
   CALENDAR_TASK_TITLE_TEXT_CLASS,
 } from "@/lib/calendar-layout";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
@@ -76,7 +75,7 @@ export function getCalendarTimedTaskBlockHeight(
 }
 
 export const CALENDAR_NEW_TASK_PREVIEW_CLASS =
-  `pointer-events-none absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 flex items-center overflow-hidden rounded border border-[#f3f3f6] bg-[#f3f3f6] px-1.5 text-left leading-none ${CALENDAR_TASK_TITLE_TEXT_CLASS} ${CALENDAR_TASK_FONT_CLASS}`;
+  `calendar-new-task-hover-preview pointer-events-none absolute z-10 flex items-center overflow-hidden rounded-[9px] border border-[#f4f4f7]/60 bg-[#f4f4f7]/60 px-1.5 text-left leading-none ${CALENDAR_TASK_TITLE_TEXT_CLASS} ${CALENDAR_TASK_FONT_CLASS}`;
 
 export const CALENDAR_NEW_TASK_MARKER_LINE_CLASS = "relative h-px bg-[#aaaaaa]";
 
@@ -332,12 +331,20 @@ export function isCalendarSlotWithinTimedGrid(
   return top >= offset && top <= offset + hourCount * hourHeightPx;
 }
 
+export type CalendarGridMetrics = {
+  hourStart: number;
+  hourHeightPx: number;
+  gridTopOffsetPx: number;
+};
+
 export function resolveCalendarSlotFromPoint(
   clientX: number,
   clientY: number,
   hourStart = CALENDAR_HOUR_START,
   hourHeightPx = 52,
   timeAnchorClientY: number = clientY,
+  /** When set, ignore live DOM grid metrics (keeps drag previews stable). */
+  frozenGridMetrics?: CalendarGridMetrics | null,
 ): CalendarDropSlot | null {
   const element = document.elementFromPoint(clientX, clientY);
   if (!(element instanceof Element)) return null;
@@ -352,15 +359,18 @@ export function resolveCalendarSlotFromPoint(
     return { dateKey, dueTimeMinutes: null };
   }
 
-  const resolvedHourStart = Number(
-    dayCell.getAttribute("data-hour-start") ?? String(hourStart),
-  );
-  const resolvedHourHeightPx = Number(
-    dayCell.getAttribute("data-hour-height") ?? String(hourHeightPx),
-  );
-  const gridTopOffsetPx = Number(
-    dayCell.getAttribute("data-grid-top-offset") ?? String(resolvedHourHeightPx),
-  );
+  const resolvedHourStart =
+    frozenGridMetrics?.hourStart ??
+    Number(dayCell.getAttribute("data-hour-start") ?? String(hourStart));
+  const resolvedHourHeightPx =
+    frozenGridMetrics?.hourHeightPx ??
+    Number(dayCell.getAttribute("data-hour-height") ?? String(hourHeightPx));
+  const gridTopOffsetPx =
+    frozenGridMetrics?.gridTopOffsetPx ??
+    Number(
+      dayCell.getAttribute("data-grid-top-offset") ??
+        String(resolvedHourHeightPx),
+    );
 
   const rect = dayCell.getBoundingClientRect();
   const y = timeAnchorClientY - rect.top;

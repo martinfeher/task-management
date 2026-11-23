@@ -35,7 +35,12 @@ export async function POST(request: Request, context: RouteContext) {
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
-    const url = await saveTaskImage(taskId, buffer, file.type || "image/jpeg");
+    const url = await saveTaskImage(
+      taskId,
+      buffer,
+      file.type || "image/jpeg",
+      file.name,
+    );
     return jsonWithCors({ url });
   } catch (error) {
     const message =

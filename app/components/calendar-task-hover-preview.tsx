@@ -44,9 +44,9 @@ import {
 } from "./calendar-timed-task-block";
 import { CalendarTaskImageThumbs } from "./calendar-task-image-thumbs";
 
-export const CALENDAR_TASK_HOVER_PREVIEW_WIDTH_PX = 280;
+export const CALENDAR_TASK_HOVER_PREVIEW_WIDTH_PX = 300;
 const PREVIEW_WIDTH = CALENDAR_TASK_HOVER_PREVIEW_WIDTH_PX;
-const PREVIEW_ESTIMATED_HEIGHT = 240;
+const PREVIEW_ESTIMATED_HEIGHT = 252;
 const PREVIEW_TITLE_CLASS =
   "line-clamp-2 text-[15px] font-semibold leading-5 text-[#3C3C3E]";
 const PREVIEW_TIME_CLASS =
@@ -296,7 +296,7 @@ export function CalendarTaskHoverPreviewCard({ task }: { task: TaskListItem }) {
   const showListAndImagesRow = Boolean(task.listName) || hasImages;
 
   return (
-    <div className="flex flex-col gap-2.5 px-[15px] py-[10px]">
+    <div className="flex flex-col gap-2.5 px-[15px] py-[16px]">
       <div className="flex flex-col gap-1">
         <div className="flex min-w-0 items-start gap-2">
           <div className="flex min-w-0 flex-1 items-start gap-0.5">
