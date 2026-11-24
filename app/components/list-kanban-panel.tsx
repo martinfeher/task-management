@@ -505,9 +505,12 @@ export function ListKanbanPanel({
   }
 
   function openLabelMenuFromContextMenu() {
-    setTaskContextMenu((current) =>
-      current ? { ...current, view: "label" } : current,
-    );
+    if (!taskContextMenu) return;
+
+    const task = contextMenuTask ?? taskContextMenu.task;
+    setAssignedLabelIds(task.labels.map((label) => label.id));
+    setLabelQuery("");
+    setTaskContextMenu({ ...taskContextMenu, view: "label" });
   }
 
   function openLabelMenuForTask(

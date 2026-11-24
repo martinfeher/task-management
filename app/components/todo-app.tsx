@@ -260,10 +260,17 @@ type PendingDeleteUndo = {
   taskName: string;
 };
 
+const UNDO_TASK_DISPLAY_NAME_MAX_LENGTH = 15;
+
 function formatUndoTaskDisplayName(name: string) {
   const trimmed = name.trim();
   const display = trimmed || "Untitled task";
-  return display.charAt(0).toLocaleUpperCase() + display.slice(1);
+  const capitalized =
+    display.charAt(0).toLocaleUpperCase() + display.slice(1);
+  if (capitalized.length <= UNDO_TASK_DISPLAY_NAME_MAX_LENGTH) {
+    return capitalized;
+  }
+  return `${capitalized.slice(0, UNDO_TASK_DISPLAY_NAME_MAX_LENGTH)}…`;
 }
 
 type ListTasksSnapshot = {

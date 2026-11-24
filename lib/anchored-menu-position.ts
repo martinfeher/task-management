@@ -7,7 +7,7 @@ export type AnchoredMenuPosition = {
    * its bottom edge sits exactly `gap` over the anchor whatever its real height.
    */
   bottom?: number;
-  placement: "below" | "above";
+  placement: "below" | "above" | "beside";
 };
 
 type VerticalBounds = { top: number; bottom: number };
@@ -17,6 +17,8 @@ type ComputeAnchoredMenuPositionOptions = {
   /** Max/estimated height; only used to choose above vs. below, never to place the menu. */
   menuHeight: number;
   gap?: number;
+  /** Horizontal offset when the menu opens beside the anchor (defaults to `gap`). */
+  besideGap?: number;
   /** Horizontal alignment against the anchor. */
   align?: "center" | "left" | "right";
   /** Extra shift to the right (px), applied after alignment. */
@@ -24,6 +26,8 @@ type ComputeAnchoredMenuPositionOptions = {
   /** Region the menu should stay in (defaults to the viewport). */
   bounds?: VerticalBounds;
   viewportPadding?: number;
+  /** When the menu does not fit below the anchor (default opens above). */
+  verticalFallback?: "above" | "beside";
 };
 
 /**
@@ -40,12 +44,15 @@ export function computeAnchoredMenuPosition(
     menuWidth,
     menuHeight,
     gap = 4,
+    besideGap,
     align = "center",
     offsetX = 0,
     bounds,
     viewportPadding = 8,
+    verticalFallback = "above",
   }: ComputeAnchoredMenuPositionOptions,
 ): AnchoredMenuPosition {
+  const horizontalBesideGap = besideGap ?? gap;
   const viewportWidth = document.documentElement.clientWidth;
   const viewportHeight = document.documentElement.clientHeight;
 
@@ -72,10 +79,26 @@ export function computeAnchoredMenuPosition(
 
   const placeBelow =
     menuHeight <= spaceBelow ||
-    (menuHeight > spaceAbove && spaceBelow >= spaceAbove);
+    (verticalFallback !== "beside" &&
+      menuHeight > spaceAbove &&
+      spaceBelow >= spaceAbove);
 
   if (placeBelow) {
     return { left, top: rect.bottom + gap, placement: "below" };
+  }
+
+  if (verticalFallback === "beside") {
+    const idealTop = rect.top + rect.height / 2 - menuHeight / 2;
+    const top = Math.max(
+      regionTop,
+      Math.min(idealTop, regionBottom - menuHeight),
+    );
+
+    let left = rect.right + horizontalBesideGap;
+    left = Math.min(left, viewportWidth - menuWidth - viewportPadding);
+    left = Math.max(left, viewportPadding);
+
+    return { left, top, placement: "beside" };
   }
 
   return {

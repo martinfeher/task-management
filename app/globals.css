@@ -38,6 +38,11 @@
 @source inline("backdrop-blur-[4px]");
 @source inline("backdrop-blur-[5px]");
 @source inline("hover:bg-[#f1f1f4]");
+@source inline("bg-[#282830]");
+@source inline("hover:bg-[#282830]");
+@source inline("dark:hover:bg-[#282830]");
+@source inline("border-[#e4e4f0]");
+@source inline("bg-[#f4f4fa]/70");
 
 @layer base {
   * {
@@ -389,7 +394,8 @@
     0 8px 24px rgba(0, 0, 0, 0.08),
     0 24px 48px rgba(0, 0, 0, 0.12);
   --calendar-task-hover-preview-shadow: 0 7px 17px rgba(0, 0, 0, 0.06);
-  --calendar-task-hover-preview-radius: 15px;
+  --calendar-task-hover-preview-radius: 20px;
+  --calendar-task-hover-preview-background: #ffffff;
   --calendar-task-item-shadow-area: 0.65;
   --calendar-task-item-shadow:
     0 calc(1.125px * var(--calendar-task-item-shadow-area))
@@ -1039,24 +1045,35 @@ body {
 }
 
 .detail-file-attachment-wrapper {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 0.45rem;
+  gap: 0.36rem;
+  box-sizing: border-box;
   width: fit-content;
   max-width: 100%;
-  margin: 0.15rem 0 0.5rem;
+  min-width: 0;
+  margin: 0.12rem 0 0.4rem;
+}
+
+.detail-file-attachment-wrapper:hover {
+  z-index: 5;
 }
 
 .detail-file-attachment-preview {
+  position: relative;
   display: block;
-  width: min(100%, 18rem);
+  box-sizing: border-box;
+  width: 18rem;
+  max-width: 100%;
   overflow: hidden;
   border: 1px solid var(--task-detail-image-border);
   border-radius: 10px;
   background: var(--panel-text-task-detail-textarea-background, #fff);
   box-shadow: var(--task-detail-image-shadow);
   text-decoration: none;
+  cursor: pointer;
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease;
@@ -1068,22 +1085,60 @@ body {
 
 .detail-file-attachment-preview-image {
   display: block;
+  box-sizing: border-box;
   width: 100%;
+  max-width: 100%;
   height: auto;
   max-height: 16rem;
-  object-fit: cover;
+  object-fit: contain;
   object-position: top center;
   background: #f8fafc;
+}
+
+.task-details-editor .detail-line:has(.detail-file-attachment-wrapper)::after {
+  content: "";
+  display: table;
+  clear: both;
+}
+
+.detail-file-attachment-preview-name {
+  position: absolute;
+  top: 0.42rem;
+  right: 0.42rem;
+  z-index: 1;
+  max-width: calc(100% - 0.84rem);
+  padding: 0.24rem 0.5rem;
+  border-radius: 6px;
+  background: color-mix(in srgb, #0f172a 78%, transparent);
+  color: #f8fafc;
+  font-size: 0.62rem;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+}
+
+.detail-file-attachment-wrapper:hover .detail-file-attachment-preview-name {
+  right: 6.5rem;
+  max-width: calc(100% - 7rem);
+}
+
+.detail-file-attachment-wrapper:has(.detail-file-attachment-preview)
+  > .detail-file-attachment {
+  display: none;
 }
 
 .detail-file-attachment {
   display: inline-flex;
   align-items: center;
-  gap: 0.6rem;
-  max-width: min(100%, 22rem);
-  padding: 0.55rem 0.85rem;
+  gap: 0.48rem;
+  max-width: min(100%, 17.6rem);
+  padding: 0.44rem 0.68rem;
   border: 1px solid var(--task-detail-image-border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--panel-text-task-detail-textarea-background, #fff);
   color: #3f3f46;
   text-decoration: none;
@@ -1103,12 +1158,12 @@ body {
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  min-width: 2.1rem;
-  height: 1.55rem;
-  border-radius: 6px;
+  min-width: 1.68rem;
+  height: 1.24rem;
+  border-radius: 5px;
   background: #ef4444;
   color: #fff;
-  font-size: 0.62rem;
+  font-size: 0.5rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   line-height: 1;
@@ -1118,7 +1173,7 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 0.875rem;
+  font-size: 0.7rem;
   font-weight: 500;
 }
 
@@ -1182,6 +1237,13 @@ body {
   background: rgba(0, 0, 0, 0.1);
   -webkit-backdrop-filter: blur(1.5px);
   backdrop-filter: blur(1.5px);
+  animation: task-detail-image-lightbox-backdrop-in 0.175s ease-out forwards;
+}
+
+.task-detail-pdf-preview {
+  background: rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
   animation: task-detail-image-lightbox-backdrop-in 0.175s ease-out forwards;
 }
 
@@ -1409,6 +1471,10 @@ body {
   transform: scale(1);
 }
 
+.search-modal-window {
+  border-radius: 28px;
+}
+
 .search-modal-body {
   display: grid;
   grid-template-rows: 0fr;
@@ -1430,6 +1496,42 @@ body {
 
 .search-modal-panel.is-entered .search-modal-body-inner {
   min-height: min(460px, calc(75vh - 11rem));
+}
+
+.search-modal-results-scroll {
+  --search-modal-scrollbar-size: 4px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(212 212 216 / 0.55) transparent;
+}
+
+.search-modal-results-scroll::-webkit-scrollbar {
+  width: var(--search-modal-scrollbar-size);
+}
+
+.search-modal-results-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.search-modal-results-scroll::-webkit-scrollbar-thumb {
+  background-color: rgb(212 212 216 / 0.7);
+  border-radius: 9999px;
+}
+
+.search-modal-results-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(161 161 170 / 0.9);
+}
+
+.dark .search-modal-results-scroll {
+  scrollbar-color: rgb(82 82 91 / 0.75) transparent;
+}
+
+.dark .search-modal-results-scroll::-webkit-scrollbar-thumb {
+  background-color: rgb(82 82 91 / 0.75);
+}
+
+.dark .search-modal-results-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(113 113 122 / 0.9);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1599,16 +1701,13 @@ body {
 }
 
 .group:hover > .app-hover-tooltip,
-[class*="group/"]:not(.group\/tasklist):hover > .app-hover-tooltip,
-[class*="group/"]:not(.group\/tasklist):hover .app-hover-tooltip {
+[class*="group/"]:not(.group\/tasklist):hover > .app-hover-tooltip {
   opacity: 1;
 }
 
 .group:hover > .app-hover-tooltip-above-center,
 [class*="group/"]:not(.group\/tasklist):hover
-  > .app-hover-tooltip-above-center,
-[class*="group/"]:not(.group\/tasklist):hover
-  .app-hover-tooltip-above-center {
+  > .app-hover-tooltip-above-center {
   transform: translate(-50%, 0) scale(1);
 }
 
@@ -1931,6 +2030,9 @@ body {
 .detail-image-wrapper[data-resizing="true"] .detail-image-crop,
 .detail-image-wrapper[data-resizing="true"] .detail-image-annotate,
 .detail-image-wrapper[data-resizing="true"] .detail-image-gif-toggle,
+.detail-file-attachment-wrapper:hover > .detail-image-delete,
+.detail-file-attachment-wrapper:hover > .detail-image-crop,
+.detail-file-attachment-wrapper:hover > .detail-image-annotate,
 .detail-image-delete:focus-visible,
 .detail-image-crop:focus-visible,
 .detail-image-annotate:focus-visible,
@@ -2290,12 +2392,10 @@ body {
   right: var(--calendar-task-column-right-inset);
 }
 
-/* Days-view hover slot for new timed tasks: wider than task blocks, frosted fill. */
+/* Days-view hover slot for new timed tasks: wider than task blocks. */
 .calendar-new-task-hover-preview {
   left: calc(var(--calendar-task-column-left-inset) - 2px);
   right: calc(var(--calendar-task-column-right-inset) - 4px);
-  -webkit-backdrop-filter: blur(1.5px);
-  backdrop-filter: blur(1.5px);
 }
 
 [data-calendar-grid-view] {
@@ -2327,6 +2427,10 @@ body {
   --calendar-task-column-right-inset: calc(2% + 3px);
 }
 
+[data-calendar-grid-view="days"] {
+  --calendar-task-column-left-inset: 4px;
+}
+
 [data-calendar-grid-view="days"]
   .calendar-task-item:not(.calendar-timed-task-block):not(
     .calendar-task-drop-preview
@@ -2346,8 +2450,19 @@ body {
   transition:
     box-shadow 150ms ease,
     border-radius 80ms ease,
+    left 300ms ease,
     right 300ms ease,
     --calendar-task-base-font-size 300ms ease;
+}
+
+/* Shorter overlapping timed tasks: narrow band so the longer task stays full width. */
+.calendar-timed-task-block--overlap-narrow {
+  left: 38%;
+  z-index: 11;
+}
+
+[data-calendar-grid-view="day"] .calendar-timed-task-block--overlap-narrow {
+  left: 42%;
 }
 
 .calendar-task-dragging:not(.calendar-timed-task-block) {
@@ -2450,6 +2565,7 @@ body {
 
 [data-calendar-grid-view="day"] .calendar-task-time-text {
   font-size: var(--calendar-task-day-time-font-size);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.1);
 }
 
 [data-calendar-grid-view="day"] .calendar-timed-task-block {
@@ -2509,6 +2625,12 @@ body {
   margin-left: 4px;
   margin-right: 17px;
   width: calc(100% - 21px);
+}
+
+[data-calendar-grid-view="day"]
+  [data-calendar-day]
+  > .calendar-task-item:not(.calendar-timed-task-block) {
+  padding-left: 10px;
 }
 
 [data-calendar-grid-view="day"] .calendar-task-block-details {
@@ -2957,13 +3079,11 @@ body {
 }
 
 .calendar-task-hover-preview {
-  border-radius: var(--calendar-task-hover-preview-radius, 15px);
+  border-radius: var(--calendar-task-hover-preview-radius, 20px);
   border: 1px solid #f0f0f3;
   box-shadow: var(--calendar-task-hover-preview-shadow);
   animation: calendar-task-preview-in 160ms ease-out;
-  background-color: rgb(251 251 254 / 0.83);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
+  background-color: var(--calendar-task-hover-preview-background, #ffffff);
 }
 
 .dark .calendar-task-hover-preview {
@@ -2972,9 +3092,7 @@ body {
 
 .calendar-task-hover-preview.frosted-popover-surface {
   box-shadow: var(--calendar-task-hover-preview-shadow);
-  background-color: rgb(251 251 254 / 0.83);
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
+  background-color: var(--calendar-task-hover-preview-background, #ffffff);
 }
 
 .dark .calendar-task-hover-preview.frosted-popover-surface {
@@ -3158,8 +3276,15 @@ body {
   scrollbar-color: rgb(212 212 216 / 0.85) transparent;
 }
 
+/* Keep stable gutter in fit-width mode so drag-time overflow (wider task blocks)
+   does not toggle the vertical scrollbar and shift the grid sideways. */
 .calendar-grid-scroll--fit-width {
-  scrollbar-gutter: auto;
+  scrollbar-gutter: stable;
+}
+
+.calendar-grid-scroll:has(.calendar-task-dragging),
+.calendar-grid-scroll:has(.calendar-task-drop-preview) {
+  overflow-x: hidden;
 }
 
 .calendar-grid-scroll::-webkit-scrollbar,
@@ -3314,20 +3439,30 @@ body {
 
 /* Selection formatting bar (task details + calendar task modal). */
 .format-toolbar-popover-surface.frosted-popover-surface {
-  @apply backdrop-blur-[5px];
-  background-color: rgb(255 255 255 / 0.87);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  background-color: rgb(255 255 255 / 0.8);
   border: 1px solid #f2f2f6;
 }
 
 .dark .format-toolbar-popover-surface.frosted-popover-surface {
-  @apply backdrop-blur-[5px];
-  background-color: rgb(9 9 11 / 0.87);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  background-color: rgb(9 9 11 / 0.8);
   border-color: #E5E5EB;
 }
 
 /* Format toolbar dropdown submenus (list, block, font size, overflow, etc.). */
 .format-toolbar-dropdown-menu.frosted-popover-surface {
-  @apply backdrop-blur-[4px];
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  background-color: rgb(255 255 255 / 0.87);
+}
+
+.dark .format-toolbar-dropdown-menu.frosted-popover-surface {
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  background-color: rgb(9 9 11 / 0.87);
 }
 
 /* Keep task-list rows from stealing a detail-editor drag selection. */
@@ -3338,25 +3473,31 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
 
 /* Text color + highlight swatch submenus (format toolbar). */
 .format-toolbar-color-submenu.frosted-popover-surface {
-  @apply backdrop-blur-[4px];
-  background-color: rgb(255 255 255 / 0.8);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  border: 1px solid #efeff2;
+  background-color: rgb(255 255 255 / 0.87);
   overflow: visible;
 }
 
 .dark .format-toolbar-color-submenu.frosted-popover-surface {
-  @apply backdrop-blur-[4px];
-  background-color: rgb(9 9 11 / 0.85);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  border-color: rgb(63 63 70);
+  background-color: rgb(9 9 11 / 0.87);
 }
 
 /* Font-family submenu (format toolbar + task detail format controls). */
 .format-toolbar-font-family-submenu.frosted-popover-surface {
-  @apply backdrop-blur-[4px];
-  background-color: rgb(255 255 255 / 0.8);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  background-color: rgb(255 255 255 / 0.87);
 }
 
 .dark .format-toolbar-font-family-submenu.frosted-popover-surface {
-  @apply backdrop-blur-[4px];
-  background-color: rgb(9 9 11 / 0.85);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  background-color: rgb(9 9 11 / 0.87);
 }
 
 .format-toolbar-popover--above .format-toolbar-popover-surface {
@@ -3497,7 +3638,7 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
   /* Inline TaskDatePicker styles set radius (zoom-compensated for list panel). */
   border: 1px solid #efeff2;
   background-color: rgb(255 255 255);
-  box-shadow: 0 7px 17px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 10px 23px rgba(0, 0, 0, 0.09);
 }
 
 .task-details-block-menu {
@@ -3545,7 +3686,7 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
 
   .task-item-date-picker-popover {
     background-color: rgb(9 9 11);
-    box-shadow: 0 7px 17px rgba(0, 0, 0, 0.06);
+    box-shadow: 0 10px 23px rgba(0, 0, 0, 0.09);
   }
 }
 

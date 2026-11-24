@@ -59,10 +59,10 @@ const SETTINGS_SECTION_DESCRIPTION_CLASS =
   "text-[13px] text-zinc-400 dark:text-zinc-400";
 
 function getSettingsSectionNavClassName(isSelected: boolean) {
-  return `flex w-full items-center rounded-md px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
+  return `flex w-full items-center rounded-[12px] px-3 py-2 text-left text-sm transition-colors cursor-pointer ${
     isSelected
-      ? "bg-zinc-200/70 font-medium text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50"
-      : "text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50"
+      ? "bg-zinc-150/70 font-medium text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50"
+      : "text-zinc-600 hover:bg-zinc-100/70 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-800/60 dark:hover:text-zinc-50"
   }`;
 }
 
@@ -197,7 +197,7 @@ function AccountSettingsContent() {
                 src={user.image}
                 alt=""
                 referrerPolicy="no-referrer"
-                className="size-9 shrink-0 rounded-full object-cover text-[#cbcbde]!"
+                className="size-8 shrink-0 rounded-full object-cover text-[#cbcbde]!"
               />
             ) : (
               <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-zinc-200 text-sm font-semibold text-zinc-700 dark:bg-zinc-700 dark:text-zinc-200">
@@ -205,10 +205,10 @@ function AccountSettingsContent() {
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[11px] font-semibold text-zinc-900 dark:text-zinc-50">
+              <p className="truncate text-[11px] font-semibold text-zinc-700 dark:text-zinc-50">
                 {user.name}
               </p>
-              <p className="flex items-center gap-1 text-xs text-zinc-500 dark:text-zinc-400">
+              <p className="flex items-center gap-1 text-xs text-slate-450 dark:text-zinc-400">
                 <LuMail className="size-3 shrink-0" aria-hidden="true" />
                 <span className="truncate">{user.email}</span>
               </p>
@@ -647,7 +647,7 @@ export function SettingsModal({
             type="button"
             aria-label="Close settings"
             onClick={onClose}
-            className="-mt-[3px] -mr-[3px] flex size-8 cursor-pointer items-center justify-center rounded-full bg-[#f2f2f8] text-zinc-500 shadow-sm transition-colors hover:bg-[#e2e2e6] hover:text-zinc-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-50"
+            className="-mt-[3px] -mr-[3px] flex size-8 cursor-pointer items-center justify-center rounded-full bg-[#eaeaf2] text-zinc-500 shadow-sm transition-colors hover:bg-[##e8e8f0] hover:text-zinc-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-50"
           >
             <LuX className="size-4" aria-hidden="true" />
           </button>

@@ -91,6 +91,7 @@ import {
   getTopForCalendarMinutes,
   type CalendarDropSlot,
 } from "@/lib/calendar-time-grid";
+import { buildCalendarTimedTaskOverlapLayout } from "@/lib/calendar-timed-task-overlap-layout";
 import {
   getCalendarDesktopDisplayHours,
   useCalendarViewportHourHeight,
@@ -1261,6 +1262,12 @@ export function CalendarMultiDayView({
                           };
                         }),
                       );
+                    const timedTaskOverlapLayout =
+                      buildCalendarTimedTaskOverlapLayout(
+                        timedTasks,
+                        (timedTask) => getTaskTiming(timedTask, resizePreview),
+                        getCalendarTaskKey,
+                      );
 
                     return timedTasks.map((task) => {
                     const timing = getTaskTiming(task, resizePreview);
@@ -1351,6 +1358,10 @@ export function CalendarMultiDayView({
                           startMinutes={timing.dueTimeMinutes}
                           durationMinutes={timing.dueDurationMinutes}
                           hideImageThumbs={timing.dueDurationMinutes === 120}
+                          overlapNarrow={
+                            timedTaskOverlapLayout.get(getCalendarTaskKey(task))
+                              ?.isNarrow ?? false
+                          }
                           hourStart={GRID_HOUR_START}
                           hourHeightPx={hourHeightPx}
                           selected={task.id === selectedTaskId}

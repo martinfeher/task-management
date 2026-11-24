@@ -138,6 +138,12 @@ export function findDetailLinkFromTarget(
   if (!(anchor instanceof HTMLAnchorElement)) return null;
   if (editor && !editor.contains(anchor)) return null;
   if (!anchor.href) return null;
+  if (
+    anchor.classList.contains("detail-file-attachment") ||
+    anchor.classList.contains("detail-file-attachment-preview")
+  ) {
+    return null;
+  }
 
   return anchor;
 }

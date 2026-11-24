@@ -80,8 +80,8 @@ export function ConfirmModal({
             <span className="flex shrink-0 items-center">{titleAccessory}</span>
           ) : null}
         </div>
-        <p className="mt-2 text-sm text-zinc-550 dark:text-zinc-400">{message}</p>
-        <div className="mt-5 flex justify-end gap-2">
+        <p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{message}</p>
+        <div className="mt-4.5 flex justify-end gap-2">
           <button
             type="button"
             onClick={onCancel}

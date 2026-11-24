@@ -110,6 +110,10 @@ export const FORMAT_TOOLBAR_FONT_FAMILY_MENU_CLASS = `format-toolbar-font-family
 /** Text color swatch submenu (format toolbar + task detail editor). */
 export const FORMAT_TOOLBAR_TEXT_COLOR_MENU_CLASS = `overflow-hidden rounded-[26px] pt-1.5 py-1 min-w-[140px] cursor-pointer ${FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS}`;
 
+/** Highlight color swatch submenu — same opaque surface as text color. */
+export const FORMAT_TOOLBAR_HIGHLIGHT_COLOR_MENU_CLASS =
+  FORMAT_TOOLBAR_TEXT_COLOR_MENU_CLASS;
+
 export const FORMAT_TOOLBAR_DROPDOWN_ITEM_CLASS =
   "menu-item-hover-focus flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-sm text-zinc-900 hover:bg-zinc-100 dark:text-zinc-50 dark:hover:bg-zinc-800";
 
@@ -119,6 +123,8 @@ export const FORMAT_TOOLBAR_LIST_BLOCK_MENU_ITEM_CLASS =
 /** List type dropdown (bullet / numbered / checklist) option text. */
 const FORMAT_TOOLBAR_LIST_TYPE_MENU_ITEM_CLASS =
   "menu-item-hover-focus flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-sm text-[#696970] hover:bg-zinc-100 dark:text-zinc-50 dark:hover:bg-zinc-800";
+
+const FORMAT_TOOLBAR_LIST_TYPE_TRIGGER_ICON_COLOR = "text-[#676778]";
 
 export const FORMAT_TOOLBAR_FONT_FAMILY_TRIGGER_CLASS =
   `flex h-8 cursor-pointer items-center gap-0.5 rounded-lg px-1 text-[13px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
@@ -358,6 +364,8 @@ function rgbToHex(r: number, g: number, b: number) {
 /** Mix each channel toward white for a brighter ring around text-color swatches. */
 const TEXT_COLOR_SWATCH_BORDER_BRIGHTEN = 0.7;
 const TEXT_COLOR_SWATCH_LETTER_SIZE_CLASS = "text-[15px]";
+/** Swatch “A” icons: 30% heavier than `font-medium` (500 → 650). */
+const TEXT_COLOR_SWATCH_LETTER_WEIGHT_CLASS = "font-[650]";
 const TEXT_COLOR_PREVIEW_FRAME_COLOR = "#B2D7eE";
 // const TEXT_COLOR_PREVIEW_FRAME_COLOR = "#ced0df";
 // const TEXT_COLOR_PREVIEW_FRAME_COLOR = "#c3c5d3";
@@ -816,7 +824,7 @@ function TextColorSwatchButton({
       role="menuitem"
       aria-label={option.label}
       title={option.label}
-      className={`flex size-7 items-center justify-center rounded-full border-[0.5px] bg-white cursor-pointer ${TEXT_COLOR_SWATCH_LETTER_SIZE_CLASS} font-medium leading-none transition-transform hover:scale-110 dark:bg-zinc-900 ${
+      className={`flex size-7 items-center justify-center rounded-full border-[0.5px] bg-white cursor-pointer ${TEXT_COLOR_SWATCH_LETTER_SIZE_CLASS} ${TEXT_COLOR_SWATCH_LETTER_WEIGHT_CLASS} leading-none transition-transform hover:scale-110 dark:bg-zinc-900 ${
         selected
           ? "ring-[1px] ring-zinc-200 ring-offset-1 dark:ring-zinc-700"
           : ""
@@ -851,10 +859,10 @@ function HighlightColorSwatchButton({
       role="menuitem"
       aria-label={option.label}
       title={option.label}
-      className={`size-6 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
+      className={`size-7 cursor-pointer rounded-full border border-zinc-300/90 shadow-[inset_0_0_0_1px_rgb(15_23_42/0.08)] transition-transform hover:scale-110 dark:border-zinc-600 dark:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)] ${
         option.value.toLowerCase() === "#ffffff"
-          ? "border-zinc-300 dark:border-zinc-500"
-          : "border-zinc-200/80 dark:border-zinc-600"
+          ? "bg-white dark:bg-zinc-900"
+          : ""
       } ${
         selected
           ? "ring-[1px] ring-[#d5d5d9] ring-offset-[1px] dark:ring-[#b9b9bb]"
@@ -1199,7 +1207,7 @@ export function DetailFormatHighlightColorDropdown({
       tooltipId="format-toolbar-highlight-tooltip"
       tooltipLabel="Highlight color"
       openClassName=""
-      menuClassName={`format-toolbar-color-submenu ${FORMAT_TOOLBAR_DROPDOWN_MENU_CLASS} min-w-[220px]`}
+      menuClassName={`format-toolbar-color-submenu ${FORMAT_TOOLBAR_HIGHLIGHT_COLOR_MENU_CLASS} min-w-[220px]`}
       triggerClassName={`format-highlight-trigger flex h-8 cursor-pointer items-center gap-0.5 rounded-lg px-2 text-sm ${FORMAT_TOOLBAR_ICON_COLOR} transition-[background-color] duration-150`}
       trigger={
         <>
@@ -1293,9 +1301,11 @@ export function DetailFormatListDropdown({
       trigger={
         <>
           <BulletListIcon
-            className={`${FORMAT_TOOLBAR_ICON_SIZE_CLASS} ${FORMAT_TOOLBAR_ICON_COLOR}`}
+            className={`${FORMAT_TOOLBAR_ICON_SIZE_CLASS} ${FORMAT_TOOLBAR_LIST_TYPE_TRIGGER_ICON_COLOR}`}
           />
-          <LuChevronDown className={`size-3.5 shrink-0 ${FORMAT_TOOLBAR_CHEVRON_COLOR}`} />
+          <LuChevronDown
+            className={`size-3.5 shrink-0 ${FORMAT_TOOLBAR_LIST_TYPE_TRIGGER_ICON_COLOR}`}
+          />
         </>
       }
     >

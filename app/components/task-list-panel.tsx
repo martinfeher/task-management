@@ -48,7 +48,10 @@ import {
 import { TaskLabelSelector, type Label } from "./task-label-selector";
 import { TaskPriorityMenu } from "./task-priority-menu";
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
-import { TASK_LIST_METADATA_POPOVER_SHADOW_CLASS } from "@/lib/task-list-metadata-popover-shadow";
+import {
+  TASK_LIST_DATE_PICKER_POPOVER_SHADOW_CLASS,
+  TASK_LIST_METADATA_POPOVER_SHADOW_CLASS,
+} from "@/lib/task-list-metadata-popover-shadow";
 import { TaskPriorityFlagIcon } from "./task-priority-icon";
 import {
   TaskListEntityFilter,
@@ -777,6 +780,7 @@ export function TaskListPanel({
     if (!newTaskParsed) return null;
     return buildNaturalLanguageTaskPreview(newTaskName, newTaskParsed);
   }, [newTaskName, newTaskParsed]);
+  const canSubmitNewTask = Boolean(newTaskParsed?.name.trim());
   const [newTaskDueDate, setNewTaskDueDate] = useState<string | null>(null);
   const [newTaskDueTime, setNewTaskDueTime] = useState<TaskDueTime | null>(null);
   const [newTaskPriority, setNewTaskPriority] = useState<TaskPriorityLevel | null>(
@@ -1889,15 +1893,19 @@ export function TaskListPanel({
   }
 
   async function submitNewTask() {
-    if (!newTaskName.trim()) {
-      cancelAddTask();
+    const rawInput = newTaskName.trim();
+    if (!rawInput) {
+      newTaskInputRef.current?.focus();
       return;
     }
 
-    const rawInput = newTaskName.trim();
     const parsed =
       newTaskParsed ?? parseNaturalLanguageTask(rawInput, { lists });
-    const taskName = parsed.name.trim() || rawInput;
+    const taskName = parsed.name.trim();
+    if (!taskName) {
+      newTaskInputRef.current?.focus();
+      return;
+    }
     const manualDueDate = newTaskDueDate;
     const manualDueTime = newTaskDueTime;
     const manualPriority = newTaskPriority;
@@ -3647,16 +3655,16 @@ export function TaskListPanel({
                   </button>
 
                   {isSortMenuOpen && (
-                    <div className="absolute right-0 top-full z-50 min-w-[255px] pt-1">
+                    <div className="absolute right-0 top-full z-50 min-w-[235px] pt-1">
                       {(() => {
                         const current = activeSort ?? DEFAULT_SORT_OPTION;
                         const isManual = isManualSortOption(current);
                         const rowClass =
-                          "flex h-[36px] w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-[14px] ptxt-700 transition-colors hover:bg-zinc-100 hover:ptxt-900 dark:ptxt-200 dark:hover:bg-zinc-800/80";
+                          "flex h-[36px] w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-[13px] ptxt-700 transition-colors hover:bg-zinc-100 hover:ptxt-900 dark:ptxt-200 dark:hover:bg-zinc-800/80";
                         const activeRowClass =
                           "bg-zinc-100 font-medium ptxt-900 dark:bg-zinc-800 dark:ptxt-100";
                         const sectionLabelClass =
-                          "px-3 pb-0.5 pt-1.5 text-[11px] font-medium uppercase tracking-wide ptxt-400 dark:ptxt-500";
+                          "px-3 pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide ptxt-400 dark:ptxt-500";
                         const isGroupSubmenuOpen = sortMenuView === "group";
 
                         const sortItems = SORT_BY_OPTIONS.map((item) => ({
@@ -3765,7 +3773,7 @@ export function TaskListPanel({
                                 <span className="min-w-0 flex-1 truncate">
                                   Group by
                                 </span>
-                                <span className="shrink-0 text-[13px] font-normal ptxt-500 dark:ptxt-400">
+                                <span className="shrink-0 text-[12px] font-normal ptxt-500 dark:ptxt-400">
                                   {groupValue}
                                 </span>
                                 <LuChevronRight
@@ -3798,7 +3806,7 @@ export function TaskListPanel({
                             </div>
 
                             {isGroupSubmenuOpen ? (
-                              <div className="absolute right-full top-0 z-50 min-w-[188px] pr-1">
+                              <div className="absolute right-full top-0 z-50 min-w-[168px] pr-1">
                                 <div
                                   role="menu"
                                   aria-label="Group by"
@@ -3931,7 +3939,7 @@ export function TaskListPanel({
                           }}
                         >
                         <TaskDatePicker
-                          className={`relative z-50 overflow-visible ${FROSTED_POPOVER_SURFACE_CLASS} ${TASK_LIST_METADATA_POPOVER_SHADOW_CLASS}`}
+                          className={`relative z-50 overflow-visible ${FROSTED_POPOVER_SURFACE_CLASS} ${TASK_LIST_DATE_PICKER_POPOVER_SHADOW_CLASS}`}
                           compactForTaskList
                           onDone={() => setIsAddTaskDatePickerOpen(false)}
                           onDateInputFocusChange={handleTaskDateInputFocusChange}
@@ -4063,6 +4071,7 @@ export function TaskListPanel({
 
                   <button
                     type="submit"
+                    disabled={!canSubmitNewTask}
                     onMouseDown={(event) => event.preventDefault()}
                     className="add-task-submit-button ml-px flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full text-[#f1f1f1] bg-[#6f81c1] px-2.5 text-xs font-medium transition-colors enabled:hover:bg-[#6272a0] disabled:cursor-not-allowed disabled:opacity-70"
                   >

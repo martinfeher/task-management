@@ -1,4 +1,108 @@
-const PDF_PREVIEW_MAX_WIDTH = 900;
+export const PDF_PREVIEW_MAX_WIDTH = 900;
+export const PDF_PREVIEW_MODAL_MIN_WIDTH = 700;
+
+/** Chrome's embedded PDF viewer thumbnail sidebar. */
+const PDF_VIEWER_SIDEBAR_WIDTH = 188;
+/** Chrome PDF viewer top toolbar inside the iframe. */
+const PDF_VIEWER_TOOLBAR_HEIGHT = 56;
+/** Modal chrome: filename header plus shell padding. */
+const PDF_MODAL_HEADER_HEIGHT = 46;
+
+export type PdfPageDimensions = {
+  width: number;
+  height: number;
+};
+
+export type PdfPreviewModalSize = {
+  width: number;
+  height: number;
+};
+
+export function getDefaultPdfPreviewModalSize(): PdfPreviewModalSize {
+  if (typeof window === "undefined") {
+    return {
+      width: Math.max(PDF_PREVIEW_MODAL_MIN_WIDTH, PDF_PREVIEW_MAX_WIDTH),
+      height: 640,
+    };
+  }
+
+  const maxWidth = Math.min(window.innerWidth * 0.94, PDF_PREVIEW_MAX_WIDTH);
+  const minWidth = Math.min(window.innerWidth * 0.94, PDF_PREVIEW_MODAL_MIN_WIDTH);
+
+  return {
+    width: Math.max(minWidth, maxWidth),
+    height: Math.min(window.innerHeight * 0.86, 720),
+  };
+}
+
+export function computePdfPreviewModalSize(
+  page: PdfPageDimensions,
+): PdfPreviewModalSize {
+  if (typeof window === "undefined") {
+    return getDefaultPdfPreviewModalSize();
+  }
+
+  const maxShellWidth = Math.min(window.innerWidth * 0.94, 1024);
+  const maxShellHeight = Math.min(window.innerHeight * 0.86, 860);
+  const minShellWidth = Math.min(
+    window.innerWidth * 0.94,
+    PDF_PREVIEW_MODAL_MIN_WIDTH,
+  );
+  const minShellHeight = Math.min(window.innerHeight * 0.55, 420);
+
+  const maxPageWidth = Math.max(
+    240,
+    maxShellWidth - PDF_VIEWER_SIDEBAR_WIDTH - 12,
+  );
+  const maxPageHeight = Math.max(
+    320,
+    maxShellHeight -
+      PDF_VIEWER_TOOLBAR_HEIGHT -
+      PDF_MODAL_HEADER_HEIGHT -
+      10,
+  );
+
+  const scale = Math.min(
+    maxPageWidth / Math.max(page.width, 1),
+    maxPageHeight / Math.max(page.height, 1),
+    1.35,
+  );
+
+  const shellWidth = Math.round(
+    page.width * scale + PDF_VIEWER_SIDEBAR_WIDTH + 16,
+  );
+  const shellHeight = Math.round(
+    page.height * scale +
+      PDF_VIEWER_TOOLBAR_HEIGHT +
+      PDF_MODAL_HEADER_HEIGHT +
+      12,
+  );
+
+  return {
+    width: Math.min(maxShellWidth, Math.max(minShellWidth, shellWidth)),
+    height: Math.min(maxShellHeight, Math.max(minShellHeight, shellHeight)),
+  };
+}
+
+export async function readPdfFirstPageDimensions(
+  data: ArrayBuffer,
+): Promise<PdfPageDimensions | null> {
+  if (typeof window === "undefined") return null;
+
+  try {
+    await ensurePdfJsWorker();
+    const pdfjs = await import("pdfjs-dist");
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise;
+    const firstPage = await pdf.getPage(1);
+    const viewport = firstPage.getViewport({ scale: 1 });
+    return {
+      width: Math.max(1, viewport.width),
+      height: Math.max(1, viewport.height),
+    };
+  } catch {
+    return null;
+  }
+}
 
 let workerSrcPromise: Promise<void> | null = null;
 

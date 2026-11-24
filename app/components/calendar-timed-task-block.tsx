@@ -53,6 +53,8 @@ import { taskDetailsHasContent } from "@/lib/task-details-content";
 export const CALENDAR_MIN_DURATION_MINUTES = 15;
 export const CALENDAR_TASK_CONTENT_PADDING_PX = 5;
 export const CALENDAR_DAY_VIEW_CONTENT_PADDING_PX = 12;
+export const CALENDAR_DAY_VIEW_CONTENT_PADDING_LEFT_PX =
+  CALENDAR_DAY_VIEW_CONTENT_PADDING_PX + 5;
 export const CALENDAR_TASK_HORIZONTAL_PADDING_START_PX = 7;
 export const CALENDAR_TASK_HORIZONTAL_PADDING_END_PX = 6;
 export const CALENDAR_TASK_GRID_EXTRA_PADDING_START_PX = 4;
@@ -961,6 +963,8 @@ type CalendarTimedTaskBlockProps = {
   toDateKey: (date: Date) => string;
   hideImageThumbs?: boolean;
   showInlineDetailsPreview?: boolean;
+  /** Shorter task overlapping a longer one: render narrower so the longer block stays full width. */
+  overlapNarrow?: boolean;
 };
 
 export function CalendarTimedTaskBlock({
@@ -995,6 +999,7 @@ export function CalendarTimedTaskBlock({
   toDateKey,
   hideImageThumbs = false,
   showInlineDetailsPreview = false,
+  overlapNarrow = false,
 }: CalendarTimedTaskBlockProps) {
   const canResize = canInteract && Boolean(onSetTaskDueTime);
   const dayViewContentPadding = showInlineDetailsPreview
@@ -1008,7 +1013,9 @@ export function CalendarTimedTaskBlock({
     ? resizeHandleHeightPx
     : dayViewContentPadding ?? CALENDAR_TASK_CONTENT_PADDING_PX;
   const contentPaddingLeft =
-    dayViewContentPadding ?? CALENDAR_TASK_HORIZONTAL_PADDING_START_PX;
+    dayViewContentPadding !== null
+      ? CALENDAR_DAY_VIEW_CONTENT_PADDING_LEFT_PX
+      : CALENDAR_TASK_HORIZONTAL_PADDING_START_PX;
   const contentPaddingRight =
     dayViewContentPadding ?? CALENDAR_TASK_HORIZONTAL_PADDING_END_PX;
   const availableContentHeight = height - contentPaddingTop - contentPaddingBottom;
@@ -1028,7 +1035,7 @@ export function CalendarTimedTaskBlock({
       {...(showInlineDetailsPreview ? {} : hoverHandlers)}
       data-calendar-timed-task-block="true"
       {...{ [CALENDAR_TASK_ID_DATA_ATTR]: task.id }}
-      className={`calendar-timed-task-block absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 rounded-[10px] ${calendarTaskItemClassName(selected)}`}
+      className={`calendar-timed-task-block absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 rounded-[10px] ${overlapNarrow ? "calendar-timed-task-block--overlap-narrow" : ""} ${calendarTaskItemClassName(selected)}`}
       style={{
         top,
         height,

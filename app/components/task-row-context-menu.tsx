@@ -68,6 +68,8 @@ type TaskRowContextMenuProps = {
   hasDuplicateActions: boolean;
   hasDeleteActions: boolean;
   dateShortcutVariant?: TaskContextMenuDateShortcutVariant;
+  /** Default `auto` picks left vs right from viewport space. */
+  moveSubmenuPlacement?: MoveSubmenuSide | "auto";
 };
 
 const menuClassName = `overflow-visible rounded-[23px] p-[5px] ${FROSTED_POPOVER_SURFACE_CLASS} ${TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS}`;
@@ -492,6 +494,7 @@ export function TaskRowContextMenu({
   hasDuplicateActions,
   hasDeleteActions,
   dateShortcutVariant = "full",
+  moveSubmenuPlacement = "auto",
 }: TaskRowContextMenuProps) {
   const [isMoveHoverPreviewOpen, setIsMoveHoverPreviewOpen] = useState(false);
   const [moveSubmenuSide, setMoveSubmenuSide] =
@@ -549,6 +552,11 @@ export function TaskRowContextMenu({
       return;
     }
 
+    if (moveSubmenuPlacement === "left" || moveSubmenuPlacement === "right") {
+      setMoveSubmenuSide(moveSubmenuPlacement);
+      return;
+    }
+
     const row = moveFlyoutRowRef.current;
     let anchorLeft = fixedPosition?.x ?? 0;
     let mainMenuWidth = estimateMainMenuWidth;
@@ -572,6 +580,7 @@ export function TaskRowContextMenu({
     fixedPosition?.y,
     fixedPosition?.bottom,
     showMoveFlyout,
+    moveSubmenuPlacement,
     view,
   ]);
 

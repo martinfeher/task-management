@@ -4,12 +4,12 @@ export const CALENDAR_TASK_MODAL_GAP_PX = 8;
 export const CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX = 24;
 export const CALENDAR_TASK_MODAL_WIDTH_PX = 750;
 export const CALENDAR_TASK_MODAL_MIN_HEIGHT_PX = 590;
-/** Recurring calendar side popup (calendar view only): narrower and shorter than the standard modal. */
+/** Recurring task modal: 40% narrower and 30% shorter than the standard calendar task modal. */
 export const CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX = Math.round(
-  CALENDAR_TASK_MODAL_WIDTH_PX * 1.09 * 0.6,
+  CALENDAR_TASK_MODAL_WIDTH_PX * 0.6,
 );
 export const CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX = Math.round(
-  CALENDAR_TASK_MODAL_MIN_HEIGHT_PX * 0.7 * 0.85,
+  CALENDAR_TASK_MODAL_MIN_HEIGHT_PX * 0.7,
 );
 /** Extra editor height so the note area fills the modal body (calendar view). */
 export const CALENDAR_TASK_MODAL_EDITOR_MIN_HEIGHT_EXTRA_PX = 47;

@@ -90,7 +90,7 @@ export function SearchModalLoadingShell() {
         role="dialog"
         aria-modal="true"
         aria-label="Loading search"
-        className="search-modal-panel is-entered relative flex max-h-[min(75vh,600px)] w-full max-w-4xl flex-col overflow-hidden bg-white dark:bg-zinc-900"
+        className="search-modal-panel search-modal-window is-entered relative flex max-h-[min(75vh,600px)] w-full max-w-4xl flex-col overflow-hidden bg-white dark:bg-zinc-900"
       >
         <div className="shrink-0 border-b border-zinc-200 px-4 py-3 pr-12 dark:border-zinc-800">
           <div className="flex items-center gap-2">

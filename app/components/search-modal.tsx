@@ -139,6 +139,11 @@ const SEARCH_LABEL_PILL_MAX_WIDTH_PX = 80;
 /** Softer label chips in the search results list (background only). */
 const SEARCH_RESULT_LABEL_BG_FILTER = "brightness(1.2) saturate(0.8)";
 
+const SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_CLASS =
+  "rounded-[20px] bg-[#f4f4f9] dark:bg-zinc-800";
+const SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_HOVER_CLASS =
+  "hover:rounded-[20px] hover:bg-[#f4f4f9] dark:hover:bg-zinc-800/50";
+
 /** Small read-only label pills shown next to a search result. */
 function SearchResultLabels({
   labels,
@@ -446,14 +451,14 @@ function SearchModalFooterAction({
   return (
     <span className="inline-flex items-center gap-1.5">
       <span>{label}</span>
-      <span className="inline-flex items-center gap-[1px]">{children}</span>
+      <span className="inline-flex items-center">{children}</span>
     </span>
   );
 }
 
 function SearchModalFooter({ resultCount }: { resultCount: number }) {
   return (
-    <div className="flex h-10 shrink-0 items-center gap-[18px] rounded-b-[24px] border-t border-[rgba(20,20,20,0.08)] bg-[#f5f7fa] px-4 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400">
+    <div className="flex h-10 shrink-0 items-center gap-[18px] rounded-b-[28px] border-t border-[rgba(20,20,20,0.08)] bg-[#f5f7fa] px-4 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400">
       <SearchModalFooterAction label="Navigate">
         <SearchModalShortcutKey>
           <LuArrowUp className="size-3" aria-hidden="true" />
@@ -527,17 +532,18 @@ function SearchModalResultRow({
   return (
     <li
       id={`search-result-${task.id}`}
+      data-search-result-index={index}
       ref={resultRef}
       role="option"
       aria-selected={index === activeIndex}
       onMouseEnter={onMouseEnter}
       onClick={onSelect}
-      className={`group mx-2 flex min-h-8 cursor-pointer items-center gap-3 rounded-[10px] px-2 transition-[filter] duration-150 ${
+      className={`group mx-2 flex min-h-8 cursor-pointer items-center gap-3 rounded-[10px] px-2 transition-[filter,background-color,border-radius] duration-150 ${
         task.completed && !unblurCompleted ? "blur-[1px]" : ""
       } ${
         index === activeIndex
-          ? "bg-[#f2f2f7] dark:bg-zinc-800"
-          : "hover:bg-[#f2f2f7] dark:hover:bg-zinc-800/50"
+          ? SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_CLASS
+          : SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_HOVER_CLASS
       }`}
     >
       {task.isNote ? (
@@ -577,7 +583,7 @@ function SearchModalResultRow({
           className={`block truncate text-[14px] font-medium ${
             task.completed
               ? "text-zinc-400 dark:text-zinc-500"
-              : "text-zinc-800 dark:text-zinc-50"
+              : "text-zinc-900 dark:text-zinc-50"
           }`}
         >
           {highlightSearchMatch(
@@ -758,10 +764,10 @@ function SearchTaskPreviewPanel({
         className="border-b border-zinc-100 bg-[#fcfcfe] px-3 py-2.5 text-left transition-colors hover:bg-zinc-100/80 dark:border-zinc-800 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/50 cursor-pointer"
       >
         <h3
-          className={`text-lg font-semibold leading-snug ${
+          className={`text-lg font-medium leading-snug ${
             task.completed
               ? "text-zinc-400 dark:text-zinc-500"
-              : "text-zinc-700 dark:text-zinc-50"
+              : "text-zinc-900 dark:text-zinc-50"
           }`}
         >
           {highlightSearchMatch(
@@ -832,6 +838,8 @@ export function SearchModal({
   onToggleTask,
 }: SearchModalProps) {
   const [query, setQuery] = useState("");
+  /** Drives result filtering; updated on input only, not when Clear is pressed. */
+  const [resultsQuery, setResultsQuery] = useState("");
   const [matchScope, setMatchScope] = useState<MatchScope>("all");
   const [entityFilter, setEntityFilter] = useState<EntityFilter>("all");
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -840,17 +848,20 @@ export function SearchModal({
   const [isHydratingQuery, setIsHydratingQuery] = useState(false);
   const [isMounted, setIsMounted] = useState(open);
   const [isEntered, setIsEntered] = useState(false);
-  const deferredQuery = useDeferredValue(query);
+  const deferredResultsQuery = useDeferredValue(resultsQuery);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultRefs = useRef<(HTMLLIElement | null)[]>([]);
   const corpusLoadedRef = useRef(false);
   const corpusRequestIdRef = useRef(0);
   const queryRef = useRef(query);
+  const resultsQueryRef = useRef(resultsQuery);
   const previewHandoffRef = useRef<HTMLDivElement>(null);
   const prevOpenRef = useRef(false);
-  const isFiltering = query !== deferredQuery;
+  const activeTaskIdRef = useRef<string | null>(null);
+  const isFiltering = resultsQuery !== deferredResultsQuery;
 
   queryRef.current = query;
+  resultsQueryRef.current = resultsQuery;
 
   useEffect(() => {
     if (!open) return;
@@ -891,7 +902,7 @@ export function SearchModal({
   const results = useMemo(() => {
     const filtered = filterTasks(
       searchIndex,
-      deferredQuery,
+      deferredResultsQuery,
       matchScope,
       entityFilter,
     );
@@ -899,50 +910,85 @@ export function SearchModal({
       return filtered;
     }
     return partitionSearchResults(filtered);
-  }, [deferredQuery, searchIndex, matchScope, entityFilter]);
+  }, [deferredResultsQuery, searchIndex, matchScope, entityFilter]);
 
   const matchScopeCounts = useMemo(() => {
-    const trimmed = deferredQuery.trim();
+    const trimmed = deferredResultsQuery.trim();
     if (!trimmed) return null;
 
     const counts = {} as Record<MatchScope, number>;
     for (const scope of MATCH_SCOPE_TABS) {
       counts[scope.id] = filterTasks(
         searchIndex,
-        deferredQuery,
+        deferredResultsQuery,
         scope.id,
         entityFilter,
       ).length;
     }
     return counts;
-  }, [deferredQuery, searchIndex, entityFilter]);
+  }, [deferredResultsQuery, searchIndex, entityFilter]);
 
   const entityFilterCounts = useMemo(() => {
-    const trimmed = deferredQuery.trim();
+    const trimmed = deferredResultsQuery.trim();
     if (!trimmed) return null;
 
     const counts = {} as Record<EntityFilter, number>;
     for (const tab of ENTITY_FILTER_TABS) {
       counts[tab.id] = filterTasks(
         searchIndex,
-        deferredQuery,
+        deferredResultsQuery,
         matchScope,
         tab.id,
       ).length;
     }
     return counts;
-  }, [deferredQuery, searchIndex, matchScope]);
+  }, [deferredResultsQuery, searchIndex, matchScope]);
 
   useEffect(() => {
-    setActiveIndex(results.length > 0 ? 0 : -1);
     resultRefs.current = [];
+
+    if (results.length === 0) {
+      setActiveIndex(-1);
+      activeTaskIdRef.current = null;
+      return;
+    }
+
+    const preservedId = activeTaskIdRef.current;
+    if (preservedId) {
+      const preservedIndex = results.findIndex((task) => task.id === preservedId);
+      setActiveIndex(preservedIndex >= 0 ? preservedIndex : 0);
+      return;
+    }
+
+    setActiveIndex(0);
   }, [results]);
+
+  useEffect(() => {
+    if (activeIndex < 0 || activeIndex >= results.length) {
+      activeTaskIdRef.current = null;
+      return;
+    }
+
+    activeTaskIdRef.current = results[activeIndex]?.id ?? null;
+  }, [activeIndex, results]);
 
   useEffect(() => {
     if (activeIndex < 0) return;
 
     resultRefs.current[activeIndex]?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, results]);
+
+  function handleResultListPointerMove(event: React.MouseEvent<HTMLUListElement>) {
+    if (!(event.target instanceof Element)) return;
+
+    const row = event.target.closest<HTMLElement>("[data-search-result-index]");
+    if (!row) return;
+
+    const index = Number(row.dataset.searchResultIndex);
+    if (!Number.isInteger(index) || index < 0 || index >= results.length) return;
+
+    setActiveIndex((current) => (current === index ? current : index));
+  }
 
   useEffect(() => {
     if (!isMounted) {
@@ -978,6 +1024,7 @@ export function SearchModal({
       .then((savedQuery) => {
         if (cancelled) return;
         setQuery(savedQuery);
+        setResultsQuery(savedQuery);
         requestAnimationFrame(() => {
           focusSearchInputSelectAll();
         });
@@ -1003,17 +1050,17 @@ export function SearchModal({
     if (!open) return;
 
     const timeout = window.setTimeout(() => {
-      void saveLastSearchQuery(query).catch(() => {});
+      void saveLastSearchQuery(resultsQueryRef.current).catch(() => {});
     }, SEARCH_QUERY_SAVE_MS);
 
     return () => {
       window.clearTimeout(timeout);
     };
-  }, [open, query]);
+  }, [open, resultsQuery]);
 
   useEffect(() => {
     if (prevOpenRef.current && !open) {
-      void saveLastSearchQuery(queryRef.current).catch(() => {});
+      void saveLastSearchQuery(resultsQueryRef.current).catch(() => {});
     }
 
     prevOpenRef.current = open;
@@ -1219,10 +1266,10 @@ export function SearchModal({
   }
 
   function getMatchScopeTabClassName(isActive: boolean) {
-    return `inline-flex items-center gap-1.5 hover:text-white rounded-full px-[13px] py-[5px] text-xs font-medium transition-colors cursor-pointer ${
+    return `inline-flex items-center gap-1.5 rounded-full px-[13px] py-[5px] text-xs font-medium transition-colors cursor-pointer ${
       isActive
-        ? "bg-slate-600 text-white dark:bg-blue-500"
-        : "bg-zinc-100 text-zinc-600 hover:bg-slate-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+        ? "bg-[#282830] text-white hover:text-white"
+        : "bg-zinc-100 text-zinc-600 hover:bg-slate-900 hover:text-white dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white"
     }`;
   }
 
@@ -1236,11 +1283,11 @@ export function SearchModal({
 
   if (!isMounted) return null;
 
-  const trimmedQuery = query.trim();
-  const highlightQuery = deferredQuery.trim();
+  const trimmedResultsQuery = deferredResultsQuery.trim();
+  const highlightQuery = trimmedResultsQuery;
   const previewTask = activeIndex >= 0 ? (results[activeIndex] ?? null) : null;
   const unblurCompleted = Boolean(previewTask?.completed);
-  const showSplitLayout = trimmedQuery.length > 0 && results.length > 0;
+  const showSplitLayout = trimmedResultsQuery.length > 0 && results.length > 0;
   const emptyStateMessage =
     matchScope === "names"
       ? "Start typing to search task and note names"
@@ -1256,14 +1303,25 @@ export function SearchModal({
   const isSearchingContent = matchScope === "content" || matchScope === "all";
   const showResultsSkeleton =
     isHydratingQuery ||
-    (isLoadingDetails && Boolean(trimmedQuery) && isSearchingContent);
+    (isLoadingDetails && Boolean(trimmedResultsQuery) && isSearchingContent);
   const { tasks: taskSectionResults, notes: noteSectionResults } =
     groupSearchResultsByEntityType(results);
   const showEntitySections =
     shouldPartitionResultsByEntityType(entityFilter) &&
     taskSectionResults.length > 0 &&
     noteSectionResults.length > 0;
-  const showEntityFilterBar = Boolean(trimmedQuery) && Boolean(entityFilterCounts);
+  const notesOnlyResults =
+    noteSectionResults.length > 0 && taskSectionResults.length === 0;
+  const tasksOnlyResults =
+    taskSectionResults.length > 0 && noteSectionResults.length === 0;
+  const showNotesSectionHeader =
+    (entityFilter === "notes" || notesOnlyResults) &&
+    noteSectionResults.length > 0;
+  const showTasksSectionHeader =
+    (entityFilter === "tasks" || tasksOnlyResults) &&
+    taskSectionResults.length > 0;
+  const showEntityFilterBar =
+    Boolean(trimmedResultsQuery) && Boolean(entityFilterCounts);
   const origin = revealOrigin ?? getDefaultSearchRevealOrigin();
 
   function renderSearchResultSections() {
@@ -1352,8 +1410,6 @@ export function SearchModal({
       const { openTasks, completedTasks } = splitSearchTaskSections(results);
 
       if (openTasks.length > 0) {
-        // Section labels stay when All is selected; the filter bar already
-        // shows the overall counts, so keep these as lightweight dividers.
         appendResultGroup(openTasks, "Tasks");
       }
       appendResultGroup(noteSectionResults, "Notes");
@@ -1363,7 +1419,22 @@ export function SearchModal({
       return items;
     }
 
-    // Single-type filter: no redundant "Tasks · N" / "Notes · N" header.
+    if (showTasksSectionHeader) {
+      const { openTasks, completedTasks } = splitSearchTaskSections(results);
+      if (openTasks.length > 0) {
+        appendResultGroup(openTasks, "Tasks");
+      }
+      if (completedTasks.length > 0) {
+        appendResultGroup(completedTasks, null);
+      }
+      return items;
+    }
+
+    if (showNotesSectionHeader) {
+      appendResultGroup(results, "Notes");
+      return items;
+    }
+
     appendResultGroup(results, null);
     return items;
   }
@@ -1388,7 +1459,7 @@ export function SearchModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="search-modal-title"
-        className={`search-modal-panel relative flex max-h-[min(75vh,600px)] w-full max-w-4xl flex-col overflow-hidden bg-white dark:bg-zinc-900 ${
+        className={`search-modal-panel search-modal-window relative flex max-h-[min(75vh,600px)] w-full max-w-4xl flex-col overflow-hidden bg-white dark:bg-zinc-900 ${
           isEntered ? "is-entered" : ""
         }`}
         style={revealStyle}
@@ -1404,7 +1475,11 @@ export function SearchModal({
               type="search"
               autoFocus
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                const next = event.target.value;
+                setQuery(next);
+                setResultsQuery(next);
+              }}
               placeholder="Search tasks and notes"
               className="search-modal-query-input h-[35px] min-w-0 flex-1 appearance-none bg-transparent text-[16px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-50 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
             />
@@ -1492,9 +1567,9 @@ export function SearchModal({
             >
           {showResultsSkeleton ? (
             <SearchModalResultsSkeleton
-              splitLayout={Boolean(trimmedQuery) || isHydratingQuery}
+              splitLayout={Boolean(trimmedResultsQuery) || isHydratingQuery}
             />
-          ) : !trimmedQuery ? (
+          ) : !trimmedResultsQuery ? (
             <p className="px-4 py-6 text-sm text-zinc-500 dark:text-zinc-400">
               {emptyStateMessage}
             </p>
@@ -1505,7 +1580,7 @@ export function SearchModal({
           ) : (
             <>
               <div className="flex min-h-0 min-w-0 flex-1">
-                <div className="flex min-h-0 w-[calc(42%-20px)] shrink-0 flex-col overflow-y-auto border-r border-zinc-200 dark:border-zinc-800">
+                <div className="search-modal-results-scroll scrollbar-thin flex min-h-0 w-[calc(42%-20px)] shrink-0 flex-col overflow-y-auto border-r border-zinc-200 dark:border-zinc-800">
                   <ul
                     role="listbox"
                     aria-activedescendant={
@@ -1513,6 +1588,7 @@ export function SearchModal({
                         ? `search-result-${results[activeIndex]?.id}`
                         : undefined
                     }
+                    onMouseMove={handleResultListPointerMove}
                   >
                     {renderSearchResultSections()}
                   </ul>
@@ -1525,6 +1601,7 @@ export function SearchModal({
 
                 <div className="min-h-0 min-w-0 flex-1 bg-[#fefeff] dark:bg-zinc-950/40">
                   <SearchTaskPreviewPanel
+                    key={previewTask?.id ?? "search-preview-empty"}
                     task={previewTask}
                     highlightQuery={highlightQuery}
                     handoffRef={previewHandoffRef}

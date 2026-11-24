@@ -262,6 +262,7 @@ export function ensureBlockLines(editor: HTMLElement) {
       }
     });
     flattenNestedDetailLines(editor);
+    normalizePdfAttachmentPreviews(editor);
     normalizeImageLines(editor);
     return;
   }
@@ -1801,7 +1802,9 @@ function isCaretAtVisualStartOfLine(line: HTMLElement) {
     return false;
   }
 
-  return !beforeCaret.cloneContents().querySelector(".detail-image-wrapper");
+  return !beforeCaret
+    .cloneContents()
+    .querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR);
 }
 
 /**
@@ -2869,6 +2872,119 @@ export function tryPlaceCaretBesideImageAtPoint(
   return true;
 }
 
+export function getDetailImageWrapperAtClientPoint(
+  editor: HTMLElement,
+  clientX: number,
+  clientY: number,
+): HTMLElement | null {
+  const element = document.elementFromPoint(clientX, clientY);
+  if (element instanceof HTMLElement) {
+    const wrapper = element.closest(".detail-image-wrapper");
+    if (wrapper instanceof HTMLElement && editor.contains(wrapper)) {
+      return wrapper;
+    }
+  }
+
+  for (const node of editor.querySelectorAll(".detail-image-wrapper")) {
+    if (!(node instanceof HTMLElement)) continue;
+    const rect = node.getBoundingClientRect();
+    if (
+      clientX >= rect.left &&
+      clientX <= rect.right &&
+      clientY >= rect.top &&
+      clientY <= rect.bottom
+    ) {
+      return node;
+    }
+  }
+
+  return null;
+}
+
+export function getDetailImageWrappersInRange(
+  editor: HTMLElement,
+  range: Range,
+): HTMLElement[] {
+  const wrappers: HTMLElement[] = [];
+
+  for (const node of editor.querySelectorAll(".detail-image-wrapper")) {
+    if (!(node instanceof HTMLElement)) continue;
+    try {
+      if (range.intersectsNode(node)) {
+        wrappers.push(node);
+      }
+    } catch {
+      // Ignore detached nodes.
+    }
+  }
+
+  return wrappers;
+}
+
+export function rangeIntersectsDetailImageContent(
+  editor: HTMLElement,
+  range: Range,
+): boolean {
+  return getDetailImageWrappersInRange(editor, range).length > 0;
+}
+
+export function getDetailImageSelectionBoundaryPoint(
+  wrapper: HTMLElement,
+  edge: "before" | "after",
+): { node: Node; offset: number } {
+  const parent = wrapper.parentNode;
+  if (!parent) {
+    return { node: wrapper, offset: edge === "before" ? 0 : 1 };
+  }
+
+  const index = Array.prototype.indexOf.call(parent.childNodes, wrapper);
+  if (index < 0) {
+    return { node: parent, offset: 0 };
+  }
+
+  return {
+    node: parent,
+    offset: edge === "before" ? index : index + 1,
+  };
+}
+
+function compareDocumentPositionToImageWrapper(
+  node: Node,
+  offset: number,
+  wrapper: HTMLElement,
+): number {
+  const probe = document.createRange();
+  probe.setStart(node, offset);
+  probe.collapse(true);
+
+  const wrapperRange = document.createRange();
+  wrapperRange.selectNode(wrapper);
+
+  return probe.compareBoundaryPoints(Range.START_TO_START, wrapperRange);
+}
+
+export function getDetailImageSelectionFocusPoint(
+  wrapper: HTMLElement,
+  anchor: { node: Node; offset: number },
+): { node: Node; offset: number } {
+  const edge =
+    compareDocumentPositionToImageWrapper(anchor.node, anchor.offset, wrapper) <=
+    0
+      ? "after"
+      : "before";
+  return getDetailImageSelectionBoundaryPoint(wrapper, edge);
+}
+
+export function getDetailImageDragAnchorFromPointer(
+  wrapper: HTMLElement,
+  clientX: number,
+): { node: Node; offset: number } {
+  const rect = wrapper.getBoundingClientRect();
+  const edge: "before" | "after" =
+    clientX < rect.left + rect.width / 2 ? "before" : "after";
+  return getDetailImageSelectionBoundaryPoint(wrapper, edge);
+}
+
 const DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS = "detail-file-attachment-wrapper";
 const DETAIL_DELETABLE_ATTACHMENT_SELECTOR =
   ".detail-image-wrapper, .detail-file-attachment-wrapper";
@@ -2963,12 +3079,15 @@ function isCaretAtStartOfLineContent(line: HTMLElement, range: Range) {
     return false;
   }
 
-  return !beforeCaret.cloneContents().querySelector(".detail-image-wrapper");
+  return !beforeCaret
+    .cloneContents()
+    .querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR);
 }
 
 /**
  * Floated images on the line above can still wrap the current line; Backspace at
  * the start of this line deletes that image even though it lives in the previous row.
+ * The same applies to block PDF/file attachments on an otherwise empty line above.
  */
 function getFloatedImageWrapperFromPreviousLine(
   editor: HTMLElement,
@@ -2986,21 +3105,25 @@ function getFloatedImageWrapperFromPreviousLine(
   const previousLine = lines[lineIndex - 1];
   if (isTitleLine(editor, previousLine)) return null;
 
-  const previousWithoutImages = previousLine.cloneNode(true) as HTMLElement;
-  previousWithoutImages
-    .querySelectorAll(".detail-image-wrapper")
+  const previousWithoutAttachments = previousLine.cloneNode(true) as HTMLElement;
+  previousWithoutAttachments
+    .querySelectorAll(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
     .forEach((wrapper) => wrapper.remove());
   if (
-    (previousWithoutImages.textContent ?? "")
+    (previousWithoutAttachments.textContent ?? "")
       .replace(/\u00a0|\u200B/g, " ")
       .trim() !== ""
   ) {
     return null;
   }
 
-  const floatedWrappers = getLineImageWrappers(previousLine).filter(
-    (wrapper) => wrapper.dataset.imageRow !== "true",
-  );
+  const attachmentWrappers = getLineDeletableAttachmentWrappers(previousLine);
+  const floatedWrappers = attachmentWrappers.filter((wrapper) => {
+    if (wrapper.classList.contains(DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS)) {
+      return true;
+    }
+    return wrapper.dataset.imageRow !== "true";
+  });
   return floatedWrappers.length > 0
     ? floatedWrappers[floatedWrappers.length - 1]!
     : null;
@@ -3153,14 +3276,13 @@ export function getImageWrappersForDeleteKeyDelete(
   return wrapper ? [wrapper] : [];
 }
 
-export function getImageOnlySelectionWrappers(
+export function rangeIsAttachmentOnlySelection(
   editor: HTMLElement,
-): HTMLElement[] {
-  const selection = window.getSelection();
-  if (!selection?.rangeCount || selection.isCollapsed) return [];
-
-  const range = selection.getRangeAt(0);
-  if (!editor.contains(range.commonAncestorContainer)) return [];
+  range: Range,
+): boolean {
+  if (range.collapsed || !editor.contains(range.commonAncestorContainer)) {
+    return false;
+  }
 
   const wrappers = Array.from(
     editor.querySelectorAll(DETAIL_DELETABLE_ATTACHMENT_SELECTOR),
@@ -3169,7 +3291,7 @@ export function getImageOnlySelectionWrappers(
       node instanceof HTMLElement && range.intersectsNode(node),
   );
 
-  if (wrappers.length === 0) return [];
+  if (wrappers.length === 0) return false;
 
   const fragment = range.cloneContents();
   const text =
@@ -3177,16 +3299,34 @@ export function getImageOnlySelectionWrappers(
       ?.replace(/\u00a0/g, " ")
       .replace(/\u200B/g, "")
       .trim() ?? "";
-  if (text !== "") return [];
+  if (text !== "") return false;
 
   for (const node of Array.from(fragment.querySelectorAll("*"))) {
     if (!(node instanceof HTMLElement)) continue;
     if (node.closest(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)) continue;
     if (node.tagName === "BR") continue;
-    return [];
+    return false;
   }
 
-  return wrappers;
+  return true;
+}
+
+export function getImageOnlySelectionWrappers(
+  editor: HTMLElement,
+): HTMLElement[] {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return [];
+
+  const range = selection.getRangeAt(0);
+  if (!editor.contains(range.commonAncestorContainer)) return [];
+  if (!rangeIsAttachmentOnlySelection(editor, range)) return [];
+
+  return Array.from(
+    editor.querySelectorAll(DETAIL_DELETABLE_ATTACHMENT_SELECTOR),
+  ).filter(
+    (node): node is HTMLElement =>
+      node instanceof HTMLElement && range.intersectsNode(node),
+  );
 }
 
 function getLineDeletableAttachmentWrappers(line: HTMLElement) {
@@ -3550,16 +3690,14 @@ function startClipboardRevealAnimation(wrapper: HTMLElement) {
 
 function appendPdfAttachmentPreview(
   wrapper: HTMLElement,
-  pdfUrl: string,
   displayName: string,
   previewUrl: string,
 ) {
-  const previewLink = document.createElement("a");
-  previewLink.className = "detail-file-attachment-preview";
-  previewLink.href = pdfUrl;
-  previewLink.target = "_blank";
-  previewLink.rel = "noopener noreferrer";
-  previewLink.setAttribute(
+  const previewHost = document.createElement("div");
+  previewHost.className = "detail-file-attachment-preview";
+  previewHost.setAttribute("role", "button");
+  previewHost.setAttribute("tabindex", "-1");
+  previewHost.setAttribute(
     "aria-label",
     `Open ${displayName} (PDF preview)`,
   );
@@ -3570,8 +3708,129 @@ function appendPdfAttachmentPreview(
   image.alt = `Preview of ${displayName}`;
   image.draggable = false;
   image.loading = "lazy";
-  previewLink.appendChild(image);
-  wrapper.appendChild(previewLink);
+
+  const label = document.createElement("span");
+  label.className = "detail-file-attachment-preview-name";
+  label.textContent = displayName;
+  label.setAttribute("aria-hidden", "true");
+
+  previewHost.append(image, label);
+  wrapper.appendChild(previewHost);
+}
+
+function upgradeLegacyPdfPreviewAnchor(preview: HTMLElement) {
+  if (!(preview instanceof HTMLAnchorElement)) return preview;
+
+  const previewHost = document.createElement("div");
+  previewHost.className = preview.className;
+  previewHost.setAttribute("role", "button");
+  previewHost.setAttribute("tabindex", "-1");
+  const ariaLabel =
+    preview.getAttribute("aria-label")?.trim() ||
+    "Open PDF preview";
+  previewHost.setAttribute("aria-label", ariaLabel);
+  while (preview.firstChild) {
+    previewHost.appendChild(preview.firstChild);
+  }
+  preview.replaceWith(previewHost);
+  return previewHost;
+}
+
+/**
+ * Image normalization used to treat only the first <img> on a line as an
+ * editor image. That put crop / annotate / delete on the first PDF preview
+ * and left every later preview without them. Keep preview images in the
+ * file card and attach the same controls on the file wrapper instead.
+ */
+function clearPdfPreviewLayoutStyles(
+  wrapper: HTMLElement,
+  previewHost: HTMLElement,
+  image: HTMLImageElement,
+) {
+  wrapper.style.removeProperty("width");
+  wrapper.style.removeProperty("max-width");
+  wrapper.style.removeProperty("min-width");
+  wrapper.style.removeProperty("float");
+  wrapper.style.removeProperty("display");
+  wrapper.style.removeProperty("clear");
+
+  previewHost.style.removeProperty("width");
+  previewHost.style.removeProperty("max-width");
+  previewHost.style.removeProperty("min-width");
+  previewHost.style.removeProperty("height");
+
+  image.style.removeProperty("width");
+  image.style.removeProperty("height");
+  image.style.removeProperty("max-width");
+  image.style.removeProperty("min-width");
+  image.style.removeProperty("float");
+  image.style.removeProperty("display");
+
+  wrapper.style.width = "fit-content";
+  wrapper.style.maxWidth = "100%";
+  previewHost.style.width = "";
+  previewHost.style.maxWidth = "";
+  previewHost.style.boxSizing = "border-box";
+  image.style.width = "";
+  image.style.maxWidth = "100%";
+  image.style.height = "auto";
+}
+
+function restorePdfPreviewImage(
+  wrapper: HTMLElement,
+  preview: HTMLElement,
+) {
+  const image = preview.querySelector("img");
+  if (!(image instanceof HTMLImageElement)) return;
+
+  const inner = image.parentElement;
+  if (
+    inner instanceof HTMLElement &&
+    inner.classList.contains("detail-image-wrapper") &&
+    preview.contains(inner)
+  ) {
+    inner.replaceWith(image);
+  }
+
+  image.classList.add("detail-file-attachment-preview-image");
+  image.classList.remove("detail-image");
+  image.draggable = false;
+  clearPdfPreviewLayoutStyles(wrapper, preview, image);
+}
+
+function stripNestedPdfPreviewChrome(preview: HTMLElement) {
+  preview
+    .querySelectorAll(
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-gif-toggle, .detail-image-gif-title, .detail-image-resize-handles",
+    )
+    .forEach((node) => node.remove());
+}
+
+function ensurePdfPreviewControls(wrapper: HTMLElement) {
+  const ensure = (
+    className: string,
+    create: () => HTMLButtonElement,
+  ) => {
+    const existing = wrapper.querySelector(`:scope > .${className}`);
+    const button =
+      existing instanceof HTMLButtonElement ? existing : create();
+    button.classList.add("task-detail-image-control-surface");
+    if (className === "detail-image-delete") {
+      button.setAttribute("aria-label", "Delete file");
+      ensureDetailImageControlTooltip(button, "delete", "Delete");
+    } else if (className === "detail-image-crop") {
+      ensureDetailImageControlTooltip(button, "crop", "Crop");
+    } else if (className === "detail-image-annotate") {
+      ensureDetailImageControlTooltip(button, "annotate", "Annotate");
+    }
+    if (button.parentElement !== wrapper) {
+      wrapper.appendChild(button);
+    }
+  };
+
+  ensure("detail-image-delete", createImageDeleteButton);
+  ensure("detail-image-crop", createImageCropButton);
+  ensure("detail-image-annotate", createImageAnnotateButton);
 }
 
 function createPdfAttachmentWrapper(
@@ -3606,7 +3865,7 @@ function createPdfAttachmentWrapper(
   link.append(icon, name);
 
   if (previewUrl) {
-    appendPdfAttachmentPreview(wrapper, url, displayName, previewUrl);
+    appendPdfAttachmentPreview(wrapper, displayName, previewUrl);
   }
 
   wrapper.appendChild(link);
@@ -3624,13 +3883,42 @@ function normalizePdfAttachmentPreviews(editor: HTMLElement) {
       if (!(link instanceof HTMLAnchorElement)) return;
 
       const previewUrl = link.getAttribute("data-detail-file-preview")?.trim();
-      if (!previewUrl) return;
-      if (wrapper.querySelector(".detail-file-attachment-preview")) return;
-
       const displayName =
         link.getAttribute("data-detail-file-name")?.trim() || "document.pdf";
-      const pdfUrl = link.href;
-      appendPdfAttachmentPreview(wrapper, pdfUrl, displayName, previewUrl);
+
+      let previewHost = wrapper.querySelector(".detail-file-attachment-preview");
+      if (!(previewHost instanceof HTMLElement)) {
+        if (!previewUrl) return;
+        appendPdfAttachmentPreview(wrapper, displayName, previewUrl);
+        previewHost = wrapper.querySelector(".detail-file-attachment-preview");
+      }
+
+      if (!(previewHost instanceof HTMLElement)) return;
+
+      if (previewUrl) {
+        const previewImage = previewHost.querySelector("img");
+        if (previewImage instanceof HTMLImageElement) {
+          const currentSrc = previewImage.getAttribute("src")?.trim() ?? "";
+          if (!currentSrc || currentSrc !== previewUrl) {
+            previewImage.src = previewUrl;
+          }
+        }
+      }
+
+      const normalizedPreviewHost = upgradeLegacyPdfPreviewAnchor(previewHost);
+      let label = normalizedPreviewHost.querySelector(
+        ".detail-file-attachment-preview-name",
+      );
+      if (!(label instanceof HTMLElement)) {
+        label = document.createElement("span");
+        label.className = "detail-file-attachment-preview-name";
+        label.setAttribute("aria-hidden", "true");
+        normalizedPreviewHost.appendChild(label);
+      }
+      label.textContent = displayName;
+      restorePdfPreviewImage(wrapper, normalizedPreviewHost);
+      stripNestedPdfPreviewChrome(normalizedPreviewHost);
+      ensurePdfPreviewControls(wrapper);
     });
 }
 
@@ -3706,6 +3994,7 @@ export async function insertPdfAttachmentsIntoEditor(
     targetLine = nextLine;
   }
 
+  normalizePdfAttachmentPreviews(editor);
   syncLineEmptyState(editor);
 }
 
@@ -3764,19 +4053,44 @@ export async function insertImagesIntoEditor(
   syncLineEmptyState(editor);
 }
 
+export function isDetailPdfPreviewImage(image: HTMLImageElement) {
+  return (
+    image.classList.contains("detail-file-attachment-preview-image") ||
+    Boolean(image.closest(".detail-file-attachment-wrapper"))
+  );
+}
+
+function isPdfPreviewImage(image: HTMLImageElement) {
+  if (isDetailPdfPreviewImage(image)) return true;
+  if (image.closest(".detail-file-attachment-preview")) return true;
+
+  const previewSrc = image
+    .closest(".detail-file-attachment-wrapper")
+    ?.querySelector("a.detail-file-attachment")
+    ?.getAttribute("data-detail-file-preview")
+    ?.trim();
+  const imageSrc = image.getAttribute("src")?.trim() ?? "";
+  return Boolean(previewSrc && imageSrc && previewSrc === imageSrc);
+}
+
 function normalizeImageLines(editor: HTMLElement) {
   getLineElements(editor).forEach((line) => {
     migrateLegacyImageLine(line);
 
-    const image = line.querySelector("img");
+    const images = Array.from(line.querySelectorAll("img")).filter(
+      (image): image is HTMLImageElement =>
+        image instanceof HTMLImageElement && !isPdfPreviewImage(image),
+    );
 
-    if (image && line.dataset.lineType !== "h1") {
-      if (line.dataset.lineType === "image") {
-        delete line.dataset.lineType;
-      }
+    if (images.length === 0 || line.dataset.lineType === "h1") return;
 
-      line.removeAttribute("contenteditable");
+    if (line.dataset.lineType === "image") {
+      delete line.dataset.lineType;
+    }
 
+    line.removeAttribute("contenteditable");
+
+    for (const image of images) {
       if (!image.classList.contains("detail-image")) {
         image.classList.add("detail-image");
       }
@@ -3801,9 +4115,9 @@ function normalizeImageLines(editor: HTMLElement) {
           );
         }
       }
-
-      syncImageRowLayout(line);
     }
+
+    syncImageRowLayout(line);
   });
 }
 

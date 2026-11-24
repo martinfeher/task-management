@@ -149,6 +149,12 @@ import {
   syncListLineMarkerMetrics,
   toggleChecklistLine,
   insertPdfAttachmentsIntoEditor,
+  getDetailImageWrapperAtClientPoint,
+  getDetailImageWrappersInRange,
+  rangeIntersectsDetailImageContent,
+  rangeIsAttachmentOnlySelection,
+  getDetailImageSelectionFocusPoint,
+  getDetailImageDragAnchorFromPointer,
 } from "./detail-lines";
 import { DETAIL_LINES_FLIP_END_EVENT } from "./detail-line-flip";
 import {
@@ -175,6 +181,7 @@ import {
   uploadPdfFiles,
 } from "./detail-files";
 import {
+  DETAIL_IMAGE_DRAG_THRESHOLD_PX,
   getImageDragTarget,
   startImagePointerInteraction,
 } from "./detail-image-drag";
@@ -183,6 +190,7 @@ import {
   startImageResize,
 } from "./detail-image-resize";
 import { TaskDetailImageLightbox } from "./task-detail-image-lightbox";
+import { TaskDetailPdfPreviewModal } from "./task-detail-pdf-preview-modal";
 import {
   readLightboxOriginRect,
   type LightboxOriginRect,
@@ -766,6 +774,124 @@ type DetailImageLightboxItem = {
   alt: string;
   wrapper: HTMLElement;
 };
+
+function findControlledDetailImage(wrapper: HTMLElement) {
+  const image = wrapper.querySelector(
+    "img.detail-image, img.detail-file-attachment-preview-image",
+  );
+  return image instanceof HTMLImageElement ? image : null;
+}
+
+function isPdfPreviewImage(image: HTMLImageElement) {
+  return image.classList.contains("detail-file-attachment-preview-image");
+}
+
+function syncPdfPreviewSource(image: HTMLImageElement, url: string) {
+  if (!isPdfPreviewImage(image)) return;
+  const link = image
+    .closest(".detail-file-attachment-wrapper")
+    ?.querySelector("a.detail-file-attachment");
+  if (link instanceof HTMLElement) {
+    link.setAttribute("data-detail-file-preview", url);
+  }
+}
+
+function resolvePdfAttachmentHref(link: HTMLAnchorElement) {
+  const rawHref = link.getAttribute("href")?.trim();
+  if (!rawHref) {
+    return link.href || null;
+  }
+
+  try {
+    return new URL(rawHref, window.location.href).href;
+  } catch {
+    return link.href || null;
+  }
+}
+
+function getPdfAttachmentFromWrapper(wrapper: HTMLElement) {
+  const link = wrapper.querySelector("a.detail-file-attachment");
+  if (!(link instanceof HTMLAnchorElement)) return null;
+
+  const url = resolvePdfAttachmentHref(link);
+  if (!url) return null;
+
+  const displayName =
+    link.getAttribute("data-detail-file-name")?.trim() || "document.pdf";
+
+  return { url, displayName };
+}
+
+function getPdfAttachmentWrapperFromTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return null;
+  if (
+    target.closest(
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate",
+    )
+  ) {
+    return null;
+  }
+
+  const fileWrapper = target.closest(".detail-file-attachment-wrapper");
+  if (fileWrapper instanceof HTMLElement) {
+    return fileWrapper;
+  }
+
+  const previewHost = target.closest(".detail-file-attachment-preview");
+  if (previewHost instanceof HTMLElement) {
+    const parent = previewHost.closest(".detail-file-attachment-wrapper");
+    if (parent instanceof HTMLElement) return parent;
+  }
+
+  const image =
+    target instanceof HTMLImageElement
+      ? target
+      : target.closest("img.detail-file-attachment-preview-image");
+  if (image instanceof HTMLImageElement) {
+    const host = image.closest(".detail-file-attachment-wrapper");
+    if (host instanceof HTMLElement) return host;
+
+    const line = image.closest(".detail-line");
+    if (line instanceof HTMLElement) {
+      for (const candidate of line.querySelectorAll(
+        ".detail-file-attachment-wrapper",
+      )) {
+        if (candidate instanceof HTMLElement && candidate.contains(image)) {
+          return candidate;
+        }
+      }
+    }
+  }
+
+  const imageWrapper = target.closest(".detail-image-wrapper");
+  if (imageWrapper instanceof HTMLElement) {
+    const pdfPreviewImage = imageWrapper.querySelector(
+      "img.detail-file-attachment-preview-image",
+    );
+    if (pdfPreviewImage instanceof HTMLImageElement) {
+      const host = pdfPreviewImage.closest(".detail-file-attachment-wrapper");
+      if (host instanceof HTMLElement) return host;
+
+      const line = imageWrapper.closest(".detail-line");
+      if (line instanceof HTMLElement) {
+        const wrappers = line.querySelectorAll(".detail-file-attachment-wrapper");
+        if (wrappers.length === 1) {
+          const onlyWrapper = wrappers[0];
+          if (onlyWrapper instanceof HTMLElement) return onlyWrapper;
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+function imageControlHost(target: Element) {
+  const host = target.closest(
+    ".detail-image-wrapper, .detail-file-attachment-wrapper",
+  );
+  return host instanceof HTMLElement ? host : null;
+}
 
 function collectDetailImageLightboxItems(
   editor: HTMLElement,
@@ -1714,17 +1840,35 @@ function getEditorCaretRangeFromClientPoint(
   return lineRange;
 }
 
+function editorRangeHasSelectionContent(editor: HTMLElement, range: Range) {
+  if (range.collapsed) return false;
+  if (range.toString().replace(/[\u200B\uFEFF]/g, "").trim()) return true;
+  return rangeIntersectsDetailImageContent(editor, range);
+}
+
 function extendEditorPointerDragSelection(
   editor: HTMLElement,
   anchor: { node: Node; offset: number },
   clientX: number,
   clientY: number,
 ): Range | null {
-  const focusCaret = getEditorCaretRangeFromClientPoint(
-    editor,
-    clientX,
-    clientY,
-  );
+  const imageWrapper = getDetailImageWrapperAtClientPoint(editor, clientX, clientY);
+  let focusCaret: Range | null = null;
+
+  if (imageWrapper) {
+    const focus = getDetailImageSelectionFocusPoint(imageWrapper, anchor);
+    focusCaret = document.createRange();
+    try {
+      focusCaret.setStart(focus.node, focus.offset);
+      focusCaret.collapse(true);
+    } catch {
+      focusCaret = null;
+    }
+  }
+
+  if (!focusCaret) {
+    focusCaret = getEditorCaretRangeFromClientPoint(editor, clientX, clientY);
+  }
   if (!focusCaret) return null;
 
   const selection = window.getSelection();
@@ -1745,7 +1889,7 @@ function extendEditorPointerDragSelection(
     } catch {
       return null;
     }
-    if (range.collapsed) {
+    if (!editorRangeHasSelectionContent(editor, range)) {
       return null;
     }
     selection.removeAllRanges();
@@ -1753,8 +1897,14 @@ function extendEditorPointerDragSelection(
   }
 
   clampEditorSelectionToTitleOrBody(editor);
-  const liveRange = captureLiveEditorFormatSelection(editor);
-  return liveRange;
+  const selectionRange = window.getSelection()?.getRangeAt(0);
+  if (
+    selectionRange &&
+    editorRangeHasSelectionContent(editor, selectionRange)
+  ) {
+    return selectionRange.cloneRange();
+  }
+  return null;
 }
 
 function captureEditorPointerDragAnchor(editor: HTMLElement) {
@@ -1774,13 +1924,16 @@ function captureEditorPointerDragAnchor(editor: HTMLElement) {
 
 function editorHasLiveExtendedTextSelection(editor: HTMLElement): boolean {
   const selection = window.getSelection();
-  return Boolean(
-    selection?.rangeCount &&
-      selection.anchorNode &&
-      editor.contains(selection.anchorNode) &&
-      !selection.isCollapsed &&
-      selection.toString().trim(),
-  );
+  if (
+    !selection?.rangeCount ||
+    !selection.anchorNode ||
+    !editor.contains(selection.anchorNode) ||
+    selection.isCollapsed
+  ) {
+    return false;
+  }
+
+  return editorRangeHasSelectionContent(editor, selection.getRangeAt(0));
 }
 
 function rangeIsWithinTitleLine(editor: HTMLElement, range: Range) {
@@ -2030,8 +2183,16 @@ function resolveFormatMenuRange(
 
   if (selectionInEditor && selection) {
     const current = selection.getRangeAt(0);
-    if (!current.collapsed && current.toString().trim()) {
-      return current.cloneRange();
+    if (!current.collapsed) {
+      if (current.toString().trim()) {
+        return current.cloneRange();
+      }
+      if (
+        editorRangeHasSelectionContent(editor, current) ||
+        rangeIsAttachmentOnlySelection(editor, current)
+      ) {
+        return null;
+      }
     }
   }
 
@@ -2052,6 +2213,10 @@ function rangeHasFormatableEditorContent(
   range: Range,
 ) {
   if (range.collapsed || !range.toString().trim()) {
+    return false;
+  }
+
+  if (rangeIsAttachmentOnlySelection(editor, range)) {
     return false;
   }
 
@@ -2309,11 +2474,12 @@ function selectionHasNonDefaultFormatting(
 
 function captureLiveEditorFormatSelection(editor: HTMLElement) {
   const selection = window.getSelection();
-  if (
-    !selection?.rangeCount ||
-    selection.isCollapsed ||
-    !selection.toString().trim()
-  ) {
+  if (!selection?.rangeCount || selection.isCollapsed) {
+    return null;
+  }
+
+  const liveRange = selection.getRangeAt(0);
+  if (!editorRangeHasSelectionContent(editor, liveRange)) {
     return null;
   }
 
@@ -2334,8 +2500,8 @@ function getRestorableSavedFormatRange(
   if (
     !savedRange ||
     savedRange.collapsed ||
-    !savedRange.toString().trim() ||
-    !editor.contains(savedRange.commonAncestorContainer)
+    !editor.contains(savedRange.commonAncestorContainer) ||
+    !editorRangeHasSelectionContent(editor, savedRange)
   ) {
     return null;
   }
@@ -2409,7 +2575,8 @@ function getEditorSelectionHighlightRects(
   const clientRects = Array.from(range.getClientRects()).filter(
     (rect) => rect.width > 0 && rect.height > 0,
   );
-  if (clientRects.length === 0) {
+  const selectedImageWrappers = getDetailImageWrappersInRange(editor, range);
+  if (clientRects.length === 0 && selectedImageWrappers.length === 0) {
     return [];
   }
 
@@ -2469,6 +2636,20 @@ function getEditorSelectionHighlightRects(
       width: right - left + pad * 2,
       height: highlightHeight,
       borderRadius,
+      backgroundColor: selectionBackgroundColor,
+    });
+  }
+
+  for (const wrapper of selectedImageWrappers) {
+    const rect = wrapper.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) continue;
+
+    highlights.push({
+      left: rect.left - pad,
+      top: rect.top,
+      width: rect.width + pad * 2,
+      height: rect.height,
+      borderRadius: 8,
       backgroundColor: selectionBackgroundColor,
     });
   }
@@ -3074,7 +3255,11 @@ export function TaskDetailsPanel({
     index: number;
     originRect: LightboxOriginRect | null;
   } | null>(null);
-  const isImageLightboxOpen = imageLightbox !== null;
+  const [pdfPreview, setPdfPreview] = useState<{
+    url: string;
+    displayName: string;
+  } | null>(null);
+  const isImageLightboxOpen = imageLightbox !== null || pdfPreview !== null;
   const onImagePreviewOpenChangeRef = useRef(onImagePreviewOpenChange);
   onImagePreviewOpenChangeRef.current = onImagePreviewOpenChange;
   const lastImagePreviewCloseRequestRef = useRef(imagePreviewCloseRequest);
@@ -3093,6 +3278,7 @@ export function TaskDetailsPanel({
     }
     lastImagePreviewCloseRequestRef.current = imagePreviewCloseRequest;
     setImageLightbox(null);
+    setPdfPreview(null);
   }, [imagePreviewCloseRequest]);
 
   useEffect(() => {
@@ -3232,6 +3418,7 @@ export function TaskDetailsPanel({
   const panelRef = useRef<HTMLElement>(null);
   const editorWrapperRef = useRef<HTMLDivElement>(null);
   const suppressImageLightboxClickRef = useRef(false);
+  const suppressPdfPreviewClickRef = useRef(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const editorHeightFrameRef = useRef<number | null>(null);
   const pendingEditorHeightSyncOptionsRef = useRef<{
@@ -5138,6 +5325,8 @@ export function TaskDetailsPanel({
       const editor = editorRef.current;
       if (!editor) return;
 
+      setTextColorPreviewHoverActive(true);
+
       const contentRange = ensureTextColorPreviewSetup();
       if (!contentRange || textColorPreviewBaselineRef.current === null) return;
 
@@ -5874,6 +6063,23 @@ export function TaskDetailsPanel({
 
     if (
       selection?.rangeCount &&
+      !selection.isCollapsed &&
+      selection.anchorNode &&
+      editor.contains(selection.anchorNode)
+    ) {
+      const liveRange = selection.getRangeAt(0);
+      if (
+        rangeIsAttachmentOnlySelection(editor, liveRange) ||
+        getDetailImageWrappersInRange(editor, liveRange).length > 0
+      ) {
+        closeFormatMenu({ clearSavedSelection: true });
+        syncHeaderClearFormattingState();
+        return;
+      }
+    }
+
+    if (
+      selection?.rangeCount &&
       selection.anchorNode &&
       editor.contains(selection.anchorNode) &&
       !selection.isCollapsed &&
@@ -6054,8 +6260,9 @@ export function TaskDetailsPanel({
       }
 
       const selection = window.getSelection();
-      const focusInEditor =
-        Boolean(selection?.focusNode) && editor.contains(selection.focusNode);
+      const focusInEditor = Boolean(
+        selection?.focusNode && editor.contains(selection.focusNode),
+      );
       const pointerTarget = event.target;
       const pointerInEditor =
         pointerTarget instanceof Node && editor.contains(pointerTarget);
@@ -8546,6 +8753,19 @@ export function TaskDetailsPanel({
     const editor = editorRef.current;
     if (!editor) return;
 
+    const pdfWrapper = getPdfAttachmentWrapperFromTarget(event.target);
+    if (pdfWrapper && editor.contains(pdfWrapper)) {
+      const fileLink = pdfWrapper.querySelector("a.detail-file-attachment");
+      if (fileLink instanceof HTMLAnchorElement && fileLink.href) {
+        event.preventDefault();
+        if (event.metaKey || event.ctrlKey) {
+          event.stopPropagation();
+          window.open(fileLink.href, "_blank", "noopener,noreferrer");
+        }
+      }
+      return;
+    }
+
     const link = findDetailLinkFromTarget(event.target, editor);
     if (link) {
       if (event.metaKey || event.ctrlKey) {
@@ -8569,6 +8789,10 @@ export function TaskDetailsPanel({
       event.preventDefault();
       window.getSelection()?.removeAllRanges();
       beginEditorPointerInteraction();
+      editorPointerDragAnchorRef.current = getDetailImageDragAnchorFromPointer(
+        imageInteractionTarget.wrapper,
+        event.clientX,
+      );
       closeFormatMenu();
       return;
     }
@@ -9387,6 +9611,7 @@ export function TaskDetailsPanel({
     event: React.PointerEvent<HTMLDivElement>,
   ) {
     const target = event.target as HTMLElement;
+    const editorElement = editorRef.current;
 
     const handle = getImageResizeHandle(target);
     if (handle) {
@@ -9402,28 +9627,152 @@ export function TaskDetailsPanel({
       return;
     }
 
+    const pdfWrapper = getPdfAttachmentWrapperFromTarget(target);
+    if (pdfWrapper && editorElement?.contains(pdfWrapper)) {
+      const activePdfWrapper = pdfWrapper;
+      if (event.shiftKey) return;
+
+      if (event.metaKey || event.ctrlKey) {
+        const fileLink = activePdfWrapper.querySelector("a.detail-file-attachment");
+        if (fileLink instanceof HTMLAnchorElement && fileLink.href) {
+          event.preventDefault();
+          window.open(fileLink.href, "_blank", "noopener,noreferrer");
+        }
+        return;
+      }
+
+      event.preventDefault();
+
+      const nativeEvent = event.nativeEvent;
+      const startX = nativeEvent.clientX;
+      const startY = nativeEvent.clientY;
+      const pointerId = nativeEvent.pointerId;
+
+      function cleanupPdfPreviewPointerListeners() {
+        document.removeEventListener("pointerup", handlePdfPreviewPointerUp);
+        document.removeEventListener("pointercancel", handlePdfPreviewPointerUp);
+      }
+
+      function handlePdfPreviewPointerUp(upEvent: PointerEvent) {
+        if (upEvent.pointerId !== pointerId) return;
+
+        cleanupPdfPreviewPointerListeners();
+
+        const distance = Math.hypot(
+          upEvent.clientX - startX,
+          upEvent.clientY - startY,
+        );
+        if (distance >= DETAIL_IMAGE_DRAG_THRESHOLD_PX) return;
+
+        if (openDetailPdfPreviewFromWrapper(activePdfWrapper)) {
+          suppressPdfPreviewClickRef.current = true;
+        }
+      }
+
+      document.addEventListener("pointerup", handlePdfPreviewPointerUp);
+      document.addEventListener("pointercancel", handlePdfPreviewPointerUp);
+      return;
+    }
+
     const dragTarget = getImageDragTarget(target);
     if (!dragTarget) return;
 
-    const editor = editorRef.current;
-    if (!editor) return;
+    if (event.shiftKey) {
+      return;
+    }
+
+    if (!editorElement) return;
+    const editorForImagePointer: HTMLElement = editorElement;
 
     event.preventDefault();
 
-    startImagePointerInteraction(
-      event.nativeEvent,
-      dragTarget.wrapper,
-      dragTarget.line,
-      editor,
-      () => {
-        suppressImageLightboxClickRef.current = true;
-        syncEditorContent();
-        recordHistorySnapshot("Move image");
-        requestSave("flush");
-        scheduleEditorHeightSync();
-      },
-      () => openDetailImageLightboxFromWrapper(dragTarget.wrapper),
-    );
+    const nativeEvent = event.nativeEvent;
+    const { wrapper, line } = dragTarget;
+    const startX = nativeEvent.clientX;
+    const startY = nativeEvent.clientY;
+    const pointerId = nativeEvent.pointerId;
+
+  function cleanupDeferredImagePointerListeners() {
+      document.removeEventListener("pointermove", handleDeferredImagePointerMove);
+      document.removeEventListener("pointerup", handleDeferredImagePointerUp);
+      document.removeEventListener("pointercancel", handleDeferredImagePointerUp);
+    }
+
+    function handleDeferredImagePointerMove(moveEvent: PointerEvent) {
+      if (moveEvent.pointerId !== pointerId) return;
+
+      const distance = Math.hypot(
+        moveEvent.clientX - startX,
+        moveEvent.clientY - startY,
+      );
+      if (distance < DETAIL_IMAGE_DRAG_THRESHOLD_PX) return;
+
+      cleanupDeferredImagePointerListeners();
+
+      const hit = getDetailImageWrapperAtClientPoint(
+        editorForImagePointer,
+        moveEvent.clientX,
+        moveEvent.clientY,
+      );
+      if (hit === wrapper) {
+        startImagePointerInteraction(
+          nativeEvent,
+          wrapper,
+          line,
+          editorForImagePointer,
+          () => {
+            suppressImageLightboxClickRef.current = true;
+            syncEditorContent();
+            recordHistorySnapshot("Move image");
+            requestSave("flush");
+            scheduleEditorHeightSync();
+          },
+          () => openDetailImageLightboxFromWrapper(wrapper),
+        );
+        return;
+      }
+
+      const anchor = editorPointerDragAnchorRef.current;
+      if (anchor) {
+        extendEditorPointerDragSelection(
+          editorForImagePointer,
+          anchor,
+          moveEvent.clientX,
+          moveEvent.clientY,
+        );
+      }
+    }
+
+    function handleDeferredImagePointerUp(upEvent: PointerEvent) {
+      if (upEvent.pointerId !== pointerId) return;
+
+      cleanupDeferredImagePointerListeners();
+
+      const distance = Math.hypot(
+        upEvent.clientX - startX,
+        upEvent.clientY - startY,
+      );
+      if (distance < DETAIL_IMAGE_DRAG_THRESHOLD_PX) {
+        openDetailImageLightboxFromWrapper(wrapper);
+      }
+    }
+
+    document.addEventListener("pointermove", handleDeferredImagePointerMove);
+    document.addEventListener("pointerup", handleDeferredImagePointerUp);
+    document.addEventListener("pointercancel", handleDeferredImagePointerUp);
+  }
+
+  function openDetailPdfPreviewFromWrapper(wrapper: HTMLElement): boolean {
+    const editor = editorRef.current;
+    if (!editor?.contains(wrapper)) return false;
+
+    const attachment = getPdfAttachmentFromWrapper(wrapper);
+    if (!attachment) return false;
+
+    window.getSelection()?.removeAllRanges();
+    editor.blur();
+    setPdfPreview(attachment);
+    return true;
   }
 
   function openDetailImageLightboxFromWrapper(wrapper: HTMLElement) {
@@ -9569,11 +9918,13 @@ export function TaskDetailsPanel({
       return;
     }
 
-    const image = cropTarget.wrapper.querySelector("img.detail-image");
-    if (!(image instanceof HTMLImageElement)) {
+    const image = findControlledDetailImage(cropTarget.wrapper);
+    if (!image) {
       setImageCrop(null);
       return;
     }
+
+    const pdfPreview = isPdfPreviewImage(image);
 
     // Displayed size before the swap, so the visible scale is preserved.
     const displayedRect = image.getBoundingClientRect();
@@ -9618,11 +9969,14 @@ export function TaskDetailsPanel({
 
     image.removeAttribute("srcset");
     image.setAttribute("src", url);
+    syncPdfPreviewSource(image, url);
     // Cropped output no longer matches the pre-annotation original.
     image.removeAttribute("data-original-src");
-    image.style.width = `${Math.round(nextWidth)}px`;
-    image.style.height = `${Math.round(nextHeight)}px`;
-    image.style.maxWidth = "100%";
+    if (!pdfPreview) {
+      image.style.width = `${Math.round(nextWidth)}px`;
+      image.style.height = `${Math.round(nextHeight)}px`;
+      image.style.maxWidth = "100%";
+    }
 
     setImageCrop(null);
     syncEditorContent();
@@ -9641,8 +9995,8 @@ export function TaskDetailsPanel({
       return;
     }
 
-    const image = annotateTarget.wrapper.querySelector("img.detail-image");
-    if (!(image instanceof HTMLImageElement)) {
+    const image = findControlledDetailImage(annotateTarget.wrapper);
+    if (!image) {
       setImageAnnotate(null);
       return;
     }
@@ -9678,6 +10032,7 @@ export function TaskDetailsPanel({
     }
     image.removeAttribute("srcset");
     image.setAttribute("src", url);
+    syncPdfPreviewSource(image, url);
 
     setImageAnnotate(null);
     syncEditorContent();
@@ -9694,8 +10049,8 @@ export function TaskDetailsPanel({
     setImageAnnotate(null);
     if (!annotateTarget || !editor?.contains(annotateTarget.wrapper)) return;
 
-    const image = annotateTarget.wrapper.querySelector("img.detail-image");
-    if (!(image instanceof HTMLImageElement)) return;
+    const image = findControlledDetailImage(annotateTarget.wrapper);
+    if (!image) return;
 
     const originalSrc = image.getAttribute("data-original-src");
     if (!originalSrc) return;
@@ -9703,6 +10058,7 @@ export function TaskDetailsPanel({
     // The original has identical pixel dimensions, so the displayed size stays.
     image.removeAttribute("srcset");
     image.setAttribute("src", originalSrc);
+    syncPdfPreviewSource(image, originalSrc);
     image.removeAttribute("data-original-src");
 
     syncEditorContent();
@@ -9890,11 +10246,11 @@ export function TaskDetailsPanel({
       event.preventDefault();
       event.stopPropagation();
 
-      const imageWrapper = annotateButton.closest(".detail-image-wrapper");
-      if (!(imageWrapper instanceof HTMLElement)) return;
+      const imageWrapper = imageControlHost(annotateButton);
+      if (!imageWrapper) return;
 
-      const image = imageWrapper.querySelector("img.detail-image");
-      if (!(image instanceof HTMLImageElement)) return;
+      const image = findControlledDetailImage(imageWrapper);
+      if (!image) return;
 
       const imageSrc = image.currentSrc || image.getAttribute("src") || "";
       if (!imageSrc || !isAnnotatableImageSrc(imageSrc)) return;
@@ -9910,11 +10266,11 @@ export function TaskDetailsPanel({
       event.preventDefault();
       event.stopPropagation();
 
-      const imageWrapper = cropButton.closest(".detail-image-wrapper");
-      if (!(imageWrapper instanceof HTMLElement)) return;
+      const imageWrapper = imageControlHost(cropButton);
+      if (!imageWrapper) return;
 
-      const image = imageWrapper.querySelector("img.detail-image");
-      if (!(image instanceof HTMLImageElement)) return;
+      const image = findControlledDetailImage(imageWrapper);
+      if (!image) return;
 
       const imageSrc = image.currentSrc || image.getAttribute("src") || "";
       if (!imageSrc || !isCroppableImageSrc(imageSrc)) return;
@@ -9947,10 +10303,25 @@ export function TaskDetailsPanel({
       event.preventDefault();
       event.stopPropagation();
 
-      const imageWrapper = deleteButton.closest(".detail-image-wrapper");
-      if (!(imageWrapper instanceof HTMLElement)) return;
+      const imageWrapper = imageControlHost(deleteButton);
+      if (!imageWrapper) return;
 
       openImageDeleteConfirm([imageWrapper]);
+      return;
+    }
+
+    const pdfWrapper = getPdfAttachmentWrapperFromTarget(event.target);
+    if (pdfWrapper && editor.contains(pdfWrapper)) {
+      if (event.metaKey || event.ctrlKey) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (suppressPdfPreviewClickRef.current) {
+        suppressPdfPreviewClickRef.current = false;
+        return;
+      }
+      openDetailPdfPreviewFromWrapper(pdfWrapper);
       return;
     }
 
@@ -9959,8 +10330,23 @@ export function TaskDetailsPanel({
     );
     if (
       imageWrapperClick instanceof HTMLElement &&
-      !(event.target as HTMLElement).closest("[data-resize]")
+      !(event.target as HTMLElement).closest("[data-resize]") &&
+      !(event.target as HTMLElement).closest(".detail-file-attachment-wrapper")
     ) {
+      const legacyPdfWrapper =
+        getPdfAttachmentWrapperFromTarget(imageWrapperClick) ??
+        getPdfAttachmentWrapperFromTarget(event.target);
+      if (legacyPdfWrapper && editor.contains(legacyPdfWrapper)) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!suppressPdfPreviewClickRef.current) {
+          openDetailPdfPreviewFromWrapper(legacyPdfWrapper);
+        } else {
+          suppressPdfPreviewClickRef.current = false;
+        }
+        return;
+      }
+
       if (suppressImageLightboxClickRef.current) {
         suppressImageLightboxClickRef.current = false;
       }
@@ -10465,10 +10851,14 @@ export function TaskDetailsPanel({
     };
   }, [closeNoteActionsMenu, noteMenuView, showNoteActionsMenu]);
 
-  useEffect(() => {
-    if (!noteMenu || noteMenuView === null) return;
-    setNoteMenuAssignedLabelIds(noteMenu.task.labels.map((label) => label.id));
-  }, [noteMenu, noteMenu?.task.labels, noteMenuView]);
+  const openNoteMenuLabelView = useCallback(() => {
+    if (!noteMenu) return;
+
+    setNoteMenuAssignedLabelIds(
+      noteMenu.task.labels.map((label) => label.id),
+    );
+    setNoteMenuView("label");
+  }, [noteMenu]);
 
   function renderModalTaskNavigationButtons() {
     if (!isModalLayout || !modalTaskNavigation) return null;
@@ -11435,6 +11825,7 @@ export function TaskDetailsPanel({
                         <TaskRowContextMenu
                           task={noteMenu.task}
                           view={noteMenuView}
+                          moveSubmenuPlacement="left"
                           lists={noteMenu.lists}
                           currentListId={noteMenu.currentListId}
                           moveQuery={noteMenuMoveQuery}
@@ -11448,7 +11839,7 @@ export function TaskDetailsPanel({
                           onCreateLabel={handleNoteMenuCreateLabel}
                           onClose={closeNoteActionsMenu}
                           onToggleTaskImportant={() => {}}
-                          onOpenLabelMenu={() => setNoteMenuView("label")}
+                          onOpenLabelMenu={openNoteMenuLabelView}
                           onOpenMoveMenu={() => setNoteMenuView("moveTo")}
                           onMoveTaskToList={(targetListId) => {
                             void noteMenu.onMoveTaskToList(targetListId);
@@ -11495,14 +11886,6 @@ export function TaskDetailsPanel({
           </div>
         ) : null}
         </div>
-        {modalCreateAction ? (
-          <div
-            className="flex shrink-0 items-center justify-between gap-2 border-t border-zinc-200/70 bg-[var(--panel-text-task-modal-chrome-background)] px-[22px] py-0 dark:border-zinc-800 dark:bg-zinc-950"
-            style={{ minHeight: calendarModalFooterMinHeightPx }}
-          >
-            {renderModalLayoutFooterBar()}
-          </div>
-        ) : null}
       </div>
 
       {taskId && saveStatus === "loading" && !task ? (
@@ -12171,9 +12554,9 @@ export function TaskDetailsPanel({
         onRestore={applyRestoredTaskVersion}
       />
 
-      {isModalLayout && task && modalFooterConfig && !modalCreateAction ? (
+      {isModalLayout && task && modalFooterConfig ? (
         <footer
-          className="mt-auto flex shrink-0 border-none! items-center justify-between gap-2 bg-[var(--panel-text-task-modal-chrome-background)] px-[22px] py-0 dark:border-zinc-800 dark:bg-zinc-950"
+          className="relative mt-auto flex w-full shrink-0 border-none! items-center justify-between gap-2 bg-[var(--panel-text-task-modal-chrome-background)] px-[22px] py-0 dark:border-zinc-800 dark:bg-zinc-950"
           style={{ minHeight: calendarModalFooterMinHeightPx }}
         >
           {renderModalLayoutFooterBar()}
@@ -12210,6 +12593,14 @@ export function TaskDetailsPanel({
             ) : null}
           </span>
                 </div>
+      ) : null}
+      {pdfPreview ? (
+        <TaskDetailPdfPreviewModal
+          key={pdfPreview.url}
+          url={pdfPreview.url}
+          title={pdfPreview.displayName}
+          onClose={() => setPdfPreview(null)}
+        />
       ) : null}
       {imageLightbox &&
       imageLightbox.items[imageLightbox.index] ? (
@@ -12279,8 +12670,8 @@ export function TaskDetailsPanel({
       />
       <ConfirmModal
         open={imageDeleteConfirm !== null}
-        panelClassName="rounded-[28px]"
-        cancelButtonClassName="bg-[#fbfbff] dark:bg-zinc-800/80"
+        panelClassName="rounded-[31px]"
+        cancelButtonClassName="bg-zinc-50 dark:bg-zinc-800/80"
         title={(() => {
           if (!imageDeleteConfirm) return "Delete";
           const { targets } = imageDeleteConfirm;

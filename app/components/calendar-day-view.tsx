@@ -46,6 +46,7 @@ import {
   isCalendarSlotWithinTimedGrid,
   type CalendarDropSlot,
 } from "@/lib/calendar-time-grid";
+import { buildCalendarTimedTaskOverlapLayout } from "@/lib/calendar-timed-task-overlap-layout";
 import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
 import {
   parseCalendarDateNavigationAnchor,
@@ -100,7 +101,7 @@ import {
 
 const HOUR_START = CALENDAR_HOUR_START;
 const HOUR_END = CALENDAR_HOUR_END;
-const HOUR_HEIGHT_PX = Math.round(52 * 1.2);
+const HOUR_HEIGHT_PX = Math.round(52 * 1.2 * 0.85);
 const GRID_TOP_OFFSET_PX = 0;
 
 export type CalendarDayNavigation = {
@@ -852,6 +853,12 @@ export function CalendarDayView({
                       };
                     }),
                   );
+                const timedTaskOverlapLayout =
+                  buildCalendarTimedTaskOverlapLayout(
+                    dayTasks.timed,
+                    (timedTask) => getTaskTiming(timedTask, resizePreview),
+                    getCalendarTaskKey,
+                  );
 
                 return dayTasks.timed.map((task) => {
                 const timing = getTaskTiming(task, resizePreview);
@@ -947,6 +954,10 @@ export function CalendarDayView({
                       height={height}
                       startMinutes={timing.dueTimeMinutes}
                       durationMinutes={timing.dueDurationMinutes}
+                      overlapNarrow={
+                        timedTaskOverlapLayout.get(getCalendarTaskKey(task))
+                          ?.isNarrow ?? false
+                      }
                       hourStart={HOUR_START}
                       hourHeightPx={HOUR_HEIGHT_PX}
                       selected={task.id === selectedTaskId}

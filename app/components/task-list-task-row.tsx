@@ -21,6 +21,7 @@ import {
 import {
   TaskDatePicker,
   TASK_DATE_PICKER_GAP,
+  TASK_DATE_PICKER_LIST_PANEL_BESIDE_GAP,
   TASK_DATE_PICKER_LIST_PANEL_HEIGHT,
   TASK_DATE_PICKER_LIST_PANEL_WIDTH,
 } from "./task-date-picker";
@@ -282,13 +283,23 @@ function getRowMenuView(
   return null;
 }
 
-function computeTaskDatePickerPosition(anchor: HTMLElement) {
+function computeTaskDatePickerPosition(
+  anchor: HTMLElement,
+  measuredMenuHeight?: number,
+) {
+  const menuHeight =
+    measuredMenuHeight && measuredMenuHeight > 0
+      ? measuredMenuHeight
+      : TASK_DATE_PICKER_LIST_PANEL_HEIGHT;
+
   return computeAnchoredMenuPosition(anchor.getBoundingClientRect(), {
     menuWidth: TASK_DATE_PICKER_LIST_PANEL_WIDTH,
-    menuHeight: TASK_DATE_PICKER_LIST_PANEL_HEIGHT,
+    menuHeight,
     gap: TASK_DATE_PICKER_GAP,
+    besideGap: TASK_DATE_PICKER_LIST_PANEL_BESIDE_GAP,
     align: "center",
     bounds: getTaskListPanelScrollBounds(anchor),
+    verticalFallback: "beside",
   });
 }
 
@@ -639,20 +650,40 @@ export function TaskListTaskRow({
       const anchor = resolveTaskRowDatePickerAnchor();
       if (!anchor) return;
 
-      setDatePickerPosition(computeTaskDatePickerPosition(anchor));
+      const measuredHeight = taskDateMenuRef.current?.getBoundingClientRect()
+        .height;
+      setDatePickerPosition(
+        computeTaskDatePickerPosition(anchor, measuredHeight),
+      );
     }
 
     updateDatePickerPosition();
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => updateDatePickerPosition())
+        : null;
+
+    const frame = window.requestAnimationFrame(() => {
+      updateDatePickerPosition();
+      const menuEl = taskDateMenuRef.current;
+      if (menuEl && resizeObserver) {
+        resizeObserver.observe(menuEl);
+      }
+    });
+
     window.addEventListener("resize", updateDatePickerPosition);
     window.addEventListener("scroll", updateDatePickerPosition, true);
 
     return () => {
+      window.cancelAnimationFrame(frame);
+      resizeObserver?.disconnect();
       window.removeEventListener("resize", updateDatePickerPosition);
       window.removeEventListener("scroll", updateDatePickerPosition, true);
       // Drop the stale position so the next open measures fresh before animating.
       setDatePickerPosition(null);
     };
-  }, [isDatePickerOpen]);
+  }, [isDatePickerOpen, taskDateMenuRef]);
 
   useLayoutEffect(() => {
     if (!isLabelMenuOpen) return;

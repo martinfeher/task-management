@@ -198,13 +198,8 @@ export function CalendarTaskModal({
   ]);
   const isRecurringCalendarModal = useMemo(
     () =>
-      Boolean(
-        hasRecurrenceRule &&
-          !isHoverPreview &&
-          !isNewTaskDraft &&
-          !isSidebarPinnedModal,
-      ),
-    [hasRecurrenceRule, isHoverPreview, isNewTaskDraft, isSidebarPinnedModal],
+      Boolean(hasRecurrenceRule && !isHoverPreview && !isNewTaskDraft),
+    [hasRecurrenceRule, isHoverPreview, isNewTaskDraft],
   );
   const calendarTaskModalWidthPx = isRecurringCalendarModal
     ? CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX
@@ -617,6 +612,7 @@ export function CalendarTaskModal({
                 : null,
             showLabelsAfterCopyLink: true,
             openMenusOnHover: true,
+            fixCopyLinkAtTwoThirds: true,
             hideDelete: isNewTaskDraft,
             deleteButtonVariant: "icon" as const,
           }

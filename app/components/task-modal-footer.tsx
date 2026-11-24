@@ -195,6 +195,8 @@ type TaskModalFooterProps = {
   deleteButtonVariant?: "text" | "icon";
   /** Calendar task modal: open priority / labels / move menus on footer control hover. */
   openMenusOnHover?: boolean;
+  /** Pin copy link at 66⅔% of the modal footer (calendar task modal). */
+  fixCopyLinkAtTwoThirds?: boolean;
 };
 
 const FOOTER_MENU_HOVER_CLOSE_MS = 120;
@@ -371,18 +373,24 @@ export function TaskModalFooter({
   hideDelete = false,
   deleteButtonVariant = "text",
   openMenusOnHover = false,
+  fixCopyLinkAtTwoThirds = false,
 }: TaskModalFooterProps) {
   const [isPriorityMenuOpen, setIsPriorityMenuOpen] = useState(false);
   const [isLabelMenuOpen, setIsLabelMenuOpen] = useState(false);
   const [isMoveMenuOpen, setIsMoveMenuOpen] = useState(false);
   const [labelQuery, setLabelQuery] = useState("");
   const [moveQuery, setMoveQuery] = useState("");
+  const [labelMenuAssignedIds, setLabelMenuAssignedIds] = useState<string[]>(
+    [],
+  );
   const [isLabelSubmitting, setIsLabelSubmitting] = useState(false);
   const [copyLinkMessage, setCopyLinkMessage] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [recurringDeleteScopeOpen, setRecurringDeleteScopeOpen] = useState(false);
   const deleteScopeAnchorRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
+  const priorityMenuAnchorRef = useRef<HTMLDivElement>(null);
+  const priorityMenuPortalRef = useRef<HTMLDivElement>(null);
   const labelMenuAnchorRef = useRef<HTMLDivElement>(null);
   const labelMenuPortalRef = useRef<HTMLDivElement>(null);
   const moveMenuAnchorRef = useRef<HTMLDivElement>(null);
@@ -449,6 +457,7 @@ export function TaskModalFooter({
     cancelFooterMenuHoverClose();
     setIsPriorityMenuOpen(false);
     setIsMoveMenuOpen(false);
+    syncLabelMenuAssignedFromTask();
     setIsLabelMenuOpen(true);
   }
 
@@ -464,6 +473,7 @@ export function TaskModalFooter({
     function handlePointerDown(event: MouseEvent) {
       const target = event.target as Node;
       if (footerRef.current?.contains(target)) return;
+      if (priorityMenuPortalRef.current?.contains(target)) return;
       if (labelMenuPortalRef.current?.contains(target)) return;
       if (moveMenuPortalRef.current?.contains(target)) return;
 
@@ -536,15 +546,29 @@ export function TaskModalFooter({
   async function handleToggleLabel(labelId: string) {
     if (!onToggleTaskLabel) return;
 
-    const isAssigned = assignedLabelIds.includes(labelId);
+    const isAssigned = labelMenuAssignedIds.includes(labelId);
+    const nextAssigned = !isAssigned;
+
+    setLabelMenuAssignedIds((current) =>
+      isAssigned
+        ? current.filter((id) => id !== labelId)
+        : current.includes(labelId)
+          ? current
+          : [...current, labelId],
+    );
     setIsLabelSubmitting(true);
 
     try {
-      await onToggleTaskLabel(taskId, labelId, !isAssigned);
+      await onToggleTaskLabel(taskId, labelId, nextAssigned);
       setLabelQuery("");
-      closeMenus();
     } catch {
-      // Keep menu open so the user can retry.
+      setLabelMenuAssignedIds((current) =>
+        nextAssigned
+          ? current.filter((id) => id !== labelId)
+          : current.includes(labelId)
+            ? current
+            : [...current, labelId],
+      );
     } finally {
       setIsLabelSubmitting(false);
     }
@@ -621,11 +645,20 @@ export function TaskModalFooter({
     void Promise.resolve(onDeleteTask?.(taskId));
   }
 
+  function syncLabelMenuAssignedFromTask() {
+    setLabelMenuAssignedIds(assignedLabelIds);
+  }
+
   function openLabelMenu() {
     cancelFooterMenuHoverClose();
     setIsPriorityMenuOpen(false);
     setIsMoveMenuOpen(false);
-    setIsLabelMenuOpen((open) => !open);
+    setIsLabelMenuOpen((open) => {
+      if (!open) {
+        syncLabelMenuAssignedFromTask();
+      }
+      return !open;
+    });
   }
 
   const assignedLabels = useMemo(
@@ -689,7 +722,7 @@ export function TaskModalFooter({
         >
           <TaskLabelSelector
             labels={sortedLabels}
-            assignedLabelIds={assignedLabelIds}
+            assignedLabelIds={labelMenuAssignedIds}
             query={labelQuery}
             isSubmitting={isLabelSubmitting}
             listMaxHeightPx={270}
@@ -706,6 +739,26 @@ export function TaskModalFooter({
     );
   }
 
+  const copyLinkControl =
+    deleteButtonVariant === "icon" ? (
+      <ModalFooterPortaledIconButton
+        tooltipId={MODAL_FOOTER_COPY_LINK_TOOLTIP_ID}
+        ariaLabel="Copy task link"
+        tooltipText={copyLinkMessage ?? "Copy Link"}
+        onClick={() => void handleCopyLink()}
+        className={`${MODAL_FOOTER_ICON_BUTTON_CLASS} w-7`}
+      >
+        <CiLink className="size-5" strokeWidth={0.5} />
+      </ModalFooterPortaledIconButton>
+    ) : (
+      <FooterTextButton
+        ariaLabel="Copy task link"
+        onClick={() => void handleCopyLink()}
+      >
+        {copyLinkMessage ?? "Copy link"}
+      </FooterTextButton>
+    );
+
   return (
     <>
     <div
@@ -714,6 +767,7 @@ export function TaskModalFooter({
     >
       {hasPriorityActions ? (
         <div
+          ref={priorityMenuAnchorRef}
           className="relative shrink-0"
           onMouseEnter={openPriorityMenuFromHover}
           onMouseLeave={() =>
@@ -745,23 +799,29 @@ export function TaskModalFooter({
             />
           </ModalFooterPortaledIconButton>
 
-          {isPriorityMenuOpen ? (
-            <div className="absolute bottom-full left-1/2 z-50 mb-px -translate-x-1/2 pb-1">
-              <div
-                className={`w-[196px] overflow-visible rounded-[14px] ${TASK_MODAL_CONTEXT_SURFACE_CLASS}`}
-              >
-                {openMenusOnHover ? (
-                  <p className="px-3 pt-1 text-[10px] text-[#7e7e85]">Priority</p>
-                ) : null}
-                <TaskPrioritySelector
-                  selectedPriority={priorityLevel}
-                  onSelectPriority={handleSelectPriority}
-                  onClearPriority={handleClearPriority}
-                  portaledOptionTooltips={openMenusOnHover}
-                />
-              </div>
+          <ModalFooterPortaledContextMenu
+            anchorRef={priorityMenuAnchorRef}
+            menuRef={priorityMenuPortalRef}
+            isOpen={isPriorityMenuOpen}
+            onMouseEnter={cancelFooterMenuHoverClose}
+            onMouseLeave={() =>
+              scheduleFooterMenuHoverClose(() => setIsPriorityMenuOpen(false))
+            }
+          >
+            <div
+              className={`w-[196px] overflow-visible rounded-[16px] ${TASK_MODAL_CONTEXT_SURFACE_CLASS}`}
+            >
+              {openMenusOnHover ? (
+                <p className="px-3 pt-1 text-[10px] text-[#7e7e85]">Priority</p>
+              ) : null}
+              <TaskPrioritySelector
+                selectedPriority={priorityLevel}
+                onSelectPriority={handleSelectPriority}
+                onClearPriority={handleClearPriority}
+                portaledOptionTooltips={openMenusOnHover}
+              />
             </div>
-          ) : null}
+          </ModalFooterPortaledContextMenu>
         </div>
       ) : null}
 
@@ -832,23 +892,12 @@ export function TaskModalFooter({
         </div>
       ) : null}
 
-      {deleteButtonVariant === "icon" ? (
-        <ModalFooterPortaledIconButton
-          tooltipId={MODAL_FOOTER_COPY_LINK_TOOLTIP_ID}
-          ariaLabel="Copy task link"
-          tooltipText={copyLinkMessage ?? "Copy Link"}
-          onClick={() => void handleCopyLink()}
-          className={`${MODAL_FOOTER_ICON_BUTTON_CLASS} w-7`}
-        >
-          <CiLink className="size-5" strokeWidth={0.5} />
-        </ModalFooterPortaledIconButton>
+      {fixCopyLinkAtTwoThirds ? (
+        <div className="pointer-events-none absolute left-2/3 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
+          <div className="pointer-events-auto">{copyLinkControl}</div>
+        </div>
       ) : (
-        <FooterTextButton
-          ariaLabel="Copy task link"
-          onClick={() => void handleCopyLink()}
-        >
-          {copyLinkMessage ?? "Copy link"}
-        </FooterTextButton>
+        copyLinkControl
       )}
 
       {hasDeleteActions ? (
@@ -887,6 +936,8 @@ export function TaskModalFooter({
       message="Are you sure you want to delete this task? This cannot be undone."
       confirmLabel="Delete"
       overlayClassName="z-[10070]"
+      panelClassName="rounded-[18px]"
+      cancelButtonClassName="bg-zinc-50 dark:bg-zinc-800/80"
       onConfirm={confirmDeleteTask}
       onCancel={() => setDeleteConfirmOpen(false)}
     />

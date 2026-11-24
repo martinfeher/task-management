@@ -263,7 +263,7 @@ export function getCalendarViewSurfaceClassName(fullWidth = false) {
   return fullWidth ? `${base} min-w-0` : `${base} ml-1`;
 }
 
-/** Timed grid scroll: avoid stable scrollbar gutter when filling a wide panel. */
+/** Timed grid scroll: fit-width adds min-w-0 so the grid fills a wide panel. */
 export function getCalendarTimedGridScrollClassName(fullWidth = false) {
   return fullWidth
     ? `${CALENDAR_TIMED_GRID_SCROLL_CLASS} calendar-grid-scroll--fit-width min-w-0 w-full`

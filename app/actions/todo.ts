@@ -1190,6 +1190,11 @@ export async function createTask(
   const { id: userId } = await requireUser();
   await requireOwnedList(listId, userId);
 
+  const trimmedName = name.trim();
+  if (!trimmedName) {
+    throw new Error("Task name is required");
+  }
+
   const isNote = await resolveCreateTaskIsNote(listId, userId, options?.isNote);
 
   const task = await prisma.$transaction(async (tx) => {
@@ -1201,7 +1206,7 @@ export async function createTask(
     return tx.task.create({
       data: {
         listId,
-        name,
+        name: trimmedName,
         position: 0,
         important: false,
         isNote,

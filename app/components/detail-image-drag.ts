@@ -3,12 +3,13 @@ import {
   getLineElements,
   getLineImageWrappers,
   getLineIndex,
+  isDetailPdfPreviewImage,
   moveImageWrapperIntoImageRow,
   moveImageWrapperToLineSlot,
   placeCaretBelowWrapper,
 } from "./detail-lines";
 
-const DRAG_THRESHOLD_PX = 5;
+export const DETAIL_IMAGE_DRAG_THRESHOLD_PX = 5;
 
 /**
  * Picks the line gap the image's top edge was dropped into, ignoring the
@@ -201,7 +202,7 @@ export function startImagePointerInteraction(
     const deltaX = moveEvent.clientX - startX;
     const deltaY = moveEvent.clientY - startY;
 
-    if (!dragging && Math.hypot(deltaX, deltaY) < DRAG_THRESHOLD_PX) {
+    if (!dragging && Math.hypot(deltaX, deltaY) < DETAIL_IMAGE_DRAG_THRESHOLD_PX) {
       return;
     }
 
@@ -310,9 +311,16 @@ export function getImageDragTarget(element: EventTarget | null) {
   if (element.closest(".detail-image-crop")) return null;
   if (element.closest(".detail-image-annotate")) return null;
   if (element.closest("[data-resize]")) return null;
+  if (element.closest(".detail-file-attachment-wrapper")) return null;
+  if (element.closest(".detail-file-attachment-preview")) return null;
 
   const wrapper = element.closest(".detail-image-wrapper");
   if (!(wrapper instanceof HTMLElement)) return null;
+
+  const image = wrapper.querySelector("img");
+  if (image instanceof HTMLImageElement && isDetailPdfPreviewImage(image)) {
+    return null;
+  }
 
   const line = wrapper.closest(".detail-line");
   if (!(line instanceof HTMLElement)) return null;

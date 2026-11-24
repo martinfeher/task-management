@@ -292,6 +292,11 @@ export function TaskLabelSelector({
                     if (event.button !== 0 || isSubmitting) return;
                     event.preventDefault();
                     event.stopPropagation();
+                  }}
+                  onClick={(event) => {
+                    if (isSubmitting) return;
+                    event.preventDefault();
+                    event.stopPropagation();
                     onToggleLabel(item.id);
                   }}
                   className="rounded-full p-0.5 transition-colors hover:bg-black/10 disabled:cursor-not-allowed disabled:opacity-50 -mr-[5px] cursor-pointer"
