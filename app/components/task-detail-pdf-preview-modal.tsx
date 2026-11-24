@@ -10,12 +10,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { LuAppWindow, LuExternalLink, LuMinus, LuPlus, LuX } from "react-icons/lu";
-import {
-  readDetailPdfOpenDestination,
-  writeDetailPdfOpenDestination,
-  type DetailPdfOpenDestination,
-} from "@/lib/detail-pdf-open-settings";
+import { LuExternalLink, LuMinus, LuPlus, LuX } from "react-icons/lu";
 import {
   computePdfPreviewModalSize,
   getDefaultPdfPreviewModalSize,
@@ -61,76 +56,6 @@ function unlockPdfPreviewModalBodyScroll() {
 const PDF_CONTROL_BUTTON_CLASS =
   "task-detail-image-control-surface flex size-[calc(1.75rem-1.5px)] cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
 
-const PDF_OPEN_DESTINATION_CHIP_CLASS =
-  "flex h-7 items-center gap-px rounded-full bg-zinc-100/90 p-px dark:bg-zinc-800/80";
-
-const PDF_OPEN_DESTINATION_OPTION_CLASS =
-  "flex h-[26px] cursor-pointer items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors";
-
-function PdfOpenDestinationSwitch({
-  value,
-  onChange,
-  url,
-}: {
-  value: DetailPdfOpenDestination;
-  onChange: (next: DetailPdfOpenDestination) => void;
-  url: string;
-}) {
-  function selectModal() {
-    writeDetailPdfOpenDestination("modal");
-    onChange("modal");
-  }
-
-  function openInNewTab() {
-    writeDetailPdfOpenDestination("tab");
-    onChange("tab");
-    window.open(url, "_blank", "noopener,noreferrer");
-  }
-
-  return (
-    <div
-      className={PDF_OPEN_DESTINATION_CHIP_CLASS}
-      role="group"
-      aria-label="How to open PDF attachments"
-    >
-      <button
-        type="button"
-        aria-pressed={value === "modal"}
-        title="Open PDF in this preview window"
-        onClick={(event) => {
-          event.stopPropagation();
-          selectModal();
-        }}
-        className={`${PDF_OPEN_DESTINATION_OPTION_CLASS} ${
-          value === "modal"
-            ? "bg-white text-zinc-800 shadow-sm dark:bg-zinc-900 dark:text-zinc-100"
-            : "text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-        }`}
-      >
-        <LuAppWindow className="size-3 shrink-0" aria-hidden="true" />
-        <span>Modal</span>
-      </button>
-      <button
-        type="button"
-        aria-pressed={value === "tab"}
-        title="Open PDF in a new browser tab"
-        onClick={(event) => {
-          event.stopPropagation();
-          openInNewTab();
-        }}
-        className={`${PDF_OPEN_DESTINATION_OPTION_CLASS} ${
-          value === "tab"
-            ? "bg-white text-zinc-800 shadow-sm dark:bg-zinc-900 dark:text-zinc-100"
-            : "text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
-        }`}
-      >
-        <LuExternalLink className="size-3 shrink-0" aria-hidden="true" />
-        <span>New tab</span>
-      </button>
-    </div>
-  );
-}
-
 const PDF_MODAL_SIDEBAR_WIDTH_PX = 188;
 const PDF_MAIN_VIEW_PADDING_PX = 20;
 const PDF_PREVIEW_MIN_ZOOM = 0.35;
@@ -164,8 +89,6 @@ export function TaskDetailPdfPreviewModal({
   const [zoom, setZoom] = useState(1);
   const [fitScale, setFitScale] = useState(1);
   const [mainViewSize, setMainViewSize] = useState({ width: 0, height: 0 });
-  const [openDestination, setOpenDestination] =
-    useState<DetailPdfOpenDestination>("modal");
   const mainViewRef = useRef<HTMLDivElement>(null);
   const mainCanvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -174,10 +97,6 @@ export function TaskDetailPdfPreviewModal({
   }, []);
 
   const displayZoomPercent = Math.round(fitScale * zoom * 100);
-
-  useEffect(() => {
-    setOpenDestination(readDetailPdfOpenDestination());
-  }, []);
 
   const modalSize = useMemo(() => {
     void viewportTick;
@@ -452,11 +371,17 @@ export function TaskDetailPdfPreviewModal({
               </div>
             ) : null}
             <div className="flex shrink-0 items-center gap-1.5">
-              <PdfOpenDestinationSwitch
-                value={openDestination}
-                onChange={setOpenDestination}
-                url={url}
-              />
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={PDF_CONTROL_BUTTON_CLASS}
+                aria-label={`Open ${displayTitle} in a new tab`}
+                title="Open in new tab"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <LuExternalLink className="size-[14px]" aria-hidden="true" />
+              </a>
               <button
                 type="button"
                 className={PDF_CONTROL_BUTTON_CLASS}

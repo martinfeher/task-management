@@ -1147,12 +1147,13 @@ export function CalendarWeekView({
                     );
                     const isDraggingTask =
                       activeDragPreview?.taskId === task.id;
-                    const isSourceColumn =
-                      activeDragPreview?.sourceDateKey === dateKey;
                     const hideDraggedBlock =
-                      isDraggingTask &&
-                      activeDragPreview !== null &&
-                      isCalendarTaskAtDragSource(task, activeDragPreview);
+                      shouldHideCalendarAllDayTaskDuringInternalDrag(
+                        task,
+                        dateKey,
+                        activeDragPreview,
+                        activeDropSlot,
+                      );
                     const sourcePlaceholderTop =
                       activeDragPreview?.sourceTimeMinutes == null
                         ? baseTop
@@ -1170,7 +1171,12 @@ export function CalendarWeekView({
                             activeDragPreview.sourceTimeMinutes,
                           );
                     const sourcePlaceholder =
-                      hideDraggedBlock && isSourceColumn ? (
+                      shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag(
+                        task,
+                        dateKey,
+                        activeDragPreview,
+                        activeDropSlot,
+                      ) ? (
                         <CalendarTaskDragSourcePlaceholder
                           top={sourcePlaceholderTop}
                           height={getCalendarTimedTaskBlockHeight(

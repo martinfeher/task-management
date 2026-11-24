@@ -1185,13 +1185,13 @@ export async function createTask(
   listId: string,
   name: string,
   dueDate?: string | null,
-  options?: { isNote?: boolean },
+  options?: { isNote?: boolean; allowEmptyName?: boolean },
 ) {
   const { id: userId } = await requireUser();
   await requireOwnedList(listId, userId);
 
   const trimmedName = name.trim();
-  if (!trimmedName) {
+  if (!trimmedName && !options?.allowEmptyName) {
     throw new Error("Task name is required");
   }
 

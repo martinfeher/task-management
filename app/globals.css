@@ -1068,7 +1068,7 @@ body {
   width: fit-content;
   max-width: 100%;
   overflow: hidden;
-  border: 1px solid var(--task-detail-image-border);
+  border: 1.5px solid #bdbdcd;
   border-radius: 10px;
   background: var(--panel-text-task-detail-textarea-background, #fff);
   box-shadow: var(--task-detail-image-shadow);
@@ -2040,11 +2040,22 @@ body {
 .detail-file-attachment-wrapper:hover > .detail-image-delete,
 .detail-file-attachment-wrapper:hover > .detail-image-crop,
 .detail-file-attachment-wrapper:hover > .detail-image-annotate,
+.detail-file-attachment-wrapper:hover > .detail-pdf-open-tab,
 .detail-image-delete:focus-visible,
 .detail-image-crop:focus-visible,
 .detail-image-annotate:focus-visible,
-.detail-image-gif-toggle:focus-visible {
+.detail-image-gif-toggle:focus-visible,
+.detail-file-attachment-wrapper > .detail-pdf-open-tab:focus-visible {
   opacity: 1;
+}
+
+.detail-file-attachment-wrapper > .detail-pdf-open-tab {
+  right: 2.5rem;
+}
+
+.detail-file-attachment-wrapper > .detail-pdf-open-tab svg {
+  width: 0.875rem;
+  height: 0.875rem;
 }
 
 .detail-image-delete svg,

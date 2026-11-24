@@ -290,6 +290,32 @@ export function shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag(
   return isCalendarDragOverDifferentSlot(activeDropSlot, draggingTaskPreview);
 }
 
+/** Keep the last resolved timed slot when hit-testing misses the grid (column gaps, headers). */
+export function stabilizeCalendarTimedDropSlot(
+  slot: CalendarDropSlot | null,
+  lastTimedSlot: CalendarDropSlot | null,
+): { slot: CalendarDropSlot | null; lastTimedSlot: CalendarDropSlot | null } {
+  if (!slot) {
+    return { slot: lastTimedSlot, lastTimedSlot };
+  }
+
+  if (slot.dueTimeMinutes !== null) {
+    return { slot, lastTimedSlot: slot };
+  }
+
+  if (lastTimedSlot?.dueTimeMinutes != null) {
+    return {
+      slot: {
+        dateKey: slot.dateKey,
+        dueTimeMinutes: lastTimedSlot.dueTimeMinutes,
+      },
+      lastTimedSlot,
+    };
+  }
+
+  return { slot, lastTimedSlot };
+}
+
 export function getActiveCalendarDropSlot(
   internalSlot: CalendarDropSlot | null,
   externalDateKey: string | null,
@@ -474,6 +500,17 @@ export function bindCalendarTaskDrag(
     ),
   };
   let dragStarted = false;
+  let lastTimedDropSlot: CalendarDropSlot | null =
+    sourceTimeMinutes !== null
+      ? { dateKey: sourceDateKey, dueTimeMinutes: sourceTimeMinutes }
+      : null;
+
+  function publishDropTargetSlot(slot: CalendarDropSlot | null) {
+    const stabilized = stabilizeCalendarTimedDropSlot(slot, lastTimedDropSlot);
+    lastTimedDropSlot = stabilized.lastTimedSlot;
+    setDropTargetSlot(stabilized.slot);
+    return stabilized.slot;
+  }
 
   function resolveSlotFromDragPoint(clientX: number, clientY: number) {
     return resolveCalendarSlotFromPoint(
@@ -550,6 +587,7 @@ export function bindCalendarTaskDrag(
         : null,
     );
     dragSurface.classList.remove(CALENDAR_TASK_DRAGGING_CLASS);
+    lastTimedDropSlot = null;
     setDropTargetSlot(null);
   }
 
@@ -584,11 +622,9 @@ export function bindCalendarTaskDrag(
       dragSurface.classList.add(CALENDAR_TASK_DRAGGING_CLASS);
       document.body.style.cursor = CALENDAR_TASK_DRAG_CURSOR;
       document.body.style.userSelect = "none";
-      const slot = resolveSlotFromDragPoint(
-        moveEvent.clientX,
-        moveEvent.clientY,
+      const slot = publishDropTargetSlot(
+        resolveSlotFromDragPoint(moveEvent.clientX, moveEvent.clientY),
       );
-      setDropTargetSlot(slot);
       onDragMove?.(
         { clientX: moveEvent.clientX, clientY: moveEvent.clientY },
         slot,
@@ -601,11 +637,9 @@ export function bindCalendarTaskDrag(
 
   function onActivePointerMove(moveEvent: PointerEvent) {
     if (moveEvent.pointerId !== pointerId) return;
-    const slot = resolveSlotFromDragPoint(
-      moveEvent.clientX,
-      moveEvent.clientY,
+    const slot = publishDropTargetSlot(
+      resolveSlotFromDragPoint(moveEvent.clientX, moveEvent.clientY),
     );
-    setDropTargetSlot(slot);
     onDragMove?.(
       { clientX: moveEvent.clientX, clientY: moveEvent.clientY },
       slot,

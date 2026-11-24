@@ -40,7 +40,7 @@ const MODAL_FOOTER_ACTION_COLOR = "#a4a4a4";
 const MODAL_FOOTER_DELETE_TOOLTIP_ID = "task-modal-footer-delete-tooltip";
 const MODAL_FOOTER_COPY_LINK_TOOLTIP_ID = "task-modal-footer-copy-link-tooltip";
 /** Horizontal offset from the ⅔ anchor for the calendar task modal copy link control. */
-const MODAL_FOOTER_COPY_LINK_TWO_THIRDS_LEFT_OFFSET_PX = 100;
+const MODAL_FOOTER_COPY_LINK_TWO_THIRDS_LEFT_OFFSET_PX = 250;
 const MODAL_FOOTER_PRIORITY_TOOLTIP_ID = "task-modal-footer-priority-tooltip";
 
 const MODAL_FOOTER_ICON_TOOLTIP_GAP_PX = 8;

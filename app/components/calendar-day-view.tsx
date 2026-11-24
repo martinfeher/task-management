@@ -907,9 +907,12 @@ export function CalendarDayView({
                 );
                 const isDraggingTask = draggingTaskPreview?.taskId === task.id;
                 const hideDraggedBlock =
-                  isDraggingTask &&
-                  draggingTaskPreview !== null &&
-                  isCalendarTaskAtDragSource(task, draggingTaskPreview);
+                  shouldHideCalendarAllDayTaskDuringInternalDrag(
+                    task,
+                    dateKey,
+                    draggingTaskPreview,
+                    activeDropSlot,
+                  );
                 const height = getCalendarTimedTaskBlockHeight(
                   timing.dueDurationMinutes,
                   HOUR_HEIGHT_PX,
@@ -931,7 +934,13 @@ export function CalendarDayView({
                         task,
                         draggingTaskPreview.sourceTimeMinutes,
                       );
-                const sourcePlaceholder = hideDraggedBlock ? (
+                const sourcePlaceholder =
+                  shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag(
+                    task,
+                    dateKey,
+                    draggingTaskPreview,
+                    activeDropSlot,
+                  ) ? (
                   <CalendarTaskDragSourcePlaceholder
                     top={sourcePlaceholderTop}
                     height={getCalendarTimedTaskBlockHeight(

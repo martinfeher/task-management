@@ -74,8 +74,50 @@ export function getCalendarTimedTaskBlockHeight(
   );
 }
 
+/** Don't show the new-task hover pill within this distance of a task's top/bottom edge. */
+export const CALENDAR_NEW_TASK_HOVER_TASK_EDGE_SUPPRESS_PX = 14;
+
+export type CalendarNewTaskHoverSuppressTask = {
+  dueTimeMinutes: number;
+  dueDurationMinutes: number;
+  heightAdjustmentPx?: number;
+};
+
+export function shouldSuppressCalendarNewTaskHoverAtGridY(
+  gridY: number,
+  tasks: readonly CalendarNewTaskHoverSuppressTask[],
+  hourStart: number,
+  hourHeightPx: number,
+  gridTopOffsetPx: number,
+  edgeSuppressPx = CALENDAR_NEW_TASK_HOVER_TASK_EDGE_SUPPRESS_PX,
+): boolean {
+  for (const task of tasks) {
+    const top = getTopForCalendarMinutes(
+      task.dueTimeMinutes,
+      hourStart,
+      hourHeightPx,
+      gridTopOffsetPx,
+    );
+    const height = getCalendarTimedTaskBlockHeight(
+      task.dueDurationMinutes,
+      hourHeightPx,
+      task.heightAdjustmentPx ?? 0,
+    );
+    const bottom = top + height;
+
+    if (
+      (gridY >= top - edgeSuppressPx && gridY <= top + edgeSuppressPx) ||
+      (gridY >= bottom - edgeSuppressPx && gridY <= bottom + edgeSuppressPx)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export const CALENDAR_NEW_TASK_PREVIEW_CLASS =
-  `calendar-new-task-hover-preview pointer-events-none absolute z-10 flex items-center overflow-hidden rounded-[10px] border border-[#f2f2f5] bg-[#f4f4fa]/70 px-1.5 text-left leading-none ${CALENDAR_TASK_TITLE_TEXT_CLASS} ${CALENDAR_TASK_FONT_CLASS}`;
+  `calendar-new-task-hover-preview pointer-events-none absolute z-10 flex items-center overflow-hidden rounded-[10px] border border-[#D9D9E3] bg-[#EBEEF1] px-1.5 text-left leading-none ${CALENDAR_TASK_TITLE_TEXT_CLASS} ${CALENDAR_TASK_FONT_CLASS}`;
 
 export const CALENDAR_NEW_TASK_MARKER_LINE_CLASS = "relative h-px bg-[#aaaaaa]";
 
@@ -356,6 +398,41 @@ export function resolveCalendarSlotFromPoint(
   if (!dateKey) return null;
 
   if (!dayCell.hasAttribute("data-calendar-time-grid")) {
+    const timedGrid = dayCell.ownerDocument.querySelector<HTMLElement>(
+      `[data-calendar-day="${CSS.escape(dateKey)}"][data-calendar-time-grid]`,
+    );
+    if (timedGrid) {
+      const resolvedHourStart =
+        frozenGridMetrics?.hourStart ??
+        Number(
+          timedGrid.getAttribute("data-hour-start") ?? String(hourStart),
+        );
+      const resolvedHourHeightPx =
+        frozenGridMetrics?.hourHeightPx ??
+        Number(
+          timedGrid.getAttribute("data-hour-height") ?? String(hourHeightPx),
+        );
+      const gridTopOffsetPx =
+        frozenGridMetrics?.gridTopOffsetPx ??
+        Number(
+          timedGrid.getAttribute("data-grid-top-offset") ??
+            String(resolvedHourHeightPx),
+        );
+      const rect = timedGrid.getBoundingClientRect();
+      const y = timeAnchorClientY - rect.top;
+
+      return {
+        dateKey,
+        dueTimeMinutes: getMinutesFromCalendarGridY(
+          y,
+          resolvedHourStart,
+          resolvedHourHeightPx,
+          CALENDAR_TIME_SLOT_MINUTES,
+          gridTopOffsetPx,
+        ),
+      };
+    }
+
     return { dateKey, dueTimeMinutes: null };
   }
 

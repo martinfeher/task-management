@@ -192,7 +192,6 @@ import {
 } from "./detail-image-resize";
 import { TaskDetailImageLightbox } from "./task-detail-image-lightbox";
 import { TaskDetailPdfPreviewModal } from "./task-detail-pdf-preview-modal";
-import { readDetailPdfOpenDestination } from "@/lib/detail-pdf-open-settings";
 import {
   readLightboxOriginRect,
   type LightboxOriginRect,
@@ -828,7 +827,7 @@ function getPdfAttachmentWrapperFromTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return null;
   if (
     target.closest(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate",
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-pdf-open-tab",
     )
   ) {
     return null;
@@ -9791,11 +9790,6 @@ export function TaskDetailsPanel({
     const attachment = getPdfAttachmentFromWrapper(wrapper);
     if (!attachment) return false;
 
-    if (readDetailPdfOpenDestination() === "tab") {
-      window.open(attachment.url, "_blank", "noopener,noreferrer");
-      return true;
-    }
-
     window.getSelection()?.removeAllRanges();
     editor.blur();
     pdfPreviewSessionIdRef.current += 1;
@@ -10337,6 +10331,25 @@ export function TaskDetailsPanel({
       if (!(image instanceof HTMLImageElement)) return;
 
       toggleDetailGifPlayback(image);
+      return;
+    }
+
+    const pdfOpenTabButton = (event.target as HTMLElement).closest(
+      ".detail-pdf-open-tab",
+    );
+    if (pdfOpenTabButton) {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const pdfWrapper = pdfOpenTabButton.closest(
+        ".detail-file-attachment-wrapper",
+      );
+      if (!(pdfWrapper instanceof HTMLElement)) return;
+
+      const attachment = getPdfAttachmentFromWrapper(pdfWrapper);
+      if (attachment) {
+        window.open(attachment.url, "_blank", "noopener,noreferrer");
+      }
       return;
     }
 

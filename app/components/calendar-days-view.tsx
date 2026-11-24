@@ -88,6 +88,7 @@ import {
   getCalendarTimedTaskBlockHeight,
   getConsecutiveTimedTaskHeightAdjustments,
   getMinutesFromCalendarGridY,
+  shouldSuppressCalendarNewTaskHoverAtGridY,
   getTopForCalendarMinutes,
   type CalendarDropSlot,
 } from "@/lib/calendar-time-grid";
@@ -445,7 +446,49 @@ export function CalendarMultiDayView({
       return;
     }
 
+    if (
+      event.target instanceof Element &&
+      event.target.closest("[data-calendar-timed-task-block]")
+    ) {
+      clearNewTaskHoverSlot();
+      return;
+    }
+
     const dateKey = toDateKey(day);
+    const timedTasks = tasksByDate.get(dateKey)?.timed ?? [];
+    const consecutiveHeightAdjustments =
+      getConsecutiveTimedTaskHeightAdjustments(
+        timedTasks.map((timedTask) => {
+          const timedTiming = getTaskTiming(timedTask, resizePreview);
+          return {
+            id: timedTask.id,
+            dueTimeMinutes: timedTiming.dueTimeMinutes,
+            dueDurationMinutes: timedTiming.dueDurationMinutes,
+          };
+        }),
+      );
+
+    if (
+      shouldSuppressCalendarNewTaskHoverAtGridY(
+        y,
+        timedTasks.map((timedTask) => {
+          const timedTiming = getTaskTiming(timedTask, resizePreview);
+          return {
+            dueTimeMinutes: timedTiming.dueTimeMinutes,
+            dueDurationMinutes: timedTiming.dueDurationMinutes,
+            heightAdjustmentPx:
+              consecutiveHeightAdjustments.get(timedTask.id) ?? 0,
+          };
+        }),
+        GRID_HOUR_START,
+        hourHeightPx,
+        GRID_TOP_OFFSET_PX,
+      )
+    ) {
+      clearNewTaskHoverSlot();
+      return;
+    }
+
     setNewTaskHoverSlot((previous) =>
       previous?.dateKey === dateKey &&
       previous.dueTimeMinutes === dueTimeMinutes
@@ -1281,12 +1324,13 @@ export function CalendarMultiDayView({
                     );
                     const isDraggingTask =
                       activeDragPreview?.taskId === task.id;
-                    const isSourceColumn =
-                      activeDragPreview?.sourceDateKey === dateKey;
                     const hideDraggedBlock =
-                      isDraggingTask &&
-                      activeDragPreview !== null &&
-                      isCalendarTaskAtDragSource(task, activeDragPreview);
+                      shouldHideCalendarAllDayTaskDuringInternalDrag(
+                        task,
+                        dateKey,
+                        activeDragPreview,
+                        activeDropSlot,
+                      );
                     const sourcePlaceholderTop =
                       activeDragPreview?.sourceTimeMinutes == null
                         ? baseTop
@@ -1301,7 +1345,12 @@ export function CalendarMultiDayView({
                             activeDragPreview.sourceTimeMinutes,
                           );
                     const sourcePlaceholder =
-                      hideDraggedBlock && isSourceColumn ? (
+                      shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag(
+                        task,
+                        dateKey,
+                        activeDragPreview,
+                        activeDropSlot,
+                      ) ? (
                         <CalendarTaskDragSourcePlaceholder
                           top={sourcePlaceholderTop}
                           height={getCalendarTimedTaskBlockHeight(

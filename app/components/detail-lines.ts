@@ -2412,6 +2412,19 @@ function createImageAnnotateButton() {
   return button;
 }
 
+function createPdfOpenInNewTabButton() {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className =
+    "detail-pdf-open-tab detail-image-crop task-detail-image-control-surface";
+  button.setAttribute("aria-label", "Open PDF in new tab");
+  button.contentEditable = "false";
+  button.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></svg>';
+  appendDetailImageControlTooltip(button, "pdf-open-tab", "Open in new tab");
+  return button;
+}
+
 const GIF_PLAY_ICON =
   '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>';
 
@@ -3895,6 +3908,12 @@ function stripNestedPdfPreviewChrome(preview: HTMLElement) {
 }
 
 function ensurePdfPreviewControls(wrapper: HTMLElement) {
+  wrapper
+    .querySelectorAll(
+      ":scope > .detail-image-crop:not(.detail-pdf-open-tab), :scope > .detail-image-annotate",
+    )
+    .forEach((node) => node.remove());
+
   const ensure = (
     className: string,
     create: () => HTMLButtonElement,
@@ -3906,10 +3925,9 @@ function ensurePdfPreviewControls(wrapper: HTMLElement) {
     if (className === "detail-image-delete") {
       button.setAttribute("aria-label", "Delete PDF");
       ensureDetailImageControlTooltip(button, "delete", "Delete PDF");
-    } else if (className === "detail-image-crop") {
-      ensureDetailImageControlTooltip(button, "crop", "Crop");
-    } else if (className === "detail-image-annotate") {
-      ensureDetailImageControlTooltip(button, "annotate", "Annotate");
+    } else if (className === "detail-pdf-open-tab") {
+      button.setAttribute("aria-label", "Open PDF in new tab");
+      ensureDetailImageControlTooltip(button, "pdf-open-tab", "Open in new tab");
     }
     if (button.parentElement !== wrapper) {
       wrapper.appendChild(button);
@@ -3917,8 +3935,7 @@ function ensurePdfPreviewControls(wrapper: HTMLElement) {
   };
 
   ensure("detail-image-delete", createImageDeleteButton);
-  ensure("detail-image-crop", createImageCropButton);
-  ensure("detail-image-annotate", createImageAnnotateButton);
+  ensure("detail-pdf-open-tab", createPdfOpenInNewTabButton);
 }
 
 function createPdfAttachmentWrapper(

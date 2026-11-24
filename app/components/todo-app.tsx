@@ -3131,7 +3131,10 @@ export function TodoApp({
 
     const list = lists.find((item) => item.id === listId);
     const createAsNote = Boolean(list?.defaultCreateAsNote);
-    const task = await createTask(listId, "", dueDate, { isNote: createAsNote });
+    const task = await createTask(listId, "", dueDate, {
+      isNote: createAsNote,
+      allowEmptyName: true,
+    });
 
     let resolvedDueTimeMinutes: number | null = null;
     let resolvedDueDurationMinutes: number | null = null;

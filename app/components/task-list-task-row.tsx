@@ -1427,6 +1427,7 @@ export function TaskListTaskRow({
           ? createPortal(
               <TaskRowMenuTransition
                 solid
+                stable
                 innerRef={taskPriorityMenuRef}
                 active={priorityMenuPosition !== null}
                 data-task-priority-menu

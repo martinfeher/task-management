@@ -10,6 +10,8 @@ import {
 import { getPriorityFromTaskTags } from "@/lib/task-tags";
 import type { TaskRecurrenceRule } from "@/lib/task-recurrence";
 import {
+  convertNoteToTask,
+  convertTaskToNote,
   deleteTask,
   moveTaskToList,
   toggleTask,
@@ -42,6 +44,7 @@ export async function GET(_request: Request, context: RouteContext) {
     select: {
       id: true,
       name: true,
+      isNote: true,
       completed: true,
       details: true,
       detailsDoc: true,
@@ -95,6 +98,7 @@ export async function GET(_request: Request, context: RouteContext) {
   return jsonWithCors({
     id: task.id,
     name: task.name,
+    isNote: task.isNote,
     completed: task.completed,
     details,
     // Canonical ProseMirror/Tiptap-style doc — long-term source of truth for
@@ -140,6 +144,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     reminderOffsetMinutes?: number | null;
     calendarColor?: string | null;
     recurrenceRule?: TaskRecurrenceRule | null;
+    isNote?: boolean;
   };
   try {
     body = (await request.json()) as {
@@ -155,6 +160,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       reminderOffsetMinutes?: number | null;
       calendarColor?: string | null;
       recurrenceRule?: TaskRecurrenceRule | null;
+      isNote?: boolean;
     };
   } catch {
     return jsonWithCors({ error: "Invalid JSON body" }, { status: 400 });
@@ -172,15 +178,20 @@ export async function PATCH(request: Request, context: RouteContext) {
     body.dueDurationMinutes === undefined &&
     body.reminderOffsetMinutes === undefined &&
     body.calendarColor === undefined &&
-    body.recurrenceRule === undefined
+    body.recurrenceRule === undefined &&
+    body.isNote === undefined
   ) {
     return jsonWithCors(
       {
         error:
-          "Provide completed, important, pinned, priority, name, listId, dueDate, dueTimeMinutes, dueDurationMinutes, reminderOffsetMinutes, calendarColor, and/or recurrenceRule",
+          "Provide completed, important, pinned, priority, name, listId, dueDate, dueTimeMinutes, dueDurationMinutes, reminderOffsetMinutes, calendarColor, recurrenceRule, and/or isNote",
       },
       { status: 400 },
     );
+  }
+
+  if (body.isNote !== undefined && typeof body.isNote !== "boolean") {
+    return jsonWithCors({ error: "isNote must be a boolean" }, { status: 400 });
   }
 
   if (body.completed !== undefined && typeof body.completed !== "boolean") {
@@ -285,14 +296,25 @@ export async function PATCH(request: Request, context: RouteContext) {
 
   const existing = await prisma.task.findFirst({
     where: { id: taskId, userId },
-    select: { id: true, listId: true },
+    select: { id: true, listId: true, isNote: true, completed: true },
   });
 
   if (!existing) {
     return jsonWithCors({ error: "Task not found" }, { status: 404 });
   }
 
+  let currentIsNote = existing.isNote;
+
   try {
+    if (body.isNote !== undefined && body.isNote !== existing.isNote) {
+      if (body.isNote) {
+        await convertTaskToNote(taskId);
+      } else {
+        await convertNoteToTask(taskId);
+      }
+      currentIsNote = body.isNote;
+    }
+
     if (body.listId !== undefined) {
       const targetListId = body.listId.trim();
       if (targetListId === existing.listId) {
@@ -349,6 +371,9 @@ export async function PATCH(request: Request, context: RouteContext) {
       | undefined;
 
     if (body.completed !== undefined) {
+      if (currentIsNote && body.completed) {
+        return jsonWithCors({ error: "Notes cannot be marked complete" }, { status: 400 });
+      }
       const toggleResult = await toggleTask(taskId, body.completed);
       if (toggleResult.spawnedTask) {
         spawnedTask = toggleResult.spawnedTask;
