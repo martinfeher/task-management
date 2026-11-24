@@ -48,6 +48,11 @@ import {
 
 const CALENDAR_SIDEBAR_COMPLETE_UNDO_MS = 6000;
 
+function formatCalendarSidebarTaskTitle(name: string) {
+  if (!name) return name;
+  return name.charAt(0).toLocaleUpperCase() + name.slice(1);
+}
+
 /** Month view keeps the task sidebar closed by default below this width (list calendar). */
 export const CALENDAR_MONTH_SIDEBAR_DEFAULT_MIN_VIEWPORT_PX = 1700;
 
@@ -237,7 +242,7 @@ function CalendarSidebarDayTasks({
                 aria-label={group.label}
                 className={groupIndex > 0 ? "mt-2 border-t border-[#f0f0f0] pt-1" : ""}
               >
-                <h4 className="sticky top-0 mt-[4px] z-10 bg-white pl-[6px] pr-1 pt-[2px] pb-[3px] text-[11px] font-medium text-zinc-400 dark:bg-zinc-950 dark:text-zinc-500">
+                <h4 className="sticky top-0 mt-[4px] z-10 bg-white pl-[6px] pr-1 pt-[1px] pb-[3px] text-[11px] font-medium text-zinc-400 dark:bg-zinc-950 dark:text-zinc-500">
                   {group.label}
                 </h4>
                 <ul className="flex flex-col gap-1">  
@@ -283,7 +288,7 @@ function CalendarSidebarDayTasks({
                           ) : null}
                           <span className="min-w-0 flex-1">
                             <span className="block truncate text-[14px] leading-5 text-zinc-600 dark:text-zinc-100">
-                              {task.name}
+                              {formatCalendarSidebarTaskTitle(task.name)}
                             </span>
                             {dueTimeLabel ? (
                               <span className="mt-0.5 block text-[11px] leading-none tabular-nums text-zinc-400 dark:text-zinc-500">
@@ -415,7 +420,7 @@ function CalendarSidebarSearchResults({
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm leading-5 text-zinc-650 dark:text-zinc-100">
                         {highlightSearchMatch(
-                          task.name,
+                          formatCalendarSidebarTaskTitle(task.name),
                           trimmedQuery,
                           CALENDAR_SIDEBAR_SEARCH_HIGHLIGHT_CLASS,
                         )}

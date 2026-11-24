@@ -258,7 +258,7 @@ export function EditListModal({
               <button
                 type="button"
                 aria-label="Use default list color"
-                className={`size-7 rounded-full border transition-transform hover:scale-110 ${
+                className={`size-5 rounded-full border transition-transform hover:scale-110 ${
                   !color
                     ? "ring-2 ring-zinc-300 ring-offset-1 dark:ring-zinc-600"
                     : "border-zinc-200 dark:border-zinc-600"

@@ -3992,6 +3992,16 @@ export function shouldPlaceCaretAtLineEnd(
   return clientX <= lineRect.right;
 }
 
+export function selectWholeDetailLine(line: HTMLElement) {
+  const selection = window.getSelection();
+  if (!selection) return;
+
+  const range = document.createRange();
+  range.selectNodeContents(line);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
 export function placeCaretAtEndOfLine(line: HTMLElement) {
   const selection = window.getSelection();
   if (!selection) return;

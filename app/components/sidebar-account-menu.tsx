@@ -84,10 +84,12 @@ function UserAvatar({
   user,
   sizeClass,
   roundedClass = "rounded-full",
+  initialClassName = "",
 }: {
   user: AccountUser;
   sizeClass: string;
   roundedClass?: string;
+  initialClassName?: string;
 }) {
   const firstName = getAccountUserFirstName(user.name, user.email);
   const initial = getAccountUserInitial(user.name, user.email);
@@ -99,7 +101,12 @@ function UserAvatar({
       aria-hidden={!firstName}
       title={firstName || undefined}
     >
-      {initial}
+      <span
+        className={`inline-block leading-none ${initialClassName}`.trim()}
+        aria-hidden="true"
+      >
+        {initial}
+      </span>
     </div>
   );
 }
@@ -205,7 +212,11 @@ export function SidebarAccountMenu({
           >
           <div className="flex items-start gap-[10.5px] border-b border-zinc-100 px-[12.3px] py-[10.5px] dark:border-zinc-800">
             <div className="relative shrink-0">
-              <UserAvatar user={user} sizeClass="size-7" />
+              <UserAvatar
+                user={user}
+                sizeClass="size-7 text-[14px]"
+                initialClassName="scale-90"
+              />
               <span
                 className="absolute bottom-0 right-0 size-[9px] rounded-full border-2 border-white bg-emerald-500 dark:border-zinc-900"
                 aria-hidden="true"
@@ -219,7 +230,7 @@ export function SidebarAccountMenu({
                 {user.email}
               </p>
             </div>
-            <span className="mt-0.5 shrink-0 rounded-md bg-[#ffedd5] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#c2410c]">
+            <span className="mt-0.5 shrink-0 rounded-md bg-[#f0f0f5] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[#afafaf]">
               Free
             </span>
           </div>

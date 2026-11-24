@@ -2438,7 +2438,7 @@ export function Sidebar({
         ) : null}
 
         <div className="relative shrink-0 border-t border-zinc-200 dark:border-zinc-800">
-          <div className="flex flex-col gap-0.5 px-2 pb-1.5 pt-1.5">
+          <div className="flex flex-col gap-0.5 px-2 pb-1.5 pt-1">
             {session?.user ? (
               <SidebarAccountMenu
                 user={session.user}

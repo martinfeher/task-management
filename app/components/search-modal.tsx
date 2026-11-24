@@ -26,6 +26,7 @@ import {
   taskDetailsHasContent,
   taskDetailsToPlainText,
 } from "@/lib/task-details-content";
+import { fetchSearchCorpus } from "@/lib/search-api";
 import {
   fetchLastSearchQuery,
   saveLastSearchQuery,
@@ -71,7 +72,11 @@ function getDefaultSearchRevealOrigin() {
 
 const SEARCH_RESULT_LIMIT = 50;
 const SEARCH_QUERY_SAVE_MS = 400;
+const CONTENT_SNIPPET_RADIUS = 28;
+/** Cached HTML bodies for the preview pane only. */
 const detailsCache = new Map<string, string>();
+/** Cached plain-text bodies used for content matching. */
+const detailsTextCache = new Map<string, string>();
 
 /** Where the query must match: independent of task vs note. */
 type MatchScope = "all" | "names" | "content";
@@ -186,25 +191,35 @@ type IndexedSearchTask = SearchTask & {
   plainDetails: string;
 };
 
-function detailsToPlainText(details: string): string {
+function detailsHtmlToPlainText(details: string): string {
   if (!details.trim()) return "";
+
+  if (typeof document === "undefined") {
+    return taskDetailsToPlainText(details);
+  }
 
   const container = document.createElement("div");
   container.innerHTML = details;
   return (container.textContent ?? "").replace(/\s+/g, " ").trim();
 }
 
-function getEffectiveDetails(task: SearchTask): string {
+function getEffectiveDetailsText(task: SearchTask): string {
   if (taskDetailsHasContent(task.details)) {
-    return task.details;
+    return detailsHtmlToPlainText(task.details);
   }
 
-  return detailsCache.get(task.id) ?? "";
+  const cachedText = detailsTextCache.get(task.id);
+  if (cachedText !== undefined) return cachedText;
+
+  const cachedHtml = detailsCache.get(task.id);
+  if (cachedHtml) return detailsHtmlToPlainText(cachedHtml);
+
+  return "";
 }
 
 function buildSearchIndex(tasks: SearchTask[]) {
   return tasks.map((task) => {
-    const plainDetails = detailsToPlainText(getEffectiveDetails(task));
+    const plainDetails = getEffectiveDetailsText(task);
 
     return {
       ...task,
@@ -213,6 +228,26 @@ function buildSearchIndex(tasks: SearchTask[]) {
       normalizedDetails: plainDetails.toLowerCase(),
     };
   });
+}
+
+function getContentMatchSnippet(plainDetails: string, query: string) {
+  const trimmed = query.trim();
+  if (!trimmed || !plainDetails) return null;
+
+  const lowerDetails = plainDetails.toLowerCase();
+  const lowerQuery = trimmed.toLowerCase();
+  const matchIndex = lowerDetails.indexOf(lowerQuery);
+  if (matchIndex === -1) return null;
+
+  const start = Math.max(0, matchIndex - CONTENT_SNIPPET_RADIUS);
+  const end = Math.min(
+    plainDetails.length,
+    matchIndex + lowerQuery.length + CONTENT_SNIPPET_RADIUS,
+  );
+  let snippet = plainDetails.slice(start, end).replace(/\s+/g, " ").trim();
+  if (start > 0) snippet = `…${snippet}`;
+  if (end < plainDetails.length) snippet = `${snippet}…`;
+  return snippet;
 }
 
 function taskMatchesEntityType(
@@ -446,6 +481,14 @@ function SearchModalResultRow({
     : dueDateLabel
       ? `${task.listName} · ${dueDateLabel}`
       : task.listName;
+  const nameMatches = Boolean(
+    highlightQuery &&
+      task.normalizedName.includes(highlightQuery.trim().toLowerCase()),
+  );
+  const contentSnippet =
+    highlightQuery && !nameMatches
+      ? getContentMatchSnippet(task.plainDetails, highlightQuery)
+      : null;
 
   return (
     <li
@@ -509,6 +552,15 @@ function SearchModalResultRow({
             SEARCH_MODAL_HIGHLIGHT_CLASS,
           )}
         </span>
+        {contentSnippet ? (
+          <span className="mt-0.5 block truncate text-xs text-zinc-500 dark:text-zinc-400">
+            {highlightSearchMatch(
+              contentSnippet,
+              highlightQuery,
+              SEARCH_MODAL_HIGHLIGHT_CLASS,
+            )}
+          </span>
+        ) : null}
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate text-xs text-zinc-400 dark:text-zinc-500">
             {metaLabel}
@@ -588,11 +640,13 @@ function SearchTaskPreviewPanel({
         if (cancelled) return;
         const loaded = loadedTask?.details ?? "";
         detailsCache.set(taskId, loaded);
+        detailsTextCache.set(taskId, detailsHtmlToPlainText(loaded));
         setFetchedDetails(loaded);
       })
       .catch(() => {
         if (cancelled) return;
         detailsCache.set(taskId, "");
+        detailsTextCache.set(taskId, "");
         setFetchedDetails("");
       })
       .finally(() => {
@@ -743,7 +797,8 @@ export function SearchModal({
   const deferredQuery = useDeferredValue(query);
   const inputRef = useRef<HTMLInputElement>(null);
   const resultRefs = useRef<(HTMLLIElement | null)[]>([]);
-  const pendingDetailFetchesRef = useRef(new Set<string>());
+  const corpusLoadedRef = useRef(false);
+  const corpusRequestIdRef = useRef(0);
   const queryRef = useRef(query);
   const previewHandoffRef = useRef<HTMLDivElement>(null);
   const prevOpenRef = useRef(false);
@@ -924,50 +979,77 @@ export function SearchModal({
       return;
     }
 
-    const tasksNeedingDetails = tasks.filter(
+    const tasksNeedingDetailsText = tasks.filter(
       (task) =>
         task.hasDetails &&
-        !taskDetailsHasContent(getEffectiveDetails(task)) &&
-        !pendingDetailFetchesRef.current.has(task.id),
+        !taskDetailsHasContent(task.details) &&
+        !detailsTextCache.has(task.id),
     );
 
-    if (tasksNeedingDetails.length === 0) {
+    if (tasksNeedingDetailsText.length === 0) {
       setIsLoadingDetails(false);
       return;
     }
 
-    let cancelled = false;
-    setIsLoadingDetails(true);
-
-    for (const task of tasksNeedingDetails) {
-      pendingDetailFetchesRef.current.add(task.id);
+    if (corpusLoadedRef.current) {
+      // Corpus already fetched this session; mark missing ids empty so we
+      // don't keep re-requesting when hasDetails is stale.
+      for (const task of tasksNeedingDetailsText) {
+        if (!detailsTextCache.has(task.id)) {
+          detailsTextCache.set(task.id, "");
+        }
+      }
+      setIsLoadingDetails(false);
+      setDetailsVersion((current) => current + 1);
+      return;
     }
 
-    void Promise.all(
-      tasksNeedingDetails.map((task) =>
-        fetchTaskById(task.id)
-          .then((fetched) => {
-            if (cancelled) return;
-            detailsCache.set(task.id, fetched?.details ?? "");
-            setDetailsVersion((current) => current + 1);
-          })
-          .catch(() => {
-            detailsCache.set(task.id, "");
-          })
-          .finally(() => {
-            pendingDetailFetchesRef.current.delete(task.id);
-          }),
-      ),
-    ).finally(() => {
-      if (!cancelled) {
-        setIsLoadingDetails(false);
-      }
-    });
+    let cancelled = false;
+    const requestId = corpusRequestIdRef.current + 1;
+    corpusRequestIdRef.current = requestId;
+    setIsLoadingDetails(true);
+
+    void fetchSearchCorpus()
+      .then((corpusTasks) => {
+        if (cancelled || corpusRequestIdRef.current !== requestId) return;
+
+        for (const corpusTask of corpusTasks) {
+          detailsTextCache.set(corpusTask.id, corpusTask.detailsText);
+        }
+
+        for (const task of tasksNeedingDetailsText) {
+          if (!detailsTextCache.has(task.id)) {
+            detailsTextCache.set(task.id, "");
+          }
+        }
+
+        corpusLoadedRef.current = true;
+        setDetailsVersion((current) => current + 1);
+      })
+      .catch(() => {
+        if (cancelled || corpusRequestIdRef.current !== requestId) return;
+        for (const task of tasksNeedingDetailsText) {
+          if (!detailsTextCache.has(task.id)) {
+            detailsTextCache.set(task.id, "");
+          }
+        }
+      })
+      .finally(() => {
+        if (!cancelled && corpusRequestIdRef.current === requestId) {
+          setIsLoadingDetails(false);
+        }
+      });
 
     return () => {
       cancelled = true;
     };
   }, [open, matchScope, tasks]);
+
+  useEffect(() => {
+    if (open) return;
+    corpusLoadedRef.current = false;
+    detailsTextCache.clear();
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -1091,18 +1173,18 @@ export function SearchModal({
   }
 
   function getMatchScopeTabClassName(isActive: boolean) {
-    return `inline-flex items-center gap-1.5 rounded-full px-[13px] py-[5px] text-xs font-medium transition-colors cursor-pointer ${
+    return `inline-flex items-center gap-1.5 hover:text-white rounded-full px-[13px] py-[5px] text-xs font-medium transition-colors cursor-pointer ${
       isActive
-        ? "bg-blue-500 text-white dark:bg-blue-500"
-        : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+        ? "bg-slate-600 text-white dark:bg-blue-500"
+        : "bg-zinc-100 text-zinc-600 hover:bg-slate-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
     }`;
   }
 
   function getEntityFilterTabClassName(isActive: boolean) {
-    return `inline-flex items-center gap-1 rounded-md px-2 py-[3px] text-[11px] font-medium transition-colors cursor-pointer ${
+    return `inline-flex items-center gap-1 rounded-[10px] bg-[#fbfbfe] px-2 py-[4px] text-[11px] font-medium transition-colors cursor-pointer ${
       isActive
-        ? "bg-zinc-200/90 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100"
-        : "text-zinc-400 hover:bg-zinc-100 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
+        ? "bg-slate-150 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100"
+        : "text-zinc-400 hover:bg-slate-150 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
     }`;
   }
 
@@ -1274,38 +1356,9 @@ export function SearchModal({
               <SearchModalShortcutKey variant="escape">esc</SearchModalShortcutKey>
             </div>
           </div>
-          <div
-            className="mt-2 flex flex-wrap items-center gap-2"
-            role="tablist"
-            aria-label="Match in"
-          >
-            {MATCH_SCOPE_TABS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={matchScope === tab.id}
-                onClick={() => handleMatchScopeChange(tab.id)}
-                className={getMatchScopeTabClassName(matchScope === tab.id)}
-              >
-                <span>{tab.label}</span>
-                {matchScopeCounts ? (
-                  <span
-                    className={
-                      matchScope === tab.id
-                        ? "text-white/85"
-                        : "text-zinc-400 dark:text-zinc-500"
-                    }
-                  >
-                    {matchScopeCounts[tab.id]}
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </div>
           {showEntityFilterBar ? (
             <div
-              className="mt-2.5 flex flex-wrap items-center gap-1"
+              className="mt-2 flex flex-wrap items-center gap-2"
               role="tablist"
               aria-label="Show tasks or notes"
             >
@@ -1319,13 +1372,13 @@ export function SearchModal({
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => handleEntityFilterChange(tab.id)}
-                    className={getEntityFilterTabClassName(isActive)}
+                    className={getMatchScopeTabClassName(isActive)}
                   >
                     <span>{tab.label}</span>
                     <span
                       className={
                         isActive
-                          ? "text-zinc-500 dark:text-zinc-300"
+                          ? "text-white/85"
                           : "text-zinc-400 dark:text-zinc-500"
                       }
                     >
@@ -1336,6 +1389,35 @@ export function SearchModal({
               })}
             </div>
           ) : null}
+          <div
+            className={`${showEntityFilterBar ? "mt-2.5" : "mt-2"} flex flex-wrap items-center gap-1`}
+            role="tablist"
+            aria-label="Match in"
+          >
+            {MATCH_SCOPE_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={matchScope === tab.id}
+                onClick={() => handleMatchScopeChange(tab.id)}
+                className={getEntityFilterTabClassName(matchScope === tab.id)}
+              >
+                <span>{tab.label}</span>
+                {matchScopeCounts ? (
+                  <span
+                    className={
+                      matchScope === tab.id
+                        ? "text-zinc-500 dark:text-zinc-300"
+                        : "text-zinc-400 dark:text-zinc-500"
+                    }
+                  >
+                    {matchScopeCounts[tab.id]}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="search-modal-body min-h-0 flex-1">

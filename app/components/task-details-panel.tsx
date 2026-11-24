@@ -125,6 +125,7 @@ import {
   type LineBlockType,
   placeCaretInLine,
   placeCaretAtEndOfLine,
+  selectWholeDetailLine,
   shouldPlaceCaretAtLineEnd,
   focusNoteAtEnd,
   focusTaskTitle,
@@ -637,7 +638,21 @@ function getFormatToolbarPopoverClass(formatMenu: FormatMenuState) {
 }
 
 const TASK_DETAILS_BLOCK_MENU_CLASS =
-  "task-details-block-menu min-w-[168px] pr-0 py-0! backdrop-blur-[4px] bg-white/88 dark:bg-zinc-950/88";
+  "task-details-block-menu min-w-[176px] pr-0 py-0! backdrop-blur-[4px] bg-white/88 dark:bg-zinc-950/88";
+
+const TASK_DETAILS_BLOCK_MENU_FIRST_LEVEL_TEXT_CLASS =
+  "!text-[#5b5b61] dark:!text-[#5b5b61]";
+const TASK_DETAILS_BLOCK_MENU_FIRST_LEVEL_ICON_CLASS =
+  "!text-[#8989a3] dark:!text-[#8989a3]";
+
+function isTextBlockFirstLevelMenuType(type: string) {
+  return (
+    type === "text" ||
+    type === "h1" ||
+    type === "h2" ||
+    type === "h3"
+  );
+}
 
 const TASK_DETAILS_BLOCK_MENU_ITEM_CLASS =
   "menu-item-hover-focus flex w-full items-center gap-2 py-2 pl-3 pr-2 cursor-pointer text-left text-sm text-zinc-900 hover:bg-zinc-100 dark:text-zinc-50 dark:hover:bg-zinc-800";
@@ -8394,6 +8409,28 @@ export function TaskDetailsPanel({
     }
 
     const line = getLineElementAtPoint(editor, event.clientY);
+    if (
+      event.detail === 2 &&
+      !event.shiftKey &&
+      line &&
+      !line.querySelector(".detail-image-wrapper") &&
+      !isCodeLine(line) &&
+      shouldPlaceCaretAtLineEnd(line, event.clientX, event.clientY)
+    ) {
+      event.preventDefault();
+      editor.focus();
+      selectWholeDetailLine(line);
+      pendingLineEndClickRef.current = null;
+      clickedLineRef.current = line;
+      pendingClickLineRef.current = null;
+      updateLineControls();
+      requestAnimationFrame(() => {
+        scheduleFormatMenuReveal();
+        updateLineControls();
+      });
+      return;
+    }
+
     if (line && !isTitleLine(editor, line) && !isCodeLine(line)) {
       const imageWrappers = getLineImageWrappers(line);
       const firstImageRect = imageWrappers[0]?.getBoundingClientRect();
@@ -9260,6 +9297,27 @@ export function TaskDetailsPanel({
     if (target.closest(".detail-image-wrapper")) {
       event.preventDefault();
       return;
+    }
+
+    const editor = editorRef.current;
+    if (editor) {
+      const line =
+        getDetailLineFromNode(event.target as Node, editor) ??
+        getLineElementAtPoint(editor, event.clientY);
+      if (
+        line &&
+        !line.querySelector(".detail-image-wrapper") &&
+        !isCodeLine(line) &&
+        shouldPlaceCaretAtLineEnd(line, event.clientX, event.clientY)
+      ) {
+        event.preventDefault();
+        editor.focus();
+        selectWholeDetailLine(line);
+        pendingLineEndClickRef.current = null;
+        scheduleFormatMenuReveal();
+        updateLineControls();
+        return;
+      }
     }
 
     scheduleFormatMenuReveal();
@@ -11348,6 +11406,10 @@ export function TaskDetailsPanel({
                     type="button"
                     role="menuitem"
                     className={`${TASK_DETAILS_BLOCK_MENU_ITEM_CLASS} ${
+                      isTextBlockFirstLevelMenuType(option.type)
+                        ? TASK_DETAILS_BLOCK_MENU_FIRST_LEVEL_TEXT_CLASS
+                        : ""
+                    } ${
                       index === selectedIndex
                         ? "bg-zinc-100 dark:bg-zinc-800"
                         : ""
@@ -11360,7 +11422,13 @@ export function TaskDetailsPanel({
                     }
                     onClick={() => handleInsertBlockType(option.type)}
                   >
-                    <option.Icon className="size-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                    <option.Icon
+                      className={`size-4 shrink-0 ${
+                        isTextBlockFirstLevelMenuType(option.type)
+                          ? TASK_DETAILS_BLOCK_MENU_FIRST_LEVEL_ICON_CLASS
+                          : "text-zinc-500 dark:text-zinc-400"
+                      }`}
+                    />
                     {option.label}
                   </button>
                 </div>
@@ -11437,6 +11505,11 @@ export function TaskDetailsPanel({
                   type="button"
                   role="menuitem"
                     className={`${TASK_DETAILS_BLOCK_MENU_ITEM_CLASS} ${
+                      option.kind === "block" &&
+                      isTextBlockFirstLevelMenuType(option.type)
+                        ? TASK_DETAILS_BLOCK_MENU_FIRST_LEVEL_TEXT_CLASS
+                        : ""
+                    } ${
                     index === selectedIndex
                       ? "bg-zinc-100 dark:bg-zinc-800"
                       : ""
@@ -11449,7 +11522,14 @@ export function TaskDetailsPanel({
                   }
                     onClick={() => handleApplySlashCommandOption(option)}
                 >
-                  <option.Icon className="size-4 shrink-0 text-zinc-500 dark:text-zinc-400" />
+                  <option.Icon
+                    className={`size-4 shrink-0 ${
+                      option.kind === "block" &&
+                      isTextBlockFirstLevelMenuType(option.type)
+                        ? TASK_DETAILS_BLOCK_MENU_FIRST_LEVEL_ICON_CLASS
+                        : "text-zinc-500 dark:text-zinc-400"
+                    }`}
+                  />
                   {option.label}
                 </button>
               </div>
