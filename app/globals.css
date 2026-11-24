@@ -1065,7 +1065,7 @@ body {
   position: relative;
   display: block;
   box-sizing: border-box;
-  width: 18rem;
+  width: fit-content;
   max-width: 100%;
   overflow: hidden;
   border: 1px solid var(--task-detail-image-border);
@@ -1086,10 +1086,9 @@ body {
 .detail-file-attachment-preview-image {
   display: block;
   box-sizing: border-box;
-  width: 100%;
+  width: auto;
   max-width: 100%;
-  height: auto;
-  max-height: 16rem;
+  height: 300px;
   object-fit: contain;
   object-position: top center;
   background: #f8fafc;
@@ -1104,13 +1103,16 @@ body {
 .detail-file-attachment-preview-name {
   position: absolute;
   top: 0.42rem;
-  right: 0.42rem;
+  left: 0.42rem;
+  right: auto;
   z-index: 1;
-  max-width: calc(100% - 0.84rem);
+  max-width: calc(100% - 6.5rem);
   padding: 0.24rem 0.5rem;
   border-radius: 6px;
-  background: color-mix(in srgb, #0f172a 78%, transparent);
-  color: #f8fafc;
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  background: rgb(255 255 255 / 0.3);
+  color: #3f3f46;
   font-size: 0.62rem;
   font-weight: 500;
   line-height: 1.25;
@@ -1118,17 +1120,22 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   pointer-events: none;
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 .detail-file-attachment-wrapper:hover .detail-file-attachment-preview-name {
-  right: 6.5rem;
-  max-width: calc(100% - 7rem);
+  max-width: calc(100% - 6.5rem);
 }
 
+.detail-file-attachment-wrapper--has-preview,
+.detail-file-attachment-wrapper:has(.detail-file-attachment-preview) {
+  gap: 0;
+}
+
+.detail-file-attachment-wrapper--has-preview > .detail-file-attachment,
 .detail-file-attachment-wrapper:has(.detail-file-attachment-preview)
   > .detail-file-attachment {
-  display: none;
+  display: none !important;
 }
 
 .detail-file-attachment {

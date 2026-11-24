@@ -1,5 +1,7 @@
 export const PDF_PREVIEW_MAX_WIDTH = 900;
 export const PDF_PREVIEW_MODAL_MIN_WIDTH = 700;
+/** Fixed height for the first-page JPEG shown on PDF attachment cards in task details. */
+export const DETAIL_PDF_PREVIEW_HEIGHT_PX = 300;
 
 /** Chrome's embedded PDF viewer thumbnail sidebar. */
 const PDF_VIEWER_SIDEBAR_WIDTH = 188;

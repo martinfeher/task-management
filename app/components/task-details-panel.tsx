@@ -3314,6 +3314,7 @@ export function TaskDetailsPanel({
       previewSrc: string;
       kind: "image" | "file";
       displayName?: string;
+      isPdf?: boolean;
     }>;
   } | null>(null);
   const imageDeleteConfirmRef = useRef(imageDeleteConfirm);
@@ -10091,6 +10092,7 @@ export function TaskDetailsPanel({
           currentTaskId && previewSrc
             ? extractTaskImageFilename(currentTaskId, previewSrc)
             : null;
+        const isPdf = link?.getAttribute("data-detail-file") === "pdf";
         return {
           wrapper,
           filename,
@@ -10098,6 +10100,7 @@ export function TaskDetailsPanel({
           previewSrc,
           kind: "file" as const,
           displayName,
+          isPdf,
         };
       }
 
@@ -12682,6 +12685,9 @@ export function TaskDetailsPanel({
             if (hasFiles) return "Delete files";
             return "Delete images";
           }
+          if (targets[0]?.kind === "file" && targets[0]?.isPdf) {
+            return "Delete PDF";
+          }
           return targets[0]?.kind === "file" ? "Delete file" : "Delete image";
         })()}
         titleAccessory={(() => {
@@ -12748,6 +12754,9 @@ export function TaskDetailsPanel({
               return "Are you sure you want to delete these files? This cannot be undone.";
             }
             return "Are you sure you want to delete these images? This cannot be undone.";
+          }
+          if (targets[0]?.kind === "file" && targets[0]?.isPdf) {
+            return "Are you sure you want to delete this PDF? This cannot be undone.";
           }
           return targets[0]?.kind === "file"
             ? "Are you sure you want to delete this file? This cannot be undone."

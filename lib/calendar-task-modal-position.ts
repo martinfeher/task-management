@@ -196,16 +196,30 @@ export function computeCalendarRecurringTaskPopupStyle(
   const height = CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX;
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
-  const areaLeft = calendarBounds?.left ?? 0;
-  const areaRight = calendarBounds?.right ?? viewportWidth;
-  const areaCenterX = (areaLeft + areaRight) / 2;
-  const taskCenterX = anchorRect.left + anchorRect.width / 2;
-  const placeOnRight = taskCenterX < areaCenterX;
+  const boundsLeft = Math.max(calendarBounds?.left ?? 0, padding);
+  const boundsRight = Math.min(
+    calendarBounds?.right ?? viewportWidth,
+    viewportWidth - padding,
+  );
+
+  const spaceRight = Math.max(0, boundsRight - (anchorRect.right + gap));
+  const spaceLeft = Math.max(0, anchorRect.left - gap - boundsLeft);
+
+  let placeOnRight: boolean;
+  if (spaceRight >= width && spaceLeft >= width) {
+    placeOnRight = spaceRight >= spaceLeft;
+  } else if (spaceRight >= width) {
+    placeOnRight = true;
+  } else if (spaceLeft >= width) {
+    placeOnRight = false;
+  } else {
+    placeOnRight = spaceRight >= spaceLeft;
+  }
 
   let left = placeOnRight
     ? anchorRect.right + gap
     : anchorRect.left - gap - width;
-  left = Math.max(padding, Math.min(left, viewportWidth - width - padding));
+  left = Math.max(boundsLeft, Math.min(left, boundsRight - width));
 
   let top = anchorRect.top + anchorRect.height / 2 - height / 2;
   top = Math.max(padding, Math.min(top, viewportHeight - height - padding));

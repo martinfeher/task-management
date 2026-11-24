@@ -74,6 +74,28 @@ const RESIZE_HANDLE_PX = CALENDAR_TASK_CONTENT_PADDING_PX;
 const CALENDAR_DAY_VIEW_DETAILS_MAX_LINES = 2;
 const CALENDAR_DAY_VIEW_THUMB_ROW_GAP_PX = 6;
 
+/** Minimum block height before day view uses its larger inset padding. */
+export function getCalendarDayViewMinHeightForFullPaddingPx() {
+  return (
+    CALENDAR_DAY_VIEW_CONTENT_PADDING_PX * 2 +
+    CALENDAR_TASK_TITLE_LINE_HEIGHT_PX
+  );
+}
+
+/** Short day-view blocks use week-view padding so the title still fits. */
+export function getCalendarDayViewContentPaddingPx(blockHeight: number) {
+  return blockHeight >= getCalendarDayViewMinHeightForFullPaddingPx()
+    ? CALENDAR_DAY_VIEW_CONTENT_PADDING_PX
+    : CALENDAR_TASK_CONTENT_PADDING_PX;
+}
+
+export function getCalendarDayViewContentPaddingLeftPx(blockHeight: number) {
+  return getCalendarDayViewContentPaddingPx(blockHeight) ===
+    CALENDAR_DAY_VIEW_CONTENT_PADDING_PX
+    ? CALENDAR_DAY_VIEW_CONTENT_PADDING_LEFT_PX
+    : CALENDAR_TASK_HORIZONTAL_PADDING_START_PX;
+}
+
 export function getCalendarTaskContentLayout(availableHeight: number) {
   const lineCapacity = Math.max(
     0,
@@ -1003,7 +1025,7 @@ export function CalendarTimedTaskBlock({
 }: CalendarTimedTaskBlockProps) {
   const canResize = canInteract && Boolean(onSetTaskDueTime);
   const dayViewContentPadding = showInlineDetailsPreview
-    ? CALENDAR_DAY_VIEW_CONTENT_PADDING_PX
+    ? getCalendarDayViewContentPaddingPx(height)
     : null;
   const resizeHandleHeightPx = dayViewContentPadding ?? RESIZE_HANDLE_PX;
   const contentPaddingTop = canResize
@@ -1014,7 +1036,7 @@ export function CalendarTimedTaskBlock({
     : dayViewContentPadding ?? CALENDAR_TASK_CONTENT_PADDING_PX;
   const contentPaddingLeft =
     dayViewContentPadding !== null
-      ? CALENDAR_DAY_VIEW_CONTENT_PADDING_LEFT_PX
+      ? getCalendarDayViewContentPaddingLeftPx(height)
       : CALENDAR_TASK_HORIZONTAL_PADDING_START_PX;
   const contentPaddingRight =
     dayViewContentPadding ?? CALENDAR_TASK_HORIZONTAL_PADDING_END_PX;

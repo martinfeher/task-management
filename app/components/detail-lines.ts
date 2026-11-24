@@ -16,6 +16,7 @@ import {
   traceEditorEnterDebug,
 } from "./detail-enter-debug";
 import { runWithDetailLineFlip } from "./detail-line-flip";
+import { DETAIL_PDF_PREVIEW_HEIGHT_PX } from "@/lib/pdf-first-page-preview";
 
 export const DETAIL_LINE_CLASS = "detail-line";
 export const MAX_LIST_INDENT_LEVEL = 16;
@@ -3688,6 +3689,32 @@ function startClipboardRevealAnimation(wrapper: HTMLElement) {
   window.setTimeout(cleanup, 650);
 }
 
+function layoutPdfPreviewImage(
+  previewHost: HTMLElement,
+  image: HTMLImageElement,
+) {
+  const apply = () => {
+    const naturalWidth = image.naturalWidth;
+    const naturalHeight = image.naturalHeight;
+    if (naturalWidth <= 0 || naturalHeight <= 0) return;
+
+    image.style.aspectRatio = `${naturalWidth} / ${naturalHeight}`;
+    image.style.height = `${DETAIL_PDF_PREVIEW_HEIGHT_PX}px`;
+    image.style.width = "auto";
+    image.style.maxWidth = "100%";
+
+    previewHost.style.width = "fit-content";
+    previewHost.style.maxWidth = "100%";
+  };
+
+  if (image.complete && image.naturalWidth > 0) {
+    apply();
+    return;
+  }
+
+  image.addEventListener("load", apply, { once: true });
+}
+
 function appendPdfAttachmentPreview(
   wrapper: HTMLElement,
   displayName: string,
@@ -3716,6 +3743,29 @@ function appendPdfAttachmentPreview(
 
   previewHost.append(image, label);
   wrapper.appendChild(previewHost);
+  layoutPdfPreviewImage(previewHost, image);
+  syncPdfAttachmentLinkVisibility(wrapper);
+}
+
+function syncPdfAttachmentLinkVisibility(wrapper: HTMLElement) {
+  const previewHost = wrapper.querySelector(".detail-file-attachment-preview");
+  const link = wrapper.querySelector("a.detail-file-attachment");
+  const hasPreview = previewHost instanceof HTMLElement;
+
+  wrapper.classList.toggle(
+    "detail-file-attachment-wrapper--has-preview",
+    hasPreview,
+  );
+
+  if (!(link instanceof HTMLElement)) return;
+
+  if (hasPreview) {
+    link.hidden = true;
+    link.setAttribute("aria-hidden", "true");
+  } else {
+    link.hidden = false;
+    link.removeAttribute("aria-hidden");
+  }
 }
 
 function upgradeLegacyPdfPreviewAnchor(preview: HTMLElement) {
@@ -3763,17 +3813,13 @@ function clearPdfPreviewLayoutStyles(
   image.style.removeProperty("height");
   image.style.removeProperty("max-width");
   image.style.removeProperty("min-width");
+  image.style.removeProperty("aspect-ratio");
   image.style.removeProperty("float");
   image.style.removeProperty("display");
 
   wrapper.style.width = "fit-content";
   wrapper.style.maxWidth = "100%";
-  previewHost.style.width = "";
-  previewHost.style.maxWidth = "";
   previewHost.style.boxSizing = "border-box";
-  image.style.width = "";
-  image.style.maxWidth = "100%";
-  image.style.height = "auto";
 }
 
 function restorePdfPreviewImage(
@@ -3796,6 +3842,7 @@ function restorePdfPreviewImage(
   image.classList.remove("detail-image");
   image.draggable = false;
   clearPdfPreviewLayoutStyles(wrapper, preview, image);
+  layoutPdfPreviewImage(preview, image);
 }
 
 function stripNestedPdfPreviewChrome(preview: HTMLElement) {
@@ -3816,8 +3863,8 @@ function ensurePdfPreviewControls(wrapper: HTMLElement) {
       existing instanceof HTMLButtonElement ? existing : create();
     button.classList.add("task-detail-image-control-surface");
     if (className === "detail-image-delete") {
-      button.setAttribute("aria-label", "Delete file");
-      ensureDetailImageControlTooltip(button, "delete", "Delete");
+      button.setAttribute("aria-label", "Delete PDF");
+      ensureDetailImageControlTooltip(button, "delete", "Delete PDF");
     } else if (className === "detail-image-crop") {
       ensureDetailImageControlTooltip(button, "crop", "Crop");
     } else if (className === "detail-image-annotate") {
@@ -3864,11 +3911,13 @@ function createPdfAttachmentWrapper(
 
   link.append(icon, name);
 
+  wrapper.appendChild(link);
+
   if (previewUrl) {
     appendPdfAttachmentPreview(wrapper, displayName, previewUrl);
+  } else {
+    syncPdfAttachmentLinkVisibility(wrapper);
   }
-
-  wrapper.appendChild(link);
 
   return wrapper;
 }
@@ -3919,6 +3968,7 @@ function normalizePdfAttachmentPreviews(editor: HTMLElement) {
       restorePdfPreviewImage(wrapper, normalizedPreviewHost);
       stripNestedPdfPreviewChrome(normalizedPreviewHost);
       ensurePdfPreviewControls(wrapper);
+      syncPdfAttachmentLinkVisibility(wrapper);
     });
 }
 

@@ -149,8 +149,6 @@ export function CalendarTaskModal({
   onSaveTaskRecurrence,
   onToggleTask,
 }: CalendarTaskModalProps) {
-  /** Calendar with task sidebar: use the standard centered modal, not the compact recurring popup. */
-  const isSidebarPinnedModal = sidebarBackdropClip?.enabled === true;
   const [focusNoteAtEndRequest, setFocusNoteAtEndRequest] = useState(0);
   const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false);
   const [imagePreviewCloseRequest, setImagePreviewCloseRequest] = useState(0);
@@ -186,16 +184,14 @@ export function CalendarTaskModal({
       ),
     [modalTask?.recurrenceRule, taskSnapshot?.recurrenceRule],
   );
-  const isRecurringSidePopup = useMemo(() => {
-    if (isHoverPreview || isNewTaskDraft || isSidebarPinnedModal) return false;
-    return Boolean(hasRecurrenceRule && editorSession?.anchorRect);
-  }, [
-    editorSession?.anchorRect,
-    hasRecurrenceRule,
-    isHoverPreview,
-    isNewTaskDraft,
-    isSidebarPinnedModal,
-  ]);
+  const [recurringSideAnchorRect, setRecurringSideAnchorRect] =
+    useState<CalendarTaskModalAnchorRect | null>(null);
+  const isRecurringSidePopup = Boolean(
+    hasRecurrenceRule &&
+      !isHoverPreview &&
+      !isNewTaskDraft &&
+      recurringSideAnchorRect,
+  );
   const isRecurringCalendarModal = useMemo(
     () =>
       Boolean(hasRecurrenceRule && !isHoverPreview && !isNewTaskDraft),
@@ -663,24 +659,56 @@ export function CalendarTaskModal({
   }, [displayedTaskId, isHoverPreview]);
 
   useLayoutEffect(() => {
-    if (!isRecurringSidePopup || !editorSession?.anchorRect) {
+    if (isHoverPreview || isNewTaskDraft || !hasRecurrenceRule) {
+      setRecurringSideAnchorRect(null);
+      return;
+    }
+
+    const session = peekCalendarTaskEditorSession(displayedTaskId);
+    const liveTarget = findCalendarTaskCloseTarget(displayedTaskId);
+    const anchorRect = liveTarget?.rect ?? session?.anchorRect ?? null;
+    setRecurringSideAnchorRect(anchorRect);
+  }, [displayedTaskId, hasRecurrenceRule, isHoverPreview, isNewTaskDraft]);
+
+  useLayoutEffect(() => {
+    if (!isRecurringSidePopup || !recurringSideAnchorRect) {
       setRecurringPopupStyle(null);
       return;
     }
 
-    function updatePosition() {
+    const fallbackAnchorRect = recurringSideAnchorRect;
+
+    function resolveCalendarBounds(): { left: number; right: number } | undefined {
       const calendarPanel = document.querySelector<HTMLElement>(".calendar-panel");
-      const panelBounds = calendarPanel
-        ? {
-            left: calendarPanel.getBoundingClientRect().left,
-            right: calendarPanel.getBoundingClientRect().right,
-          }
-        : undefined;
-      if (!editorSession) return;
+      if (!calendarPanel) return undefined;
+
+      const panelRect = calendarPanel.getBoundingClientRect();
+      let left = panelRect.left;
+      let right = panelRect.right;
+
+      const sidebar = sidebarBackdropClip?.sidebarRef.current;
+      if (sidebarBackdropClip?.enabled && sidebar) {
+        const sidebarRect = sidebar.getBoundingClientRect();
+        if (sidebarBackdropClip.sidebarPosition === "right") {
+          right = Math.min(right, sidebarRect.left);
+        } else {
+          left = Math.max(left, sidebarRect.right);
+        }
+      }
+
+      return { left, right };
+    }
+
+    function resolveAnchorRect(): CalendarTaskModalAnchorRect {
+      const liveTarget = findCalendarTaskCloseTarget(displayedTaskId);
+      return liveTarget?.rect ?? fallbackAnchorRect;
+    }
+
+    function updatePosition() {
       setRecurringPopupStyle(
         computeCalendarRecurringTaskPopupStyle(
-          editorSession.anchorRect,
-          panelBounds,
+          resolveAnchorRect(),
+          resolveCalendarBounds(),
         ),
       );
     }
@@ -692,7 +720,14 @@ export function CalendarTaskModal({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [editorSession?.anchorRect, isRecurringSidePopup]);
+  }, [
+    displayedTaskId,
+    isRecurringSidePopup,
+    recurringSideAnchorRect,
+    sidebarBackdropClip?.enabled,
+    sidebarBackdropClip?.sidebarPosition,
+    sidebarBackdropClip?.sidebarRef,
+  ]);
 
   useEffect(() => {
     if (isHoverPreview || !showPinnedModalBackdrop) return;
