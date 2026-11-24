@@ -1790,6 +1790,8 @@ export function TaskListPanel({
     if (!onSetTaskPriority) return;
 
     clearAllTaskRowMetadataMenuOpenTimers();
+    clearTaskRowMenuCloseTimer();
+    hoverOpenedTaskRowMenuTaskIdRef.current = null;
     clearTaskRowPriorityMenuCloseTimer();
     if (openPriorityMenuTaskId === taskId) return;
 

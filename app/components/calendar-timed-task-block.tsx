@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   bindCalendarTaskDrag,
+  type CalendarTaskDragEndPayload,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
 import type { CalendarDropSlot } from "@/lib/calendar-time-grid";
@@ -948,6 +949,10 @@ type CalendarTimedTaskBlockProps = {
   onResizeStart?: (taskId: string) => void;
   onResizeEnd?: () => void;
   onDragStart?: () => void;
+  onDragComplete?: (
+    didMove: boolean,
+    payload: CalendarTaskDragEndPayload | null,
+  ) => void;
   onDropped?: (taskId: string) => void;
   onToggleTask?: (taskId: string) => void;
   isCompleting?: boolean;
@@ -981,6 +986,7 @@ export function CalendarTimedTaskBlock({
   onResizeStart,
   onResizeEnd,
   onDragStart,
+  onDragComplete,
   onDropped,
   onToggleTask,
   isCompleting = false,
@@ -1108,10 +1114,11 @@ export function CalendarTimedTaskBlock({
                   // in-grid drop preview is the only ghost, so it stays put.
                   beginTaskDrag?.();
                 },
-                onDragEnd: (didMove) => {
+                onDragEnd: (didMove, payload) => {
                   endDragPreview?.();
-                  if (didMove) {
-                    onDropped?.(task.id);
+                  onDragComplete?.(didMove, payload);
+                  if (didMove && payload) {
+                    onDropped?.(payload.dragState.taskId);
                   }
                 },
                 onCalendarTaskMoved: recordCalendarTaskMove ?? undefined,
@@ -1121,7 +1128,7 @@ export function CalendarTimedTaskBlock({
           className={`flex h-full flex-col ${
             centerContentVertically ? "justify-center" : "justify-start"
           } overflow-hidden text-left leading-tight ${CALENDAR_TASK_FONT_CLASS} ${
-            showInlineDetailsPreview ? "" : "pt-0.5 pb-6 pr-4"
+            showInlineDetailsPreview ? "" : "pt-0.5 pb-8 pr-4"
           } ${canInteract ? "cursor-pointer touch-none" : "cursor-pointer"}`}
           style={{
             paddingTop: contentPaddingTop,

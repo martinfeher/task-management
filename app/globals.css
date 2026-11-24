@@ -11,6 +11,8 @@
 @source inline("rounded-[12px]");
 @source inline("rounded-[14px]");
 @source inline("rounded-[15px]");
+@source inline("rounded-[18px]");
+@source inline("rounded-[26px]");
 @source inline("shadow-[0_10px_23px_rgba(0,0,0,0.09)]");
 @source inline("shadow-[0_7px_17px_rgba(0,0,0,0.06)]");
 @source inline("gap-[8px]");
@@ -1037,10 +1039,41 @@ body {
 }
 
 .detail-file-attachment-wrapper {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.45rem;
   width: fit-content;
   max-width: 100%;
   margin: 0.15rem 0 0.5rem;
+}
+
+.detail-file-attachment-preview {
+  display: block;
+  width: min(100%, 18rem);
+  overflow: hidden;
+  border: 1px solid var(--task-detail-image-border);
+  border-radius: 10px;
+  background: var(--panel-text-task-detail-textarea-background, #fff);
+  box-shadow: var(--task-detail-image-shadow);
+  text-decoration: none;
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.detail-file-attachment-preview:hover {
+  border-color: var(--task-detail-image-border-hover);
+}
+
+.detail-file-attachment-preview-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 16rem;
+  object-fit: cover;
+  object-position: top center;
+  background: #f8fafc;
 }
 
 .detail-file-attachment {
@@ -1330,6 +1363,16 @@ body {
 .sidebar-search-trigger {
   position: relative;
   z-index: 1;
+}
+
+.search-modal-query-input::selection {
+  background-color: #BBBBCA;
+  color: #ffffff;
+}
+
+.search-modal-query-input::-moz-selection {
+  background-color: #BBBBCA;
+  color: #ffffff;
 }
 
 .search-modal-overlay {
@@ -2787,6 +2830,11 @@ body {
   align-items: center;
 }
 
+.calendar-task-modal--recurring-popup,
+.calendar-task-modal--recurring {
+  border-radius: 28px;
+}
+
 .calendar-task-modal--recurring-popup {
   overflow: hidden;
 }
@@ -3282,6 +3330,12 @@ body {
   @apply backdrop-blur-[4px];
 }
 
+/* Keep task-list rows from stealing a detail-editor drag selection. */
+html[data-detail-editor-text-drag] .group\/tasklist,
+html[data-detail-editor-text-drag] .group\/tasklist * {
+  user-select: none;
+}
+
 /* Text color + highlight swatch submenus (format toolbar). */
 .format-toolbar-color-submenu.frosted-popover-surface {
   @apply backdrop-blur-[4px];
@@ -3440,7 +3494,7 @@ body {
 }
 
 .task-item-date-picker-popover {
-  border-radius: 17px;
+  /* Inline TaskDatePicker styles set radius (zoom-compensated for list panel). */
   border: 1px solid #efeff2;
   background-color: rgb(255 255 255);
   box-shadow: 0 7px 17px rgba(0, 0, 0, 0.06);

@@ -10,6 +10,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { BsListTask } from "react-icons/bs";
 import { BiSearch } from "react-icons/bi";
 import {
   LuArrowDown,
@@ -32,8 +33,10 @@ import {
   saveLastSearchQuery,
 } from "@/lib/search-settings-api";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
+import { TaskListImageThumbs } from "./task-list-image-thumbs";
 import {
   highlightSearchMatch,
+  SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS,
   SEARCH_MODAL_HIGHLIGHT_CLASS,
 } from "@/lib/highlight-search-match";
 import {
@@ -133,6 +136,8 @@ function partitionSearchResults(results: IndexedSearchTask[]) {
 }
 
 const SEARCH_LABEL_PILL_MAX_WIDTH_PX = 80;
+/** Softer label chips in the search results list (background only). */
+const SEARCH_RESULT_LABEL_BG_FILTER = "brightness(1.2) saturate(0.8)";
 
 /** Small read-only label pills shown next to a search result. */
 function SearchResultLabels({
@@ -158,18 +163,28 @@ function SearchResultLabels({
     >
       {visible.map((item) => {
         const palette = getLabelColor(item);
+        const pillStyle = getLabelPillStyle(palette);
 
         return (
           <span
             key={item.id}
-            className={`${getLabelPillClassName(palette)} inline-block`}
+            className={`${getLabelPillClassName(palette)} relative isolate inline-block overflow-hidden`}
             style={{
-              ...getLabelPillStyle(palette),
               maxWidth: SEARCH_LABEL_PILL_MAX_WIDTH_PX,
+              color: pillStyle.color,
+              backgroundColor: "transparent",
             }}
             title={item.label}
           >
-            {item.label}
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-0 rounded-[inherit]"
+              style={{
+                backgroundColor: pillStyle.backgroundColor,
+                filter: SEARCH_RESULT_LABEL_BG_FILTER,
+              }}
+            />
+            <span className="relative">{item.label}</span>
           </span>
         );
       })}
@@ -201,6 +216,25 @@ function detailsHtmlToPlainText(details: string): string {
   const container = document.createElement("div");
   container.innerHTML = details;
   return (container.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+function detailsHtmlHasImages(details: string): boolean {
+  const trimmed = details.trim();
+  if (!trimmed) return false;
+
+  if (/<img\b/i.test(trimmed) || /detail-image-wrapper/i.test(trimmed)) {
+    return true;
+  }
+
+  if (typeof document === "undefined") return false;
+
+  const container = document.createElement("div");
+  container.innerHTML = trimmed;
+  return Boolean(
+    container.querySelector(
+      ".detail-image-wrapper img.detail-image, img.detail-image",
+    ),
+  );
 }
 
 function getEffectiveDetailsText(task: SearchTask): string {
@@ -389,7 +423,7 @@ function SearchModalShortcutKey({
 }) {
   if (variant === "escape") {
     return (
-      <kbd className="inline-flex h-[22px] min-w-[34px] items-center justify-center rounded-[7px] border border-[#d8d8df] bg-white px-2 text-[11px] font-medium leading-none tracking-normal text-[#6b6b75] shadow-[0_1px_0_#e8e8ed] dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-[0_1px_0_#3f3f46]">
+      <kbd className="inline-flex h-[22px] min-w-[34px] items-center justify-center rounded-[6px] border border-[#d8d8df] bg-white px-[7px] text-[10px] leading-none tracking-normal text-[#6b6b75] shadow-[0_1px_0_#e8e8ed] dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-[0_1px_0_#3f3f46]">
         {children}
       </kbd>
     );
@@ -412,7 +446,7 @@ function SearchModalFooterAction({
   return (
     <span className="inline-flex items-center gap-1.5">
       <span>{label}</span>
-      <span className="inline-flex items-center gap-1">{children}</span>
+      <span className="inline-flex items-center gap-[1px]">{children}</span>
     </span>
   );
 }
@@ -441,7 +475,7 @@ function SearchModalFooter({ resultCount }: { resultCount: number }) {
           <LuCornerDownLeft className="size-3" aria-hidden="true" />
         </SearchModalShortcutKey>
       </SearchModalFooterAction>
-      <span className="ml-auto text-xs text-zinc-400 dark:text-zinc-500">
+      <span className="ml-auto text-[11px] text-zinc-350 dark:text-zinc-500">
         {resultCount} {resultCount === 1 ? "result" : "results"}
       </span>
     </div>
@@ -498,12 +532,12 @@ function SearchModalResultRow({
       aria-selected={index === activeIndex}
       onMouseEnter={onMouseEnter}
       onClick={onSelect}
-      className={`group mx-2 flex min-h-11 cursor-pointer items-center gap-3 rounded-[10px] px-2 transition-[filter] duration-150 ${
+      className={`group mx-2 flex min-h-8 cursor-pointer items-center gap-3 rounded-[10px] px-2 transition-[filter] duration-150 ${
         task.completed && !unblurCompleted ? "blur-[1px]" : ""
       } ${
         index === activeIndex
-          ? "bg-zinc-100 dark:bg-zinc-800"
-          : "hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+          ? "bg-[#f2f2f7] dark:bg-zinc-800"
+          : "hover:bg-[#f2f2f7] dark:hover:bg-zinc-800/50"
       }`}
     >
       {task.isNote ? (
@@ -561,6 +595,13 @@ function SearchModalResultRow({
             )}
           </span>
         ) : null}
+        {task.imageSrcs && task.imageSrcs.length > 0 ? (
+          <TaskListImageThumbs
+            srcs={task.imageSrcs}
+            active={index === activeIndex}
+            className="mt-1.5"
+          />
+        ) : null}
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate text-xs text-zinc-400 dark:text-zinc-500">
             {metaLabel}
@@ -570,7 +611,7 @@ function SearchModalResultRow({
       </div>
       {index === activeIndex ? (
         <LuChevronRight
-          className="size-4 shrink-0 text-zinc-400 dark:text-zinc-500"
+          className="size-4 shrink-0 -translate-x-[15px] text-[#dedef3]"
           aria-hidden="true"
         />
       ) : (
@@ -680,6 +721,11 @@ function SearchTaskPreviewPanel({
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
+  const previewHasImages = detailsHtmlHasImages(previewDetails);
+  const usePlainTextContentPreview =
+    Boolean(previewHighlightQuery) &&
+    previewTextLines.length > 0 &&
+    !previewHasImages;
 
   function handleOpenTask(event?: React.MouseEvent) {
     if (!task) return;
@@ -715,13 +761,13 @@ function SearchTaskPreviewPanel({
           className={`text-lg font-semibold leading-snug ${
             task.completed
               ? "text-zinc-400 dark:text-zinc-500"
-              : "text-zinc-900 dark:text-zinc-50"
+              : "text-zinc-700 dark:text-zinc-50"
           }`}
         >
           {highlightSearchMatch(
             task.name,
             previewHighlightQuery,
-            SEARCH_MODAL_HIGHLIGHT_CLASS,
+            SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS,
           )}
         </h3>
         <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
@@ -745,14 +791,14 @@ function SearchTaskPreviewPanel({
             }`}
           >
             {hasContent ? (
-              previewHighlightQuery && previewTextLines.length > 0 ? (
+              usePlainTextContentPreview ? (
                 <div className="search-result-content-preview pointer-events-none w-full space-y-1 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
                   {previewTextLines.map((line, index) => (
                     <p key={`${index}-${line}`} className="whitespace-pre-wrap">
                       {highlightSearchMatch(
                         line,
                         previewHighlightQuery,
-                        SEARCH_MODAL_HIGHLIGHT_CLASS,
+                        SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS,
                       )}
                     </p>
                   ))}
@@ -1181,9 +1227,9 @@ export function SearchModal({
   }
 
   function getEntityFilterTabClassName(isActive: boolean) {
-    return `inline-flex items-center gap-1 rounded-[10px] bg-[#fbfbfe] px-2 py-[4px] text-[11px] font-medium transition-colors cursor-pointer ${
+    return `inline-flex items-center gap-1 rounded-[5px] bg-[#f9f9fd] px-[7px] py-[2.5px] text-[10.5px] font-medium transition-colors cursor-pointer ${
       isActive
-        ? "bg-slate-150 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100"
+        ? "bg-slate-150 text-zinc-650 dark:bg-zinc-700 dark:text-zinc-100"
         : "text-zinc-400 hover:bg-slate-150 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
     }`;
   }
@@ -1234,9 +1280,26 @@ export function SearchModal({
           <li
             key={`section-${sectionLabel}`}
             role="presentation"
-            className="px-4 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.04em] text-zinc-400 dark:text-zinc-500"
+            className="px-4 pb-1 pt-2 text-[10.5px] font-medium uppercase tracking-[0.04em] text-zinc-500 dark:text-zinc-500"
           >
-            {sectionLabel} · {group.length}
+            <span className="inline-flex items-center gap-1.5">
+              {sectionLabel === "Tasks" ? (
+                <BsListTask
+                  className="size-3 shrink-0"
+                  aria-hidden="true"
+                />
+              ) : sectionLabel === "Notes" ? (
+                <PiNoteLight
+                  className="size-3 shrink-0"
+                  style={{ transform: "scaleX(0.785)" }}
+                  strokeWidth={0.2}
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span>
+                {sectionLabel} · {group.length}
+              </span>
+            </span>
           </li>,
         );
       }
@@ -1343,13 +1406,13 @@ export function SearchModal({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search tasks and notes"
-              className="h-[35px] min-w-0 flex-1 appearance-none bg-transparent text-[16px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-50 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
+              className="search-modal-query-input h-[35px] min-w-0 flex-1 appearance-none bg-transparent text-[16px] text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-50 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
             />
             <div className="flex shrink-0 items-center gap-2">
               <button
                 type="button"
                 onClick={handleClearSearch}
-                className="cursor-pointer text-[11.5px] font-medium text-zinc-400 transition-colors hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300"
+                className="cursor-pointer text-[12px] mt-[1px] font-medium text-zinc-500 transition-colors hover:text-zinc-600 dark:text-zinc-500 dark:hover:text-zinc-300"
               >
                 Clear
               </button>

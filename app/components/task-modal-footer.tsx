@@ -746,7 +746,7 @@ export function TaskModalFooter({
           </ModalFooterPortaledIconButton>
 
           {isPriorityMenuOpen ? (
-            <div className="absolute bottom-full left-0 z-50 mb-px pb-1">
+            <div className="absolute bottom-full left-1/2 z-50 mb-px -translate-x-1/2 pb-1">
               <div
                 className={`w-[196px] overflow-visible rounded-[14px] ${TASK_MODAL_CONTEXT_SURFACE_CLASS}`}
               >

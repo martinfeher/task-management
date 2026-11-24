@@ -91,14 +91,14 @@ function SettingsToggle({
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+        className={`relative inline-flex h-5 w-[39px] shrink-0 items-center rounded-full transition-colors ${
           checked ? "bg-[#6bd29d]" : "bg-zinc-300 dark:bg-zinc-700"
         }`}
       >
         <span
           aria-hidden="true"
           className={`inline-block size-4 rounded-full bg-white transition-transform dark:bg-zinc-900 ${
-            checked ? "translate-x-[18px]" : "translate-x-0.5"
+            checked ? "translate-x-[21px]" : "translate-x-0.5"
           }`}
         />
       </button>
@@ -647,7 +647,7 @@ export function SettingsModal({
             type="button"
             aria-label="Close settings"
             onClick={onClose}
-            className="-mt-[3px] -mr-[3px] flex size-8 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+            className="-mt-[3px] -mr-[3px] flex size-8 cursor-pointer items-center justify-center rounded-full bg-[#f2f2f8] text-zinc-500 shadow-sm transition-colors hover:bg-[#e2e2e6] hover:text-zinc-900 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-50"
           >
             <LuX className="size-4" aria-hidden="true" />
           </button>

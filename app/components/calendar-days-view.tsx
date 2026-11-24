@@ -36,12 +36,10 @@ import {
   getCalendarViewSurfaceClassName,
   getCalendarTimedGridScrollClassName,
   CALENDAR_VIEW_WRAPPER_CLASS,
-  CALENDAR_HOUR_COLUMN_DIVIDER_CLASS,
   formatCalendarHourLabel,
   calendarHourLabelCellClassName,
   calendarHourLabelClassName,
   shouldShowCalendarHourLabel,
-  getCalendarDayColumnDividerClass,
   getCalendarTaskItemStyle,
   isCalendarTaskPast,
   getCalendarWeekdayLabel,
@@ -72,8 +70,11 @@ import {
   shouldShowCalendarAllDayExternalDropPreview,
   shouldShowCalendarAllDayInternalDropPreview,
   shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag,
+  getCalendarDropSlotForRender,
+  getCalendarTaskDragPreviewState,
   shouldShowCalendarInternalDragSlotMarker,
   useCalendarTaskDropRevealMask,
+  useCalendarTaskDropSettle,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
 import { CalendarAllDayTaskPreview } from "./calendar-all-day-task-preview";
@@ -125,8 +126,22 @@ import {
 const GRID_HOUR_START = CALENDAR_COLLAPSE_EARLY_END_HOUR;
 const GRID_TOP_OFFSET_PX = 0;
 const SELECTED_DAY_COLUMN_CLASS = "bg-[#f8f8fb]";
-const SELECTED_DAY_ROW_BORDER_CLASS =
-  "border-b border-zinc-200 dark:border-zinc-800";
+const CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS =
+  "border-[#e0e0e7] dark:border-zinc-800";
+const CALENDAR_DAYS_HOUR_COLUMN_DIVIDER_CLASS = `border-r ${CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS}`;
+const CALENDAR_DAYS_DAY_COLUMN_DIVIDER_CLASS = `border-r ${CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS}`;
+const SELECTED_DAY_ROW_BORDER_CLASS = `border-b ${CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS}`;
+const CALENDAR_DAYS_GRID_DASHED_BORDER_CLASS =
+  "border-[#f2f2f8] dark:border-zinc-800/80";
+
+function getCalendarDaysDayColumnDividerClass(
+  dayIndex: number,
+  dayCount: number,
+) {
+  return dayIndex < dayCount - 1
+    ? CALENDAR_DAYS_DAY_COLUMN_DIVIDER_CLASS
+    : "";
+}
 
 function getSelectedDayColumnDividerClass(
   dayIndex: number,
@@ -139,7 +154,7 @@ function getSelectedDayColumnDividerClass(
     return "";
   }
 
-  return getCalendarDayColumnDividerClass(dayIndex, days.length);
+  return getCalendarDaysDayColumnDividerClass(dayIndex, days.length);
 }
 type CalendarMultiDayViewProps = {
   tasks: TaskListItem[];
@@ -333,6 +348,7 @@ export function CalendarMultiDayView({
     dueTimeMinutes: number;
   } | null>(null);
   const { markTaskJustDropped } = useCalendarTaskDropRevealMask();
+  const { dropSettle, beginDropSettle } = useCalendarTaskDropSettle(tasks);
   const dragStateRef = useRef<CalendarTaskDragState | null>(null);
   const resizingTaskIdRef = useRef<string | null>(null);
   const suppressTaskClickRef = useRef(false);
@@ -667,9 +683,6 @@ export function CalendarMultiDayView({
 
   function handleSetDropTargetSlot(slot: CalendarDropSlot | null) {
     setDropTargetSlot(slot);
-    if (!slot) {
-      setDraggingTaskPreview(null);
-    }
   }
 
   function handleCalendarTaskPointerDown(
@@ -703,11 +716,19 @@ export function CalendarMultiDayView({
       onDragMove: (point, slot) => {
         updateDragPreview?.(point.clientX, point.clientY, slot);
       },
-      onDragEnd: (didMove) => {
+      onDragEnd: (didMove, payload) => {
         endDragPreview?.();
-        if (didMove) {
-          markTaskJustDropped(task.id);
+        if (didMove && payload) {
+          beginDropSettle({
+            taskId: payload.dragState.taskId,
+            sourceDateKey: payload.dragState.sourceDateKey,
+            sourceTimeMinutes: payload.dragState.sourceTimeMinutes,
+            targetDateKey: payload.targetSlot.dateKey,
+            targetTimeMinutes: payload.targetSlot.dueTimeMinutes,
+          });
+          markTaskJustDropped(payload.dragState.taskId);
         }
+        setDraggingTaskPreview(null);
       },
       onCalendarTaskMoved: recordCalendarTaskMove ?? undefined,
     });
@@ -727,16 +748,21 @@ export function CalendarMultiDayView({
     setNowLineTop(GRID_TOP_OFFSET_PX + currentTimeTop);
   }, [showGlobalNowLine, currentTimeTop]);
 
+  const activeDragPreview = getCalendarTaskDragPreviewState(
+    draggingTaskPreview,
+    dropSettle,
+  );
+
   const nowLineDimmedColumns = useMemo(() => {
     const blocksPerColumn = visibleDays.map((day) => {
       const dateKey = toDateKey(day);
       return (tasksByDate.get(dateKey)?.timed ?? [])
         .filter((task) => {
           if (
-            draggingTaskPreview?.taskId === task.id &&
-            draggingTaskPreview?.sourceDateKey === dateKey &&
-            draggingTaskPreview !== null &&
-            isCalendarTaskAtDragSource(task, draggingTaskPreview)
+            activeDragPreview?.taskId === task.id &&
+            activeDragPreview?.sourceDateKey === dateKey &&
+            activeDragPreview !== null &&
+            isCalendarTaskAtDragSource(task, activeDragPreview)
           ) {
             return false;
           }
@@ -756,10 +782,10 @@ export function CalendarMultiDayView({
 
     return buildCalendarNowLineDimmedColumns(nowLineTop, blocksPerColumn);
   }, [
+    activeDragPreview,
     visibleDays,
     tasksByDate,
     nowLineTop,
-    draggingTaskPreview,
     resizePreview,
     hourHeightPx,
   ]);
@@ -782,23 +808,24 @@ export function CalendarMultiDayView({
     ),
   );
   const draggingTask =
-    draggingTaskPreview === null
+    activeDragPreview === null
       ? null
-      : tasks.find((task) => task.id === draggingTaskPreview.taskId) ?? null;
+      : tasks.find((task) => task.id === activeDragPreview.taskId) ?? null;
   const externalDraggingTask =
     externalDraggingTaskId === null
       ? null
       : tasks.find((task) => task.id === externalDraggingTaskId) ?? null;
   const dragPreviewDuration =
-    draggingTask && draggingTaskPreview
+    draggingTask && activeDragPreview
       ? getCalendarTaskDragPreviewDuration(
           draggingTask,
-          draggingTaskPreview.sourceTimeMinutes,
+          activeDragPreview.sourceTimeMinutes,
         )
       : null;
   const internalDragStillAtSource = shouldShowCalendarInternalDragSlotMarker(
     draggingTask,
     draggingTaskPreview,
+    dropSettle,
   );
 
   const calendarGridTaskPaddingStartPx =
@@ -948,7 +975,7 @@ export function CalendarMultiDayView({
                 >
                   <div
                     className={calendarAllDayLabelCellClassName(
-                      `bg-white dark:bg-zinc-950 ${CALENDAR_HOUR_COLUMN_DIVIDER_CLASS}`,
+                      `bg-white dark:bg-zinc-950 ${CALENDAR_DAYS_HOUR_COLUMN_DIVIDER_CLASS}`,
                     )}
                     style={{ height: allDayRowHeightPx }}
                   >
@@ -958,7 +985,7 @@ export function CalendarMultiDayView({
                     const dateKey = toDateKey(day);
                     const dayTasks = tasksByDate.get(dateKey)?.allDay ?? [];
                     const activeDropSlot = getActiveCalendarDropSlot(
-                      dropTargetSlot,
+                      getCalendarDropSlotForRender(dropTargetSlot, dropSettle),
                       externalDropTargetDateKey,
                       externalDropTargetTimeMinutes,
                     );
@@ -967,7 +994,7 @@ export function CalendarMultiDayView({
                         activeDropSlot,
                         dateKey,
                         draggingTask,
-                        draggingTaskPreview,
+                        activeDragPreview,
                       );
                     const showAllDayExternalDropPreview =
                       shouldShowCalendarAllDayExternalDropPreview(
@@ -1002,14 +1029,14 @@ export function CalendarMultiDayView({
                               shouldHideCalendarAllDayTaskDuringInternalDrag(
                                 task,
                                 dateKey,
-                                draggingTaskPreview,
+                                activeDragPreview,
                                 activeDropSlot,
                               );
                             const showSourcePlaceholder =
                               shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag(
                                 task,
                                 dateKey,
-                                draggingTaskPreview,
+                                activeDragPreview,
                                 activeDropSlot,
                               );
 
@@ -1114,7 +1141,7 @@ export function CalendarMultiDayView({
               >
             <div
               ref={hourColumnRef}
-              className={`relative ${CALENDAR_HOUR_COLUMN_DIVIDER_CLASS}`}
+              className={`relative ${CALENDAR_DAYS_HOUR_COLUMN_DIVIDER_CLASS}`}
             >
               {hours.map((hour) => (
                 <div
@@ -1135,7 +1162,7 @@ export function CalendarMultiDayView({
               const dateKey = toDateKey(day);
               const timedTasks = tasksByDate.get(dateKey)?.timed ?? [];
               const activeDropSlot = getActiveCalendarDropSlot(
-                dropTargetSlot,
+                getCalendarDropSlotForRender(dropTargetSlot, dropSettle),
                 externalDropTargetDateKey,
                 externalDropTargetTimeMinutes,
               );
@@ -1195,10 +1222,12 @@ export function CalendarMultiDayView({
                   {hours.map((hour) => (
                     <div
                       key={hour}
-                      className="relative border-b border-zinc-200 dark:border-zinc-800"
+                      className={`relative border-b ${CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS}`}
                       style={{ height: hourHeightPx }}
                     >
-                      <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed border-zinc-100 dark:border-zinc-800/80" />
+                      <div
+                        className={`pointer-events-none absolute inset-x-0 top-1/2 border-t border-dashed ${CALENDAR_DAYS_GRID_DASHED_BORDER_CLASS}`}
+                      />
                     </div>
                   ))}
 
@@ -1244,25 +1273,25 @@ export function CalendarMultiDayView({
                       consecutiveHeightAdjustment,
                     );
                     const isDraggingTask =
-                      draggingTaskPreview?.taskId === task.id;
+                      activeDragPreview?.taskId === task.id;
                     const isSourceColumn =
-                      draggingTaskPreview?.sourceDateKey === dateKey;
+                      activeDragPreview?.sourceDateKey === dateKey;
                     const hideDraggedBlock =
                       isDraggingTask &&
-                      draggingTaskPreview !== null &&
-                      isCalendarTaskAtDragSource(task, draggingTaskPreview);
+                      activeDragPreview !== null &&
+                      isCalendarTaskAtDragSource(task, activeDragPreview);
                     const sourcePlaceholderTop =
-                      draggingTaskPreview?.sourceTimeMinutes == null
+                      activeDragPreview?.sourceTimeMinutes == null
                         ? baseTop
                         : getTopForMinutes(
-                            draggingTaskPreview.sourceTimeMinutes,
+                            activeDragPreview.sourceTimeMinutes,
                           );
                     const sourcePlaceholderDuration =
-                      draggingTaskPreview?.sourceTimeMinutes == null
+                      activeDragPreview?.sourceTimeMinutes == null
                         ? timing.dueDurationMinutes
                         : getCalendarTaskDragPreviewDuration(
                             task,
-                            draggingTaskPreview.sourceTimeMinutes,
+                            activeDragPreview.sourceTimeMinutes,
                           );
                     const sourcePlaceholder =
                       hideDraggedBlock && isSourceColumn ? (
@@ -1275,7 +1304,7 @@ export function CalendarMultiDayView({
                           )}
                           taskName={task.name}
                           startMinutes={
-                            draggingTaskPreview?.sourceTimeMinutes ??
+                            activeDragPreview?.sourceTimeMinutes ??
                             timing.dueTimeMinutes
                           }
                           durationMinutes={sourcePlaceholderDuration}
@@ -1350,6 +1379,20 @@ export function CalendarMultiDayView({
                             })
                           }
                           onDropped={markTaskJustDropped}
+                          onDragComplete={(didMove, payload) => {
+                            if (didMove && payload) {
+                              beginDropSettle({
+                                taskId: payload.dragState.taskId,
+                                sourceDateKey: payload.dragState.sourceDateKey,
+                                sourceTimeMinutes:
+                                  payload.dragState.sourceTimeMinutes,
+                                targetDateKey: payload.targetSlot.dateKey,
+                                targetTimeMinutes:
+                                  payload.targetSlot.dueTimeMinutes,
+                              });
+                            }
+                            setDraggingTaskPreview(null);
+                          }}
                           onDragStart={() => {
                             closeTaskModal();
                             setDraggingTaskPreview({

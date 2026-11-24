@@ -265,7 +265,13 @@ export function TaskLabelSelector({
       onClick={(event) => event.stopPropagation()}
     >
       <div className="overflow-hidden rounded-[inherit]">
-      <div className="border-b border-zinc-200 px-3 py-2.5 dark:border-zinc-700">
+      <div
+        className={`border-b px-3 py-2.5 ${
+          isContextMenuTone
+            ? "border-[#f2f2f8] dark:border-zinc-700"
+            : "border-zinc-200 dark:border-zinc-700"
+        }`}
+      >
         {assignedLabels.length > 0 ? (
           <div className="mb-2 flex flex-wrap gap-1.5">
             {assignedLabels.map((item) => {
@@ -468,18 +474,16 @@ export function TaskLabelSelector({
                   isActive,
                   `flex h-[38px] w-full items-center gap-2.5 px-4 text-left text-sm transition-colors cursor-pointer disabled:opacity-50 ${
                     isAssigned
-                      ? `${palette.textClass || ""} ${
-                          isActive
-                            ? ""
-                            : "hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
-                        }`
+                      ? isActive
+                        ? ""
+                        : "hover:bg-black/[0.03] dark:hover:bg-white/[0.04]"
                       : isContextMenuTone
                         ? "dark:text-zinc-100"
                         : "text-zinc-800 dark:text-zinc-100"
                   }`,
                 )}
                 style={
-                  isAssigned && !palette.textClass
+                  isAssigned
                     ? { color: palette.text }
                     : isContextMenuTone && !isAssigned
                       ? taskContextMenuTextColor("textSecondary")
@@ -494,10 +498,9 @@ export function TaskLabelSelector({
                 <span className="min-w-0 flex-1 truncate">{item.label.label}</span>
                 {isAssigned ? (
                   <BiCheck
-                    className={`size-4 shrink-0 ${palette.textClass || ""}`}
-                    style={
-                      !palette.textClass ? { color: palette.text } : undefined
-                    }
+                    className="size-4 shrink-0"
+                    style={{ color: palette.text }}
+                    aria-hidden="true"
                   />
                 ) : null}
               </button>

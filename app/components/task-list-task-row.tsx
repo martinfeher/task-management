@@ -1,6 +1,12 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type RefObject,
+} from "react";
 import { TaskRowMenuTransition } from "./task-row-menu-transition";
 import { createPortal } from "react-dom";
 import { useIsTaskRestoredForFade } from "@/lib/task-restore-fade";
@@ -622,6 +628,10 @@ export function TaskListTaskRow({
     onHoverOpenPriorityMenu?.(task.id);
   }
 
+  function handlePriorityHoverEnter() {
+    keepPriorityMenuPreviewOpen();
+  }
+
   useLayoutEffect(() => {
     if (!isDatePickerOpen) return;
 
@@ -1198,7 +1208,7 @@ export function TaskListTaskRow({
           {showHoverPriorityIcon ? (
             <div
               className={`group/add-priority relative z-10 ml-[2px] mr-1 flex w-[25px] shrink-0 items-center justify-center ${rowActionsPointerClass} ${rowActionHoverVisibilityClass}`}
-              onMouseEnter={keepPriorityMenuPreviewOpen}
+              onMouseEnter={handlePriorityHoverEnter}
               onMouseLeave={() => onScheduleClosePriorityMenu?.()}
             >
               <button
@@ -1237,7 +1247,7 @@ export function TaskListTaskRow({
             <div
               className={`relative z-10 ml-[2px] mr-1 flex w-[25px] shrink-0 items-center justify-center ${priorityPillPointerClass}`}
               onMouseEnter={
-                hasPriorityActions ? keepPriorityMenuPreviewOpen : undefined
+                hasPriorityActions ? handlePriorityHoverEnter : undefined
               }
               onMouseLeave={
                 hasPriorityActions
@@ -1258,6 +1268,7 @@ export function TaskListTaskRow({
 
           <div
             className={`relative ${rowActionsPointerClass} ${rowActionHoverVisibilityClass}`}
+            data-task-row-menu-hover-zone
             ref={rowMenuView ? taskContextMenuRef : null}
             onMouseEnter={() => {
               const anchor = rowMenuButtonRef.current;
@@ -1411,7 +1422,7 @@ export function TaskListTaskRow({
                       : undefined,
                   visibility: priorityMenuPosition ? "visible" : "hidden",
                 }}
-                onMouseEnter={keepPriorityMenuPreviewOpen}
+                onMouseEnter={handlePriorityHoverEnter}
                 onMouseLeave={() => onScheduleClosePriorityMenu?.()}
                 onPointerDown={(event) => event.stopPropagation()}
               >

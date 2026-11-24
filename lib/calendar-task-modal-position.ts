@@ -4,17 +4,21 @@ export const CALENDAR_TASK_MODAL_GAP_PX = 8;
 export const CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX = 24;
 export const CALENDAR_TASK_MODAL_WIDTH_PX = 750;
 export const CALENDAR_TASK_MODAL_MIN_HEIGHT_PX = 590;
-/** Recurring calendar task side popup: 30% narrower and 25% shorter than the modal. */
+/** Recurring calendar side popup (calendar view only): narrower and shorter than the standard modal. */
 export const CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX = Math.round(
-  CALENDAR_TASK_MODAL_WIDTH_PX * 0.7,
+  CALENDAR_TASK_MODAL_WIDTH_PX * 1.09 * 0.6,
 );
 export const CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX = Math.round(
-  CALENDAR_TASK_MODAL_MIN_HEIGHT_PX * 0.75,
+  CALENDAR_TASK_MODAL_MIN_HEIGHT_PX * 0.7 * 0.85,
 );
 /** Extra editor height so the note area fills the modal body (calendar view). */
 export const CALENDAR_TASK_MODAL_EDITOR_MIN_HEIGHT_EXTRA_PX = 47;
 /** Bottom action row height in the calendar task modal (icons vertically centered). */
 export const CALENDAR_TASK_MODAL_FOOTER_MIN_HEIGHT_PX = 44;
+/** Recurring calendar task modal footer: 15% shorter than the standard modal footer. */
+export const CALENDAR_RECURRING_TASK_MODAL_FOOTER_MIN_HEIGHT_PX = Math.round(
+  CALENDAR_TASK_MODAL_FOOTER_MIN_HEIGHT_PX * 0.85,
+);
 /** Fade/blur out and in when navigating between tasks in the modal (each phase). */
 export const CALENDAR_TASK_MODAL_CONTENT_SWITCH_MS = 125;
 export const CALENDAR_TASK_MODAL_CONTENT_SWITCH_TOTAL_MS = 250;
@@ -97,6 +101,12 @@ export const CALENDAR_TASK_MODAL_CLOSE_TRANSITION_EASING =
 export const CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_MS = 294;
 export const CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_EASING =
   "cubic-bezier(0.22, 1, 0.36, 1)";
+/** Expand from the preview chip back to center (40% faster than minimize). */
+export const CALENDAR_TASK_MODAL_IMAGE_PREVIEW_RESTORE_MS = Math.round(
+  CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_MS * 0.6,
+);
+export const CALENDAR_TASK_MODAL_IMAGE_PREVIEW_RESTORE_EASING =
+  "cubic-bezier(0.16, 1, 0.3, 1)";
 
 /** Matches `CALENDAR_TASK_ID_DATA_ATTR` in `calendar-task-color-menu.tsx`. */
 const CALENDAR_TASK_ID_ATTR = "data-calendar-task-id";

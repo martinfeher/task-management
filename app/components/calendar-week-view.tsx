@@ -104,8 +104,11 @@ import {
   shouldShowCalendarAllDayExternalDropPreview,
   shouldShowCalendarAllDayInternalDropPreview,
   shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag,
+  getCalendarDropSlotForRender,
+  getCalendarTaskDragPreviewState,
   shouldShowCalendarInternalDragSlotMarker,
   useCalendarTaskDropRevealMask,
+  useCalendarTaskDropSettle,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
 import { CalendarAllDayTaskPreview } from "./calendar-all-day-task-preview";
@@ -331,6 +334,7 @@ export function CalendarWeekView({
     useState<CalendarTaskResizePreview | null>(null);
   const [resizingTaskId, setResizingTaskId] = useState<string | null>(null);
   const { markTaskJustDropped } = useCalendarTaskDropRevealMask();
+  const { dropSettle, beginDropSettle } = useCalendarTaskDropSettle(tasks);
   const dragStateRef = useRef<CalendarTaskDragState | null>(null);
   const resizingTaskIdRef = useRef<string | null>(null);
   const suppressTaskClickRef = useRef(false);
@@ -581,9 +585,6 @@ export function CalendarWeekView({
 
   function handleSetDropTargetSlot(slot: CalendarDropSlot | null) {
     setDropTargetSlot(slot);
-    if (!slot) {
-      setDraggingTaskPreview(null);
-    }
   }
 
   function handleCalendarTaskPointerDown(
@@ -616,11 +617,19 @@ export function CalendarWeekView({
       onDragMove: (point, slot) => {
         updateDragPreview?.(point.clientX, point.clientY, slot);
       },
-      onDragEnd: (didMove) => {
+      onDragEnd: (didMove, payload) => {
         endDragPreview?.();
-        if (didMove) {
-          markTaskJustDropped(task.id);
+        if (didMove && payload) {
+          beginDropSettle({
+            taskId: payload.dragState.taskId,
+            sourceDateKey: payload.dragState.sourceDateKey,
+            sourceTimeMinutes: payload.dragState.sourceTimeMinutes,
+            targetDateKey: payload.targetSlot.dateKey,
+            targetTimeMinutes: payload.targetSlot.dueTimeMinutes,
+          });
+          markTaskJustDropped(payload.dragState.taskId);
         }
+        setDraggingTaskPreview(null);
       },
       onCalendarTaskMoved: recordCalendarTaskMove ?? undefined,
     });
@@ -660,24 +669,29 @@ export function CalendarWeekView({
     );
   }
 
+  const activeDragPreview = getCalendarTaskDragPreviewState(
+    draggingTaskPreview,
+    dropSettle,
+  );
   const draggingTask =
-    draggingTaskPreview === null
+    activeDragPreview === null
       ? null
-      : tasks.find((task) => task.id === draggingTaskPreview.taskId) ?? null;
+      : tasks.find((task) => task.id === activeDragPreview.taskId) ?? null;
   const externalDraggingTask =
     externalDraggingTaskId === null
       ? null
       : tasks.find((task) => task.id === externalDraggingTaskId) ?? null;
   const dragPreviewDuration =
-    draggingTask && draggingTaskPreview
+    draggingTask && activeDragPreview
       ? getCalendarTaskDragPreviewDuration(
           draggingTask,
-          draggingTaskPreview.sourceTimeMinutes,
+          activeDragPreview.sourceTimeMinutes,
         )
       : null;
   const internalDragStillAtSource = shouldShowCalendarInternalDragSlotMarker(
     draggingTask,
     draggingTaskPreview,
+    dropSettle,
   );
   function getAllDayRowHeightPx(days: Date[]) {
     return getCalendarAllDayRowHeightPx(
@@ -836,7 +850,10 @@ export function CalendarWeekView({
                           const dateKey = toDateKey(day);
                           const dayTasks = tasksByDate.get(dateKey)?.allDay ?? [];
                           const activeDropSlot = getActiveCalendarDropSlot(
-                            dropTargetSlot,
+                            getCalendarDropSlotForRender(
+                              dropTargetSlot,
+                              dropSettle,
+                            ),
                             externalDropTargetDateKey,
                             externalDropTargetTimeMinutes,
                           );
@@ -1016,7 +1033,7 @@ export function CalendarWeekView({
               const dateKey = toDateKey(day);
               const timedTasks = tasksByDate.get(dateKey)?.timed ?? [];
               const activeDropSlot = getActiveCalendarDropSlot(
-                dropTargetSlot,
+                getCalendarDropSlotForRender(dropTargetSlot, dropSettle),
                 externalDropTargetDateKey,
                 externalDropTargetTimeMinutes,
               );
@@ -1122,28 +1139,28 @@ export function CalendarWeekView({
                       consecutiveHeightAdjustment,
                     );
                     const isDraggingTask =
-                      draggingTaskPreview?.taskId === task.id;
+                      activeDragPreview?.taskId === task.id;
                     const isSourceColumn =
-                      draggingTaskPreview?.sourceDateKey === dateKey;
+                      activeDragPreview?.sourceDateKey === dateKey;
                     const hideDraggedBlock =
                       isDraggingTask &&
-                      draggingTaskPreview !== null &&
-                      isCalendarTaskAtDragSource(task, draggingTaskPreview);
+                      activeDragPreview !== null &&
+                      isCalendarTaskAtDragSource(task, activeDragPreview);
                     const sourcePlaceholderTop =
-                      draggingTaskPreview?.sourceTimeMinutes == null
+                      activeDragPreview?.sourceTimeMinutes == null
                         ? baseTop
                         : getTopForCalendarMinutes(
-                            draggingTaskPreview.sourceTimeMinutes,
+                            activeDragPreview.sourceTimeMinutes,
                             gridHourStart,
                             hourHeightPx,
                             effectiveGridTopOffset,
                           );
                     const sourcePlaceholderDuration =
-                      draggingTaskPreview?.sourceTimeMinutes == null
+                      activeDragPreview?.sourceTimeMinutes == null
                         ? timing.dueDurationMinutes
                         : getCalendarTaskDragPreviewDuration(
                             task,
-                            draggingTaskPreview.sourceTimeMinutes,
+                            activeDragPreview.sourceTimeMinutes,
                           );
                     const sourcePlaceholder =
                       hideDraggedBlock && isSourceColumn ? (
@@ -1230,6 +1247,20 @@ export function CalendarWeekView({
                             })
                           }
                           onDropped={markTaskJustDropped}
+                          onDragComplete={(didMove, payload) => {
+                            if (didMove && payload) {
+                              beginDropSettle({
+                                taskId: payload.dragState.taskId,
+                                sourceDateKey: payload.dragState.sourceDateKey,
+                                sourceTimeMinutes:
+                                  payload.dragState.sourceTimeMinutes,
+                                targetDateKey: payload.targetSlot.dateKey,
+                                targetTimeMinutes:
+                                  payload.targetSlot.dueTimeMinutes,
+                              });
+                            }
+                            setDraggingTaskPreview(null);
+                          }}
                           onDragStart={() => {
                             closeTaskModal();
                             setDraggingTaskPreview({

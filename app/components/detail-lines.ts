@@ -3548,7 +3548,37 @@ function startClipboardRevealAnimation(wrapper: HTMLElement) {
   window.setTimeout(cleanup, 650);
 }
 
-function createPdfAttachmentWrapper(url: string, displayName: string) {
+function appendPdfAttachmentPreview(
+  wrapper: HTMLElement,
+  pdfUrl: string,
+  displayName: string,
+  previewUrl: string,
+) {
+  const previewLink = document.createElement("a");
+  previewLink.className = "detail-file-attachment-preview";
+  previewLink.href = pdfUrl;
+  previewLink.target = "_blank";
+  previewLink.rel = "noopener noreferrer";
+  previewLink.setAttribute(
+    "aria-label",
+    `Open ${displayName} (PDF preview)`,
+  );
+
+  const image = document.createElement("img");
+  image.className = "detail-file-attachment-preview-image";
+  image.src = previewUrl;
+  image.alt = `Preview of ${displayName}`;
+  image.draggable = false;
+  image.loading = "lazy";
+  previewLink.appendChild(image);
+  wrapper.appendChild(previewLink);
+}
+
+function createPdfAttachmentWrapper(
+  url: string,
+  displayName: string,
+  previewUrl?: string,
+) {
   const wrapper = document.createElement("div");
   wrapper.className = "detail-file-attachment-wrapper";
   wrapper.setAttribute("contenteditable", "false");
@@ -3560,6 +3590,9 @@ function createPdfAttachmentWrapper(url: string, displayName: string) {
   link.rel = "noopener noreferrer";
   link.setAttribute("data-detail-file", "pdf");
   link.setAttribute("data-detail-file-name", displayName);
+  if (previewUrl) {
+    link.setAttribute("data-detail-file-preview", previewUrl);
+  }
 
   const icon = document.createElement("span");
   icon.className = "detail-file-attachment-icon";
@@ -3571,9 +3604,34 @@ function createPdfAttachmentWrapper(url: string, displayName: string) {
   name.textContent = displayName;
 
   link.append(icon, name);
+
+  if (previewUrl) {
+    appendPdfAttachmentPreview(wrapper, url, displayName, previewUrl);
+  }
+
   wrapper.appendChild(link);
 
   return wrapper;
+}
+
+function normalizePdfAttachmentPreviews(editor: HTMLElement) {
+  editor
+    .querySelectorAll(".detail-file-attachment-wrapper")
+    .forEach((wrapper) => {
+      if (!(wrapper instanceof HTMLElement)) return;
+
+      const link = wrapper.querySelector("a.detail-file-attachment");
+      if (!(link instanceof HTMLAnchorElement)) return;
+
+      const previewUrl = link.getAttribute("data-detail-file-preview")?.trim();
+      if (!previewUrl) return;
+      if (wrapper.querySelector(".detail-file-attachment-preview")) return;
+
+      const displayName =
+        link.getAttribute("data-detail-file-name")?.trim() || "document.pdf";
+      const pdfUrl = link.href;
+      appendPdfAttachmentPreview(wrapper, pdfUrl, displayName, previewUrl);
+    });
 }
 
 function insertFileAttachmentIntoLine(
@@ -3609,7 +3667,7 @@ function insertFileAttachmentIntoLine(
 
 export async function insertPdfAttachmentsIntoEditor(
   editor: HTMLElement,
-  attachments: Array<{ url: string; displayName: string }>,
+  attachments: Array<{ url: string; displayName: string; previewUrl?: string }>,
   referenceLine?: HTMLElement | null,
 ) {
   if (attachments.length === 0) return;
@@ -3639,6 +3697,7 @@ export async function insertPdfAttachmentsIntoEditor(
     const wrapper = createPdfAttachmentWrapper(
       attachment.url,
       attachment.displayName,
+      attachment.previewUrl,
     );
     insertFileAttachmentIntoLine(editor, targetLine, wrapper);
 
@@ -4576,6 +4635,7 @@ export function stripTrailingBreakFromNonEmptyLine(line: HTMLElement) {
 
 export function syncLineEmptyState(editor: HTMLElement) {
   flattenNestedDetailLines(editor);
+  normalizePdfAttachmentPreviews(editor);
   normalizeImageLines(editor);
   normalizeCodeLines(editor);
   normalizeChecklistLines(editor);

@@ -292,6 +292,7 @@ import {
 import {
   CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX,
   CALENDAR_TASK_MODAL_EDITOR_MIN_HEIGHT_EXTRA_PX,
+  CALENDAR_RECURRING_TASK_MODAL_FOOTER_MIN_HEIGHT_PX,
   CALENDAR_TASK_MODAL_FOOTER_MIN_HEIGHT_PX,
   CALENDAR_TASK_MODAL_MIN_HEIGHT_PX,
 } from "@/lib/calendar-task-modal-position";
@@ -727,8 +728,8 @@ const FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS =
 
 const HEADER_QUICK_FORMAT_BUTTON_CLASS = `inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
-/** Header bold/italic — 2px larger than `size-7` with a circular hover surface. */
-const HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS = `inline-flex size-[30px] cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
+/** Header bold/italic — square hover/active surface (5px corners). */
+const HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS = `inline-flex size-[30px] cursor-pointer items-center justify-center rounded-[5px] text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
 type FormatMenuInlineFormats = {
   bold: boolean;
@@ -1679,6 +1680,98 @@ function getCaretRangeFromPoint(clientX: number, clientY: number): Range | null 
   }
 }
 
+function getEditorCaretRangeFromClientPoint(
+  editor: HTMLElement,
+  clientX: number,
+  clientY: number,
+): Range | null {
+  const rect = editor.getBoundingClientRect();
+  const clampedX = Math.min(Math.max(clientX, rect.left + 1), rect.right - 1);
+  const clampedY = Math.min(Math.max(clientY, rect.top + 1), rect.bottom - 1);
+
+  const fromPoint = getCaretRangeFromPoint(clampedX, clampedY);
+  if (fromPoint && editor.contains(fromPoint.startContainer)) {
+    return fromPoint;
+  }
+
+  const line = getLineElementAtPoint(editor, clampedY);
+  if (!line) return null;
+
+  const lineRange = document.createRange();
+  lineRange.selectNodeContents(line);
+  const lineRect = line.getBoundingClientRect();
+
+  if (clientY < lineRect.top) {
+    lineRange.collapse(true);
+  } else if (clientY > lineRect.bottom) {
+    lineRange.collapse(false);
+  } else if (clientX < lineRect.left + lineRect.width / 2) {
+    lineRange.collapse(true);
+  } else {
+    lineRange.collapse(false);
+  }
+
+  return lineRange;
+}
+
+function extendEditorPointerDragSelection(
+  editor: HTMLElement,
+  anchor: { node: Node; offset: number },
+  clientX: number,
+  clientY: number,
+): Range | null {
+  const focusCaret = getEditorCaretRangeFromClientPoint(
+    editor,
+    clientX,
+    clientY,
+  );
+  if (!focusCaret) return null;
+
+  const selection = window.getSelection();
+  if (!selection) return null;
+
+  try {
+    selection.setBaseAndExtent(
+      anchor.node,
+      anchor.offset,
+      focusCaret.startContainer,
+      focusCaret.startOffset,
+    );
+  } catch {
+    const range = document.createRange();
+    try {
+      range.setStart(anchor.node, anchor.offset);
+      range.setEnd(focusCaret.startContainer, focusCaret.startOffset);
+    } catch {
+      return null;
+    }
+    if (range.collapsed) {
+      return null;
+    }
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  clampEditorSelectionToTitleOrBody(editor);
+  const liveRange = captureLiveEditorFormatSelection(editor);
+  return liveRange;
+}
+
+function captureEditorPointerDragAnchor(editor: HTMLElement) {
+  const selection = window.getSelection();
+  if (
+    selection?.anchorNode &&
+    editor.contains(selection.anchorNode)
+  ) {
+    return {
+      node: selection.anchorNode,
+      offset: selection.anchorOffset,
+    };
+  }
+
+  return null;
+}
+
 function editorHasLiveExtendedTextSelection(editor: HTMLElement): boolean {
   const selection = window.getSelection();
   return Boolean(
@@ -2234,6 +2327,22 @@ function captureLiveEditorFormatSelection(editor: HTMLElement) {
   return selection.getRangeAt(0).cloneRange();
 }
 
+function getRestorableSavedFormatRange(
+  editor: HTMLElement,
+  savedRange: Range | null,
+): Range | null {
+  if (
+    !savedRange ||
+    savedRange.collapsed ||
+    !savedRange.toString().trim() ||
+    !editor.contains(savedRange.commonAncestorContainer)
+  ) {
+    return null;
+  }
+
+  return savedRange;
+}
+
 const FORMAT_MENU_ABOVE_SELECTION_GAP = 13;
 const FORMAT_MENU_BELOW_SELECTION_GAP = 6;
 const FORMAT_MENU_LARGE_SELECTION_LINE_THRESHOLD = 7;
@@ -2714,9 +2823,9 @@ function getEditorMaxHeightPx(
   }
 
   const dialog = panel?.closest<HTMLElement>(".calendar-task-modal");
-  const isRecurringPopup = dialog?.classList.contains(
-    "calendar-task-modal--recurring-popup",
-  );
+  const isRecurringPopup =
+    dialog?.classList.contains("calendar-task-modal--recurring-popup") ||
+    dialog?.classList.contains("calendar-task-modal--recurring");
 
   if (isRecurringPopup && dialog) {
     const modalHeight = dialog.getBoundingClientRect().height;
@@ -2942,6 +3051,9 @@ export function TaskDetailsPanel({
   noteMenu = null,
 }: TaskDetailsPanelProps) {
   const isModalLayout = layout === "modal";
+  const calendarModalFooterMinHeightPx = isRecurringCalendarModal
+    ? CALENDAR_RECURRING_TASK_MODAL_FOOTER_MIN_HEIGHT_PX
+    : CALENDAR_TASK_MODAL_FOOTER_MIN_HEIGHT_PX;
   const [task, setTask] = useState<TaskDetails | null>(null);
   const [modalCreateHasTitle, setModalCreateHasTitle] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
@@ -3012,6 +3124,7 @@ export function TaskDetailsPanel({
     targets: Array<{
       wrapper: HTMLElement;
       filename: string | null;
+      previewImageFilename?: string | null;
       previewSrc: string;
       kind: "image" | "file";
       displayName?: string;
@@ -3236,6 +3349,12 @@ export function TaskDetailsPanel({
   const lineControlsFollowCaretRef = useRef(false);
   const pointerInGutterRef = useRef(false);
   const isEditorPointerDownRef = useRef(false);
+  const editorPointerDragAnchorRef = useRef<{
+    node: Node;
+    offset: number;
+  } | null>(null);
+  const pointerDragSelectionRangeRef = useRef<Range | null>(null);
+  const isRestoringEditorSelectionRef = useRef(false);
   const dragStateRef = useRef<{
     sourceIndex: number;
     sourceLine: HTMLElement;
@@ -4557,6 +4676,11 @@ export function TaskDetailsPanel({
 
   function beginEditorPointerInteraction() {
     isEditorPointerDownRef.current = true;
+    editorPointerDragAnchorRef.current = null;
+    pointerDragSelectionRangeRef.current = null;
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.detailEditorTextDrag = "true";
+    }
     formatMenuAnchorPositionLockedRef.current = false;
     setLineControlsPointerEventsEnabled(false);
     setLineControls([]);
@@ -4576,6 +4700,11 @@ export function TaskDetailsPanel({
     if (!isEditorPointerDownRef.current) return;
 
     isEditorPointerDownRef.current = false;
+    editorPointerDragAnchorRef.current = null;
+    pointerDragSelectionRangeRef.current = null;
+    if (typeof document !== "undefined") {
+      delete document.documentElement.dataset.detailEditorTextDrag;
+    }
     setLineControlsPointerEventsEnabled(true);
 
     window.setTimeout(() => {
@@ -5806,7 +5935,10 @@ export function TaskDetailsPanel({
       }
     }
 
-    const range = resolveFormatMenuRange(editor, null);
+    const range = resolveFormatMenuRange(
+      editor,
+      savedFormatSelectionRef.current,
+    );
     if (!range || !rangeHasFormatableEditorContent(editor, range)) {
       const hasPendingSelection = editorHasLiveExtendedTextSelection(editor);
       const titleSelection =
@@ -5910,13 +6042,57 @@ export function TaskDetailsPanel({
   }, [closeFormatMenu, rememberFormatSelection, updateFormatMenu]);
 
   useEffect(() => {
+    function handleDocumentMouseMove(event: MouseEvent) {
+      if (!isEditorPointerDownRef.current || event.buttons !== 1) {
+        return;
+      }
+
+      const editor = editorRef.current;
+      const anchor = editorPointerDragAnchorRef.current;
+      if (!editor || !anchor || !editor.contains(anchor.node)) {
+        return;
+      }
+
+      const selection = window.getSelection();
+      const focusInEditor =
+        Boolean(selection?.focusNode) && editor.contains(selection.focusNode);
+      const pointerTarget = event.target;
+      const pointerInEditor =
+        pointerTarget instanceof Node && editor.contains(pointerTarget);
+
+      if (
+        pointerInEditor &&
+        focusInEditor &&
+        editorHasLiveExtendedTextSelection(editor)
+      ) {
+        return;
+      }
+
+      isRestoringEditorSelectionRef.current = true;
+      try {
+        const nextRange = extendEditorPointerDragSelection(
+          editor,
+          anchor,
+          event.clientX,
+          event.clientY,
+        );
+        if (nextRange) {
+          pointerDragSelectionRangeRef.current = nextRange;
+        }
+      } finally {
+        isRestoringEditorSelectionRef.current = false;
+      }
+    }
+
     function handleDocumentMouseUp() {
       finishEditorPointerInteraction();
       scheduleFormatMenuReveal();
     }
 
+    document.addEventListener("mousemove", handleDocumentMouseMove);
     document.addEventListener("mouseup", handleDocumentMouseUp);
     return () => {
+      document.removeEventListener("mousemove", handleDocumentMouseMove);
       document.removeEventListener("mouseup", handleDocumentMouseUp);
     };
   }, [scheduleFormatMenuReveal]);
@@ -6281,10 +6457,12 @@ export function TaskDetailsPanel({
         selection.addRange(range);
       }
 
-      setOpenFormatDropdown((current) =>
-        current === "textColor" ? null : current,
-      );
-      closeFormatMenu({ clearSavedSelection: true });
+      if (!isFormatNativeColorPickerOpen()) {
+        setOpenFormatDropdown((current) =>
+          current === "textColor" ? null : current,
+        );
+        closeFormatMenu({ clearSavedSelection: true });
+      }
     },
     [
       captureFormatSelectionFromEditor,
@@ -7173,6 +7351,10 @@ export function TaskDetailsPanel({
         return;
       }
 
+      if (targetElement?.closest("[data-format-custom-color-picker]")) {
+        return;
+      }
+
       // Toolbar dropdown menus (text color, highlight, …) are portaled to
       // document.body, so they are not inside `formatMenuRef`. Treating a click
       // on them as "outside" closed the toolbar and reverted the selection
@@ -7253,6 +7435,10 @@ export function TaskDetailsPanel({
       const editor = editorRef.current;
 
       try {
+      if (isRestoringEditorSelectionRef.current) {
+        return;
+      }
+
       if (isEditorPointerDownRef.current) {
         const pendingLine = pendingClickLineRef.current;
         if (
@@ -7271,6 +7457,25 @@ export function TaskDetailsPanel({
         }
         if (editor) {
           clampEditorSelectionToTitleOrBody(editor);
+
+          const liveRange = captureLiveEditorFormatSelection(editor);
+          if (liveRange) {
+            pointerDragSelectionRangeRef.current = liveRange;
+            rememberFormatSelection(editor, liveRange);
+          } else if (pointerDragSelectionRangeRef.current) {
+            isRestoringEditorSelectionRef.current = true;
+            try {
+              restoreEditorSelectionRange(
+                pointerDragSelectionRangeRef.current.cloneRange(),
+              );
+            } catch {
+              pointerDragSelectionRangeRef.current = null;
+            } finally {
+              window.requestAnimationFrame(() => {
+                isRestoringEditorSelectionRef.current = false;
+              });
+            }
+          }
         }
         return;
       }
@@ -7284,6 +7489,36 @@ export function TaskDetailsPanel({
           editor.contains(selection.anchorNode)) ||
           (selection?.focusNode != null &&
             editor.contains(selection.focusNode)));
+
+      const selectionLeftEditor =
+        !selectionInEditor ||
+        (selection?.anchorNode != null &&
+          !editor.contains(selection.anchorNode)) ||
+        (selection?.focusNode != null &&
+          !editor.contains(selection.focusNode));
+
+      if (
+        !isEditorPointerDownRef.current &&
+        !editorHasLiveExtendedTextSelection(editor) &&
+        selectionLeftEditor
+      ) {
+        const savedRange = getRestorableSavedFormatRange(
+          editor,
+          savedFormatSelectionRef.current,
+        );
+        if (savedRange) {
+          isRestoringEditorSelectionRef.current = true;
+          try {
+            restoreEditorSelectionRange(savedRange.cloneRange());
+          } catch {
+            savedFormatSelectionRef.current = null;
+          } finally {
+            window.requestAnimationFrame(() => {
+              isRestoringEditorSelectionRef.current = false;
+            });
+          }
+        }
+      }
 
       if (selectionInEditor) {
         clampEditorSelectionToTitleOrBody(editor);
@@ -8356,6 +8591,8 @@ export function TaskDetailsPanel({
         collapseEditorSelectionAtPoint(editor, event.clientX, event.clientY);
       }
     }
+
+    editorPointerDragAnchorRef.current = captureEditorPointerDragAnchor(editor);
 
     const hoverLine = getLineElementAtPoint(editor, event.clientY);
     if (hoverLine) {
@@ -9484,14 +9721,25 @@ export function TaskDetailsPanel({
           link instanceof HTMLAnchorElement ? link.getAttribute("href") ?? "" : "";
         const displayName =
           link?.getAttribute("data-detail-file-name")?.trim() || "File";
+        const previewSrc =
+          link?.getAttribute("data-detail-file-preview")?.trim() ||
+          wrapper.querySelector<HTMLImageElement>(
+            ".detail-file-attachment-preview-image",
+          )?.getAttribute("src")?.trim() ||
+          "";
         const filename =
           currentTaskId && href
             ? extractTaskFileFilename(currentTaskId, href)
             : null;
+        const previewImageFilename =
+          currentTaskId && previewSrc
+            ? extractTaskImageFilename(currentTaskId, previewSrc)
+            : null;
         return {
           wrapper,
           filename,
-          previewSrc: "",
+          previewImageFilename,
+          previewSrc,
           kind: "file" as const,
           displayName,
         };
@@ -9549,12 +9797,15 @@ export function TaskDetailsPanel({
       if (!removed) continue;
 
       removedAny = true;
-      if (target.filename) {
-        if (target.kind === "file") {
+      if (target.kind === "file") {
+        if (target.filename) {
           fileFilenames.push(target.filename);
-        } else {
-          imageFilenames.push(target.filename);
         }
+        if (target.previewImageFilename) {
+          imageFilenames.push(target.previewImageFilename);
+        }
+      } else if (target.filename) {
+        imageFilenames.push(target.filename);
       }
     }
 
@@ -10488,10 +10739,10 @@ export function TaskDetailsPanel({
                   type="button"
                   aria-label="Bold"
                   aria-pressed={formatMenuInlineFormats.bold}
-                  className={`flex size-8 cursor-pointer items-center justify-center rounded-full text-[15px] font-bold transition-colors ${
+                  className={`flex size-8 cursor-pointer items-center justify-center rounded-[5px] text-[15px] font-bold transition-colors ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
                     formatMenuInlineFormats.bold
                       ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS
-                      : `text-zinc-600 dark:text-zinc-300 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`
+                      : "text-zinc-600 dark:text-zinc-300"
                   }`}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => handleModalInlineFormatApply("bold")}
@@ -10502,10 +10753,10 @@ export function TaskDetailsPanel({
                   type="button"
                   aria-label="Italic"
                   aria-pressed={formatMenuInlineFormats.italic}
-                  className={`flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors ${
+                  className={`flex size-8 cursor-pointer items-center justify-center rounded-[5px] transition-colors ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
                     formatMenuInlineFormats.italic
                       ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS
-                      : `text-zinc-600 dark:text-zinc-300 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`
+                      : "text-zinc-600 dark:text-zinc-300"
                   }`}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => handleModalInlineFormatApply("italic")}
@@ -10687,6 +10938,77 @@ export function TaskDetailsPanel({
     }
 
     return datePickerMenu;
+  }
+
+  function renderModalLayoutFooterBar() {
+    if (!isModalLayout || !task || !modalFooterConfig) return null;
+
+    return (
+      <>
+        <TaskModalFooter taskId={task.id} {...modalFooterConfig} />
+        {modalCreateAction ? (
+          <div className="flex shrink-0 flex-col items-end gap-1">
+            {metadataError ? (
+              <span className="text-xs text-red-600 dark:text-red-400">
+                {metadataError}
+              </span>
+            ) : null}
+            {saveStatus === "error" ? (
+              <span className="pointer-events-auto flex items-center gap-2 text-xs text-red-600 dark:text-red-400">
+                <span>{saveErrorMessage ?? "Something went wrong"}</span>
+                <button
+                  type="button"
+                  onClick={() => void saveDetails()}
+                  className="rounded-md border border-red-200 px-2 py-0.5 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
+                >
+                  Retry
+                </button>
+              </span>
+            ) : null}
+            <button
+              type="button"
+              disabled={
+                modalCreateAction.disabled === true ||
+                saveStatus === "loading" ||
+                !modalCreateHasTitle
+              }
+              onClick={() => {
+                if (!modalCreateHasTitle) return;
+                void modalCreateAction.onClick();
+              }}
+              className="rounded-full bg-[#688bd0] px-3.5 py-1.5 cursor-pointer text-[13px] font-medium text-white transition-colors hover:bg-[#3f68bd] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {modalCreateAction.label}
+            </button>
+          </div>
+        ) : taskId &&
+          saveStatus !== "loading" &&
+          (saveStatus === "error" || showClipboardNotice) ? (
+          <div className="shrink-0">
+            <span className="flex flex-wrap items-center justify-end gap-2 text-xs text-[#82828a] dark:text-[#acacb4]">
+              {showClipboardNotice ? <span>{clipboardNoticeMessage}</span> : null}
+              {metadataError ? (
+                <span className="text-red-600 dark:text-red-400">
+                  {metadataError}
+                </span>
+              ) : null}
+              {saveStatus === "error" ? (
+                <span className="pointer-events-auto flex items-center gap-2 text-red-600 dark:text-red-400">
+                  <span>{saveErrorMessage ?? "Something went wrong"}</span>
+                  <button
+                    type="button"
+                    onClick={() => void saveDetails()}
+                    className="rounded-md border border-red-200 px-2 py-0.5 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
+                  >
+                    Retry
+                  </button>
+                </span>
+              ) : null}
+            </span>
+          </div>
+        ) : null}
+      </>
+    );
   }
 
   return (
@@ -11173,6 +11495,14 @@ export function TaskDetailsPanel({
           </div>
         ) : null}
         </div>
+        {modalCreateAction ? (
+          <div
+            className="flex shrink-0 items-center justify-between gap-2 border-t border-zinc-200/70 bg-[var(--panel-text-task-modal-chrome-background)] px-[22px] py-0 dark:border-zinc-800 dark:bg-zinc-950"
+            style={{ minHeight: calendarModalFooterMinHeightPx }}
+          >
+            {renderModalLayoutFooterBar()}
+          </div>
+        ) : null}
       </div>
 
       {taskId && saveStatus === "loading" && !task ? (
@@ -11841,73 +12171,12 @@ export function TaskDetailsPanel({
         onRestore={applyRestoredTaskVersion}
       />
 
-      {isModalLayout && task && modalFooterConfig ? (
+      {isModalLayout && task && modalFooterConfig && !modalCreateAction ? (
         <footer
-          className="mt-auto flex shrink-0 items-center justify-between gap-2 bg-[var(--panel-text-task-modal-chrome-background)] px-[22px] py-0 dark:border-zinc-800 dark:bg-zinc-950"
-          style={{ minHeight: CALENDAR_TASK_MODAL_FOOTER_MIN_HEIGHT_PX }}
+          className="mt-auto flex shrink-0 border-none! items-center justify-between gap-2 bg-[var(--panel-text-task-modal-chrome-background)] px-[22px] py-0 dark:border-zinc-800 dark:bg-zinc-950"
+          style={{ minHeight: calendarModalFooterMinHeightPx }}
         >
-          <TaskModalFooter taskId={task.id} {...modalFooterConfig} />
-          {modalCreateAction ? (
-            <div className="flex shrink-0 flex-col items-end gap-1">
-              {metadataError ? (
-                <span className="text-xs text-red-600 dark:text-red-400">
-                  {metadataError}
-                </span>
-              ) : null}
-              {saveStatus === "error" ? (
-                <span className="pointer-events-auto flex items-center gap-2 text-xs text-red-600 dark:text-red-400">
-                  <span>{saveErrorMessage ?? "Something went wrong"}</span>
-                  <button
-                    type="button"
-                    onClick={() => void saveDetails()}
-                    className="rounded-md border border-red-200 px-2 py-0.5 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
-                  >
-                    Retry
-                  </button>
-                </span>
-              ) : null}
-              <button
-                type="button"
-                disabled={
-                  modalCreateAction.disabled === true ||
-                  saveStatus === "loading" ||
-                  !modalCreateHasTitle
-                }
-                onClick={() => {
-                  if (!modalCreateHasTitle) return;
-                  void modalCreateAction.onClick();
-                }}
-                className="rounded-full bg-[#688bd0] px-3.5 py-1.5 cursor-pointer text-[13px] font-medium text-white transition-colors hover:bg-[#3f68bd] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {modalCreateAction.label}
-              </button>
-            </div>
-          ) : taskId &&
-            saveStatus !== "loading" &&
-            (saveStatus === "error" || showClipboardNotice) ? (
-            <div className="shrink-0">
-              <span className="flex flex-wrap items-center justify-end gap-2 text-xs text-[#82828a] dark:text-[#acacb4]">
-                {showClipboardNotice ? <span>{clipboardNoticeMessage}</span> : null}
-                {metadataError ? (
-                  <span className="text-red-600 dark:text-red-400">
-                    {metadataError}
-                  </span>
-                ) : null}
-                {saveStatus === "error" ? (
-                  <span className="pointer-events-auto flex items-center gap-2 text-red-600 dark:text-red-400">
-                    <span>{saveErrorMessage ?? "Something went wrong"}</span>
-                    <button
-                      type="button"
-                      onClick={() => void saveDetails()}
-                      className="rounded-md border border-red-200 px-2 py-0.5 text-[11px] font-medium text-red-700 transition-colors hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950/40"
-                    >
-                      Retry
-                    </button>
-                  </span>
-                ) : null}
-              </span>
-            </div>
-          ) : null}
+          {renderModalLayoutFooterBar()}
         </footer>
       ) : null}
 
@@ -12010,7 +12279,8 @@ export function TaskDetailsPanel({
       />
       <ConfirmModal
         open={imageDeleteConfirm !== null}
-        panelClassName="rounded-[25px]"
+        panelClassName="rounded-[28px]"
+        cancelButtonClassName="bg-[#fbfbff] dark:bg-zinc-800/80"
         title={(() => {
           if (!imageDeleteConfirm) return "Delete";
           const { targets } = imageDeleteConfirm;
@@ -12032,18 +12302,30 @@ export function TaskDetailsPanel({
           const fileTargets = imageDeleteConfirm.targets.filter(
             (target) => target.kind === "file",
           );
-          if (previewTargets.length === 0 && fileTargets.length === 0) {
+          const filePreviewTargets = fileTargets.filter(
+            (target) => target.previewSrc,
+          );
+          if (
+            previewTargets.length === 0 &&
+            filePreviewTargets.length === 0 &&
+            fileTargets.length === 0
+          ) {
             return undefined;
           }
 
           const maxPreviews =
             imageDeleteConfirm.targets.length > 1
-              ? Math.min(3, previewTargets.length)
+              ? Math.min(3, previewTargets.length + filePreviewTargets.length)
               : 1;
+
+          const thumbnails = [
+            ...previewTargets,
+            ...filePreviewTargets,
+          ].slice(0, maxPreviews);
 
           return (
             <span className="flex max-w-[11rem] items-center gap-1">
-              {previewTargets.slice(0, maxPreviews).map((target, index) => (
+              {thumbnails.map((target, index) => (
                 <img
                   key={`preview-${index}`}
                   src={target.previewSrc}
@@ -12053,7 +12335,8 @@ export function TaskDetailsPanel({
                 />
               ))}
               {fileTargets.length === 1 &&
-              imageDeleteConfirm.targets.length === 1 ? (
+              imageDeleteConfirm.targets.length === 1 &&
+              filePreviewTargets.length === 0 ? (
                 <span className="max-w-full truncate text-sm font-medium text-zinc-500 dark:text-zinc-400">
                   {fileTargets[0]?.displayName}
                 </span>

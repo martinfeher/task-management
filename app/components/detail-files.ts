@@ -1,7 +1,15 @@
+import { renderPdfFirstPagePreviewFile } from "@/lib/pdf-first-page-preview";
 import {
   getImageFilesFromDataTransfer,
   isImageFile,
+  uploadImageFile,
 } from "./detail-images";
+
+export type UploadedPdfAttachment = {
+  url: string;
+  displayName: string;
+  previewUrl?: string;
+};
 
 export const MAX_PDF_BYTES = 25 * 1024 * 1024;
 
@@ -90,14 +98,27 @@ export async function uploadPdfFile(taskId: string, file: File) {
   }
 
   const data = (await response.json()) as { url: string };
+  const displayName = file.name?.trim() || "document.pdf";
+
+  let previewUrl: string | undefined;
+  const previewFile = await renderPdfFirstPagePreviewFile(file);
+  if (previewFile) {
+    try {
+      previewUrl = await uploadImageFile(taskId, previewFile);
+    } catch {
+      previewUrl = undefined;
+    }
+  }
+
   return {
     url: data.url,
-    displayName: file.name?.trim() || "document.pdf",
+    displayName,
+    previewUrl,
   };
 }
 
 export async function uploadPdfFiles(taskId: string, files: File[]) {
-  const uploads: Array<{ url: string; displayName: string }> = [];
+  const uploads: UploadedPdfAttachment[] = [];
 
   for (const file of files) {
     uploads.push(await uploadPdfFile(taskId, file));

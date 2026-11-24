@@ -1,5 +1,7 @@
 import {
   useCallback,
+  useEffect,
+  useState,
   type MutableRefObject,
   type PointerEvent as ReactPointerEvent,
 } from "react";
@@ -70,6 +72,83 @@ export type CalendarTaskDragPreviewState = {
   sourceTimeMinutes: number | null;
 };
 
+export type CalendarTaskDropSettleState = {
+  taskId: string;
+  sourceDateKey: string;
+  sourceTimeMinutes: number | null;
+  targetDateKey: string;
+  targetTimeMinutes: number | null;
+};
+
+export type CalendarTaskDragEndPayload = {
+  targetSlot: CalendarDropSlot;
+  dragState: CalendarTaskDragState;
+};
+
+export function getCalendarTaskDragPreviewState(
+  draggingTaskPreview: CalendarTaskDragPreviewState | null,
+  dropSettle: CalendarTaskDropSettleState | null,
+): CalendarTaskDragPreviewState | null {
+  if (draggingTaskPreview) return draggingTaskPreview;
+  if (!dropSettle) return null;
+
+  return {
+    taskId: dropSettle.taskId,
+    sourceDateKey: dropSettle.sourceDateKey,
+    sourceTimeMinutes: dropSettle.sourceTimeMinutes,
+  };
+}
+
+export function getCalendarDropSlotForRender(
+  dropTargetSlot: CalendarDropSlot | null,
+  dropSettle: CalendarTaskDropSettleState | null,
+): CalendarDropSlot | null {
+  if (dropTargetSlot) return dropTargetSlot;
+
+  if (!dropSettle) return null;
+
+  return {
+    dateKey: dropSettle.targetDateKey,
+    dueTimeMinutes: dropSettle.targetTimeMinutes,
+  };
+}
+
+export function useCalendarTaskDropSettle(tasks: TaskListItem[]) {
+  const [dropSettle, setDropSettle] = useState<CalendarTaskDropSettleState | null>(
+    null,
+  );
+
+  const beginDropSettle = useCallback((state: CalendarTaskDropSettleState) => {
+    setDropSettle(state);
+  }, []);
+
+  const clearDropSettle = useCallback(() => {
+    setDropSettle(null);
+  }, []);
+
+  useEffect(() => {
+    if (!dropSettle) return;
+
+    const task = tasks.find((item) => item.id === dropSettle.taskId);
+    if (!task) {
+      setDropSettle(null);
+      return;
+    }
+
+    const taskDateKey = getCalendarTaskDisplayDateKey(task);
+    const taskTimeMinutes = normalizeDueTimeMinutes(task.dueTimeMinutes);
+
+    if (
+      taskDateKey === dropSettle.targetDateKey &&
+      taskTimeMinutes === dropSettle.targetTimeMinutes
+    ) {
+      setDropSettle(null);
+    }
+  }, [dropSettle, tasks]);
+
+  return { dropSettle, beginDropSettle, clearDropSettle };
+}
+
 export function getTaskDueDateKey(dueDate: string | null | undefined) {
   if (!dueDate) return null;
 
@@ -112,7 +191,9 @@ export function isCalendarTaskAtDragSource(
 export function shouldShowCalendarInternalDragSlotMarker(
   draggingTask: Pick<TaskListItem, "dueDate" | "dueTimeMinutes"> | null,
   draggingTaskPreview: CalendarTaskDragPreviewState | null,
+  dropSettle: CalendarTaskDropSettleState | null = null,
 ) {
+  if (dropSettle) return false;
   if (!draggingTask || !draggingTaskPreview) return true;
 
   return isCalendarTaskAtDragSource(draggingTask, draggingTaskPreview);
@@ -330,7 +411,10 @@ type BindCalendarTaskDragOptions = {
     point: { clientX: number; clientY: number },
     slot: CalendarDropSlot | null,
   ) => void;
-  onDragEnd?: (didMove: boolean) => void;
+  onDragEnd?: (
+    didMove: boolean,
+    payload: CalendarTaskDragEndPayload | null,
+  ) => void;
   onCalendarTaskMoved?: (snapshot: CalendarTaskMoveSnapshot) => void;
   onRecurringScheduleChange?: (
     request: CalendarRecurringScheduleChangeRequest,
@@ -458,7 +542,12 @@ export function bindCalendarTaskDrag(
     if (dragStarted) {
       suppressTaskClickRef.current = true;
     }
-    onDragEnd?.(movedToDifferentSlot);
+    onDragEnd?.(
+      movedToDifferentSlot,
+      movedToDifferentSlot && targetSlot && dragState
+        ? { targetSlot, dragState }
+        : null,
+    );
     dragSurface.classList.remove(CALENDAR_TASK_DRAGGING_CLASS);
     setDropTargetSlot(null);
   }

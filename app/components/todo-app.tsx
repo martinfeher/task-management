@@ -260,6 +260,12 @@ type PendingDeleteUndo = {
   taskName: string;
 };
 
+function formatUndoTaskDisplayName(name: string) {
+  const trimmed = name.trim();
+  const display = trimmed || "Untitled task";
+  return display.charAt(0).toLocaleUpperCase() + display.slice(1);
+}
+
 type ListTasksSnapshot = {
   listId: string;
   tasks: Task[];
@@ -5542,7 +5548,7 @@ export function TodoApp({
         visible={pendingUndo !== null}
         message={
           pendingUndo
-            ? `Completed: ${pendingUndo.taskName.trim() || "Untitled task"}`
+            ? `Completed: ${formatUndoTaskDisplayName(pendingUndo.taskName)}`
             : "Task completed"
         }
         ariaLabel={

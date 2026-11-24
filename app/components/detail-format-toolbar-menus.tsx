@@ -40,6 +40,8 @@ import { TASK_DETAIL_HEADER_FORMAT_MENU_SURFACE_CLASS } from "@/lib/task-detail-
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
 import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
 import { TaskRowMenuTransition } from "./task-row-menu-transition";
+import { FormatCustomColorPickerPopover } from "./format-custom-color-picker-popover";
+import { normalizeHexColor } from "@/lib/sidebar-background-types";
 
 /** Shared hover surface for task-detail header + floating format controls. */
 const FORMAT_TOOLBAR_CONTROL_HOVER_CLASS = TASK_DETAILS_HEADER_ICON_HOVER_CLASS;
@@ -94,13 +96,19 @@ export const FORMAT_TOOLBAR_DROPDOWN_TRIGGER_CLASS =
 
 const FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS = `format-toolbar-dropdown-menu ${FROSTED_POPOVER_SURFACE_CLASS}`;
 
-export const FORMAT_TOOLBAR_DROPDOWN_MENU_CLASS = `overflow-hidden rounded-[12px] pt-1.5 py-1 min-w-[140px] cursor-pointer ${FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS}`;
+/** Standard format-toolbar dropdowns (highlight, line height, list/block, overflow, …). */
+const FORMAT_TOOLBAR_SUBMENU_ROUNDED_CLASS = "rounded-[18px]";
+
+export const FORMAT_TOOLBAR_DROPDOWN_MENU_CLASS = `overflow-hidden ${FORMAT_TOOLBAR_SUBMENU_ROUNDED_CLASS} pt-1.5 py-1 min-w-[140px] cursor-pointer ${FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS}`;
 
 /** List and heading menus: 8px inset on all sides. */
-export const FORMAT_TOOLBAR_LIST_BLOCK_MENU_CLASS = `overflow-hidden rounded-[12px] p-2 min-w-[168px] cursor-pointer ${FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS}`;
+export const FORMAT_TOOLBAR_LIST_BLOCK_MENU_CLASS = `overflow-hidden ${FORMAT_TOOLBAR_SUBMENU_ROUNDED_CLASS} p-2 min-w-[168px] cursor-pointer ${FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS}`;
 
-/** Font-family submenu: 14px corners + frosted blur (see globals.css). */
-export const FORMAT_TOOLBAR_FONT_FAMILY_MENU_CLASS = `format-toolbar-font-family-submenu overflow-hidden rounded-[14px] p-2 min-w-[168px] cursor-pointer ${FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS}`;
+/** Font-family submenu: 18px corners + frosted blur (see globals.css). */
+export const FORMAT_TOOLBAR_FONT_FAMILY_MENU_CLASS = `format-toolbar-font-family-submenu overflow-hidden ${FORMAT_TOOLBAR_SUBMENU_ROUNDED_CLASS} p-2 min-w-[168px] cursor-pointer ${FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS}`;
+
+/** Text color swatch submenu (format toolbar + task detail editor). */
+export const FORMAT_TOOLBAR_TEXT_COLOR_MENU_CLASS = `overflow-hidden rounded-[26px] pt-1.5 py-1 min-w-[140px] cursor-pointer ${FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS}`;
 
 export const FORMAT_TOOLBAR_DROPDOWN_ITEM_CLASS =
   "menu-item-hover-focus flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-left text-sm text-zinc-900 hover:bg-zinc-100 dark:text-zinc-50 dark:hover:bg-zinc-800";
@@ -129,7 +137,7 @@ export const FORMAT_TOOLBAR_FONT_SIZE_TRIGGER_CLASS =
 const FORMAT_TOOLBAR_OVERFLOW_MENU_ICON_CLASS =
   `inline-flex h-[18px] w-[22px] shrink-0 items-center justify-center leading-none ${FORMAT_TOOLBAR_ICON_COLOR}`;
 
-const FORMAT_TOOLBAR_OVERFLOW_MENU_BASE_CLASS = `rounded-[12px] p-2 w-[151px] min-w-[151px] ${FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS}`;
+const FORMAT_TOOLBAR_OVERFLOW_MENU_BASE_CLASS = `${FORMAT_TOOLBAR_SUBMENU_ROUNDED_CLASS} p-2 w-[151px] min-w-[151px] ${FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS}`;
 
 const FORMAT_TOOLBAR_OVERFLOW_MENU_CLASS =
   `${FORMAT_TOOLBAR_OVERFLOW_MENU_BASE_CLASS} overflow-hidden`;
@@ -255,7 +263,7 @@ const DETAIL_TYPOGRAPHY_PRESETS: DetailTypographyPreset[] = [
   { id: "small", label: "Small", size: 12, blockType: "text" },
 ];
 
-const FORMAT_TOOLBAR_TYPOGRAPHY_MENU_CLASS = `${FORMAT_TOOLBAR_DROPDOWN_MENU_CLASS} w-[215px] min-w-[215px] hover:bg-white! p-1.5`;
+const FORMAT_TOOLBAR_TYPOGRAPHY_MENU_CLASS = `overflow-hidden rounded-[26px] pt-1.5 py-1 cursor-pointer ${FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS} w-[215px] min-w-[215px] hover:bg-white! p-1.5`;
 
 const FORMAT_TOOLBAR_TYPOGRAPHY_TRIGGER_CLASS =
   `flex h-27px min-w-0 cursor-pointer items-center gap-0.5 rounded-full px-[6px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
@@ -883,8 +891,6 @@ function setFormatNativeColorPickerOpenFlag(open: boolean) {
   }
 }
 
-const FORMAT_NATIVE_COLOR_PICKER_BLUR_CLOSE_MS = 400;
-
 type DetailFormatTextColorDropdownProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -912,8 +918,7 @@ export function DetailFormatTextColorDropdown({
 }: DetailFormatTextColorDropdownProps) {
   const placement = useFormatToolbarAnchorPlacement();
   const menuRef = useRef<HTMLDivElement>(null);
-  const customColorInputRef = useRef<HTMLInputElement>(null);
-  const customPickerBlurCloseTimerRef = useRef<number | null>(null);
+  const customColorAnchorRef = useRef<HTMLButtonElement>(null);
   const [customColorPickerOpen, setCustomColorPickerOpen] = useState(false);
   const [previewColor, setPreviewColor] = useState<string | null>(null);
   const [previewPosition, setPreviewPosition] = useState({ top: 0, left: 0 });
@@ -953,47 +958,12 @@ export function DetailFormatTextColorDropdown({
     setPreviewColor(null);
   }
 
-  function clearCustomPickerBlurCloseTimer() {
-    if (customPickerBlurCloseTimerRef.current !== null) {
-      window.clearTimeout(customPickerBlurCloseTimerRef.current);
-      customPickerBlurCloseTimerRef.current = null;
-    }
-  }
-
   function closeCustomColorPicker() {
-    clearCustomPickerBlurCloseTimer();
     setCustomColorPickerOpen(false);
   }
 
-  function scheduleCustomPickerCloseAfterBlur() {
-    clearCustomPickerBlurCloseTimer();
-    customPickerBlurCloseTimerRef.current = window.setTimeout(() => {
-      customPickerBlurCloseTimerRef.current = null;
-      closeCustomColorPicker();
-    }, FORMAT_NATIVE_COLOR_PICKER_BLUR_CLOSE_MS);
-  }
-
-  function openCustomColorPicker() {
-    const input = customColorInputRef.current;
-    if (!input) return;
-
-    setCustomColorPickerOpen(true);
-    requestAnimationFrame(() => {
-      if (typeof input.showPicker === "function") {
-        try {
-          input.showPicker();
-          return;
-        } catch {
-          // Fall back to programmatic click when showPicker is blocked.
-        }
-      }
-      input.click();
-    });
-  }
-
-  function handleCustomColorTriggerMouseEnter() {
-    if (customColorPickerOpen) return;
-    openCustomColorPicker();
+  function toggleCustomColorPicker() {
+    setCustomColorPickerOpen((current) => !current);
   }
 
   useEffect(() => {
@@ -1004,22 +974,14 @@ export function DetailFormatTextColorDropdown({
   }, [open]);
 
   useEffect(() => {
-    const input = customColorInputRef.current;
-    if (!input) return;
-
-    // React's input typings omit the native color-picker `cancel` event.
-    input.addEventListener("cancel", closeCustomColorPicker);
-    return () => input.removeEventListener("cancel", closeCustomColorPicker);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  useEffect(() => {
     setFormatNativeColorPickerOpenFlag(customColorPickerOpen);
     return () => {
-      clearCustomPickerBlurCloseTimer();
       setFormatNativeColorPickerOpenFlag(false);
     };
   }, [customColorPickerOpen]);
+
+  const customPickerValue =
+    normalizeHexColor(toNativeColorInputValue(selectedTextColor)) ?? "#000000";
 
   useEffect(() => {
     if (!previewColor) return;
@@ -1048,7 +1010,7 @@ export function DetailFormatTextColorDropdown({
         tooltipLabel="Text color"
         openClassName=""
         menuRef={menuRef}
-        menuClassName={`format-toolbar-color-submenu ${FORMAT_TOOLBAR_DROPDOWN_MENU_CLASS} min-w-[260px] overflow-visible`}
+        menuClassName={`format-toolbar-color-submenu ${FORMAT_TOOLBAR_TEXT_COLOR_MENU_CLASS} min-w-[260px] overflow-visible`}
         triggerClassName={`format-text-color-trigger flex h-8 cursor-pointer items-center gap-0.5 rounded-lg px-2 text-sm ${FORMAT_TOOLBAR_ICON_COLOR} transition-[background-color] duration-150`}
         trigger={
           <>
@@ -1091,17 +1053,15 @@ export function DetailFormatTextColorDropdown({
               </div>
               <div className="group/format-color-custom relative shrink-0 -translate-x-[2px] translate-y-[2px]">
                 <button
+                  ref={customColorAnchorRef}
                   type="button"
                   role="menuitem"
                   aria-label="Custom color"
                   aria-describedby="format-toolbar-text-color-custom-tooltip"
+                  aria-expanded={customColorPickerOpen}
                   className={FORMAT_TEXT_COLOR_CUSTOM_CHIP_CLASS}
-                  onMouseEnter={handleCustomColorTriggerMouseEnter}
-                  onMouseDown={(event) => {
-                    event.preventDefault();
-                    setCustomColorPickerOpen(true);
-                  }}
-                  onClick={openCustomColorPicker}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={toggleCustomColorPicker}
                 >
                   <span
                     aria-hidden="true"
@@ -1113,29 +1073,24 @@ export function DetailFormatTextColorDropdown({
                     </span>
                   </span>
                 </button>
-                <input
-                  ref={customColorInputRef}
-                  type="color"
-                  tabIndex={-1}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute size-0 opacity-0"
-                  value={toNativeColorInputValue(selectedTextColor)}
-                  onFocus={() => {
-                    clearCustomPickerBlurCloseTimer();
-                    setCustomColorPickerOpen(true);
-                  }}
-                  onBlur={scheduleCustomPickerCloseAfterBlur}
-                  onInput={(event) => {
-                    clearCustomPickerBlurCloseTimer();
-                    setCustomColorPickerOpen(true);
-                    onPreviewTextColorChange?.(event.currentTarget.value);
-                  }}
-                  onChange={(event) => {
-                    const nextColor = event.target.value;
-                    onPreviewTextColorChange?.(nextColor);
-                    onSelectTextColor(nextColor);
+                <FormatCustomColorPickerPopover
+                  anchorRef={customColorAnchorRef}
+                  open={customColorPickerOpen}
+                  value={customPickerValue}
+                  onOpenChange={(nextOpen) => {
+                    if (nextOpen) {
+                      setCustomColorPickerOpen(true);
+                      return;
+                    }
                     closeCustomColorPicker();
-                    onOpenChange(false);
+                    onPreviewTextColorClear?.();
+                  }}
+                  onPreviewChange={(color) => {
+                    onPreviewTextColorChange?.(color);
+                  }}
+                  onChange={(color) => {
+                    onPreviewTextColorChange?.(color);
+                    onSelectTextColor(color);
                   }}
                 />
                 <span

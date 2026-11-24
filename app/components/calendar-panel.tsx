@@ -1739,7 +1739,7 @@ export function CalendarViewsPanel({
       recordRef={recordCalendarDateNavigationRef}
     >
     <div
-      className={`calendar-panel flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden pt-1.5 pb-3 pl-2 z-50! ${
+      className={`calendar-panel flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden pt-0.5 pb-3 pl-2 z-50! ${
         fullWidth ? "pr-2" : ""
       } ${listCalendarOverlap?.isOverlapLayout ? "min-w-0" : ""}`}
     >

@@ -93,6 +93,10 @@ const TASK_DATE_PICKER_LIST_PANEL_SCALE =
   TASK_DATE_PICKER_SCALE * TASK_DATE_PICKER_LIST_PANEL_SCALE_FACTOR;
 const TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX = 17;
 const TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX = 17;
+/** On-screen radius for the task list panel picker (pre-zoom coords divide by list scale). */
+const TASK_DATE_PICKER_LIST_PANEL_SHELL_BORDER_RADIUS_PX = 17;
+/** Extra layout width for the task list panel date/time menu. */
+const TASK_DATE_PICKER_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX = 8;
 const TASK_DATE_PICKER_SHELL_BORDER_COLOR = "#efeff2";
 /** Repeat flyout — slightly larger than the trigger, anchored to its edge. */
 const TASK_PICKER_FOOTER_SUBMENU_SCALE = 1.15;
@@ -113,9 +117,13 @@ const TASK_DATE_PICKER_GAP = 4;
 const TASK_DATE_PICKER_HEIGHT = Math.round(
   TASK_DATE_PICKER_DESIGN_HEIGHT * TASK_DATE_PICKER_SCALE,
 );
-const TASK_DATE_PICKER_LIST_PANEL_WIDTH = Math.round(
-  TASK_DATE_PICKER_DESIGN_WIDTH * TASK_DATE_PICKER_LIST_PANEL_SCALE,
-);
+const TASK_DATE_PICKER_LIST_PANEL_WIDTH =
+  Math.round(TASK_DATE_PICKER_DESIGN_WIDTH * TASK_DATE_PICKER_LIST_PANEL_SCALE) +
+  TASK_DATE_PICKER_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX;
+const TASK_DATE_PICKER_LIST_PANEL_DESIGN_WIDTH =
+  TASK_DATE_PICKER_DESIGN_WIDTH +
+  TASK_DATE_PICKER_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX /
+    TASK_DATE_PICKER_LIST_PANEL_SCALE;
 const TASK_DATE_PICKER_LIST_PANEL_HEIGHT = Math.round(
   TASK_DATE_PICKER_DESIGN_HEIGHT * TASK_DATE_PICKER_LIST_PANEL_SCALE,
 );
@@ -270,6 +278,7 @@ const PICKER_ACCENT_SOFT = lightenHexColor(PICKER_ACCENT, 0.9);
 const PICKER_BORDER = "#ebecef";
 const PICKER_MUTED = "#f4f5f7";
 const PICKER_FOOTER_BUTTON_EMPTY_BG = "#f4f4fa";
+const PICKER_FOOTER_BUTTON_BORDER = "#efeff6";
 const PICKER_MUTED_FG = "#71717a";
 const PICKER_FOREGROUND = "#27272a";
 const PICKER_WEEKEND = "#5b84b1";
@@ -857,14 +866,15 @@ function TaskReminderMenu({
           disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"
         } ${
           hasActiveReminder
-            ? "border-[#5b84b1]/30 bg-[#eef3f9] text-zinc-800"
-            : "border-[#ebecef] text-zinc-500"
+            ? "bg-[#eef3f9] text-zinc-800"
+            : "text-zinc-500"
         }`}
-        style={
-          hasActiveReminder
-            ? undefined
-            : { backgroundColor: PICKER_FOOTER_BUTTON_EMPTY_BG }
-        }
+        style={{
+          borderColor: PICKER_FOOTER_BUTTON_BORDER,
+          ...(hasActiveReminder
+            ? {}
+            : { backgroundColor: PICKER_FOOTER_BUTTON_EMPTY_BG }),
+        }}
       >
         <AlarmClock className="size-4 shrink-0" aria-hidden="true" />
         <span className="flex-1 truncate text-left font-medium">
@@ -1032,14 +1042,15 @@ function TaskRecurrenceMenu({
           disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"
         } ${
           activeRecurrence
-            ? "border-[#5b84b1]/30 bg-[#eef3f9] text-zinc-800"
-            : "border-[#ebecef] text-zinc-500"
+            ? "bg-[#eef3f9] text-zinc-800"
+            : "text-zinc-500"
         }`}
-        style={
-          activeRecurrence
-            ? undefined
-            : { backgroundColor: PICKER_FOOTER_BUTTON_EMPTY_BG }
-        }
+        style={{
+          borderColor: PICKER_FOOTER_BUTTON_BORDER,
+          ...(activeRecurrence
+            ? {}
+            : { backgroundColor: PICKER_FOOTER_BUTTON_EMPTY_BG }),
+        }}
       >
         <Repeat className="size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
         <span className="flex-1 truncate text-left">{triggerLabel}</span>
@@ -1581,6 +1592,18 @@ export function TaskDatePicker({
   const pickerScale = compactForTaskList
     ? TASK_DATE_PICKER_LIST_PANEL_SCALE
     : TASK_DATE_PICKER_SCALE;
+  const pickerDesignWidth = compactForTaskList
+    ? TASK_DATE_PICKER_LIST_PANEL_DESIGN_WIDTH
+    : TASK_DATE_PICKER_DESIGN_WIDTH;
+  const pickerShellBorderRadiusPx = compactForTaskList
+    ? Math.round(
+        TASK_DATE_PICKER_LIST_PANEL_SHELL_BORDER_RADIUS_PX /
+          TASK_DATE_PICKER_LIST_PANEL_SCALE,
+      )
+    : TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX;
+  const pickerShellBottomBorderRadiusPx = compactForTaskList
+    ? pickerShellBorderRadiusPx
+    : TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX;
   const monthNavTooltipBaseId = useId();
   const today = useMemo(() => startOfDay(new Date()), []);
   const selectedDate = fromDateValue(dueDate);
@@ -1937,9 +1960,9 @@ export function TaskDatePicker({
         "relative z-50 overflow-visible border bg-white text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
       }
       style={{
-        width: TASK_DATE_PICKER_DESIGN_WIDTH,
+        width: pickerDesignWidth,
         zoom: pickerScale,
-        borderRadius: `${TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX}px ${TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX}px ${TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX}px ${TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX}px`,
+        borderRadius: `${pickerShellBorderRadiusPx}px ${pickerShellBorderRadiusPx}px ${pickerShellBottomBorderRadiusPx}px ${pickerShellBottomBorderRadiusPx}px`,
         borderColor: TASK_DATE_PICKER_SHELL_BORDER_COLOR,
         boxShadow: className ? undefined : PICKER_POPOVER_SHADOW,
       }}
@@ -2133,14 +2156,15 @@ export function TaskDatePicker({
             }}
             className={`flex h-10 w-full items-center gap-2 cursor-pointer! rounded-full border px-3 text-sm transition-colors hover:bg-zinc-50 ${
               isTimeMenuOpen || hasActiveTime
-                ? "border-[#5b84b1]/30 bg-[#eef3f9] text-zinc-800"
-                : "border-[#ebecef] text-zinc-500"
+                ? "bg-[#eef3f9] text-zinc-800"
+                : "text-zinc-500"
             }`}
-            style={
-              isTimeMenuOpen || hasActiveTime
-                ? undefined
-                : { backgroundColor: PICKER_FOOTER_BUTTON_EMPTY_BG }
-            }
+            style={{
+              borderColor: PICKER_FOOTER_BUTTON_BORDER,
+              ...(isTimeMenuOpen || hasActiveTime
+                ? {}
+                : { backgroundColor: PICKER_FOOTER_BUTTON_EMPTY_BG }),
+            }}
           >
             <Clock className="size-4 shrink-0" aria-hidden="true" />
             <span className="flex-1 truncate text-left font-medium">
@@ -2189,8 +2213,10 @@ export function TaskDatePicker({
       </div>
 
       <div
-        className="flex items-center justify-between gap-2 rounded-b-[17px] border-t px-3 py-2.5"
+        className="flex items-center justify-between gap-2 border-t px-3 py-2.5"
         style={{
+          borderBottomLeftRadius: pickerShellBottomBorderRadiusPx,
+          borderBottomRightRadius: pickerShellBottomBorderRadiusPx,
           borderColor: PICKER_BORDER,
           backgroundColor: PICKER_MUTED,
         }}

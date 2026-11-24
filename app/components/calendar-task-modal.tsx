@@ -32,6 +32,8 @@ import {
   CALENDAR_TASK_MODAL_CLOSE_TRANSITION_MS,
   CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_EASING,
   CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_MS,
+  CALENDAR_TASK_MODAL_IMAGE_PREVIEW_RESTORE_EASING,
+  CALENDAR_TASK_MODAL_IMAGE_PREVIEW_RESTORE_MS,
   CALENDAR_TASK_MODAL_MIN_HEIGHT_PX,
   CALENDAR_TASK_MODAL_OPEN_TRANSITION_EASING,
   CALENDAR_TASK_MODAL_OPEN_TRANSITION_MS,
@@ -147,12 +149,18 @@ export function CalendarTaskModal({
   onSaveTaskRecurrence,
   onToggleTask,
 }: CalendarTaskModalProps) {
+  /** Calendar with task sidebar: use the standard centered modal, not the compact recurring popup. */
+  const isSidebarPinnedModal = sidebarBackdropClip?.enabled === true;
   const [focusNoteAtEndRequest, setFocusNoteAtEndRequest] = useState(0);
   const [isImagePreviewOpen, setIsImagePreviewOpen] = useState(false);
   const [imagePreviewCloseRequest, setImagePreviewCloseRequest] = useState(0);
   const [minimizedTransform, setMinimizedTransform] = useState<string | null>(
     null,
   );
+  const [isRestoringFromImagePreview, setIsRestoringFromImagePreview] =
+    useState(false);
+  const wasMinimizedForImagePreviewRef = useRef(false);
+  const imagePreviewMinimizedTransformRef = useRef<string | null>(null);
   const detailsSaveControllerRef = useRef<TaskDetailsSaveController | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLButtonElement>(null);
@@ -179,14 +187,31 @@ export function CalendarTaskModal({
     [modalTask?.recurrenceRule, taskSnapshot?.recurrenceRule],
   );
   const isRecurringSidePopup = useMemo(() => {
-    if (isHoverPreview || isNewTaskDraft) return false;
+    if (isHoverPreview || isNewTaskDraft || isSidebarPinnedModal) return false;
     return Boolean(hasRecurrenceRule && editorSession?.anchorRect);
   }, [
     editorSession?.anchorRect,
     hasRecurrenceRule,
     isHoverPreview,
     isNewTaskDraft,
+    isSidebarPinnedModal,
   ]);
+  const isRecurringCalendarModal = useMemo(
+    () =>
+      Boolean(
+        hasRecurrenceRule &&
+          !isHoverPreview &&
+          !isNewTaskDraft &&
+          !isSidebarPinnedModal,
+      ),
+    [hasRecurrenceRule, isHoverPreview, isNewTaskDraft, isSidebarPinnedModal],
+  );
+  const calendarTaskModalWidthPx = isRecurringCalendarModal
+    ? CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX
+    : CALENDAR_TASK_MODAL_WIDTH_PX;
+  const calendarTaskModalHeightPx = isRecurringCalendarModal
+    ? CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX
+    : CALENDAR_TASK_MODAL_MIN_HEIGHT_PX;
   const [recurringPopupStyle, setRecurringPopupStyle] =
     useState<CSSProperties | null>(null);
   const [recurrenceOccurrenceDateKey, setRecurrenceOccurrenceDateKey] = useState<
@@ -797,9 +822,61 @@ export function CalendarTaskModal({
 
   /** While an image preview covers the modal, shrink it to a small clickable chip bottom-right. */
   const isMinimizedForImagePreview = isImagePreviewOpen && !isHoverPreview;
+  const isImagePreviewModalAnimating =
+    isMinimizedForImagePreview || isRestoringFromImagePreview;
+  const imagePreviewModalTransformMs = isRestoringFromImagePreview
+    ? CALENDAR_TASK_MODAL_IMAGE_PREVIEW_RESTORE_MS
+    : CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_MS;
+  const imagePreviewModalTransformEasing = isRestoringFromImagePreview
+    ? CALENDAR_TASK_MODAL_IMAGE_PREVIEW_RESTORE_EASING
+    : CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_EASING;
+  const imagePreviewChipBoxShadow = "0 12px 36px rgba(0, 0, 0, 0.35)";
+
+  useEffect(() => {
+    if (isMinimizedForImagePreview) {
+      wasMinimizedForImagePreviewRef.current = true;
+      setIsRestoringFromImagePreview(false);
+      return;
+    }
+
+    if (wasMinimizedForImagePreviewRef.current) {
+      wasMinimizedForImagePreviewRef.current = false;
+      setIsRestoringFromImagePreview(true);
+    }
+  }, [isMinimizedForImagePreview]);
+
+  useEffect(() => {
+    if (!isRestoringFromImagePreview) return;
+
+    const timer = window.setTimeout(
+      () => setIsRestoringFromImagePreview(false),
+      CALENDAR_TASK_MODAL_IMAGE_PREVIEW_RESTORE_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [isRestoringFromImagePreview]);
 
   useLayoutEffect(() => {
     if (!isMinimizedForImagePreview) {
+      const chipTransform = imagePreviewMinimizedTransformRef.current;
+      if (chipTransform) {
+        setMinimizedTransform(chipTransform);
+
+        let releaseFrame: number | undefined;
+        const holdFrame = window.requestAnimationFrame(() => {
+          releaseFrame = window.requestAnimationFrame(() => {
+            setMinimizedTransform(null);
+            imagePreviewMinimizedTransformRef.current = null;
+          });
+        });
+
+        return () => {
+          window.cancelAnimationFrame(holdFrame);
+          if (releaseFrame !== undefined) {
+            window.cancelAnimationFrame(releaseFrame);
+          }
+        };
+      }
+
       setMinimizedTransform(null);
       return;
     }
@@ -827,7 +904,9 @@ export function CalendarTaskModal({
       const dx = targetCenterX - window.innerWidth / 2;
       const dy = targetCenterY - window.innerHeight / 2;
 
-      setMinimizedTransform(`translate(${dx}px, ${dy}px) scale(${scale})`);
+      const next = `translate(${dx}px, ${dy}px) scale(${scale})`;
+      imagePreviewMinimizedTransformRef.current = next;
+      setMinimizedTransform(next);
     }
 
     updateMinimizedTransform();
@@ -881,7 +960,7 @@ export function CalendarTaskModal({
     <div
       className={`fixed inset-0 ${
         isRecurringSidePopup ? "" : "flex items-center justify-center"
-      } ${isMinimizedForImagePreview ? "z-[10080]" : "z-[10050]"} ${
+      } ${isImagePreviewModalAnimating ? "z-[10080]" : "z-[10050]"} ${
         isRecurringSidePopup ||
         allowBackgroundInteraction ||
         leaveSidebarInteractive ||
@@ -929,6 +1008,10 @@ export function CalendarTaskModal({
         className={`${dialogClassName} ${
           isRecurringSidePopup ? "calendar-task-modal--recurring-popup" : ""
         } ${
+          isRecurringCalendarModal && !isRecurringSidePopup
+            ? "calendar-task-modal--recurring"
+            : ""
+        } ${
           isHoverPreview
             ? `${hoverPreviewVisible ? "pointer-events-auto" : "pointer-events-none"} shadow-[0_10px_23px_rgba(0,0,0,0.09)] ring-1 ring-zinc-200/80 transition-[opacity,transform] ease-[cubic-bezier(0.22,1,0.36,1)] dark:ring-zinc-800 ${
                 hoverPreviewVisible
@@ -937,24 +1020,23 @@ export function CalendarTaskModal({
               }`
             : isRecurringSidePopup
               ? "pointer-events-auto shadow-[0_10px_23px_rgba(0,0,0,0.09)] ring-1 ring-zinc-200/80 dark:ring-zinc-800"
-              : `transition-transform motion-reduce:transition-none ${
+              : `transition-[transform,box-shadow] motion-reduce:transition-none ${
                   leaveSidebarInteractive ||
                   isMinimizedForImagePreview ||
+                  isRestoringFromImagePreview ||
                   isRecurringSidePopup
                     ? "pointer-events-auto"
                     : ""
                 }`
         }`}
         style={{
-          ...(isRecurringSidePopup
+          width: calendarTaskModalWidthPx,
+          ...(isRecurringCalendarModal
             ? {
-                width: CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX,
-                ["--calendar-task-modal-height" as string]: `${CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX}px`,
-                ...(recurringPopupStyle ?? {}),
+                ["--calendar-task-modal-height" as string]: `${calendarTaskModalHeightPx}px`,
               }
-            : {
-                width: CALENDAR_TASK_MODAL_WIDTH_PX,
-              }),
+            : null),
+          ...(isRecurringSidePopup ? (recurringPopupStyle ?? {}) : null),
           ...(isHoverPreview
             ? {
                 minHeight: CALENDAR_TASK_MODAL_MIN_HEIGHT_PX,
@@ -963,13 +1045,16 @@ export function CalendarTaskModal({
             : isRecurringSidePopup
               ? null
               : {
-                  ["--calendar-task-modal-height" as string]: `${CALENDAR_TASK_MODAL_MIN_HEIGHT_PX}px`,
+                  ["--calendar-task-modal-height" as string]: `${calendarTaskModalHeightPx}px`,
                   transform: minimizedTransform ?? "none",
-                  transitionDuration: `${CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_MS}ms`,
-                  transitionTimingFunction:
-                    CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_EASING,
-                  ...(isMinimizedForImagePreview
-                    ? { boxShadow: "0 12px 36px rgba(0, 0, 0, 0.35)" }
+                  transformOrigin: "center center",
+                  transitionDuration: `${imagePreviewModalTransformMs}ms`,
+                  transitionTimingFunction: imagePreviewModalTransformEasing,
+                  ...(isImagePreviewModalAnimating
+                    ? { willChange: "transform" }
+                    : null),
+                  ...(isMinimizedForImagePreview || isRestoringFromImagePreview
+                    ? { boxShadow: imagePreviewChipBoxShadow }
                     : null),
                 }),
         }}
@@ -1037,7 +1122,7 @@ export function CalendarTaskModal({
             modalTaskNavigation={modalTaskNavigation}
             hideModalFormatToggle
             hideModalHeaderInlineFormatting={isRecurringSidePopup}
-            isRecurringCalendarModal={isRecurringSidePopup}
+            isRecurringCalendarModal={isRecurringCalendarModal}
             onImagePreviewOpenChange={setIsImagePreviewOpen}
             imagePreviewCloseRequest={imagePreviewCloseRequest}
           />

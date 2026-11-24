@@ -13,6 +13,7 @@ type ConfirmModalProps = {
   showConfirm?: boolean;
   overlayClassName?: string;
   panelClassName?: string;
+  cancelButtonClassName?: string;
   onConfirm: () => void;
   onCancel: () => void;
 };
@@ -26,6 +27,7 @@ export function ConfirmModal({
   showConfirm = true,
   overlayClassName = "z-50",
   panelClassName = "rounded-lg",
+  cancelButtonClassName = "",
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
@@ -83,7 +85,7 @@ export function ConfirmModal({
           <button
             type="button"
             onClick={onCancel}
-            className="h-[35px] rounded-[7px] px-4 text-sm text-zinc-700 transition-colors hover:bg-[#f2f2f5] dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer!"
+            className={`h-[35px] rounded-[7px] px-4 text-sm text-zinc-700 transition-colors hover:bg-[#f2f2f5] dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer! ${cancelButtonClassName}`}
           >
             Cancel
           </button>
