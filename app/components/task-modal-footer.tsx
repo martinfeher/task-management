@@ -727,7 +727,7 @@ export function TaskModalFooter({
             assignedLabelIds={labelMenuAssignedIds}
             query={labelQuery}
             isSubmitting={isLabelSubmitting}
-            listMaxHeightPx={270}
+            listMaxHeightPx={285}
             onQueryChange={setLabelQuery}
             onToggleLabel={(labelId) => void handleToggleLabel(labelId)}
             onCreateLabel={(label, color) =>

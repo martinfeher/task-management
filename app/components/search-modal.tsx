@@ -538,7 +538,7 @@ function SearchModalResultRow({
       aria-selected={index === activeIndex}
       onMouseEnter={onMouseEnter}
       onClick={onSelect}
-      className={`group mx-2 flex min-h-8 cursor-pointer items-center gap-3 rounded-[10px] px-2 transition-[filter,background-color,border-radius] duration-150 ${
+      className={`group mx-2 flex min-h-8 cursor-pointer items-center gap-3 rounded-[5px] px-2 transition-[filter,background-color,border-radius] duration-150 ${
         task.completed && !unblurCompleted ? "blur-[1px]" : ""
       } ${
         index === activeIndex
@@ -578,7 +578,7 @@ function SearchModalResultRow({
           }
         />
       )}
-      <div className="min-w-0 flex-1 cursor-pointer py-2.5 text-left">
+      <div className="min-w-0 flex-1 cursor-pointer py-2 text-left">
         <span
           className={`block truncate text-[14px] font-medium ${
             task.completed
@@ -1266,15 +1266,15 @@ export function SearchModal({
   }
 
   function getMatchScopeTabClassName(isActive: boolean) {
-    return `inline-flex items-center gap-1.5 rounded-full px-[13px] py-[5px] text-xs font-medium transition-colors cursor-pointer ${
+    return `inline-flex items-center gap-1.5 rounded-full px-[13px] py-[5px] text-xs font-medium transition-colors cursor-pointer outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0 ${
       isActive
-        ? "bg-[#282830] text-white hover:text-white"
+        ? "bg-[#545467] text-white hover:bg-[#545467] hover:text-white"
         : "bg-zinc-100 text-zinc-600 hover:bg-slate-900 hover:text-white dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white"
     }`;
   }
 
   function getEntityFilterTabClassName(isActive: boolean) {
-    return `inline-flex items-center gap-1 rounded-[5px] bg-[#f9f9fd] px-[7px] py-[2.5px] text-[10.5px] font-medium transition-colors cursor-pointer ${
+    return `inline-flex items-center gap-1 rounded-[5px] bg-[#f9f9fd] px-[7px] py-[2.5px] text-[10.5px] font-medium transition-colors cursor-pointer outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0 ${
       isActive
         ? "bg-slate-150 text-zinc-650 dark:bg-zinc-700 dark:text-zinc-100"
         : "text-zinc-400 hover:bg-slate-150 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"

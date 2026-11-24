@@ -1,7 +1,14 @@
 import type { TaskListItem } from "@/app/components/todo-app";
 import type { CalendarDropSlot } from "@/lib/calendar-time-grid";
-import type { CalendarTaskModalAnchorRect } from "@/lib/calendar-task-modal-position";
-import type { TaskDueTime } from "@/lib/task-due-time";
+import {
+  getCalendarTaskClickAnchorRect,
+  type CalendarTaskModalAnchorRect,
+} from "@/lib/calendar-task-modal-position";
+import {
+  normalizeDueDurationMinutes,
+  normalizeDueTimeMinutes,
+  type TaskDueTime,
+} from "@/lib/task-due-time";
 import { parseRecurrenceRule } from "@/lib/task-recurrence";
 
 export type CalendarRecurringScheduleChangeRequest = {
@@ -18,13 +25,65 @@ export function shouldPromptRecurringScheduleChange(
   sourceDateKey: string,
   sourceTimeMinutes: number | null,
   targetSlot: CalendarDropSlot,
+  nextDueTime?: TaskDueTime | null,
 ) {
   const rule = parseRecurrenceRule(task.recurrenceRule);
   if (!rule) return false;
 
   const dateChanged = targetSlot.dateKey !== sourceDateKey;
-  const timeChanged =
-    dateChanged || targetSlot.dueTimeMinutes !== sourceTimeMinutes;
+  const startChanged = targetSlot.dueTimeMinutes !== sourceTimeMinutes;
+  const durationChanged =
+    nextDueTime !== undefined &&
+    nextDueTime !== null &&
+    normalizeDueDurationMinutes(nextDueTime.dueDurationMinutes) !==
+      normalizeDueDurationMinutes(task.dueDurationMinutes);
 
-  return timeChanged;
+  return dateChanged || startChanged || durationChanged;
+}
+
+export function tryPromptRecurringDueTimeChange(options: {
+  task: TaskListItem;
+  sourceDateKey: string;
+  nextDueTime: TaskDueTime;
+  anchorElement: HTMLElement;
+  onRecurringScheduleChange?: (
+    request: CalendarRecurringScheduleChangeRequest,
+  ) => boolean;
+}): boolean {
+  const {
+    task,
+    sourceDateKey,
+    nextDueTime,
+    anchorElement,
+    onRecurringScheduleChange,
+  } = options;
+
+  if (!onRecurringScheduleChange) return false;
+
+  const sourceTimeMinutes = normalizeDueTimeMinutes(task.dueTimeMinutes);
+  const targetSlot: CalendarDropSlot = {
+    dateKey: sourceDateKey,
+    dueTimeMinutes: nextDueTime.dueTimeMinutes,
+  };
+
+  if (
+    !shouldPromptRecurringScheduleChange(
+      task,
+      sourceDateKey,
+      sourceTimeMinutes,
+      targetSlot,
+      nextDueTime,
+    )
+  ) {
+    return false;
+  }
+
+  return onRecurringScheduleChange({
+    task,
+    sourceDateKey,
+    sourceTimeMinutes,
+    targetSlot,
+    nextDueTime,
+    anchorRect: getCalendarTaskClickAnchorRect(anchorElement),
+  });
 }

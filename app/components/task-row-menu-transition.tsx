@@ -27,7 +27,7 @@ function prefersReducedMotion() {
   );
 }
 
-function playMenuEnter(node: HTMLElement, solid: boolean) {
+function playMenuEnter(node: HTMLElement, solid: boolean, stable: boolean) {
   const previous = lastClosedMenu;
   lastClosedMenu = null;
 
@@ -35,6 +35,14 @@ function playMenuEnter(node: HTMLElement, solid: boolean) {
 
   const rect = node.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
+
+  if (stable) {
+    node.animate(
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: MENU_ENTER_MS, easing: MENU_EASING },
+    );
+    return;
+  }
 
   if (previous && performance.now() - previous.at <= MENU_SWITCH_WINDOW_MS) {
     const dx = previous.left - rect.left;
@@ -75,17 +83,19 @@ function playMenuEnter(node: HTMLElement, solid: boolean) {
  * Fades out a static copy of the menu in place so closing (or switching to a
  * different menu) cross-fades instead of vanishing.
  */
-function playMenuExit(node: HTMLElement, solid: boolean) {
+function playMenuExit(node: HTMLElement, solid: boolean, stable: boolean) {
   if (!node.isConnected) return;
 
   const rect = node.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
 
-  lastClosedMenu = { left: rect.left, top: rect.top, at: performance.now() };
+  if (!stable) {
+    lastClosedMenu = { left: rect.left, top: rect.top, at: performance.now() };
+  }
 
-  // Solid menus never cross-fade (that makes them look see-through); they
+  // Solid / stable menus never cross-fade (that makes them look see-through); they
   // simply disappear once closed.
-  if (solid) return;
+  if (solid || stable) return;
   if (typeof node.animate !== "function" || prefersReducedMotion()) return;
 
   const ghost = node.cloneNode(true) as HTMLElement;
@@ -121,6 +131,8 @@ type TaskRowMenuTransitionProps = ComponentPropsWithoutRef<"div"> & {
   active?: boolean;
   /** Animate position/scale only, never opacity, so the menu always looks opaque. */
   solid?: boolean;
+  /** Fade in place (no scale/slide or glide from another row menu). */
+  stable?: boolean;
 };
 
 /**
@@ -132,6 +144,7 @@ export function TaskRowMenuTransition({
   innerRef,
   active = true,
   solid = false,
+  stable = false,
   style,
   children,
   ...rest
@@ -146,9 +159,9 @@ export function TaskRowMenuTransition({
     const node = localRef.current;
     if (!node) return;
 
-    playMenuEnter(node, solid);
-    return () => playMenuExit(node, solid);
-  }, [active, solid]);
+    playMenuEnter(node, solid, stable);
+    return () => playMenuExit(node, solid, stable);
+  }, [active, solid, stable]);
 
   return (
     <div

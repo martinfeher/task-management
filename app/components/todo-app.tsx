@@ -5260,6 +5260,7 @@ export function TodoApp({
                     externalDraggingTaskName={
                       calendarExternalDropTarget?.taskName ?? null
                     }
+                    onExpandCalendarTaskToPanel={expandCalendarTaskFromModal}
                   />
                 </ListCalendarOverlapShell>
               ) : null}
@@ -5454,6 +5455,7 @@ export function TodoApp({
                     externalDraggingTaskName={
                       calendarExternalDropTarget?.taskName ?? null
                     }
+                    onExpandCalendarTaskToPanel={expandCalendarTaskFromModal}
                   />
                 </ListCalendarOverlapShell>
               </div>

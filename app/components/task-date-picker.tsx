@@ -130,7 +130,7 @@ const TASK_DATE_PICKER_LIST_PANEL_HEIGHT = Math.round(
   TASK_DATE_PICKER_DESIGN_HEIGHT * TASK_DATE_PICKER_LIST_PANEL_SCALE,
 );
 const TASK_TIME_MENU_OFFSET = 6;
-const TASK_TIME_MENU_RIGHT_SHIFT_PX = 150;
+const TASK_TIME_MENU_RIGHT_SHIFT_PX = 160;
 const TASK_TIME_MENU_TOP_SHIFT_PX = 25;
 const TASK_TIME_MENU_BORDER_RADIUS_PX = 15;
 const TASK_TIME_MENU_DESIGN_HEIGHT = 420;
@@ -961,6 +961,7 @@ function TaskRecurrenceMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const suppressHoverOpenUntilLeaveRef = useRef(false);
   const menuSelectionId = getRecurrenceMenuSelectionId(activeRecurrence);
   const activeOptionId = menuSelectionId ?? "none";
   const triggerLabel =
@@ -984,7 +985,7 @@ function TaskRecurrenceMenu({
   }, [isOpen, onOpenChange]);
 
   function openMenu() {
-    if (disabled || isOpen) return;
+    if (disabled || isOpen || suppressHoverOpenUntilLeaveRef.current) return;
     onOpenChange(true);
   }
 
@@ -993,28 +994,33 @@ function TaskRecurrenceMenu({
     onOpenChange(false);
   }
 
+  function finishSelection() {
+    suppressHoverOpenUntilLeaveRef.current = true;
+    closeMenu();
+  }
+
   function handleSelectOption(optionId: string) {
     const option = RECURRENCE_MENU_OPTIONS.find((entry) => entry.id === optionId);
     if (!option) return;
 
     if (optionId === "none") {
       if (!activeRecurrence) {
-        closeMenu();
+        finishSelection();
         return;
       }
 
+      finishSelection();
       onSaveRecurrence(null);
-      closeMenu();
       return;
     }
 
     if (menuSelectionId === optionId) {
-      closeMenu();
+      finishSelection();
       return;
     }
 
+    finishSelection();
     onSaveRecurrence(option.rule);
-    closeMenu();
   }
 
   return (
@@ -1022,7 +1028,10 @@ function TaskRecurrenceMenu({
       ref={menuRef}
       className="relative"
       onMouseEnter={() => openMenu()}
-      onMouseLeave={() => closeMenu()}
+      onMouseLeave={() => {
+        suppressHoverOpenUntilLeaveRef.current = false;
+        closeMenu();
+      }}
     >
       <button
         type="button"
@@ -1756,6 +1765,17 @@ export function TaskDatePicker({
     onRecurrenceMenuOpenChange?.(open);
   }
 
+  function handleSaveDueTime(
+    dueTime: TaskDueTime,
+    options?: TaskDueTimeSaveOptions,
+  ) {
+    setOpenFooterSubmenu(null);
+    onSaveDueTime?.(dueTime, options);
+    if (options?.keepOpen !== false) {
+      setIsTimeMenuOpen(true);
+    }
+  }
+
   const tomorrow = addDays(today, 1);
   const previousMonth = useMemo(
     () =>
@@ -1945,9 +1965,7 @@ export function TaskDatePicker({
                 dueDurationMinutes: dueDurationMinutes ?? null,
                 dueTimeZone: normalizeDueTimeZone(dueTimeZone),
               }}
-              onSave={(dueTime, options) => {
-                onSaveDueTime(dueTime, options);
-              }}
+              onSave={handleSaveDueTime}
             />
           </div>,
           document.body,
@@ -2191,6 +2209,7 @@ export function TaskDatePicker({
               isOpen={openFooterSubmenu === "reminder"}
               onOpenChange={handleReminderMenuOpenChange}
               onSelectReminder={(optionId) => {
+                setOpenFooterSubmenu(null);
                 setIsTimeMenuOpen(false);
                 setDisplayReminder(optionId);
                 onSaveReminder(optionId);
@@ -2203,6 +2222,7 @@ export function TaskDatePicker({
             isOpen={openFooterSubmenu === "recurrence"}
             onOpenChange={handleRecurrenceMenuOpenChange}
             onSaveRecurrence={(rule) => {
+              setOpenFooterSubmenu(null);
               setIsTimeMenuOpen(false);
               const previousRecurrence = displayRecurrence;
               setDisplayRecurrence(rule);

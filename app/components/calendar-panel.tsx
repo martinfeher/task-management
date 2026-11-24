@@ -1915,6 +1915,7 @@ export function CalendarViewsPanel({
               onSetTaskDueDate={onSetTaskDueDate}
               onSetTaskDueTime={onSetTaskDueTime}
               onSetTaskDueDateAndTime={onSetTaskDueDateAndTime}
+              onRecurringScheduleChange={handleRecurringScheduleChange}
               onDetailsSaved={onDetailsSaved}
               onTaskHasDetailsKnown={onTaskHasDetailsKnown}
               onTaskRenamed={onTaskRenamed}
@@ -1970,9 +1971,9 @@ export function CalendarViewsPanel({
     <CalendarRecurrenceScopePopover
       open={Boolean(recurringScheduleChangeRequest)}
       anchorRect={recurringScheduleChangeRequest?.anchorRect ?? null}
-      title="Change repeating task time"
-      primaryLabel="Change this task only"
-      secondaryLabel="Change all following tasks"
+      title="Edit repeating task"
+      primaryLabel="This task"
+      secondaryLabel="This and all following tasks"
       onPrimary={() => {
         const request = recurringScheduleChangeRequest;
         setRecurringScheduleChangeRequest(null);

@@ -20,8 +20,10 @@ import {
   type TaskDueTime,
 } from "@/lib/task-due-time";
 import type { TaskListItem } from "@/app/components/todo-app";
-import { parseRecurrenceRule } from "@/lib/task-recurrence";
-import type { CalendarRecurringScheduleChangeRequest } from "@/lib/calendar-recurring-schedule-change";
+import {
+  shouldPromptRecurringScheduleChange,
+  type CalendarRecurringScheduleChangeRequest,
+} from "@/lib/calendar-recurring-schedule-change";
 import { getCalendarTaskClickAnchorRect } from "@/lib/calendar-task-modal-position";
 import {
   buildCalendarTaskMoveSnapshot,
@@ -348,15 +350,14 @@ export function applyCalendarTaskDrop(
     };
   }
 
-  const timeChanged =
-    dateChanged || targetSlot.dueTimeMinutes !== dragState.sourceTimeMinutes;
-  const rule = parseRecurrenceRule(task.recurrenceRule);
-  if (
-    rule &&
-    timeChanged &&
-    onRecurringScheduleChange &&
-    dragSurface
-  ) {
+  const timeChanged = shouldPromptRecurringScheduleChange(
+    task,
+    dragState.sourceDateKey,
+    dragState.sourceTimeMinutes,
+    targetSlot,
+    nextDueTime,
+  );
+  if (timeChanged && onRecurringScheduleChange && dragSurface) {
     const anchorRect = getCalendarTaskClickAnchorRect(dragSurface);
     const deferred = onRecurringScheduleChange({
       task,

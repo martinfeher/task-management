@@ -1372,6 +1372,7 @@ export function CalendarMultiDayView({
                           onSetTaskDueDate={onSetTaskDueDate}
                           onSetTaskDueTime={onSetTaskDueTime}
                           onSetTaskDueDateAndTime={onSetTaskDueDateAndTime}
+                          onRecurringScheduleChange={onRecurringScheduleChange}
                           dragStateRef={dragStateRef}
                           suppressTaskClickRef={suppressTaskClickRef}
                           setDropTargetSlot={handleSetDropTargetSlot}

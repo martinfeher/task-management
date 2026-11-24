@@ -1476,20 +1476,29 @@ export function enterFromTitleLine(editor: HTMLElement) {
   const firstBodyLine = lines[1];
   if (!firstBodyLine) {
     insertLineBelowLine(editor, titleLine);
-    return;
-  }
-
-  if (isBodyPlaceholderLine(firstBodyLine)) {
+  } else if (isBodyPlaceholderLine(firstBodyLine)) {
     insertLineBeforeBodyPlaceholder(editor, firstBodyLine);
-    return;
+  } else if (isLineEmpty(firstBodyLine)) {
+    const hasContentBelowFirstBody = lines
+      .slice(2)
+      .some((line) => isBodyLineWithContent(line));
+    if (hasContentBelowFirstBody) {
+      insertLineBelowLine(editor, titleLine);
+    } else {
+      focusDetailLine(editor, firstBodyLine);
+    }
+  } else {
+    insertLineBelowLine(editor, titleLine);
   }
 
-  if (isLineEmpty(firstBodyLine)) {
-    placeCaretInLine(firstBodyLine);
-    return;
-  }
-
-  insertLineBelowLine(editor, titleLine);
+  const focusedLine = getActiveLineElement(editor);
+  syncLineEmptyState(editor);
+  syncEditorBodyPlaceholderVisibility(editor, {
+    focusedLine:
+      focusedLine && isEmptyEditableBodyLine(editor, focusedLine)
+        ? focusedLine
+        : undefined,
+  });
 }
 
 function getListLineEditableRoot(line: HTMLElement) {
@@ -1746,9 +1755,28 @@ function hasNonPlaceholderBodyContentBelow(
     );
 }
 
+export function editorSelectionHasTextForNativeDeletion(
+  editor: HTMLElement,
+): boolean {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return false;
+  if (!selection.anchorNode || !editor.contains(selection.anchorNode)) {
+    return false;
+  }
+
+  const range = selection.getRangeAt(0);
+  return (
+    range.toString().replace(/[\u200B\uFEFF]/g, "").replace(/\u00a0/g, " ").trim()
+      .length > 0
+  );
+}
+
 export function removeLeadingEmptyBodyLineOnBackspace(
   editor: HTMLElement,
 ): boolean {
+  const selection = window.getSelection();
+  if (!selection?.isCollapsed) return false;
+
   ensureBlockLines(editor);
   ensureTitleLine(editor);
 
@@ -1813,6 +1841,9 @@ function isCaretAtVisualStartOfLine(line: HTMLElement) {
  * that empty line, so the current line (and everything below it) moves up.
  */
 export function removeEmptyLineAboveOnBackspace(editor: HTMLElement): boolean {
+  const selection = window.getSelection();
+  if (!selection?.isCollapsed) return false;
+
   const activeLine = getActiveLineElement(editor);
   if (!activeLine || isTitleLine(editor, activeLine)) return false;
   if (isCodeLine(activeLine) || isListBlockLine(activeLine)) return false;
@@ -3295,6 +3326,9 @@ export function rangeIsAttachmentOnlySelection(
   if (wrappers.length === 0) return false;
 
   const fragment = range.cloneContents();
+  fragment
+    .querySelectorAll(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
+    .forEach((node) => node.remove());
   const text =
     fragment.textContent
       ?.replace(/\u00a0/g, " ")
@@ -3322,11 +3356,18 @@ export function getImageOnlySelectionWrappers(
   if (!editor.contains(range.commonAncestorContainer)) return [];
   if (!rangeIsAttachmentOnlySelection(editor, range)) return [];
 
-  return Array.from(
+  const intersecting = Array.from(
     editor.querySelectorAll(DETAIL_DELETABLE_ATTACHMENT_SELECTOR),
   ).filter(
     (node): node is HTMLElement =>
       node instanceof HTMLElement && range.intersectsNode(node),
+  );
+
+  return intersecting.filter(
+    (wrapper) =>
+      !intersecting.some(
+        (other) => other !== wrapper && other.contains(wrapper),
+      ),
   );
 }
 
@@ -4775,6 +4816,39 @@ function lineHasNestedDetailLines(line: HTMLElement) {
   return line.querySelector(`:scope > .${DETAIL_LINE_CLASS}`) !== null;
 }
 
+/**
+ * Deleting a text range in list content can leave a nested `.detail-line` node.
+ * `flattenNestedDetailLines` would hoist it into a new list row; merge in place instead.
+ */
+function mergeNestedDetailLinesInListContent(editor: HTMLElement) {
+  let changed = false;
+
+  for (const line of getLineElements(editor)) {
+    if (!isListBlockLine(line)) continue;
+
+    const nestedLines = Array.from(
+      line.querySelectorAll(`:scope .${DETAIL_LINE_CLASS}`),
+    ).filter((node): node is HTMLElement => node instanceof HTMLElement);
+
+    if (nestedLines.length === 0) continue;
+
+    const root = getListLineEditableRoot(line);
+    for (const nested of nestedLines) {
+      while (nested.firstChild) {
+        root.appendChild(nested.firstChild);
+      }
+      nested.remove();
+      changed = true;
+    }
+
+    if (isChecklistLine(line)) {
+      ensureChecklistTextWrapper(line);
+    }
+  }
+
+  return changed;
+}
+
 function lineHasOwnTextContent(line: HTMLElement) {
   const clone = line.cloneNode(true) as HTMLElement;
   clone
@@ -4998,6 +5072,7 @@ export function stripTrailingBreakFromNonEmptyLine(line: HTMLElement) {
 }
 
 export function syncLineEmptyState(editor: HTMLElement) {
+  mergeNestedDetailLinesInListContent(editor);
   flattenNestedDetailLines(editor);
   normalizePdfAttachmentPreviews(editor);
   normalizeImageLines(editor);
@@ -5083,8 +5158,9 @@ export function syncEditorBodyPlaceholderVisibility(
     delete editor.dataset.hideBodyPlaceholder;
   }
 
-  const focusedPlaceholderLine =
-    editorHasFocus && activeEmptyLine && (selectionInEditor || explicitFocusLine)
+  const focusedPlaceholderLine = explicitFocusLine
+    ? explicitFocusLine
+    : editorHasFocus && activeEmptyLine && selectionInEditor
       ? activeEmptyLine
       : null;
 

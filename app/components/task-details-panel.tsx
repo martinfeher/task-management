@@ -140,6 +140,7 @@ import {
   enterFromTitleLine,
   removeEmptyLineAboveOnBackspace,
   removeLeadingEmptyBodyLineOnBackspace,
+  editorSelectionHasTextForNativeDeletion,
   getImageWrappersForBackspaceDelete,
   getImageWrappersForDeleteKeyDelete,
   syncEditorBodyPlaceholderVisibility,
@@ -191,6 +192,7 @@ import {
 } from "./detail-image-resize";
 import { TaskDetailImageLightbox } from "./task-detail-image-lightbox";
 import { TaskDetailPdfPreviewModal } from "./task-detail-pdf-preview-modal";
+import { readDetailPdfOpenDestination } from "@/lib/detail-pdf-open-settings";
 import {
   readLightboxOriginRect,
   type LightboxOriginRect,
@@ -3255,11 +3257,17 @@ export function TaskDetailsPanel({
     index: number;
     originRect: LightboxOriginRect | null;
   } | null>(null);
-  const [pdfPreview, setPdfPreview] = useState<{
+  type DetailPdfPreviewSession = {
+    id: string;
     url: string;
     displayName: string;
-  } | null>(null);
-  const isImageLightboxOpen = imageLightbox !== null || pdfPreview !== null;
+  };
+  const [pdfPreviewSessions, setPdfPreviewSessions] = useState<
+    DetailPdfPreviewSession[]
+  >([]);
+  const pdfPreviewSessionIdRef = useRef(0);
+  const isImageLightboxOpen =
+    imageLightbox !== null || pdfPreviewSessions.length > 0;
   const onImagePreviewOpenChangeRef = useRef(onImagePreviewOpenChange);
   onImagePreviewOpenChangeRef.current = onImagePreviewOpenChange;
   const lastImagePreviewCloseRequestRef = useRef(imagePreviewCloseRequest);
@@ -3278,7 +3286,7 @@ export function TaskDetailsPanel({
     }
     lastImagePreviewCloseRequestRef.current = imagePreviewCloseRequest;
     setImageLightbox(null);
-    setPdfPreview(null);
+    setPdfPreviewSessions([]);
   }, [imagePreviewCloseRequest]);
 
   useEffect(() => {
@@ -7904,7 +7912,12 @@ export function TaskDetailsPanel({
         event.inputType === "deleteContentBackward"
           ? getImageWrappersForBackspaceDelete(editor)
           : getImageWrappersForDeleteKeyDelete(editor);
-      if (wrappers.length === 0) return;
+      if (wrappers.length === 0) {
+        if (editorSelectionHasTextForNativeDeletion(editor)) {
+          return;
+        }
+        return;
+      }
 
       event.preventDefault();
       openImageDeleteConfirmRef.current(wrappers);
@@ -9416,6 +9429,10 @@ export function TaskDetailsPanel({
         return;
       }
 
+      if (editorSelectionHasTextForNativeDeletion(editor)) {
+        return;
+      }
+
       if (removeLeadingEmptyBodyLineOnBackspace(editor)) {
         event.preventDefault();
         syncEditorLineEmptyState(editor);
@@ -9452,6 +9469,10 @@ export function TaskDetailsPanel({
       if (wrappers.length > 0) {
         event.preventDefault();
         openImageDeleteConfirm(wrappers);
+        return;
+      }
+
+      if (editorSelectionHasTextForNativeDeletion(editor)) {
         return;
       }
     }
@@ -9770,10 +9791,30 @@ export function TaskDetailsPanel({
     const attachment = getPdfAttachmentFromWrapper(wrapper);
     if (!attachment) return false;
 
+    if (readDetailPdfOpenDestination() === "tab") {
+      window.open(attachment.url, "_blank", "noopener,noreferrer");
+      return true;
+    }
+
     window.getSelection()?.removeAllRanges();
     editor.blur();
-    setPdfPreview(attachment);
+    pdfPreviewSessionIdRef.current += 1;
+    const sessionId = `detail-pdf-preview-${pdfPreviewSessionIdRef.current}`;
+    setPdfPreviewSessions((current) => [
+      ...current,
+      {
+        id: sessionId,
+        url: attachment.url,
+        displayName: attachment.displayName,
+      },
+    ]);
     return true;
+  }
+
+  function closeDetailPdfPreviewSession(sessionId: string) {
+    setPdfPreviewSessions((current) =>
+      current.filter((session) => session.id !== sessionId),
+    );
   }
 
   function openDetailImageLightboxFromWrapper(wrapper: HTMLElement) {
@@ -12597,14 +12638,16 @@ export function TaskDetailsPanel({
           </span>
                 </div>
       ) : null}
-      {pdfPreview ? (
+      {pdfPreviewSessions.map((session, index) => (
         <TaskDetailPdfPreviewModal
-          key={pdfPreview.url}
-          url={pdfPreview.url}
-          title={pdfPreview.displayName}
-          onClose={() => setPdfPreview(null)}
+          key={session.id}
+          url={session.url}
+          title={session.displayName}
+          stackLevel={index}
+          isTopmost={index === pdfPreviewSessions.length - 1}
+          onClose={() => closeDetailPdfPreviewSession(session.id)}
         />
-      ) : null}
+      ))}
       {imageLightbox &&
       imageLightbox.items[imageLightbox.index] ? (
         <TaskDetailImageLightbox

@@ -1014,7 +1014,6 @@ export function TaskListTaskRow({
                   >
                     <IoMdTime
                       className="size-3 shrink-0"
-                      aria-hidden="true"
                     />
                   </span>
                   <span className="truncate">{dueScheduleSubline}</span>
@@ -1397,6 +1396,7 @@ export function TaskListTaskRow({
           ? createPortal(
               <TaskRowMenuTransition
                 solid
+                stable
                 innerRef={taskLabelMenuRef}
                 className="fixed z-50"
                 style={{

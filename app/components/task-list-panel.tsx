@@ -3655,14 +3655,14 @@ export function TaskListPanel({
                   </button>
 
                   {isSortMenuOpen && (
-                    <div className="absolute right-0 top-full z-50 min-w-[235px] pt-1">
+                    <div className="absolute right-0 top-full z-50 min-w-[231px] pt-1">
                       {(() => {
                         const current = activeSort ?? DEFAULT_SORT_OPTION;
                         const isManual = isManualSortOption(current);
                         const rowClass =
-                          "flex h-[36px] w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-[13px] ptxt-700 transition-colors hover:bg-zinc-100 hover:ptxt-900 dark:ptxt-200 dark:hover:bg-zinc-800/80";
+                          "flex h-[34px] w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-[13px] ptxt-700 transition-colors hover:bg-zinc-100 hover:ptxt-900 dark:ptxt-200 dark:hover:bg-zinc-800/80";
                         const activeRowClass =
-                          "bg-zinc-100 font-medium ptxt-900 dark:bg-zinc-800 dark:ptxt-100";
+                          "bg-[#e6f4ff] font-medium ptxt-900 dark:bg-sky-950/55 dark:ptxt-100";
                         const sectionLabelClass =
                           "px-3 pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide ptxt-400 dark:ptxt-500";
                         const isGroupSubmenuOpen = sortMenuView === "group";
@@ -3758,9 +3758,9 @@ export function TaskListPanel({
                                   )
                                 }
                                 onMouseEnter={() => setSortMenuView("group")}
-                                className={`${rowClass} h-[40px] ${
+                                className={`${rowClass} h-[38px] ${
                                   isGroupSubmenuOpen
-                                    ? "bg-zinc-100 ptxt-900 dark:bg-zinc-800/80"
+                                    ? "bg-[#e6f4ff] ptxt-900 dark:bg-sky-950/55"
                                     : ""
                                 }`}
                               >
@@ -3806,7 +3806,7 @@ export function TaskListPanel({
                             </div>
 
                             {isGroupSubmenuOpen ? (
-                              <div className="absolute right-full top-0 z-50 min-w-[168px] pr-1">
+                              <div className="absolute right-full top-0 z-50 min-w-[164px] pr-1">
                                 <div
                                   role="menu"
                                   aria-label="Group by"

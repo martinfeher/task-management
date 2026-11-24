@@ -79,10 +79,10 @@ export const FORMAT_TOOLBAR_TEXT_COLOR_ICON_SIZE_CLASS = "size-[20px]";
 
 export const FORMAT_TOOLBAR_ICON_COLOR = "text-zinc-600 dark:text-zinc-400";
 export const FORMAT_TOOLBAR_ICON_COLOR_MUTED = FORMAT_TOOLBAR_ICON_COLOR;
-const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_SIZE_CLASS = "size-[16px]";
+const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_SIZE_CLASS = "size-[13px]";
 const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_COLOR = FORMAT_TOOLBAR_ICON_COLOR;
 const FORMAT_TOOLBAR_LINE_HEIGHT_VALUE_CLASS =
-  "text-[8px] leading-none tabular-nums";
+  "text-[11px] leading-none tabular-nums";
 const FORMAT_TOOLBAR_LINE_HEIGHT_VALUE_WRAP_CLASS =
   "inline-flex items-end gap-[2px]";
 export const FORMAT_TOOLBAR_CHEVRON_COLOR = FORMAT_TOOLBAR_ICON_COLOR;
@@ -1059,7 +1059,7 @@ export function DetailFormatTextColorDropdown({
                   />
                 ))}
               </div>
-              <div className="group/format-color-custom relative shrink-0 -translate-x-[2px] translate-y-[2px]">
+              <div className="group/format-color-custom relative shrink-0 -translate-x-[3px] translate-y-[3px]">
                 <button
                   ref={customColorAnchorRef}
                   type="button"

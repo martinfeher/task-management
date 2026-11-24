@@ -1,5 +1,7 @@
 export const PDF_PREVIEW_MAX_WIDTH = 900;
 export const PDF_PREVIEW_MODAL_MIN_WIDTH = 700;
+/** Max modal shell height as a fraction of the viewport (task detail PDF preview). */
+export const PDF_PREVIEW_MODAL_MAX_VIEWPORT_HEIGHT = 0.92;
 /** Fixed height for the first-page JPEG shown on PDF attachment cards in task details. */
 export const DETAIL_PDF_PREVIEW_HEIGHT_PX = 300;
 
@@ -33,7 +35,7 @@ export function getDefaultPdfPreviewModalSize(): PdfPreviewModalSize {
 
   return {
     width: Math.max(minWidth, maxWidth),
-    height: Math.min(window.innerHeight * 0.86, 720),
+    height: window.innerHeight * PDF_PREVIEW_MODAL_MAX_VIEWPORT_HEIGHT,
   };
 }
 
@@ -45,7 +47,8 @@ export function computePdfPreviewModalSize(
   }
 
   const maxShellWidth = Math.min(window.innerWidth * 0.94, 1024);
-  const maxShellHeight = Math.min(window.innerHeight * 0.86, 860);
+  const maxShellHeight =
+    window.innerHeight * PDF_PREVIEW_MODAL_MAX_VIEWPORT_HEIGHT;
   const minShellWidth = Math.min(
     window.innerWidth * 0.94,
     PDF_PREVIEW_MODAL_MIN_WIDTH,
@@ -108,7 +111,7 @@ export async function readPdfFirstPageDimensions(
 
 let workerSrcPromise: Promise<void> | null = null;
 
-async function ensurePdfJsWorker() {
+export async function ensurePdfJsWorker() {
   if (typeof window === "undefined") return;
 
   if (!workerSrcPromise) {
@@ -122,6 +125,66 @@ async function ensurePdfJsWorker() {
   }
 
   await workerSrcPromise;
+}
+
+export type PdfJsDocument = import("pdfjs-dist").PDFDocumentProxy;
+
+export async function loadPdfDocumentFromUrl(
+  url: string,
+): Promise<PdfJsDocument | null> {
+  if (typeof window === "undefined") return null;
+
+  try {
+    await ensurePdfJsWorker();
+    const response = await fetch(url, { credentials: "include" });
+    if (!response.ok) return null;
+
+    const pdfjs = await import("pdfjs-dist");
+    return await pdfjs
+      .getDocument({ data: new Uint8Array(await response.arrayBuffer()) })
+      .promise;
+  } catch {
+    return null;
+  }
+}
+
+export async function renderPdfPageToCanvas(
+  pdf: PdfJsDocument,
+  pageNumber: number,
+  scale: number,
+  canvas: HTMLCanvasElement,
+) {
+  const page = await pdf.getPage(pageNumber);
+  const viewport = page.getViewport({ scale });
+  const width = Math.max(1, Math.floor(viewport.width));
+  const height = Math.max(1, Math.floor(viewport.height));
+
+  canvas.width = width;
+  canvas.height = height;
+
+  const context = canvas.getContext("2d");
+  if (!context) return null;
+
+  await page.render({ canvasContext: context, viewport }).promise;
+  return { width, height };
+}
+
+export async function renderPdfPageThumbnailDataUrl(
+  pdf: PdfJsDocument,
+  pageNumber: number,
+  maxWidth = 128,
+) {
+  if (typeof document === "undefined") return null;
+
+  const page = await pdf.getPage(pageNumber);
+  const base = page.getViewport({ scale: 1 });
+  const scale = Math.min(1.5, maxWidth / Math.max(base.width, 1));
+  const canvas = document.createElement("canvas");
+
+  const rendered = await renderPdfPageToCanvas(pdf, pageNumber, scale, canvas);
+  if (!rendered) return null;
+
+  return canvas.toDataURL("image/jpeg", 0.82);
 }
 
 /** Renders the first page of a PDF to a JPEG file for task-detail preview. */

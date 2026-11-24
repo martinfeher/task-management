@@ -33,13 +33,15 @@ type TaskLabelSelectorProps = {
   onCreateLabel: (label: string, color: string) => void;
   onCancel: () => void;
   tone?: "default" | "contextMenu";
-  /** Scrollable label list max height in px (default 260). */
+  /** Scrollable label list max height in px (default 275). */
   listMaxHeightPx?: number;
   surface?: "solid" | "frosted" | "modalContext";
   className?: string;
 };
 
 export const TASK_LABEL_SELECTOR_WIDTH_PX = 213;
+export const TASK_LABEL_SELECTOR_LIST_MIN_HEIGHT_PX = 50;
+export const TASK_LABEL_SELECTOR_LIST_DEFAULT_MAX_HEIGHT_PX = 275;
 
 const LABEL_SELECTOR_SURFACE_CLASS = {
   solid: `bg-white dark:bg-zinc-900 ${TASK_LIST_METADATA_POPOVER_SHADOW_CLASS}`,
@@ -134,7 +136,7 @@ export function TaskLabelSelector({
   onCreateLabel,
   onCancel,
   tone = "default",
-  listMaxHeightPx = 260,
+  listMaxHeightPx = TASK_LABEL_SELECTOR_LIST_DEFAULT_MAX_HEIGHT_PX,
   surface = "frosted",
   className,
 }: TaskLabelSelectorProps) {
@@ -389,7 +391,10 @@ export function TaskLabelSelector({
 
       <div
         className="overflow-y-auto py-1 pr-1 [scrollbar-gutter:stable]"
-        style={{ maxHeight: listMaxHeightPx }}
+        style={{
+          minHeight: TASK_LABEL_SELECTOR_LIST_MIN_HEIGHT_PX,
+          maxHeight: listMaxHeightPx,
+        }}
         role="listbox"
         aria-label="Labels"
         aria-activedescendant={

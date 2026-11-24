@@ -14,6 +14,10 @@ import {
   type CalendarTaskDragEndPayload,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
+import {
+  tryPromptRecurringDueTimeChange,
+  type CalendarRecurringScheduleChangeRequest,
+} from "@/lib/calendar-recurring-schedule-change";
 import type { CalendarDropSlot } from "@/lib/calendar-time-grid";
 import {
   CALENDAR_HOUR_START,
@@ -717,13 +721,42 @@ function findTimeGrid(element: HTMLElement) {
 
 type ResizeOptions = {
   task: TaskListItem;
+  sourceDateKey: string;
   onSetTaskDueTime?: (taskId: string, dueTime: TaskDueTime) => void;
+  onRecurringScheduleChange?: (
+    request: CalendarRecurringScheduleChangeRequest,
+  ) => boolean;
   setResizePreview: (preview: CalendarTaskResizePreview | null) => void;
   suppressTaskClickRef: MutableRefObject<boolean>;
   resizingTaskIdRef: MutableRefObject<string | null>;
   onResizeStart?: (taskId: string) => void;
   onResizeEnd?: () => void;
 };
+
+function commitTimedTaskDueTimeChange(
+  options: ResizeOptions & {
+    block: HTMLElement;
+    nextDueTime: TaskDueTime;
+  },
+) {
+  const { task, nextDueTime, block, onSetTaskDueTime, onRecurringScheduleChange, sourceDateKey } =
+    options;
+  if (!onSetTaskDueTime) return;
+
+  if (
+    tryPromptRecurringDueTimeChange({
+      task,
+      sourceDateKey,
+      nextDueTime,
+      anchorElement: block,
+      onRecurringScheduleChange,
+    })
+  ) {
+    return;
+  }
+
+  onSetTaskDueTime(task.id, nextDueTime);
+}
 
 function getCalendarTaskBlock(element: HTMLElement) {
   return element.closest<HTMLElement>("[data-calendar-timed-task-block]");
@@ -751,7 +784,9 @@ function bindCalendarTaskResizeBottom(
   event: ReactPointerEvent<HTMLElement>,
   {
     task,
+    sourceDateKey,
     onSetTaskDueTime,
+    onRecurringScheduleChange,
     setResizePreview,
     suppressTaskClickRef,
     resizingTaskIdRef,
@@ -769,11 +804,11 @@ function bindCalendarTaskResizeBottom(
   const block = getCalendarTaskBlock(event.currentTarget);
   if (!block) return;
   const captureTarget = block;
+  const anchorBlock = block;
 
   const startMinutes = normalizeDueTimeMinutes(task.dueTimeMinutes);
   if (startMinutes === null || !onSetTaskDueTime) return;
 
-  const setDueTime = onSetTaskDueTime;
   const grid = timeGrid;
   const dueStart = startMinutes;
   const initialDuration = getDefaultTaskDurationMinutes(task);
@@ -800,10 +835,20 @@ function bindCalendarTaskResizeBottom(
     );
 
     if (duration !== initialDuration) {
-      setDueTime(task.id, {
-        dueTimeMinutes: dueStart,
-        dueDurationMinutes: duration,
-        dueTimeZone: normalizeDueTimeZone(task.dueTimeZone),
+      commitTimedTaskDueTimeChange({
+        task,
+        sourceDateKey,
+        onSetTaskDueTime,
+        onRecurringScheduleChange,
+        setResizePreview,
+        suppressTaskClickRef,
+        resizingTaskIdRef,
+        block: anchorBlock,
+        nextDueTime: {
+          dueTimeMinutes: dueStart,
+          dueDurationMinutes: duration,
+          dueTimeZone: normalizeDueTimeZone(task.dueTimeZone),
+        },
       });
     }
 
@@ -846,7 +891,9 @@ function bindCalendarTaskResizeTop(
   event: ReactPointerEvent<HTMLElement>,
   {
     task,
+    sourceDateKey,
     onSetTaskDueTime,
+    onRecurringScheduleChange,
     setResizePreview,
     suppressTaskClickRef,
     resizingTaskIdRef,
@@ -864,11 +911,11 @@ function bindCalendarTaskResizeTop(
   const block = getCalendarTaskBlock(event.currentTarget);
   if (!block) return;
   const captureTarget = block;
+  const anchorBlock = block;
 
   const startMinutes = normalizeDueTimeMinutes(task.dueTimeMinutes);
   if (startMinutes === null || !onSetTaskDueTime) return;
 
-  const setDueTime = onSetTaskDueTime;
   const grid = timeGrid;
   const dueStart = startMinutes;
   const initialDuration = getDefaultTaskDurationMinutes(task);
@@ -899,10 +946,20 @@ function bindCalendarTaskResizeTop(
     const newDuration = snapDuration(endMinutes - clampedStart);
 
     if (clampedStart !== dueStart || newDuration !== initialDuration) {
-      setDueTime(task.id, {
-        dueTimeMinutes: clampedStart,
-        dueDurationMinutes: newDuration,
-        dueTimeZone: normalizeDueTimeZone(task.dueTimeZone),
+      commitTimedTaskDueTimeChange({
+        task,
+        sourceDateKey,
+        onSetTaskDueTime,
+        onRecurringScheduleChange,
+        setResizePreview,
+        suppressTaskClickRef,
+        resizingTaskIdRef,
+        block: anchorBlock,
+        nextDueTime: {
+          dueTimeMinutes: clampedStart,
+          dueDurationMinutes: newDuration,
+          dueTimeZone: normalizeDueTimeZone(task.dueTimeZone),
+        },
       });
     }
 
@@ -965,6 +1022,9 @@ type CalendarTimedTaskBlockProps = {
     dateValue: string | null,
     dueTime: TaskDueTime,
   ) => void;
+  onRecurringScheduleChange?: (
+    request: CalendarRecurringScheduleChangeRequest,
+  ) => boolean;
   dragStateRef: MutableRefObject<CalendarTaskDragState | null>;
   suppressTaskClickRef: MutableRefObject<boolean>;
   setDropTargetSlot: (slot: CalendarDropSlot | null) => void;
@@ -1004,6 +1064,7 @@ export function CalendarTimedTaskBlock({
   onSetTaskDueDate,
   onSetTaskDueTime,
   onSetTaskDueDateAndTime,
+  onRecurringScheduleChange,
   dragStateRef,
   suppressTaskClickRef,
   setDropTargetSlot,
@@ -1085,7 +1146,9 @@ export function CalendarTimedTaskBlock({
           onPointerDown={(event) =>
             bindCalendarTaskResizeTop(event, {
               task,
+              sourceDateKey: toDateKey(day),
               onSetTaskDueTime,
+              onRecurringScheduleChange,
               setResizePreview,
               suppressTaskClickRef,
               resizingTaskIdRef,
@@ -1133,6 +1196,7 @@ export function CalendarTimedTaskBlock({
                 onSetTaskDueDate,
                 onSetTaskDueTime,
                 onSetTaskDueDateAndTime,
+                onRecurringScheduleChange,
                 dragStateRef,
                 suppressTaskClickRef,
                 setDropTargetSlot,
@@ -1191,7 +1255,9 @@ export function CalendarTimedTaskBlock({
           onPointerDown={(event) =>
             bindCalendarTaskResizeBottom(event, {
               task,
+              sourceDateKey: toDateKey(day),
               onSetTaskDueTime,
+              onRecurringScheduleChange,
               setResizePreview,
               suppressTaskClickRef,
               resizingTaskIdRef,

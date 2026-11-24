@@ -232,6 +232,7 @@ export function CalendarDayView({
   const suppressTaskClickRef = useRef(false);
   const timeGridRef = useRef<HTMLDivElement>(null);
   const timeScrollRef = useRef<HTMLDivElement>(null);
+  const lastScrollToNowDayKeyRef = useRef<string | null>(null);
   const {
     startDragPreview,
     updateDragPreview,
@@ -260,7 +261,12 @@ export function CalendarDayView({
     applyDateNavigationRestore,
   );
   const isTimedGridReady = Boolean(selectedDay && today && now);
-  useCalendarTimedGridScrollSession(timeScrollRef, "day", isTimedGridReady);
+  const isSelectedToday = Boolean(
+    selectedDay && today && isSameDay(selectedDay, today),
+  );
+  useCalendarTimedGridScrollSession(timeScrollRef, "day", isTimedGridReady, {
+    restoreScroll: !isSelectedToday,
+  });
 
   useEffect(() => {
     const current = startOfDay(new Date());
@@ -504,31 +510,60 @@ export function CalendarDayView({
 
   useLayoutEffect(() => {
     const scrollEl = timeScrollRef.current;
-    if (!scrollEl || !selectedDay || !today || !now) return;
+    if (!scrollEl || !isTimedGridReady) return;
 
-    if (readStoredCalendarTimedGridScrollTop("day") !== null) {
-      return;
+    const viewingToday = isSameDay(selectedDay, today);
+    const selectedDayKey = toDateKey(selectedDay);
+
+    if (viewingToday) {
+      if (lastScrollToNowDayKeyRef.current === selectedDayKey) {
+        return;
+      }
+    } else {
+      lastScrollToNowDayKeyRef.current = null;
+      if (readStoredCalendarTimedGridScrollTop("day") !== null) {
+        return;
+      }
     }
 
-    const isSelectedToday = isSameDay(selectedDay, today);
+    const scrollNow = new Date();
     const currentTimeTop =
-      (now.getHours() + now.getMinutes() / 60 - HOUR_START) * HOUR_HEIGHT_PX;
+      (scrollNow.getHours() + scrollNow.getMinutes() / 60 - HOUR_START) *
+      HOUR_HEIGHT_PX;
     const gridHeightPx = getCalendarTimedGridHeightPx(
       hours.length,
       HOUR_HEIGHT_PX,
       GRID_TOP_OFFSET_PX,
     );
-    const targetScrollTop = getCalendarTimedGridScrollTop({
-      scrollContainerHeightPx: scrollEl.clientHeight,
-      gridHeightPx,
-      firstTaskTopPx: firstTimedTaskTopPx,
-      currentTimeTopPx: currentTimeTop,
-      preferCurrentTime: isSelectedToday,
-    });
-    const maxScrollTop = Math.max(0, scrollEl.scrollHeight - scrollEl.clientHeight);
 
-    scrollEl.scrollTop = Math.min(targetScrollTop, maxScrollTop);
-  }, [firstTimedTaskTopPx, hours.length, now, selectedDay, today]);
+    function applyScrollTop() {
+      if (!scrollEl) return;
+
+      if (scrollEl.clientHeight <= 0) {
+        window.requestAnimationFrame(applyScrollTop);
+        return;
+      }
+
+      const targetScrollTop = getCalendarTimedGridScrollTop({
+        scrollContainerHeightPx: scrollEl.clientHeight,
+        gridHeightPx,
+        firstTaskTopPx: viewingToday ? null : firstTimedTaskTopPx,
+        currentTimeTopPx: currentTimeTop,
+        preferCurrentTime: viewingToday,
+      });
+      const maxScrollTop = Math.max(
+        0,
+        scrollEl.scrollHeight - scrollEl.clientHeight,
+      );
+
+      scrollEl.scrollTop = Math.min(targetScrollTop, maxScrollTop);
+      if (viewingToday) {
+        lastScrollToNowDayKeyRef.current = selectedDayKey;
+      }
+    }
+
+    applyScrollTop();
+  }, [firstTimedTaskTopPx, hours.length, isTimedGridReady, selectedDay, today]);
 
   const dimNowLineOverTasks = useMemo(() => {
     if (currentTimeTop === null) return false;
@@ -968,6 +1003,7 @@ export function CalendarDayView({
                       onSetTaskDueDate={onSetTaskDueDate}
                       onSetTaskDueTime={onSetTaskDueTime}
                       onSetTaskDueDateAndTime={onSetTaskDueDateAndTime}
+                      onRecurringScheduleChange={onRecurringScheduleChange}
                       dragStateRef={dragStateRef}
                       suppressTaskClickRef={suppressTaskClickRef}
                       setDropTargetSlot={handleSetDropTargetSlot}

@@ -67,7 +67,7 @@ export function ConfirmModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
-        className={`w-full max-w-sm bg-white p-5 shadow-xl dark:bg-zinc-900 [&_button]:cursor-pointer ${panelClassName}`}
+        className={`w-full max-w-sm bg-white px-5 pt-4.5 pb-3.5 shadow-xl dark:bg-zinc-900 [&_button]:cursor-pointer ${panelClassName}`}
       >
         <div className="flex items-center gap-2.5">
           <h2
