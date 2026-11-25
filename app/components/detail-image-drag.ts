@@ -1,9 +1,12 @@
 import {
   canMoveImageWrapperToLineSlot,
+  getEditorDraggableAttachmentWrappers,
   getLineElements,
   getLineImageWrappers,
   getLineIndex,
+  isDetailDraggableAttachmentWrapper,
   isDetailPdfPreviewImage,
+  isDetailPdfPreviewWrapper,
   moveImageWrapperIntoImageRow,
   moveImageWrapperToLineSlot,
   placeCaretBelowWrapper,
@@ -39,9 +42,7 @@ type ImageSnapshot = { element: HTMLElement; rect: DOMRect };
 type ImageRowTarget = { line: HTMLElement; beforeWrapper: HTMLElement | null };
 
 function getImageWrappers(editor: HTMLElement) {
-  return Array.from(
-    editor.querySelectorAll(".detail-image-wrapper"),
-  ).filter((element): element is HTMLElement => element instanceof HTMLElement);
+  return getEditorDraggableAttachmentWrappers(editor);
 }
 
 function horizontalOverlap(a: Box, b: Box) {
@@ -101,11 +102,16 @@ function getImageRowTarget(
   wrapper: HTMLElement,
   dropRect: Box,
 ): ImageRowTarget | null {
+  if (!wrapper.classList.contains("detail-image-wrapper")) {
+    return null;
+  }
+
   const lines = getLineElements(editor);
   let anchor: { element: HTMLElement; overlap: number } | null = null;
 
   for (const element of getImageWrappers(editor)) {
     if (element === wrapper) continue;
+    if (!element.classList.contains("detail-image-wrapper")) continue;
     const rect = element.getBoundingClientRect();
     const overlap = verticalOverlap(rect, dropRect);
     if (overlap <= 0) continue;
@@ -307,12 +313,22 @@ export function startImagePointerInteraction(
 
 export function getImageDragTarget(element: EventTarget | null) {
   if (!(element instanceof HTMLElement)) return null;
-  if (element.closest(".detail-image-delete")) return null;
-  if (element.closest(".detail-image-crop")) return null;
-  if (element.closest(".detail-image-annotate")) return null;
-  if (element.closest("[data-resize]")) return null;
-  if (element.closest(".detail-file-attachment-wrapper")) return null;
-  if (element.closest(".detail-file-attachment-preview")) return null;
+  if (
+    element.closest(
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-pdf-open-tab, [data-resize]",
+    )
+  ) {
+    return null;
+  }
+
+  const fileWrapper = element.closest(".detail-file-attachment-wrapper");
+  if (fileWrapper instanceof HTMLElement && isDetailPdfPreviewWrapper(fileWrapper)) {
+    const line = fileWrapper.closest(".detail-line");
+    if (line instanceof HTMLElement) {
+      return { wrapper: fileWrapper, line };
+    }
+    return null;
+  }
 
   const wrapper = element.closest(".detail-image-wrapper");
   if (!(wrapper instanceof HTMLElement)) return null;
@@ -321,6 +337,8 @@ export function getImageDragTarget(element: EventTarget | null) {
   if (image instanceof HTMLImageElement && isDetailPdfPreviewImage(image)) {
     return null;
   }
+
+  if (!isDetailDraggableAttachmentWrapper(wrapper)) return null;
 
   const line = wrapper.closest(".detail-line");
   if (!(line instanceof HTMLElement)) return null;

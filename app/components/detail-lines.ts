@@ -2946,6 +2946,51 @@ export function getDetailImageWrapperAtClientPoint(
   return null;
 }
 
+export function getDetailDraggableWrapperAtClientPoint(
+  editor: HTMLElement,
+  clientX: number,
+  clientY: number,
+): HTMLElement | null {
+  const imageWrapper = getDetailImageWrapperAtClientPoint(
+    editor,
+    clientX,
+    clientY,
+  );
+  if (imageWrapper) return imageWrapper;
+
+  const element = document.elementFromPoint(clientX, clientY);
+  if (element instanceof HTMLElement) {
+    const pdfWrapper = element.closest(
+      `.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`,
+    );
+    if (
+      pdfWrapper instanceof HTMLElement &&
+      editor.contains(pdfWrapper) &&
+      isDetailPdfPreviewWrapper(pdfWrapper)
+    ) {
+      return pdfWrapper;
+    }
+  }
+
+  for (const node of editor.querySelectorAll(
+    `.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`,
+  )) {
+    if (!(node instanceof HTMLElement)) continue;
+    if (!isDetailPdfPreviewWrapper(node)) continue;
+    const rect = node.getBoundingClientRect();
+    if (
+      clientX >= rect.left &&
+      clientX <= rect.right &&
+      clientY >= rect.top &&
+      clientY <= rect.bottom
+    ) {
+      return node;
+    }
+  }
+
+  return null;
+}
+
 export function getDetailImageWrappersInRange(
   editor: HTMLElement,
   range: Range,
@@ -3033,6 +3078,39 @@ export function getDetailImageDragAnchorFromPointer(
 const DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS = "detail-file-attachment-wrapper";
 const DETAIL_DELETABLE_ATTACHMENT_SELECTOR =
   ".detail-image-wrapper, .detail-file-attachment-wrapper";
+
+export function isDetailPdfPreviewWrapper(wrapper: HTMLElement): boolean {
+  return (
+    wrapper.classList.contains(DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS) &&
+    wrapper.querySelector(".detail-file-attachment-preview") !== null
+  );
+}
+
+/** Images and in-editor PDF preview cards (not link-only PDF chips). */
+export function isDetailDraggableAttachmentWrapper(wrapper: HTMLElement): boolean {
+  if (wrapper.classList.contains("detail-image-wrapper")) {
+    const image = wrapper.querySelector("img.detail-image");
+    if (image instanceof HTMLImageElement) {
+      return !isDetailPdfPreviewImage(image);
+    }
+    return true;
+  }
+  return isDetailPdfPreviewWrapper(wrapper);
+}
+
+export function getLineDraggableAttachmentWrappers(line: HTMLElement) {
+  return getLineDeletableAttachmentWrappers(line).filter(
+    isDetailDraggableAttachmentWrapper,
+  );
+}
+
+export function getEditorDraggableAttachmentWrappers(editor: HTMLElement) {
+  return Array.from(
+    editor.querySelectorAll(DETAIL_DELETABLE_ATTACHMENT_SELECTOR),
+  )
+    .filter((element): element is HTMLElement => element instanceof HTMLElement)
+    .filter(isDetailDraggableAttachmentWrapper);
+}
 
 function isDetailImageWrapper(node: Node | null): node is HTMLElement {
   return (
@@ -3505,7 +3583,7 @@ export function moveImageWrapperToLineSlot(
   wrapper.remove();
 
   const sourceIsRemovable =
-    !sourceLine.querySelector(".detail-image-wrapper") &&
+    getLineDraggableAttachmentWrappers(sourceLine).length === 0 &&
     isLineEmpty(sourceLine) &&
     !sourceLine.dataset.lineType;
 
@@ -3551,7 +3629,8 @@ function hasTextContentAfterWrapper(wrapper: HTMLElement) {
     } else if (
       node instanceof HTMLElement &&
       node.tagName !== "BR" &&
-      !node.classList.contains("detail-image-wrapper")
+      !node.classList.contains("detail-image-wrapper") &&
+      !node.classList.contains(DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS)
     ) {
       return true;
     }
@@ -3675,7 +3754,7 @@ export function moveImageWrapperIntoImageRow(
 
   if (sourceLine !== line) {
     const sourceIsRemovable =
-      !sourceLine.querySelector(".detail-image-wrapper") &&
+      getLineDraggableAttachmentWrappers(sourceLine).length === 0 &&
       isLineEmpty(sourceLine) &&
       !sourceLine.dataset.lineType;
 

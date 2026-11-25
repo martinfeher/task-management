@@ -1268,7 +1268,7 @@ export function SearchModal({
   function getMatchScopeTabClassName(isActive: boolean) {
     return `inline-flex items-center gap-1.5 rounded-full px-[13px] py-[5px] text-xs font-medium transition-colors cursor-pointer outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0 ${
       isActive
-        ? "bg-[#545467] text-white hover:bg-[#545467] hover:text-white"
+        ? "bg-[#4B4B5A] text-white hover:bg-[#4F4F5E] hover:text-white"
         : "bg-zinc-100 text-zinc-600 hover:bg-slate-900 hover:text-white dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-white"
     }`;
   }
@@ -1561,7 +1561,7 @@ export function SearchModal({
         <div className="search-modal-body min-h-0 flex-1">
           <div className="search-modal-body-inner flex min-h-0 flex-col">
             <div
-              className={`min-h-0 flex-1 transition-opacity ${
+              className={`min-h-0 flex justify-center items-center transition-opacity ${
                 isFiltering ? "opacity-70" : "opacity-100"
               } ${showSplitLayout || showResultsSkeleton ? "flex" : "overflow-y-auto"}`}
             >

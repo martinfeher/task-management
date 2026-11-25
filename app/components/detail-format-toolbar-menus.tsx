@@ -364,8 +364,8 @@ function rgbToHex(r: number, g: number, b: number) {
 /** Mix each channel toward white for a brighter ring around text-color swatches. */
 const TEXT_COLOR_SWATCH_BORDER_BRIGHTEN = 0.7;
 const TEXT_COLOR_SWATCH_LETTER_SIZE_CLASS = "text-[15px]";
-/** Swatch “A” icons: 30% heavier than `font-medium` (500 → 650). */
-const TEXT_COLOR_SWATCH_LETTER_WEIGHT_CLASS = "font-[650]";
+/** Swatch “A” icons in the text color submenu (8% lighter than 650 → 598). */
+const TEXT_COLOR_SWATCH_LETTER_WEIGHT_CLASS = "font-[598]";
 const TEXT_COLOR_PREVIEW_FRAME_COLOR = "#B2D7eE";
 // const TEXT_COLOR_PREVIEW_FRAME_COLOR = "#ced0df";
 // const TEXT_COLOR_PREVIEW_FRAME_COLOR = "#c3c5d3";

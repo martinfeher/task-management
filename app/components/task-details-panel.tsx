@@ -151,6 +151,8 @@ import {
   toggleChecklistLine,
   insertPdfAttachmentsIntoEditor,
   getDetailImageWrapperAtClientPoint,
+  getDetailDraggableWrapperAtClientPoint,
+  isDetailPdfPreviewWrapper,
   getDetailImageWrappersInRange,
   rangeIntersectsDetailImageContent,
   rangeIsAttachmentOnlySelection,
@@ -9648,53 +9650,6 @@ export function TaskDetailsPanel({
       return;
     }
 
-    const pdfWrapper = getPdfAttachmentWrapperFromTarget(target);
-    if (pdfWrapper && editorElement?.contains(pdfWrapper)) {
-      const activePdfWrapper = pdfWrapper;
-      if (event.shiftKey) return;
-
-      if (event.metaKey || event.ctrlKey) {
-        const fileLink = activePdfWrapper.querySelector("a.detail-file-attachment");
-        if (fileLink instanceof HTMLAnchorElement && fileLink.href) {
-          event.preventDefault();
-          window.open(fileLink.href, "_blank", "noopener,noreferrer");
-        }
-        return;
-      }
-
-      event.preventDefault();
-
-      const nativeEvent = event.nativeEvent;
-      const startX = nativeEvent.clientX;
-      const startY = nativeEvent.clientY;
-      const pointerId = nativeEvent.pointerId;
-
-      function cleanupPdfPreviewPointerListeners() {
-        document.removeEventListener("pointerup", handlePdfPreviewPointerUp);
-        document.removeEventListener("pointercancel", handlePdfPreviewPointerUp);
-      }
-
-      function handlePdfPreviewPointerUp(upEvent: PointerEvent) {
-        if (upEvent.pointerId !== pointerId) return;
-
-        cleanupPdfPreviewPointerListeners();
-
-        const distance = Math.hypot(
-          upEvent.clientX - startX,
-          upEvent.clientY - startY,
-        );
-        if (distance >= DETAIL_IMAGE_DRAG_THRESHOLD_PX) return;
-
-        if (openDetailPdfPreviewFromWrapper(activePdfWrapper)) {
-          suppressPdfPreviewClickRef.current = true;
-        }
-      }
-
-      document.addEventListener("pointerup", handlePdfPreviewPointerUp);
-      document.addEventListener("pointercancel", handlePdfPreviewPointerUp);
-      return;
-    }
-
     const dragTarget = getImageDragTarget(target);
     if (!dragTarget) return;
 
@@ -9705,10 +9660,23 @@ export function TaskDetailsPanel({
     if (!editorElement) return;
     const editorForImagePointer: HTMLElement = editorElement;
 
+    const { wrapper, line } = dragTarget;
+    const isPdfPreviewWrapper = isDetailPdfPreviewWrapper(wrapper);
+
+    if (event.metaKey || event.ctrlKey) {
+      if (!isPdfPreviewWrapper) return;
+
+      const fileLink = wrapper.querySelector("a.detail-file-attachment");
+      if (fileLink instanceof HTMLAnchorElement && fileLink.href) {
+        event.preventDefault();
+        window.open(fileLink.href, "_blank", "noopener,noreferrer");
+      }
+      return;
+    }
+
     event.preventDefault();
 
     const nativeEvent = event.nativeEvent;
-    const { wrapper, line } = dragTarget;
     const startX = nativeEvent.clientX;
     const startY = nativeEvent.clientY;
     const pointerId = nativeEvent.pointerId;
@@ -9730,7 +9698,7 @@ export function TaskDetailsPanel({
 
       cleanupDeferredImagePointerListeners();
 
-      const hit = getDetailImageWrapperAtClientPoint(
+      const hit = getDetailDraggableWrapperAtClientPoint(
         editorForImagePointer,
         moveEvent.clientX,
         moveEvent.clientY,
@@ -9742,13 +9710,27 @@ export function TaskDetailsPanel({
           line,
           editorForImagePointer,
           () => {
-            suppressImageLightboxClickRef.current = true;
+            if (isPdfPreviewWrapper) {
+              suppressPdfPreviewClickRef.current = true;
+            } else {
+              suppressImageLightboxClickRef.current = true;
+            }
             syncEditorContent();
-            recordHistorySnapshot("Move image");
+            recordHistorySnapshot(
+              isPdfPreviewWrapper ? "Move PDF preview" : "Move image",
+            );
             requestSave("flush");
             scheduleEditorHeightSync();
           },
-          () => openDetailImageLightboxFromWrapper(wrapper),
+          () => {
+            if (isPdfPreviewWrapper) {
+              if (openDetailPdfPreviewFromWrapper(wrapper)) {
+                suppressPdfPreviewClickRef.current = true;
+              }
+            } else {
+              openDetailImageLightboxFromWrapper(wrapper);
+            }
+          },
         );
         return;
       }
@@ -9774,7 +9756,13 @@ export function TaskDetailsPanel({
         upEvent.clientY - startY,
       );
       if (distance < DETAIL_IMAGE_DRAG_THRESHOLD_PX) {
-        openDetailImageLightboxFromWrapper(wrapper);
+        if (isPdfPreviewWrapper) {
+          if (openDetailPdfPreviewFromWrapper(wrapper)) {
+            suppressPdfPreviewClickRef.current = true;
+          }
+        } else {
+          openDetailImageLightboxFromWrapper(wrapper);
+        }
       }
     }
 
@@ -12046,7 +12034,7 @@ export function TaskDetailsPanel({
               onKeyUp={handleEditorKeyUp}
               onMouseMove={handleEditorWrapperMouseMove}
               onScroll={handleEditorScroll}
-              className={`task-details-editor relative w-full resize-none rounded-xl pt-[8px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[28px] [&_.detail-line:first-child[data-line-type=h1]]:font-bold [&_.detail-line[data-line-type=h1]]:leading-[38px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:font-semibold [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:font-semibold [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_strike]:line-through [&_u]:underline ${
+              className={`task-details-editor relative w-full resize-none rounded-xl pt-[7px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[28px] [&_.detail-line:first-child[data-line-type=h1]]:font-bold [&_.detail-line[data-line-type=h1]]:leading-[38px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:font-semibold [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:font-semibold [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_strike]:line-through [&_u]:underline ${
                 isModalLayout
                   ? isRecurringCalendarModal
                     ? "task-details-editor--recurring-modal z-[1] min-h-0 flex-1 border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! overflow-x-hidden overflow-y-auto"

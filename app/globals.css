@@ -1055,10 +1055,32 @@ body {
   max-width: 100%;
   min-width: 0;
   margin: 0.12rem 0 0.4rem;
+  touch-action: none;
 }
 
 .detail-file-attachment-wrapper:hover {
   z-index: 5;
+}
+
+.detail-file-attachment-wrapper--has-preview,
+.detail-file-attachment-wrapper:has(.detail-file-attachment-preview) {
+  cursor: grab;
+}
+
+.detail-file-attachment-wrapper[data-dragging="true"] {
+  cursor: grabbing;
+}
+
+.detail-file-attachment-wrapper[data-drag-axis="free"] {
+  position: relative;
+  z-index: 40;
+  opacity: 0.88;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  transition: none;
+}
+
+.detail-file-attachment-wrapper[data-dragging="true"] .detail-file-attachment-preview {
+  cursor: grabbing;
 }
 
 .detail-file-attachment-preview {
