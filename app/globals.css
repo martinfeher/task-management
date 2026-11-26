@@ -883,7 +883,7 @@ body {
   )::before {
   content: "press / to access commands, start writing";
   position: absolute;
-  left: 1px;
+  left: 2px;
   /* Center on the line box so it lines up with the "+" line control. */
   top: 50%;
   transform: translateY(-50%);
@@ -1697,6 +1697,10 @@ body {
 
 .add-task-form-reset {
   animation: add-task-form-reset 180ms ease-out forwards;
+}
+
+.add-task-form .add-task-input {
+  caret-color: #b3b3c0;
 }
 
 .add-task-form .add-task-input::placeholder {
@@ -3048,17 +3052,17 @@ body {
   overflow: hidden;
 }
 
-.calendar-task-modal--recurring-popup [data-task-details-panel] {
+.calendar-task-modal [data-task-details-panel] {
   height: 100%;
   min-height: 0;
 }
 
-.calendar-task-modal--recurring-popup [data-task-details-content] {
+.calendar-task-modal [data-task-details-content] {
   flex: 1 1 0;
   min-height: 0;
 }
 
-.calendar-task-modal--recurring-popup .task-details-editor--recurring-modal {
+.calendar-task-modal .task-details-editor--calendar-modal {
   flex: 1 1 0;
   min-height: 0;
   height: auto !important;

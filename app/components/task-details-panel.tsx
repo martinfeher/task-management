@@ -309,10 +309,10 @@ import {
 } from "./task-modal-footer";
 import {
   CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX,
-  CALENDAR_TASK_MODAL_EDITOR_MIN_HEIGHT_EXTRA_PX,
   CALENDAR_RECURRING_TASK_MODAL_FOOTER_MIN_HEIGHT_PX,
   CALENDAR_TASK_MODAL_FOOTER_MIN_HEIGHT_PX,
   CALENDAR_TASK_MODAL_MIN_HEIGHT_PX,
+  getCalendarTaskModalHeightPx,
 } from "@/lib/calendar-task-modal-position";
 import {
   TaskDetailsSubtasksSection,
@@ -3057,14 +3057,18 @@ function getEditorMaxHeightPx(
     dialog?.classList.contains("calendar-task-modal--recurring-popup") ||
     dialog?.classList.contains("calendar-task-modal--recurring");
 
-  if (isRecurringPopup && dialog) {
+  if (dialog) {
     const modalHeight = dialog.getBoundingClientRect().height;
     if (modalHeight > 0) {
       const chromeHeight = getModalEditorChromeHeightPx(editor, panel);
-      return Math.max(
-        TASK_DETAILS_EDITOR_MODAL_MIN_HEIGHT_PX,
-        modalHeight - chromeHeight,
-      );
+      const fillHeight = modalHeight - chromeHeight;
+      const fillsModalBody =
+        isRecurringPopup ||
+        modalHeight >= CALENDAR_TASK_MODAL_MIN_HEIGHT_PX - 2;
+
+      if (fillsModalBody) {
+        return Math.max(TASK_DETAILS_EDITOR_MODAL_MIN_HEIGHT_PX, fillHeight);
+      }
     }
   }
 
@@ -3555,6 +3559,7 @@ export function TaskDetailsPanel({
   const dateMenuHoverDismissedRef = useRef(false);
   const isRecurrenceMenuOpenRef = useRef(false);
   const isReminderMenuOpenRef = useRef(false);
+  const isTimeMenuOpenRef = useRef(false);
   const isDatePickerDateInputFocusedRef = useRef(false);
   const dateButtonRef = useRef<HTMLButtonElement>(null);
   const isDateMenuOpenRef = useRef(isDateMenuOpen);
@@ -4826,9 +4831,7 @@ export function TaskDetailsPanel({
 
         if (wrapperHeight > 0) {
           nextHeight = Math.min(
-            isRecurringPopupLayout
-              ? wrapperHeight
-              : Math.max(wrapperHeight, TASK_DETAILS_EDITOR_MODAL_MIN_HEIGHT_PX),
+            Math.max(wrapperHeight, TASK_DETAILS_EDITOR_MODAL_MIN_HEIGHT_PX),
             maxHeight,
           );
         } else {
@@ -4837,34 +4840,60 @@ export function TaskDetailsPanel({
             dialog?.getBoundingClientRect().height ??
             (isRecurringPopup
               ? CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX
-              : CALENDAR_TASK_MODAL_MIN_HEIGHT_PX);
+              : getCalendarTaskModalHeightPx(
+                  typeof window !== "undefined" ? window.innerHeight : 900,
+                ));
           const modalChromeHeight = getModalEditorChromeHeightPx(editor, panel);
           const modalFillEditorHeight = Math.max(
             TASK_DETAILS_EDITOR_MODAL_MIN_HEIGHT_PX,
-            modalHeight -
-              modalChromeHeight +
-              CALENDAR_TASK_MODAL_EDITOR_MIN_HEIGHT_EXTRA_PX,
+            modalHeight - modalChromeHeight,
           );
           nextHeight = Math.min(modalFillEditorHeight, maxHeight);
         }
       }
 
-      editor.style.height = `${nextHeight}px`;
-      const isScrollable = contentHeight > nextHeight + 1;
-      editor.style.overflowY = isScrollable ? "auto" : "hidden";
+      const usesCalendarModalEditorFill =
+        isModalLayout &&
+        editor.classList.contains("task-details-editor--calendar-modal");
 
-      if (isScrollable) {
-        const maxScrollTop = Math.max(0, contentHeight - nextHeight);
-        editor.scrollTop = Math.min(scrollTopBefore, maxScrollTop);
+      if (usesCalendarModalEditorFill) {
+        editor.style.height = "";
+        editor.style.minHeight = "0";
+        const visibleHeight = editor.clientHeight || nextHeight;
+        const isScrollable = contentHeight > visibleHeight + 1;
+        editor.style.overflowY = "auto";
 
-        if (
-          options?.scrollActiveLineIntoView &&
-          document.activeElement === editor
-        ) {
-          scrollActiveLineIntoEditorView(editor);
+        if (isScrollable) {
+          const maxScrollTop = Math.max(0, contentHeight - visibleHeight);
+          editor.scrollTop = Math.min(scrollTopBefore, maxScrollTop);
+
+          if (
+            options?.scrollActiveLineIntoView &&
+            document.activeElement === editor
+          ) {
+            scrollActiveLineIntoEditorView(editor);
+          }
+        } else {
+          editor.scrollTop = 0;
         }
       } else {
-        editor.scrollTop = 0;
+        editor.style.height = `${nextHeight}px`;
+        const isScrollable = contentHeight > nextHeight + 1;
+        editor.style.overflowY = isScrollable ? "auto" : "hidden";
+
+        if (isScrollable) {
+          const maxScrollTop = Math.max(0, contentHeight - nextHeight);
+          editor.scrollTop = Math.min(scrollTopBefore, maxScrollTop);
+
+          if (
+            options?.scrollActiveLineIntoView &&
+            document.activeElement === editor
+          ) {
+            scrollActiveLineIntoEditorView(editor);
+          }
+        } else {
+          editor.scrollTop = 0;
+        }
       }
 
       const enterAnchor = enterScrollAnchorRef.current;
@@ -7661,7 +7690,7 @@ export function TaskDetailsPanel({
 
       if (
         targetElement?.closest(
-          "[data-task-date-picker-root], [data-task-date-picker-menu]",
+          "[data-task-date-picker-root], [data-task-date-picker-menu], [data-task-time-menu]",
         )
       ) {
         return;
@@ -8061,7 +8090,7 @@ export function TaskDetailsPanel({
         target instanceof Element &&
         Boolean(
           target.closest(
-            "[data-task-date-picker-menu], [data-task-date-picker-root]",
+            "[data-task-date-picker-menu], [data-task-date-picker-root], [data-task-time-menu]",
           ),
         );
       if (
@@ -10613,7 +10642,11 @@ export function TaskDetailsPanel({
     initialClientX?: number,
     initialClientY?: number,
   ) {
-    if (isRecurrenceMenuOpenRef.current || isReminderMenuOpenRef.current) {
+    if (
+      isRecurrenceMenuOpenRef.current ||
+      isReminderMenuOpenRef.current ||
+      isTimeMenuOpenRef.current
+    ) {
       return;
     }
 
@@ -10629,7 +10662,8 @@ export function TaskDetailsPanel({
         extraElements: () => [dateButtonRef.current],
         shouldDismiss: () =>
           !isRecurrenceMenuOpenRef.current &&
-          !isReminderMenuOpenRef.current,
+          !isReminderMenuOpenRef.current &&
+          !isTimeMenuOpenRef.current,
         initialClientX,
         initialClientY,
       },
@@ -10641,7 +10675,9 @@ export function TaskDetailsPanel({
 
     return (
       dateMenuRef.current?.contains(relatedTarget) === true ||
-      dateButtonRef.current?.contains(relatedTarget) === true
+      dateButtonRef.current?.contains(relatedTarget) === true ||
+      (relatedTarget instanceof Element &&
+        relatedTarget.closest("[data-task-time-menu]") !== null)
     );
   }
 
@@ -11558,6 +11594,12 @@ export function TaskDetailsPanel({
               clearDateMenuCloseTimer();
             }
           }}
+          onTimeMenuOpenChange={(open) => {
+            isTimeMenuOpenRef.current = open;
+            if (open) {
+              clearDateMenuCloseTimer();
+            }
+          }}
         />
       </div>
     );
@@ -12215,9 +12257,7 @@ export function TaskDetailsPanel({
               onScroll={handleEditorScroll}
               className={`task-details-editor relative w-full resize-none rounded-xl pt-[7px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[28px] [&_.detail-line:first-child[data-line-type=h1]]:font-bold [&_.detail-line[data-line-type=h1]]:leading-[38px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:font-semibold [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:font-semibold [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_strike]:line-through [&_u]:underline ${
                 isModalLayout
-                  ? isRecurringCalendarModal
-                    ? "task-details-editor--recurring-modal z-[1] min-h-0 flex-1 border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! overflow-x-hidden overflow-y-auto"
-                    : "z-[1] border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! h-[496px]! min-h-0 shrink-0 overflow-x-hidden overflow-y-auto"
+                  ? "task-details-editor--calendar-modal z-[1] min-h-0 flex-1 border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! overflow-x-hidden overflow-y-auto"
                   : "task-details-editor--selection-layer z-[1] border-0! bg-transparent! shadow-none! min-h-[85vh] min-h-0 overflow-auto"
               }`}
             />

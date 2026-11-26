@@ -194,14 +194,24 @@ export function getLabelDotColor(label: LabelLike) {
   return getLabelColor(label).dot;
 }
 
-function getContrastTextColor(hex: string) {
+function getRelativeLuminanceFromRgb(rgb: [number, number, number]) {
+  const [red, green, blue] = rgb.map((channel) => {
+    const srgb = channel / 255;
+    return srgb <= 0.03928
+      ? srgb / 12.92
+      : ((srgb + 0.055) / 1.055) ** 2.4;
+  });
+
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+/** Dark label swatches → white text; light swatches → #343445. */
+export function getLabelContrastTextColor(hex: string) {
   const rgb = hexToRgb(hex);
-  if (!rgb) return "#ffffff";
+  if (!rgb) return "#343445";
 
-  const [red, green, blue] = rgb.map((channel) => channel / 255);
-  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-
-  return luminance > 0.62 ? "#444444" : "#ffffff";
+  const luminance = getRelativeLuminanceFromRgb(rgb);
+  return luminance < 0.55 ? "#ffffff" : "#343445";
 }
 
 export function getLabelPillClassName(_palette: LabelColor) {
@@ -212,7 +222,21 @@ export function getLabelPillClassName(_palette: LabelColor) {
 export function getLabelPillStyle(palette: LabelColor): CSSProperties {
   return {
     backgroundColor: palette.dot,
-    color: getContrastTextColor(palette.dot),
+    color: getLabelContrastTextColor(palette.dot),
+  };
+}
+
+export function getLabelSidebarTitleStyle(
+  label: LabelLike,
+): CSSProperties | undefined {
+  if (!label.color) {
+    return undefined;
+  }
+
+  const dot = getLabelDotColor(label);
+  return {
+    backgroundColor: dot,
+    color: getLabelContrastTextColor(dot),
   };
 }
 

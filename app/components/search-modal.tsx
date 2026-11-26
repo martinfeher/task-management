@@ -300,6 +300,21 @@ function taskMatchesEntityType(
   return true;
 }
 
+function taskHasLabelNameMatch(task: IndexedSearchTask, query: string) {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return false;
+
+  return task.labels.some((item) => item.label.toLowerCase().includes(trimmed));
+}
+
+function getLabelNameMatchRelevance(task: IndexedSearchTask, query: string) {
+  let best = 0;
+  for (const item of task.labels) {
+    best = Math.max(best, getNameMatchRelevance(item.label.toLowerCase(), query));
+  }
+  return best;
+}
+
 function taskMatchesMatchScope(
   task: IndexedSearchTask,
   query: string,
@@ -308,10 +323,11 @@ function taskMatchesMatchScope(
   const trimmed = query.trim().toLowerCase();
   const nameMatch = task.normalizedName.includes(trimmed);
   const contentMatch = task.normalizedDetails.includes(trimmed);
+  const labelMatch = taskHasLabelNameMatch(task, query);
 
   if (matchScope === "names") return nameMatch;
   if (matchScope === "content") return contentMatch;
-  return nameMatch || contentMatch;
+  return nameMatch || contentMatch || labelMatch;
 }
 
 function taskMatchesScope(
@@ -366,11 +382,13 @@ function getSearchRelevanceScore(
 
   const nameScore = getNameMatchRelevance(task.normalizedName, trimmed);
   const contentScore = getContentMatchRelevance(task.normalizedDetails, trimmed);
+  const labelScore = getLabelNameMatchRelevance(task, trimmed);
 
   if (matchScope === "names") return nameScore;
   if (matchScope === "content") return contentScore;
 
   if (nameScore > 0) return nameScore;
+  if (labelScore > 0) return labelScore;
   return contentScore;
 }
 
@@ -422,17 +440,25 @@ function filterTasks(
 }
 
 function SearchModalEscapeCloseButton({ onClose }: { onClose: () => void }) {
+  const closeButtonTransition =
+    "duration-400 ease-[cubic-bezier(0,0,0.2,1)]";
+
   return (
     <button
       type="button"
       aria-label="Close search"
       onClick={onClose}
-      className={`group inline-flex size-[29px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] border border-[#d8d8df] bg-white text-[10px] leading-none tracking-normal text-[#6b6b75] shadow-[0_1px_0_#e8e8ed] transition-[border-radius,background-color,border-color,box-shadow,color] hover:rounded-full hover:border-transparent hover:bg-zinc-200/30 hover:text-zinc-600 hover:shadow-none dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-[0_1px_0_#3f3f46] dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+      className={`group relative inline-flex size-[30px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] border border-[#d8d8df] bg-white text-[10px] leading-none tracking-normal text-[#6b6b75] shadow-[0_1px_0_#e8e8ed] transition-[border-radius,background-color,border-color,box-shadow,color] ${closeButtonTransition} hover:rounded-full hover:border-transparent hover:bg-zinc-200/30 hover:text-zinc-600 hover:shadow-none dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-[0_1px_0_#3f3f46] dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
     >
-      <span className="group-hover:hidden">esc</span>
-      <LuX
-        className="hidden size-[15px] group-hover:block"
+      <span
         aria-hidden="true"
+        className={`absolute inset-0 flex items-center justify-center opacity-100 transition-opacity ${closeButtonTransition} group-hover:opacity-0`}
+      >
+        esc
+      </span>
+      <LuX
+        aria-hidden="true"
+        className={`absolute size-[15px] opacity-0 transition-opacity ${closeButtonTransition} group-hover:opacity-100`}
       />
     </button>
   );
@@ -467,7 +493,7 @@ function SearchModalFooterAction({
 
 function SearchModalFooter({ resultCount }: { resultCount: number }) {
   return (
-    <div className="flex h-10 shrink-0 items-center gap-[18px] rounded-b-[28px] border-t border-[rgba(20,20,20,0.08)] bg-[#f5f7fa] px-4 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400">
+    <div className="flex h-10 shrink-0 items-center gap-[18px] rounded-b-[28px] border-t z-[10000]! border-[rgba(20,20,20,0.08)] bg-[#f5f7fa] px-4 text-xs text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900/60 dark:text-zinc-400">
       <SearchModalFooterAction label="Navigate">
         <SearchModalShortcutKey>
           <LuArrowUp className="size-3" aria-hidden="true" />
@@ -775,7 +801,7 @@ function SearchTaskPreviewPanel({
         className="border-b border-zinc-100 bg-[#fcfcfe] px-3 py-2.5 text-left transition-colors hover:bg-zinc-100/80 dark:border-zinc-800 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/50 cursor-pointer"
       >
         <h3
-          className={`text-lg font-medium leading-snug ${
+          className={`text-[19.5px] font-medium leading-snug ${
             task.completed
               ? "text-zinc-400 dark:text-zinc-500"
               : "text-zinc-900 dark:text-zinc-50"
@@ -788,7 +814,14 @@ function SearchTaskPreviewPanel({
           )}
         </h3>
         <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
-          {task.isNote ? `Note in ${task.listName}` : task.listName}
+          {task.isNote ? (
+            <>
+              <span className="text-zinc-300">Note in </span>
+              {task.listName}
+            </>
+          ) : (
+            task.listName
+          )}
         </p>
       </button>
       <button

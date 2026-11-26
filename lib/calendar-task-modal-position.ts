@@ -4,6 +4,46 @@ export const CALENDAR_TASK_MODAL_GAP_PX = 8;
 export const CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX = 24;
 export const CALENDAR_TASK_MODAL_WIDTH_PX = 750;
 export const CALENDAR_TASK_MODAL_MIN_HEIGHT_PX = 590;
+/** Preferred modal height as a fraction of viewport height (non-recurring tasks). */
+export const CALENDAR_TASK_MODAL_HEIGHT_VH = 65;
+export const CALENDAR_TASK_MODAL_MAX_VIEWPORT_OFFSET_PX = 48;
+
+export function getCalendarTaskModalHeightPx(
+  viewportHeight: number,
+): number {
+  const maxAllowed = Math.max(
+    0,
+    viewportHeight - CALENDAR_TASK_MODAL_MAX_VIEWPORT_OFFSET_PX,
+  );
+  const preferred = Math.max(
+    CALENDAR_TASK_MODAL_MIN_HEIGHT_PX,
+    viewportHeight * (CALENDAR_TASK_MODAL_HEIGHT_VH / 100),
+  );
+  return Math.min(preferred, maxAllowed);
+}
+
+/** Scale width with height so the 750×590 base aspect ratio is preserved above 590px. */
+export function getCalendarTaskModalWidthPx(
+  viewportHeight: number,
+  viewportWidth = typeof window !== "undefined" ? window.innerWidth : 1200,
+): number {
+  const height = getCalendarTaskModalHeightPx(viewportHeight);
+  const maxWidth = Math.max(
+    CALENDAR_TASK_MODAL_WIDTH_PX,
+    viewportWidth - CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX * 2,
+  );
+
+  if (height <= CALENDAR_TASK_MODAL_MIN_HEIGHT_PX) {
+    return Math.min(CALENDAR_TASK_MODAL_WIDTH_PX, maxWidth);
+  }
+
+  const scaledWidth = Math.round(
+    CALENDAR_TASK_MODAL_WIDTH_PX *
+      (height / CALENDAR_TASK_MODAL_MIN_HEIGHT_PX),
+  );
+
+  return Math.min(scaledWidth, maxWidth);
+}
 /** Recurring task modal: 40% narrower than the standard calendar task modal. */
 export const CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX = Math.round(
   CALENDAR_TASK_MODAL_WIDTH_PX * 0.6,
@@ -181,8 +221,11 @@ export function getCalendarTaskClickAnchorRect(
   };
 }
 
-export function getCalendarTaskModalWidth(_viewportWidth = window.innerWidth) {
-  return CALENDAR_TASK_MODAL_WIDTH_PX;
+export function getCalendarTaskModalWidth(
+  viewportWidth = window.innerWidth,
+  viewportHeight = window.innerHeight,
+) {
+  return getCalendarTaskModalWidthPx(viewportHeight, viewportWidth);
 }
 
 export function computeCalendarRecurringTaskPopupStyle(

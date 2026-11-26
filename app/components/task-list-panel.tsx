@@ -936,6 +936,8 @@ export function TaskListPanel({
   const listRef = useRef<HTMLUListElement>(null);
   const pinnedListRef = useRef<HTMLUListElement>(null);
   const taskListScrollRef = useRef<HTMLDivElement>(null);
+  const [hasTaskListVerticalScrollbar, setHasTaskListVerticalScrollbar] =
+    useState(false);
   const [embeddedAutoWidth, setEmbeddedAutoWidth] = useState(
     TASK_LIST_PANEL_DEFAULT_WIDTH,
   );
@@ -1240,6 +1242,40 @@ export function TaskListPanel({
     [autoExpandMaxWidth, defaultPanelWidth, onAutoExpandWidth, panelWidth],
   );
 
+  const syncTaskListVerticalScrollbar = useCallback(() => {
+    const root = taskListScrollRef.current;
+    setHasTaskListVerticalScrollbar(
+      Boolean(root && root.scrollHeight > root.clientHeight + 1),
+    );
+  }, []);
+
+  useLayoutEffect(() => {
+    syncTaskListVerticalScrollbar();
+
+    const root = taskListScrollRef.current;
+    if (!root) return;
+
+    const observer = new ResizeObserver(() => {
+      syncTaskListVerticalScrollbar();
+    });
+    observer.observe(root);
+    for (const child of root.children) {
+      if (child instanceof Element) {
+        observer.observe(child);
+      }
+    }
+
+    return () => observer.disconnect();
+  }, [
+    syncTaskListVerticalScrollbar,
+    orderedTasks,
+    completedTasks,
+    isCompletedOpen,
+    showAddTask,
+    panelWidth,
+    title,
+  ]);
+
   useLayoutEffect(() => {
     const root = taskListScrollRef.current;
     if (!root || !title) return;
@@ -1299,7 +1335,7 @@ export function TaskListPanel({
       if (taskDateMenuRef.current?.contains(target)) return;
       if (
         targetElement?.closest(
-          "[data-task-date-picker-menu], [data-task-date-picker-root]",
+          "[data-task-date-picker-menu], [data-task-date-picker-root], [data-task-time-menu]",
         )
       ) {
         return;
@@ -1481,6 +1517,12 @@ export function TaskListPanel({
       const target = event.target as Node;
       if (addTaskDateMenuRef.current?.contains(target)) return;
       if (addTaskDatePickerRef.current?.contains(target)) return;
+      if (
+        target instanceof Element &&
+        target.closest("[data-task-time-menu]")
+      ) {
+        return;
+      }
       setIsAddTaskDatePickerOpen(false);
     }
 
@@ -3911,7 +3953,9 @@ export function TaskListPanel({
                     if (event.animationName !== "add-task-form-reset") return;
                     setIsAddTaskFormResetting(false);
                   }}
-                  className={`add-task-form add-task-form-enter flex min-w-0 w-full items-center rounded-[9px] border border-[#dfe3ea] bg-[#f8f9fb] py-[3px] pl-3 pr-1.5 dark:border-zinc-600 dark:bg-zinc-900 ${
+                  className={`add-task-form add-task-form-enter flex min-w-0 w-full items-center rounded-[9px] border border-[#dfe3ea] bg-[#f8f9fb] py-[3px] pl-3 dark:border-zinc-600 dark:bg-zinc-900 ${
+                    hasTaskListVerticalScrollbar ? "pr-3" : "pr-1.5"
+                  } ${
                     isAddTaskFormResetting ? "add-task-form-reset" : ""
                   }`}
                 >

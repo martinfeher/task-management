@@ -12,7 +12,10 @@ import { IoIosSearch } from "react-icons/io";
 import { LABEL_PRESET_COLORS } from "@/lib/label-colors";
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
 import { getInboxListId } from "@/lib/inbox-list";
-import { getLabelDotColor } from "@/lib/label-colors";
+import {
+  getLabelDotColor,
+  getLabelSidebarTitleStyle,
+} from "@/lib/label-colors";
 import { IoMdPricetag } from "react-icons/io";
 
 import { AiFillTag } from "react-icons/ai";
@@ -2334,9 +2337,7 @@ export function Sidebar({
                               aria-hidden="true"
                             />
                           </div>
-                          <span className="min-w-0 flex-1 truncate pr-14 text-[14px] leading-none ptxt-label-items">
-                            {item.label}
-                          </span>
+                          <span className="min-w-0 flex-1 truncate pr-14 text-[14px] leading-none ptxt-label-items">  {item.label}</span> 
                         </div>
                         <div className="absolute right-[var(--sidebar-row-trailing-inset)] top-1/2 flex -translate-y-1/2 items-center gap-2">
                           <span

@@ -71,6 +71,7 @@ type TaskDatePickerProps = {
   ) => void | Promise<void>;
   onRecurrenceMenuOpenChange?: (open: boolean) => void;
   onReminderMenuOpenChange?: (open: boolean) => void;
+  onTimeMenuOpenChange?: (open: boolean) => void;
   reminderOptionId?: TaskReminderOptionId | null;
   onSaveReminder?: (optionId: TaskReminderOptionId | null) => void;
   /** Clears date, time, and related schedule fields (preferred over separate callbacks). */
@@ -103,6 +104,9 @@ const TASK_PICKER_FOOTER_SUBMENU_SCALE = 1.15;
 /** Reminder flyout is 12px wider than its trigger (layout px; picker uses zoom). */
 const TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX = 12;
 const TASK_PICKER_REMINDER_MENU_FONT_SIZE_PX = 14.5;
+const TASK_PICKER_FOOTER_SUBMENU_VIEWPORT_PADDING_PX = 12;
+const TASK_PICKER_RECURRENCE_MENU_ESTIMATED_HEIGHT_PX = 320;
+const TASK_PICKER_FOOTER_HOVER_CLOSE_DELAY_MS = 120;
 /** Today / Tomorrow / Weekend / Next week row — Lucide icons (16px + 6px). */
 const TASK_PICKER_QUICK_OPTION_ICON_SIZE_PX = 22;
 const TASK_PICKER_QUICK_OPTION_ICON_COLOR = "#9090a9";
@@ -130,9 +134,9 @@ const TASK_DATE_PICKER_LIST_PANEL_HEIGHT = Math.round(
   TASK_DATE_PICKER_DESIGN_HEIGHT * TASK_DATE_PICKER_LIST_PANEL_SCALE,
 );
 const TASK_TIME_MENU_OFFSET = 6;
-const TASK_TIME_MENU_RIGHT_SHIFT_PX = 160;
+const TASK_TIME_MENU_RIGHT_SHIFT_PX = 172;
 const TASK_TIME_MENU_TOP_SHIFT_PX = 25;
-const TASK_TIME_MENU_BORDER_RADIUS_PX = 15;
+const TASK_TIME_MENU_BORDER_RADIUS_PX = 26;
 const TASK_TIME_MENU_DESIGN_HEIGHT = 420;
 const TASK_TIME_MENU_HEIGHT = Math.round(
   TASK_TIME_MENU_DESIGN_HEIGHT * TASK_DATE_PICKER_SCALE,
@@ -805,7 +809,7 @@ function TaskReminderMenu({
     closeTimerRef.current = window.setTimeout(() => {
       closeTimerRef.current = null;
       closeMenu();
-    }, 120);
+    }, TASK_PICKER_FOOTER_HOVER_CLOSE_DELAY_MS);
   }
 
   function cancelScheduledClose() {
@@ -880,8 +884,8 @@ function TaskReminderMenu({
             : { backgroundColor: PICKER_FOOTER_BUTTON_EMPTY_BG }),
         }}
       >
-        <AlarmClock className="size-4 shrink-0" aria-hidden="true" />
-        <span className="flex-1 truncate text-left font-medium">
+        <AlarmClock className="size-[17px] shrink-0 text-zinc-600" aria-hidden="true" />
+        <span className="flex-1 truncate text-left font-medium text-zinc-700">
           {triggerLabel}
         </span>
         <BiChevronDown
@@ -962,7 +966,10 @@ function TaskRecurrenceMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const submenuRef = useRef<HTMLDivElement>(null);
+  const closeTimerRef = useRef<number | null>(null);
   const suppressHoverOpenUntilLeaveRef = useRef(false);
+  const [openBelow, setOpenBelow] = useState(false);
   const menuSelectionId = getRecurrenceMenuSelectionId(activeRecurrence);
   const activeOptionId = menuSelectionId ?? "none";
   const triggerLabel =
@@ -970,6 +977,14 @@ function TaskRecurrenceMenu({
       ? (RECURRENCE_MENU_OPTIONS.find((option) => option.id === menuSelectionId)
           ?.label ?? formatRecurrenceLabel(activeRecurrence))
       : formatRecurrenceLabel(activeRecurrence);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -985,6 +1000,23 @@ function TaskRecurrenceMenu({
     };
   }, [isOpen, onOpenChange]);
 
+  useLayoutEffect(() => {
+    if (!isOpen || !menuRef.current) {
+      setOpenBelow(false);
+      return;
+    }
+
+    const triggerRect = menuRef.current.getBoundingClientRect();
+    const menuHeight =
+      submenuRef.current?.offsetHeight ??
+      TASK_PICKER_RECURRENCE_MENU_ESTIMATED_HEIGHT_PX;
+    const padding = TASK_PICKER_FOOTER_SUBMENU_VIEWPORT_PADDING_PX;
+    const spaceBelow = window.innerHeight - triggerRect.bottom - padding;
+    const spaceAbove = triggerRect.top - padding;
+
+    setOpenBelow(spaceBelow >= menuHeight);
+  }, [isOpen, menuSelectionId, activeRecurrence]);
+
   function openMenu() {
     if (disabled || isOpen || suppressHoverOpenUntilLeaveRef.current) return;
     onOpenChange(true);
@@ -993,6 +1025,24 @@ function TaskRecurrenceMenu({
   function closeMenu() {
     if (!isOpen) return;
     onOpenChange(false);
+  }
+
+  function scheduleCloseMenu() {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+    }
+
+    closeTimerRef.current = window.setTimeout(() => {
+      closeTimerRef.current = null;
+      closeMenu();
+    }, TASK_PICKER_FOOTER_HOVER_CLOSE_DELAY_MS);
+  }
+
+  function cancelScheduledClose() {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
   }
 
   function finishSelection() {
@@ -1028,10 +1078,13 @@ function TaskRecurrenceMenu({
     <div
       ref={menuRef}
       className="relative"
-      onMouseEnter={() => openMenu()}
+      onMouseEnter={() => {
+        cancelScheduledClose();
+        openMenu();
+      }}
       onMouseLeave={() => {
         suppressHoverOpenUntilLeaveRef.current = false;
-        closeMenu();
+        scheduleCloseMenu();
       }}
     >
       <button
@@ -1065,8 +1118,8 @@ function TaskRecurrenceMenu({
             : { backgroundColor: PICKER_FOOTER_BUTTON_EMPTY_BG }),
         }}
       >
-        <Repeat className="size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-        <span className="flex-1 truncate text-left">{triggerLabel}</span>
+        <Repeat className="size-[15px] shrink-0 text-zinc-700" strokeWidth={1.5} aria-hidden="true" />
+        <span className="flex-1 truncate text-left text-zinc-700">{triggerLabel}</span>
         <BiChevronDown
           className={`size-3.5 shrink-0 opacity-60 transition-transform ${
             isOpen ? "rotate-180" : ""
@@ -1077,10 +1130,13 @@ function TaskRecurrenceMenu({
 
       {isOpen ? (
         <div
-          className="absolute bottom-full right-0 z-40 w-full pb-1"
+          ref={submenuRef}
+          className={`absolute right-0 z-40 w-full ${
+            openBelow ? "top-full pt-1" : "bottom-full pb-1"
+          }`}
           style={{
             transform: `scale(${TASK_PICKER_FOOTER_SUBMENU_SCALE})`,
-            transformOrigin: "bottom right",
+            transformOrigin: openBelow ? "top right" : "bottom right",
           }}
           onPointerDown={(event) => {
             event.stopPropagation();
@@ -1351,7 +1407,7 @@ function TaskTimeMenu({
   return (
     <div
       data-task-time-menu
-      className="space-y-3 border bg-white px-3 pt-3 pb-2"
+      className="space-y-3 border bg-white px-3 pt-3 pb-2 mt-[60px]"
       style={{
         borderColor: PICKER_BORDER,
         borderRadius: TASK_TIME_MENU_BORDER_RADIUS_PX,
@@ -1469,7 +1525,7 @@ function TaskTimeMenu({
         })}
       </div>
 
-      <div>
+      <div className="mt-1">
         <span
           className="text-[0.65rem] font-semibold uppercase tracking-[0.14em]"
           style={{ color: PICKER_MUTED_FG }}
@@ -1578,7 +1634,7 @@ function TaskTimeMenu({
         <button
           type="button"
           onClick={handleClearTime}
-          className="text-[12px] font-medium transition-colors hover:opacity-80 cursor-pointer ml-2"
+          className="text-[14px] font-medium transition-colors hover:opacity-80 cursor-pointer ml-2"
           style={{ color: PICKER_MUTED_FG }}
         >
           Clear time
@@ -1599,6 +1655,7 @@ export function TaskDatePicker({
   onSaveRecurrence,
   onRecurrenceMenuOpenChange,
   onReminderMenuOpenChange,
+  onTimeMenuOpenChange,
   reminderOptionId = null,
   onSaveReminder,
   onClearDateAndTime,
@@ -1653,11 +1710,20 @@ export function TaskDatePicker({
   const calendarScrollRef = useRef<HTMLDivElement>(null);
   const timeMenuAnchorRef = useRef<HTMLButtonElement>(null);
   const timeMenuPortalRef = useRef<HTMLDivElement>(null);
+  const timeMenuCloseTimerRef = useRef<number | null>(null);
   const [timeMenuPosition, setTimeMenuPosition] = useState<{
     top: number;
     left: number;
   } | null>(null);
   const hasAutoFocusedDateInputRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (timeMenuCloseTimerRef.current !== null) {
+        window.clearTimeout(timeMenuCloseTimerRef.current);
+      }
+    };
+  }, []);
 
   const updateTimeMenuPosition = useCallback(() => {
     const anchor = timeMenuAnchorRef.current;
@@ -1749,6 +1815,10 @@ export function TaskDatePicker({
     setDisplayReminder(reminderOptionId);
   }, [reminderOptionId]);
 
+  useEffect(() => {
+    onTimeMenuOpenChange?.(isTimeMenuOpen);
+  }, [isTimeMenuOpen, onTimeMenuOpenChange]);
+
   function handleReminderMenuOpenChange(open: boolean) {
     if (open) {
       setIsTimeMenuOpen(false);
@@ -1771,6 +1841,36 @@ export function TaskDatePicker({
       );
     }
     onRecurrenceMenuOpenChange?.(open);
+  }
+
+  function cancelTimeMenuCloseTimer() {
+    if (timeMenuCloseTimerRef.current !== null) {
+      window.clearTimeout(timeMenuCloseTimerRef.current);
+      timeMenuCloseTimerRef.current = null;
+    }
+  }
+
+  function openTimeMenuFromHover() {
+    if (!onSaveDueTime) return;
+    cancelTimeMenuCloseTimer();
+    setOpenFooterSubmenu(null);
+    if (!isTimeMenuOpen) {
+      setIsTimeMenuOpen(true);
+    }
+  }
+
+  function scheduleCloseTimeMenu() {
+    if (!isTimeMenuOpen) return;
+    cancelTimeMenuCloseTimer();
+    timeMenuCloseTimerRef.current = window.setTimeout(() => {
+      timeMenuCloseTimerRef.current = null;
+      setIsTimeMenuOpen(false);
+    }, TASK_PICKER_FOOTER_HOVER_CLOSE_DELAY_MS);
+  }
+
+  function closeTimeMenu() {
+    cancelTimeMenuCloseTimer();
+    setIsTimeMenuOpen(false);
   }
 
   function handleSaveDueTime(
@@ -1956,6 +2056,7 @@ export function TaskDatePicker({
       ? createPortal(
           <div
             ref={timeMenuPortalRef}
+            data-task-time-menu
             className="fixed z-[10080] overflow-hidden"
             style={{
               top: timeMenuPosition?.top ?? 0,
@@ -1966,6 +2067,8 @@ export function TaskDatePicker({
               borderRadius: TASK_TIME_MENU_BORDER_RADIUS_PX,
               boxShadow: PICKER_POPOVER_SHADOW,
             }}
+            onMouseEnter={cancelTimeMenuCloseTimer}
+            onMouseLeave={scheduleCloseTimeMenu}
             onPointerDown={(event) => event.stopPropagation()}
           >
             <TaskTimeMenu
@@ -2003,7 +2106,7 @@ export function TaskDatePicker({
           style={{ backgroundColor: PICKER_MUTED }}
         >
           <Sparkles
-            className="size-4 shrink-0 ml-4"
+            className="size-[17px] shrink-0 ml-4"
             strokeWidth={1.2}
             style={{ color: PICKER_ACCENT }}
           />
@@ -2042,7 +2145,7 @@ export function TaskDatePicker({
                 : "next monday or dd/mm/yyyy"
             }
             aria-invalid={dateInputError}
-            className={`min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-zinc-400 ${
+            className={`min-w-0 flex-1 ml-[2px] bg-transparent text-[16px] placeholder:text-[16px] outline-none placeholder:text-zinc-400 ${
               dateInputError
                 ? "text-red-600 placeholder:text-red-300"
                 : "text-zinc-900 dark:text-zinc-50"
@@ -2076,7 +2179,7 @@ export function TaskDatePicker({
       </div>
 
       <div
-        className="grid grid-cols-4 gap-1.5 border-y px-2 py-2"
+        className="grid grid-cols-4 gap-1.5 border-y px-2 py-1.5"
         style={{ borderColor: PICKER_BORDER }}
       >
         {quickOptions.map((option) => {
@@ -2176,13 +2279,25 @@ export function TaskDatePicker({
         className="space-y-2 border-t p-3"
         style={{ borderColor: PICKER_BORDER }}
       >
-        <div className="relative">
+        <div
+          className="relative"
+          onMouseEnter={openTimeMenuFromHover}
+          onMouseLeave={scheduleCloseTimeMenu}
+        >
           <button
             ref={timeMenuAnchorRef}
             type="button"
+            aria-expanded={isTimeMenuOpen}
+            aria-haspopup="dialog"
+            onPointerDown={(event) => {
+              event.stopPropagation();
+            }}
             onClick={() => {
-              setOpenFooterSubmenu(null);
-              setIsTimeMenuOpen((open) => !open);
+              if (isTimeMenuOpen) {
+                closeTimeMenu();
+                return;
+              }
+              openTimeMenuFromHover();
             }}
             className={`flex h-10 w-full items-center gap-2 cursor-pointer! rounded-full border px-3 text-sm transition-colors hover:bg-zinc-50 ${
               isTimeMenuOpen || hasActiveTime
@@ -2196,8 +2311,8 @@ export function TaskDatePicker({
                 : { backgroundColor: PICKER_FOOTER_BUTTON_EMPTY_BG }),
             }}
           >
-            <Clock className="size-4 shrink-0" aria-hidden="true" />
-            <span className="flex-1 truncate text-left font-medium">
+            <Clock className="size-[17px] shrink-0 text-zinc-600" aria-hidden="true" />
+            <span className="flex-1 truncate text-left font-medium text-zinc-700">
               {timeButtonLabel}
             </span>
             <BiChevronDown
@@ -2253,7 +2368,7 @@ export function TaskDatePicker({
           backgroundColor: PICKER_MUTED,
         }}
       >
-        <span className="truncate pl-1 text-sm font-medium text-slate-700">
+        <span className="truncate pl-1 text-sm mt-[2px] font-medium text-slate-650">
           {footerSummary}
         </span>
         <div className="flex shrink-0 gap-1.5">

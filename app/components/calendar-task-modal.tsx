@@ -35,10 +35,11 @@ import {
   CALENDAR_TASK_MODAL_IMAGE_PREVIEW_RESTORE_EASING,
   CALENDAR_TASK_MODAL_IMAGE_PREVIEW_RESTORE_MS,
   CALENDAR_TASK_MODAL_MIN_HEIGHT_PX,
+  getCalendarTaskModalHeightPx,
+  getCalendarTaskModalWidthPx,
   CALENDAR_TASK_MODAL_OPEN_TRANSITION_EASING,
   CALENDAR_TASK_MODAL_OPEN_TRANSITION_MS,
   CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX,
-  CALENDAR_TASK_MODAL_WIDTH_PX,
   CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX,
   CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX,
   computeCalendarRecurringTaskPopupStyle,
@@ -197,12 +198,31 @@ export function CalendarTaskModal({
       Boolean(hasRecurrenceRule && !isHoverPreview && !isNewTaskDraft),
     [hasRecurrenceRule, isHoverPreview, isNewTaskDraft],
   );
+  const [viewportSize, setViewportSize] = useState(() => ({
+    height:
+      typeof window !== "undefined" ? window.innerHeight : 900,
+    width: typeof window !== "undefined" ? window.innerWidth : 1200,
+  }));
+
+  useEffect(() => {
+    function syncViewportSize() {
+      setViewportSize({
+        height: window.innerHeight,
+        width: window.innerWidth,
+      });
+    }
+
+    syncViewportSize();
+    window.addEventListener("resize", syncViewportSize);
+    return () => window.removeEventListener("resize", syncViewportSize);
+  }, []);
+
   const calendarTaskModalWidthPx = isRecurringCalendarModal
     ? CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX
-    : CALENDAR_TASK_MODAL_WIDTH_PX;
+    : getCalendarTaskModalWidthPx(viewportSize.height, viewportSize.width);
   const calendarTaskModalHeightPx = isRecurringCalendarModal
     ? CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX
-    : CALENDAR_TASK_MODAL_MIN_HEIGHT_PX;
+    : getCalendarTaskModalHeightPx(viewportSize.height);
   const [recurringPopupStyle, setRecurringPopupStyle] =
     useState<CSSProperties | null>(null);
   const [recurrenceOccurrenceDateKey, setRecurrenceOccurrenceDateKey] = useState<
