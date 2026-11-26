@@ -13,6 +13,14 @@ import {
   placeCaretBelowWrapper,
   placeCaretInLine,
 } from "./detail-lines";
+import {
+  applyFreeImageViewportPosition,
+  canUseImageCanvasPlacement,
+  clampImageCanvasDragDelta,
+  findImageCanvasLineForDrop,
+  isImageCanvasLine,
+  reparentImageWrapperToCanvasLine,
+} from "./detail-image-canvas";
 import { clampDetailImageWrapperViewportTop } from "./detail-image-text-clearance";
 
 export const DETAIL_IMAGE_DRAG_THRESHOLD_PX = 5;
@@ -259,26 +267,41 @@ export function startImagePointerInteraction(
     const maxDeltaX = editorRect.right - startRect.right;
     const minDeltaY = editorRect.top - startRect.top;
 
-    lastDeltaX = Math.max(minDeltaX, Math.min(maxDeltaX, deltaX));
-    let nextDeltaY = canMoveBetweenLines ? Math.max(minDeltaY, deltaY) : 0;
-
-    if (
+    const useCanvasDrag =
       wrapper.classList.contains("detail-image-wrapper") &&
-      canMoveBetweenLines
-    ) {
-      const proposedTop = startRect.top + nextDeltaY;
-      const clampedTop = clampDetailImageWrapperViewportTop(
-        line,
-        wrapper,
-        proposedTop,
-        startRect.height,
-        startRect.width,
-        startBaseTop,
-      );
-      nextDeltaY = clampedTop - startRect.top;
-    }
+      isImageCanvasLine(line);
 
-    lastDeltaY = nextDeltaY;
+    if (useCanvasDrag) {
+      const clamped = clampImageCanvasDragDelta(
+        editor,
+        startRect,
+        deltaX,
+        deltaY,
+      );
+      lastDeltaX = clamped.deltaX;
+      lastDeltaY = clamped.deltaY;
+    } else {
+      lastDeltaX = Math.max(minDeltaX, Math.min(maxDeltaX, deltaX));
+      let nextDeltaY = canMoveBetweenLines ? Math.max(minDeltaY, deltaY) : 0;
+
+      if (
+        wrapper.classList.contains("detail-image-wrapper") &&
+        canMoveBetweenLines
+      ) {
+        const proposedTop = startRect.top + nextDeltaY;
+        const clampedTop = clampDetailImageWrapperViewportTop(
+          line,
+          wrapper,
+          proposedTop,
+          startRect.height,
+          startRect.width,
+          startBaseTop,
+        );
+        nextDeltaY = clampedTop - startRect.top;
+      }
+
+      lastDeltaY = nextDeltaY;
+    }
 
     wrapper.style.transform = `translate(${Math.round(lastDeltaX)}px, ${Math.round(lastDeltaY)}px)`;
   }
@@ -308,13 +331,33 @@ export function startImagePointerInteraction(
         right: dropLeft + startRect.width,
         bottom: dropTop + startRect.height,
       };
+
+      if (
+        wrapper.classList.contains("detail-image-wrapper") &&
+        canUseImageCanvasPlacement(editor, wrapper, dropRect)
+      ) {
+        const targetLine =
+          findImageCanvasLineForDrop(editor, dropTop, line) ?? line;
+        if (targetLine !== line) {
+          reparentImageWrapperToCanvasLine(editor, wrapper, targetLine);
+        }
+        applyFreeImageViewportPosition(
+          wrapper,
+          targetLine,
+          dropLeft,
+          dropTop,
+        );
+        onComplete();
+        return;
+      }
+
       const unaffectedImages = snapshotUnaffectedImages(
         editor,
         wrapper,
         dropRect,
       );
 
-      let movedPdfToLowerSlot = false;
+      let movedToLowerSlot = false;
 
       if (canMoveBetweenLines) {
         const rowTarget = getImageRowTarget(editor, wrapper, dropRect);
@@ -335,8 +378,7 @@ export function startImagePointerInteraction(
             sourceLine,
           );
           if (canMoveImageWrapperToLineSlot(editor, wrapper, slot)) {
-            movedPdfToLowerSlot =
-              isDetailPdfPreviewWrapper(wrapper) && slot > sourceIndex;
+            movedToLowerSlot = slot > sourceIndex;
             moveImageWrapperToLineSlot(editor, wrapper, slot);
           }
         }
@@ -353,7 +395,7 @@ export function startImagePointerInteraction(
           if (isDetailPdfPreviewWrapper(wrapper)) {
             // Prefer real empty lines above a PDF over margin-only offset so
             // the gap stays editable after drop.
-            if (!movedPdfToLowerSlot && lastDeltaY > 12) {
+            if (!movedToLowerSlot && lastDeltaY > 12) {
               const emptyAbove = ensureEmptyTextLineAboveAttachment(
                 editor,
                 wrapper,
@@ -363,6 +405,23 @@ export function startImagePointerInteraction(
               }
             }
             continue;
+          }
+
+          if (movedToLowerSlot) {
+            continue;
+          }
+
+          const verticalOffset = dropTop - startBaseTop;
+          if (verticalOffset > 12) {
+            const emptyAbove = ensureEmptyTextLineAboveAttachment(
+              editor,
+              wrapper,
+            );
+            if (emptyAbove) {
+              pinImageTo(wrapper, dropLeft, startBaseTop);
+              placeCaretInLine(emptyAbove);
+              continue;
+            }
           }
 
           pinImageTo(wrapper, dropLeft, dropTop);

@@ -51,8 +51,8 @@ const TASK_DETAIL_IMAGE_LIGHTBOX_Z_CLASS = "z-[10070]";
 /** Delay after the preview image loads before the top-right controls fade in. */
 const CONTROLS_REVEAL_DELAY_MS = 175;
 
-/** Min rendered height for the preview image. */
-const LIGHTBOX_IMAGE_MIN_HEIGHT_CLASS = "min-h-[350px]";
+/** Min preview frame height: at least 500px or 70vh, whichever is larger. */
+const LIGHTBOX_IMAGE_MIN_HEIGHT_CLASS = "min-h-[max(500px,70vh)]";
 
 /** Max preview height (92% of the viewport); the frame hugs the image so controls stay on it. */
 const LIGHTBOX_IMAGE_MAX_HEIGHT_CLASS = "max-h-[92vh]";

@@ -95,7 +95,7 @@ import {
   getLineIndex,
   placeCaretBelowWrapper,
   tryPlaceCaretBesideImageAtPoint,
-  tryPlaceCaretAbovePdfPreviewAtPoint,
+  tryPlaceCaretAboveAttachmentAtPoint,
   shouldAllowNativeTextSelectionBesideFloatedImage,
   getSelectedListBlockLines,
   getSelectedBlockLinesInRange,
@@ -8946,7 +8946,7 @@ export function TaskDetailsPanel({
     if (
       !event.shiftKey &&
       !isMultiClick &&
-      tryPlaceCaretAbovePdfPreviewAtPoint(editor, event.clientX, event.clientY)
+      tryPlaceCaretAboveAttachmentAtPoint(editor, event.clientX, event.clientY)
     ) {
       event.preventDefault();
       editor.focus();
@@ -11043,7 +11043,7 @@ export function TaskDetailsPanel({
     }
 
     return (
-      <div className="flex items-center gap-0.5">
+      <div className="flex items-center gap-0.5 mr-3">
         <div
           className="group/prev-task relative"
           onPointerEnter={(event) => {

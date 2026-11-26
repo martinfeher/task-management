@@ -260,6 +260,7 @@ type PendingDeleteUndo = {
   taskId: string;
   listId: string;
   taskName: string;
+  isNote?: boolean;
 };
 
 const UNDO_TASK_DISPLAY_NAME_MAX_LENGTH = 15;
@@ -267,6 +268,17 @@ const UNDO_TASK_DISPLAY_NAME_MAX_LENGTH = 15;
 function formatUndoTaskDisplayName(name: string) {
   const trimmed = name.trim();
   const display = trimmed || "Untitled task";
+  const capitalized =
+    display.charAt(0).toLocaleUpperCase() + display.slice(1);
+  if (capitalized.length <= UNDO_TASK_DISPLAY_NAME_MAX_LENGTH) {
+    return capitalized;
+  }
+  return `${capitalized.slice(0, UNDO_TASK_DISPLAY_NAME_MAX_LENGTH)}…`;
+}
+
+function formatUndoNoteDisplayName(name: string) {
+  const trimmed = name.trim();
+  const display = trimmed || "Untitled note";
   const capitalized =
     display.charAt(0).toLocaleUpperCase() + display.slice(1);
   if (capitalized.length <= UNDO_TASK_DISPLAY_NAME_MAX_LENGTH) {
@@ -4021,18 +4033,25 @@ export function TodoApp({
     options?: { scheduleUndo?: boolean },
   ) {
     let deleteUndoSnapshot: PendingDeleteUndo | null = null;
-    if (options?.scheduleUndo) {
-      for (const [listId, listTasks] of Object.entries(tasksByList)) {
-        const task = listTasks.find((item) => item.id === taskId);
-        if (task) {
-          deleteUndoSnapshot = {
-            taskId,
-            listId,
-            taskName: task.name,
-          };
-          break;
-        }
+    let shouldScheduleDeleteUndo = Boolean(options?.scheduleUndo);
+
+    for (const [listId, listTasks] of Object.entries(tasksByList)) {
+      const task = listTasks.find((item) => item.id === taskId);
+      if (!task) continue;
+
+      if (task.isNote) {
+        shouldScheduleDeleteUndo = true;
       }
+
+      if (shouldScheduleDeleteUndo) {
+        deleteUndoSnapshot = {
+          taskId,
+          listId,
+          taskName: task.name,
+          isNote: task.isNote,
+        };
+      }
+      break;
     }
 
     const removedIds = new Set<string>([taskId]);
@@ -4076,11 +4095,7 @@ export function TodoApp({
       setSelectedTaskId(null);
     }
 
-    if (
-      options?.scheduleUndo &&
-      deleteUndoSnapshot &&
-      archivedItems.length > 0
-    ) {
+    if (shouldScheduleDeleteUndo && deleteUndoSnapshot && archivedItems.length > 0) {
       scheduleDeleteUndo(deleteUndoSnapshot);
     }
   }
@@ -5708,12 +5723,16 @@ export function TodoApp({
         visible={pendingDeleteUndo !== null}
         message={
           pendingDeleteUndo
-            ? `Deleted: ${pendingDeleteUndo.taskName.trim() || "Untitled task"}`
+            ? pendingDeleteUndo.isNote
+              ? `Deleted: ${formatUndoNoteDisplayName(pendingDeleteUndo.taskName)}`
+              : `Deleted: ${pendingDeleteUndo.taskName.trim() || "Untitled task"}`
             : "Task deleted"
         }
         ariaLabel={
           pendingDeleteUndo
-            ? `Undo deleting ${pendingDeleteUndo.taskName.trim() || "Untitled task"}`
+            ? pendingDeleteUndo.isNote
+              ? `Undo deleting ${pendingDeleteUndo.taskName.trim() || "Untitled note"}`
+              : `Undo deleting ${pendingDeleteUndo.taskName.trim() || "Untitled task"}`
             : undefined
         }
         onUndo={() => void handleUndoDelete()}

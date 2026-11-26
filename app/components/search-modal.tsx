@@ -637,7 +637,7 @@ function SearchModalResultRow({
 }
 
 type SearchTaskPreviewPanelProps = {
-  task: SearchTask | null;
+  task: IndexedSearchTask | null;
   highlightQuery: string;
   handoffRef?: RefObject<HTMLDivElement | null>;
   onOpenTask?: (task: SearchTask) => void;
@@ -654,6 +654,9 @@ function SearchTaskPreviewPanel({
   const taskId = task?.id ?? null;
   const details = task?.details ?? "";
   const hasDetails = task?.hasDetails ?? false;
+  const indexedPlainDetails = task?.plainDetails?.trim() ?? "";
+  const shouldLoadDetails =
+    hasDetails || Boolean(indexedPlainDetails);
 
   const hasLoadedDetails = taskDetailsHasContent(details);
   const [fetchedDetails, setFetchedDetails] = useState<string | null>(() => {
@@ -682,7 +685,7 @@ function SearchTaskPreviewPanel({
       return;
     }
 
-    if (!hasDetails) {
+    if (!shouldLoadDetails) {
       setFetchedDetails("");
       setIsLoading(false);
       return;
@@ -714,7 +717,7 @@ function SearchTaskPreviewPanel({
     return () => {
       cancelled = true;
     };
-  }, [taskId, details, hasDetails, hasLoadedDetails]);
+  }, [taskId, details, hasLoadedDetails, shouldLoadDetails]);
 
   if (!task) {
     return (
@@ -727,20 +730,19 @@ function SearchTaskPreviewPanel({
   const previewDetails = hasLoadedDetails
     ? details
     : (fetchedDetails ?? detailsCache.get(task.id) ?? "");
-  const hasContent = taskDetailsHasContent(previewDetails);
   const previewHighlightQuery = highlightQuery.trim();
-  const previewPlainText = hasContent
+  const previewPlainText = taskDetailsHasContent(previewDetails)
     ? taskDetailsToPlainText(previewDetails)
-    : "";
+    : indexedPlainDetails;
+  const hasContent = Boolean(previewPlainText.trim());
   const previewTextLines = previewPlainText
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
   const previewHasImages = detailsHtmlHasImages(previewDetails);
   const usePlainTextContentPreview =
-    Boolean(previewHighlightQuery) &&
     previewTextLines.length > 0 &&
-    !previewHasImages;
+    (!previewHasImages || !taskDetailsHasContent(previewDetails));
 
   function handleOpenTask(event?: React.MouseEvent) {
     if (!task) return;
@@ -795,7 +797,7 @@ function SearchTaskPreviewPanel({
         onClick={(event) => handleOpenTask(event)}
         className="min-h-0 flex-1 overflow-y-auto bg-[#fafafc] px-3.5 py-1.5 text-left transition-colors hover:bg-zinc-100/60 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/30 cursor-pointer"
       >
-        {isLoading ? (
+        {isLoading && !hasContent ? (
           <SearchModalPreviewContentSkeleton />
         ) : (
           <div
@@ -1570,9 +1572,13 @@ export function SearchModal({
         <div className="search-modal-body min-h-0 flex-1">
           <div className="search-modal-body-inner flex min-h-0 flex-col">
             <div
-              className={`min-h-0 flex justify-center items-center transition-opacity ${
+              className={`min-h-0 w-full transition-opacity ${
                 isFiltering ? "opacity-70" : "opacity-100"
-              } ${showSplitLayout || showResultsSkeleton ? "flex" : "overflow-y-auto"}`}
+              } ${
+                showSplitLayout || showResultsSkeleton
+                  ? "flex min-h-0 flex-1 flex-col overflow-hidden"
+                  : "flex justify-center overflow-y-auto"
+              }`}
             >
           {showResultsSkeleton ? (
             <SearchModalResultsSkeleton
@@ -1588,7 +1594,7 @@ export function SearchModal({
             </p>
           ) : (
             <>
-              <div className="flex min-h-0 min-w-0 flex-1">
+              <div className="flex h-full min-h-0 min-w-0 flex-1">
                 <div className="search-modal-results-scroll scrollbar-thin flex min-h-0 w-[calc(42%-20px)] shrink-0 flex-col overflow-y-auto border-r border-zinc-200 dark:border-zinc-800">
                   <ul
                     role="listbox"
@@ -1608,7 +1614,7 @@ export function SearchModal({
                   )}
                 </div>
 
-                <div className="min-h-0 min-w-0 flex-1 bg-[#fefeff] dark:bg-zinc-950/40">
+                <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-[#fefeff] dark:bg-zinc-950/40">
                   <SearchTaskPreviewPanel
                     key={previewTask?.id ?? "search-preview-empty"}
                     task={previewTask}

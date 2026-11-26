@@ -2674,6 +2674,16 @@ function wrapImageWithControls(image: HTMLImageElement) {
 function prepareBlockImageWrapper(wrapper: HTMLElement) {
   wrapper.contentEditable = "false";
   wrapper.classList.add("detail-image-wrapper");
+  if (wrapper.dataset.freePosition === "true") {
+    wrapper.style.float = "none";
+    wrapper.style.position = "absolute";
+    wrapper.style.removeProperty("display");
+    wrapper.style.removeProperty("clear");
+    wrapper.style.removeProperty("vertical-align");
+    wrapper.style.removeProperty("margin-right");
+    wrapper.style.marginBottom = "0";
+    return;
+  }
   const inRow = wrapper.dataset.imageRow === "true";
   if (inRow) {
     wrapper.style.removeProperty("float");
@@ -2885,11 +2895,20 @@ export function ensureEmptyTextLineAboveAttachment(
   return emptyLine;
 }
 
+function lineHasDraggableAttachmentBlock(line: HTMLElement): boolean {
+  const wrapper = line.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR);
+  return (
+    wrapper instanceof HTMLElement &&
+    isDetailDraggableAttachmentWrapper(wrapper)
+  );
+}
+
 /**
- * Click in the empty band above a PDF preview (or on an empty line left above
- * it after a downward drag) places the caret so the user can type there.
+ * Click in the empty band above a PDF preview or floated image (or on an empty
+ * line left above it after a downward drag) places the caret so the user can
+ * type there.
  */
-export function tryPlaceCaretAbovePdfPreviewAtPoint(
+export function tryPlaceCaretAboveAttachmentAtPoint(
   editor: HTMLElement,
   clientX: number,
   clientY: number,
@@ -2905,7 +2924,7 @@ export function tryPlaceCaretAbovePdfPreviewAtPoint(
     if (
       next instanceof HTMLElement &&
       next.classList.contains(DETAIL_LINE_CLASS) &&
-      next.querySelector(`.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`)
+      lineHasDraggableAttachmentBlock(next)
     ) {
       placeCaretInLine(lineAtPoint);
       return true;
@@ -2915,10 +2934,11 @@ export function tryPlaceCaretAbovePdfPreviewAtPoint(
   const line = lineAtPoint;
   if (!line || getLineIndex(editor, line) <= 0) return false;
 
-  const wrapper = line.querySelector(
-    `.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`,
-  );
-  if (!(wrapper instanceof HTMLElement) || !isDetailPdfPreviewWrapper(wrapper)) {
+  const wrapper = line.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR);
+  if (
+    !(wrapper instanceof HTMLElement) ||
+    !isDetailDraggableAttachmentWrapper(wrapper)
+  ) {
     return false;
   }
 
@@ -2944,6 +2964,9 @@ export function tryPlaceCaretAbovePdfPreviewAtPoint(
   placeCaretBeforeAttachmentWrapper(wrapper);
   return true;
 }
+
+/** @deprecated Use {@link tryPlaceCaretAboveAttachmentAtPoint}. */
+export const tryPlaceCaretAbovePdfPreviewAtPoint = tryPlaceCaretAboveAttachmentAtPoint;
 
 /** Places the caret immediately after the image so typed text wraps beside it (floated left). */
 export function placeCaretAfterImageWrapper(wrapper: HTMLElement) {
@@ -3742,8 +3765,7 @@ export function moveImageWrapperToLineSlot(
   const sourceIndex = lines.indexOf(sourceLine);
   const slot = Math.max(1, Math.min(lines.length, slotIndex));
   const anchorLine = slot >= lines.length ? null : lines[slot];
-  const movingPdfDown =
-    isDetailPdfPreviewWrapper(wrapper) && slot > sourceIndex;
+  const movingAttachmentDown = slot > sourceIndex;
 
   wrapper.remove();
 
@@ -3762,8 +3784,8 @@ export function moveImageWrapperToLineSlot(
     editor.appendChild(newLine);
   }
 
-  if (sourceIsRemovable && movingPdfDown) {
-    // Keep the vacated line so the user can type above the moved PDF.
+  if (sourceIsRemovable && movingAttachmentDown) {
+    // Keep the vacated line so the user can type above the moved attachment.
     if (!sourceLine.firstChild) {
       sourceLine.appendChild(document.createElement("br"));
     }
@@ -3778,7 +3800,7 @@ export function moveImageWrapperToLineSlot(
 
   syncImageRowLayout(newLine);
   syncLineEmptyState(editor);
-  if (movingPdfDown) {
+  if (movingAttachmentDown) {
     const emptyAbove = ensureEmptyTextLineAboveAttachment(editor, wrapper);
     if (emptyAbove) {
       placeCaretInLine(emptyAbove);

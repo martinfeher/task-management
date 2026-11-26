@@ -11,6 +11,7 @@ import {
 } from "react";
 import { BiChevronLeft, BiChevronRight } from "react-icons/bi";
 import { IoIosSearch } from "react-icons/io";
+import { LuX } from "react-icons/lu";
 import {
   MdKeyboardDoubleArrowLeft,
   MdKeyboardDoubleArrowRight,
@@ -333,7 +334,9 @@ function CalendarViewTabs({
   sidebarMinViewportWidth: number;
   onSidebarOpenChange: (open: boolean) => void;
 }) {
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const listCalendarOverlap = useListCalendarOverlapLayout();
+  const showSearchClear = searchQuery.trim().length > 0;
   const sidebarWidthClass = getCalendarSidebarWidthClass(
     listCalendarOverlap?.isOverlapLayout ?? false,
   );
@@ -500,6 +503,7 @@ function CalendarViewTabs({
               aria-hidden="true"
             />
             <input
+              ref={searchInputRef}
               type="search"
               value={searchQuery}
               onChange={(event) => onSearchQueryChange(event.target.value)}
@@ -507,6 +511,21 @@ function CalendarViewTabs({
               aria-label="Search calendar tasks"
               className="h-[32px] min-w-0 flex-1 appearance-none bg-transparent py-0 pl-2 text-[14.5px] leading-9 text-zinc-800 outline-none placeholder:text-zinc-400 dark:text-zinc-100 dark:placeholder:text-zinc-500 [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
             />
+            {showSearchClear ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => {
+                  onSearchQueryChange("");
+                  requestAnimationFrame(() => {
+                    searchInputRef.current?.focus();
+                  });
+                }}
+                className="-mr-0.5 flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-200/70 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
+              >
+                <LuX className="size-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
           </label>
         ) : null}
         <button

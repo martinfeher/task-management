@@ -1,7 +1,9 @@
+import { getLineElements, getLineIndex } from "./detail-lines";
+
 /** Minimum vertical space between floated detail images and adjacent text. */
 export const DETAIL_IMAGE_TEXT_CLEARANCE_PX = 14;
 
-function getNonemptyTextRectsFromNode(node: Node): DOMRect[] {
+export function getNonemptyTextRectsFromNode(node: Node): DOMRect[] {
   if (node.nodeType === Node.TEXT_NODE) {
     const text = (node.textContent ?? "").replace(/\u200B/g, "").trim();
     if (!text) return [];
@@ -95,6 +97,38 @@ export function getMaxAllowedWrapperTop(
   }
 
   return Math.max(lineRect.top, maxTop);
+}
+
+export function getEditorTextBlockRects(editor: HTMLElement) {
+  const rects: DOMRect[] = [];
+
+  for (const line of getLineElements(editor)) {
+    if (getLineIndex(editor, line) <= 0) continue;
+    if (line.querySelector(".detail-image-wrapper") && isLineTextEmpty(line)) {
+      continue;
+    }
+
+    for (const node of Array.from(line.childNodes)) {
+      if (
+        node instanceof HTMLElement &&
+        (node.classList.contains("detail-image-wrapper") ||
+          node.classList.contains("detail-file-attachment-wrapper"))
+      ) {
+        continue;
+      }
+      rects.push(...getNonemptyTextRectsFromNode(node));
+    }
+  }
+
+  return rects;
+}
+
+function isLineTextEmpty(line: HTMLElement) {
+  const clone = line.cloneNode(true) as HTMLElement;
+  clone
+    .querySelectorAll(".detail-image-wrapper, .detail-file-attachment-wrapper")
+    .forEach((node) => node.remove());
+  return !(clone.textContent ?? "").replace(/\u00a0|\u200B/g, " ").trim();
 }
 
 export function clampDetailImageWrapperViewportTop(

@@ -103,8 +103,8 @@ const TASK_PICKER_FOOTER_SUBMENU_SCALE = 1.15;
 /** Reminder flyout is 12px wider than its trigger (layout px; picker uses zoom). */
 const TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX = 12;
 const TASK_PICKER_REMINDER_MENU_FONT_SIZE_PX = 14.5;
-/** Today / Tomorrow / Weekend / Next week row — Lucide icons (was size-4 = 16px). */
-const TASK_PICKER_QUICK_OPTION_ICON_SIZE_PX = 19;
+/** Today / Tomorrow / Weekend / Next week row — Lucide icons (16px + 6px). */
+const TASK_PICKER_QUICK_OPTION_ICON_SIZE_PX = 22;
 const TASK_PICKER_QUICK_OPTION_ICON_COLOR = "#9090a9";
 const TASK_DATE_PICKER_DESIGN_WIDTH = 340;
 /** Conservative max height for flip/clamp before the menu is measured (pre-scale). */
