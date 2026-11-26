@@ -306,17 +306,17 @@ export function CalendarTaskHoverPreviewCard({ task }: { task: TaskListItem }) {
 
   return (
     <div
-      className={`flex flex-col gap-2.5 px-[15px] ${
-        hasDescription ? "py-[13px]" : "py-[10px]"
+      className={`flex flex-col gap-2.5  ${
+        hasDescription ? "py-[13px] px-[15px]" : "py-[10px] px-[12px]"
       }`}
     >
       <div className="flex flex-col gap-1">
         <div className="flex min-w-0 items-start gap-2">
-          <div className="flex min-w-0 flex-1 items-start gap-0.5">
+          <div className="flex min-w-0 flex-1 items-center gap-1">
             <p className={`${PREVIEW_TITLE_CLASS} min-w-0`}>{task.name}</p>
             {repeats ? (
               <BiRevision
-                className="mt-0.5 size-3 shrink-0 text-[#3C3C3E] opacity-70"
+                className="size-3 shrink-0 text-[#7777bb]"
                 aria-label="Repeats"
               />
             ) : null}

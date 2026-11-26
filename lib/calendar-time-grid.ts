@@ -119,7 +119,7 @@ export function shouldSuppressCalendarNewTaskHoverAtGridY(
 }
 
 export const CALENDAR_NEW_TASK_PREVIEW_CLASS =
-  `calendar-new-task-hover-preview pointer-events-none absolute z-10 flex items-center overflow-hidden rounded-[10px] border border-[#D9D9E3] bg-[#EBEEF1] px-1.5 text-left leading-none ${CALENDAR_TASK_TITLE_TEXT_CLASS} ${CALENDAR_TASK_FONT_CLASS}`;
+  `calendar-new-task-hover-preview pointer-events-none absolute z-10 flex items-center overflow-hidden rounded-[7px] border border-[#EAEAF2] bg-[#F3F3FD]/50 px-1.5 text-left leading-none ${CALENDAR_TASK_TITLE_TEXT_CLASS} ${CALENDAR_TASK_FONT_CLASS}`;
 
 export const CALENDAR_NEW_TASK_MARKER_LINE_CLASS = "relative h-px bg-[#aaaaaa]";
 

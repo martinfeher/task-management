@@ -2514,7 +2514,8 @@ body {
 }
 
 [data-calendar-grid-view="days"] {
-  --calendar-task-column-left-inset: 4px;
+  --calendar-task-column-left-inset: 3px;
+  --calendar-task-column-right-inset: calc(2% + 2px);
 }
 
 [data-calendar-grid-view="days"]

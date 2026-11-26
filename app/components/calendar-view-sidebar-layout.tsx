@@ -118,6 +118,9 @@ export function getInitialCalendarSidebarOpen(
 const CALENDAR_SIDEBAR_TASK_ROW_BUTTON_CLASS =
   "outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-0";
 
+const CALENDAR_SIDEBAR_TASK_TITLE_CLASS =
+  "block truncate group-hover:font-medium";
+
 export type CalendarSidebarSyncProps = {
   sidebarFocusDate?: Date;
   sidebarJumpRequestId?: number;
@@ -269,7 +272,7 @@ function CalendarSidebarDayTasks({
                             onHoverTaskStart?.(task.id, event.currentTarget)
                           }
                           onMouseLeave={() => onHoverTaskEnd?.()}
-                          className={`${CALENDAR_SIDEBAR_TASK_ROW_BUTTON_CLASS} flex w-full items-center gap-2 rounded-[18px] min-h-[40px] px-2.5 py-1 border border-[#f8f8fa] text-left transition-colors hover:bg-[#f4f4f8]! dark:hover:bg-zinc-900 cursor-pointer ${getCalendarSidebarTaskRowClassName(
+                          className={`${CALENDAR_SIDEBAR_TASK_ROW_BUTTON_CLASS} group flex w-full items-center gap-2 rounded-[18px] min-h-[40px] px-2.5 py-1 border border-[#f8f8fa] text-left transition-colors hover:bg-[#f4f4f8]! dark:hover:bg-zinc-900 cursor-pointer ${getCalendarSidebarTaskRowClassName(
                             {
                               isActiveInModal,
                               isSelected,
@@ -292,7 +295,9 @@ function CalendarSidebarDayTasks({
                             </div>
                           ) : null}
                           <span className="min-w-0 flex-1">
-                            <span className="block truncate text-[14px] leading-5 text-zinc-600 dark:text-zinc-100">
+                            <span
+                              className={`${CALENDAR_SIDEBAR_TASK_TITLE_CLASS} text-[14px] leading-5 text-zinc-600 dark:text-zinc-100`}
+                            >
                               {formatCalendarSidebarTaskTitle(task.name)}
                             </span>
                             {dueTimeLabel ? (
@@ -404,7 +409,7 @@ function CalendarSidebarSearchResults({
                       onHoverTaskStart?.(task.id, event.currentTarget)
                     }
                     onMouseLeave={() => onHoverTaskEnd?.()}
-                    className={`${CALENDAR_SIDEBAR_TASK_ROW_BUTTON_CLASS} flex w-full items-center gap-2 rounded-[15px] min-h-[39px] px-2.5 py-1 text-left transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-900 cursor-pointer ${getCalendarSidebarTaskRowClassName(
+                    className={`${CALENDAR_SIDEBAR_TASK_ROW_BUTTON_CLASS} group flex w-full items-center gap-2 rounded-[15px] min-h-[39px] px-2.5 py-1 text-left transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-900 cursor-pointer ${getCalendarSidebarTaskRowClassName(
                       {
                         isActiveInModal,
                         isSelected,
@@ -427,7 +432,9 @@ function CalendarSidebarSearchResults({
                       </div>
                     ) : null}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm leading-5 text-zinc-650 dark:text-zinc-100">
+                      <span
+                        className={`${CALENDAR_SIDEBAR_TASK_TITLE_CLASS} text-sm leading-5 text-zinc-650 dark:text-zinc-100`}
+                      >
                         {highlightSearchMatch(
                           formatCalendarSidebarTaskTitle(task.name),
                           trimmedQuery,

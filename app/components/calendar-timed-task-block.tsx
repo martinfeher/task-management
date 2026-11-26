@@ -129,13 +129,19 @@ export function getCalendarTaskContentLayout(availableHeight: number) {
 }
 
 /** Day view: reserve vertical space for details text inside the task block. */
-export function getCalendarDayViewTaskContentLayout(availableHeight: number) {
+export function getCalendarDayViewTaskContentLayout(
+  availableHeight: number,
+  thumbRowLineCost = 0,
+) {
   const base = getCalendarTaskContentLayout(availableHeight);
   const timeLines = base.showTime ? 1 : 0;
   const titleMaxLines = 1;
   const detailsMaxLines = Math.min(
     CALENDAR_DAY_VIEW_DETAILS_MAX_LINES,
-    Math.max(0, base.lineCapacity - titleMaxLines - timeLines),
+    Math.max(
+      0,
+      base.lineCapacity - titleMaxLines - timeLines - thumbRowLineCost,
+    ),
   );
 
   return {
@@ -143,6 +149,10 @@ export function getCalendarDayViewTaskContentLayout(availableHeight: number) {
     titleMaxLines,
     detailsMaxLines,
   };
+}
+
+export function getCalendarDayViewThumbRowLineCost(thumbReservedPx: number) {
+  return Math.ceil(thumbReservedPx / CALENDAR_TASK_TITLE_LINE_HEIGHT_PX);
 }
 
 export function isCalendarTimedTaskCompactSingleLine(
@@ -231,7 +241,7 @@ function CalendarTaskTimedTitleSection({
   showTimeBelow,
   priority = null,
   compactSingleLine = false,
-  detailsExcerpt = "",
+  detailsLines = [],
 }: {
   title: string;
   timeLabel: string;
@@ -240,12 +250,13 @@ function CalendarTaskTimedTitleSection({
   showTimeBelow: boolean;
   priority?: number | null;
   compactSingleLine?: boolean;
-  detailsExcerpt?: string;
+  detailsLines?: string[];
 }) {
   const rowRef = useRef<HTMLSpanElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
   const [showInlineTime, setShowInlineTime] = useState(false);
-  const pinTimeBelow = showTimeBelow || detailsExcerpt.length > 0;
+  const hasDetails = detailsLines.length > 0;
+  const pinTimeBelow = showTimeBelow || hasDetails;
   const canTryInlineTime =
     !compactSingleLine && !pinTimeBelow && timeLabel.length > 0;
 
@@ -323,11 +334,17 @@ function CalendarTaskTimedTitleSection({
       {pinTimeBelow && timeLabel.length > 0 ? (
         <span className={`mt-[3px] ml-[3px]! mt-[2px] truncate ${timeClassName}`}>{timeLabel}</span>
       ) : null}
-      {detailsExcerpt.length > 0 ? (
-        <p className="calendar-task-block-details mt-2 ml-2 min-h-0 line-clamp-2 shrink overflow-hidden text-[13px] leading-4 text-[#899EB9 121 131)]!">
-        {/* <p className="calendar-task-block-details mt-2 ml-2 min-h-0 line-clamp-2 shrink overflow-hidden text-[13px] leading-4 text-[#7A7F89 121 131)]!"> */}
-          {detailsExcerpt}
-        </p>
+      {detailsLines.length > 0 ? (
+        <div className="mt-1.5 ml-2 flex min-h-0 flex-col gap-0.5 overflow-hidden">
+          {detailsLines.map((line, index) => (
+            <p
+              key={`${index}-${line.slice(0, 24)}`}
+              className="calendar-task-block-details line-clamp-1 shrink overflow-hidden text-[13px] leading-4 text-[#899EB9 121 131)]!"
+            >
+              {line}
+            </p>
+          ))}
+        </div>
       ) : null}
     </div>
   );
@@ -581,13 +598,14 @@ export function CalendarTimedTaskContent({
   const thumbReservedPx = imageThumbLayout
     ? imageThumbLayout.thumbSizePx + CALENDAR_DAY_VIEW_THUMB_ROW_GAP_PX
     : 0;
-  const textLayoutHeight = Math.max(
-    0,
-    availableHeight - (showInlineDetailsPreview ? thumbReservedPx : 0),
-  );
+  const thumbRowLineCost =
+    showInlineDetailsPreview && imageThumbLayout
+      ? getCalendarDayViewThumbRowLineCost(thumbReservedPx)
+      : 0;
+  const textLayoutHeight = availableHeight;
   const defaultLayout = getCalendarTaskContentLayout(textLayoutHeight);
   const dayViewLayout = showInlineDetailsPreview
-    ? getCalendarDayViewTaskContentLayout(textLayoutHeight)
+    ? getCalendarDayViewTaskContentLayout(textLayoutHeight, thumbRowLineCost)
     : null;
   const showTime = dayViewLayout?.showTime ?? defaultLayout.showTime;
   const titleMaxLines =
@@ -600,14 +618,14 @@ export function CalendarTimedTaskContent({
     task,
     showInlineDetailsPreview && detailsMaxLines > 0,
   );
-  const descriptionExcerpt =
+  const descriptionLines =
     detailsMaxLines > 0 && taskDetailsHasContent(resolvedDetails)
       ? getTaskPreviewDescriptionLines(
           resolvedDetails,
           task.name,
-          CALENDAR_DAY_VIEW_DETAILS_MAX_LINES * 4,
-        ).join(" ")
-      : "";
+          detailsMaxLines,
+        )
+      : [];
   const titleMaxLinesAdjusted =
     imageThumbLayout && titleMaxLines > 1
       ? Math.max(1, titleMaxLines - 1)
@@ -616,20 +634,25 @@ export function CalendarTimedTaskContent({
     showTime &&
     (!showInlineDetailsPreview ||
       detailsMaxLines > 0 ||
-      descriptionExcerpt.length > 0);
+      descriptionLines.length > 0);
 
   return (
     <div
-      className={`flex min-h-0 w-full min-w-0 flex-1 flex-col gap-1 overflow-hidden ${
+      className={`relative flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden ${
         isSingleLineOnly ? "shrink-0" : ""
       }`}
     >
       <div
-        className={`flex min-h-0 w-full gap-1 ${
+        className={`flex min-h-0 w-full shrink-0 gap-1 ${
           isSingleLineOnly
-            ? "calendar-task-row--single-line shrink-0 items-center"
-            : "min-w-0 flex-1 items-start"
+            ? "calendar-task-row--single-line items-center"
+            : "min-w-0 items-start"
         }`}
+        style={
+          imageThumbLayout && showInlineDetailsPreview
+            ? { paddingBottom: thumbReservedPx }
+            : undefined
+        }
       >
         <CalendarTaskTimedTitleSection
           title={task.name}
@@ -639,8 +662,8 @@ export function CalendarTimedTaskContent({
           showTimeBelow={showTimeBelow}
           priority={task.priority}
           compactSingleLine={isSingleLineOnly}
-          detailsExcerpt={
-            showInlineDetailsPreview ? descriptionExcerpt : ""
+          detailsLines={
+            showInlineDetailsPreview ? descriptionLines : []
           }
         />
         <CalendarTaskCompletionCheckbox
@@ -660,7 +683,7 @@ export function CalendarTimedTaskContent({
           srcs={task.imageSrcs ?? []}
           thumbSizePx={imageThumbLayout.thumbSizePx}
           maxVisible={imageThumbLayout.maxVisible}
-          className="min-w-0"
+          className="absolute bottom-0 left-0 min-w-0"
         />
       ) : null}
     </div>
