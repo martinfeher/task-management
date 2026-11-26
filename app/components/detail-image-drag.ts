@@ -18,6 +18,7 @@ import {
   canUseImageCanvasPlacement,
   clampImageCanvasDragDelta,
   findImageCanvasLineForDrop,
+  isDetailCanvasAttachmentWrapper,
   isImageCanvasLine,
   reparentImageWrapperToCanvasLine,
 } from "./detail-image-canvas";
@@ -184,10 +185,7 @@ function pinImageTo(element: HTMLElement, left: number, top: number) {
   }
 
   let targetTop = top;
-  if (
-    line instanceof HTMLElement &&
-    element.classList.contains("detail-image-wrapper")
-  ) {
+  if (line instanceof HTMLElement && isDetailCanvasAttachmentWrapper(element)) {
     const baseTop = getWrapperBaseTop(element, rect.top);
     targetTop = clampDetailImageWrapperViewportTop(
       line,
@@ -268,8 +266,7 @@ export function startImagePointerInteraction(
     const minDeltaY = editorRect.top - startRect.top;
 
     const useCanvasDrag =
-      wrapper.classList.contains("detail-image-wrapper") &&
-      isImageCanvasLine(line);
+      isDetailCanvasAttachmentWrapper(wrapper) && isImageCanvasLine(line);
 
     if (useCanvasDrag) {
       const clamped = clampImageCanvasDragDelta(
@@ -284,10 +281,7 @@ export function startImagePointerInteraction(
       lastDeltaX = Math.max(minDeltaX, Math.min(maxDeltaX, deltaX));
       let nextDeltaY = canMoveBetweenLines ? Math.max(minDeltaY, deltaY) : 0;
 
-      if (
-        wrapper.classList.contains("detail-image-wrapper") &&
-        canMoveBetweenLines
-      ) {
+      if (isDetailCanvasAttachmentWrapper(wrapper) && canMoveBetweenLines) {
         const proposedTop = startRect.top + nextDeltaY;
         const clampedTop = clampDetailImageWrapperViewportTop(
           line,
@@ -333,7 +327,7 @@ export function startImagePointerInteraction(
       };
 
       if (
-        wrapper.classList.contains("detail-image-wrapper") &&
+        isDetailCanvasAttachmentWrapper(wrapper) &&
         canUseImageCanvasPlacement(editor, wrapper, dropRect)
       ) {
         const targetLine =
@@ -392,21 +386,6 @@ export function startImagePointerInteraction(
       );
       for (const element of getImageWrappers(editor)) {
         if (element === wrapper) {
-          if (isDetailPdfPreviewWrapper(wrapper)) {
-            // Prefer real empty lines above a PDF over margin-only offset so
-            // the gap stays editable after drop.
-            if (!movedToLowerSlot && lastDeltaY > 12) {
-              const emptyAbove = ensureEmptyTextLineAboveAttachment(
-                editor,
-                wrapper,
-              );
-              if (emptyAbove) {
-                placeCaretInLine(emptyAbove);
-              }
-            }
-            continue;
-          }
-
           if (movedToLowerSlot) {
             continue;
           }

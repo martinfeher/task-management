@@ -3821,6 +3821,23 @@ export function getLineImageWrappers(line: HTMLElement) {
   );
 }
 
+/** Free-positioned images and in-editor PDF preview cards on a line. */
+export function getLineCanvasWrappers(line: HTMLElement) {
+  const wrappers = getLineImageWrappers(line);
+  for (const element of line.querySelectorAll(
+    `.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`,
+  )) {
+    if (
+      element instanceof HTMLElement &&
+      isDetailPdfPreviewWrapper(element) &&
+      !wrappers.includes(element)
+    ) {
+      wrappers.push(element);
+    }
+  }
+  return wrappers;
+}
+
 function hasTextContentAfterWrapper(wrapper: HTMLElement) {
   let node = wrapper.nextSibling;
 
@@ -4079,6 +4096,22 @@ function appendPdfAttachmentPreview(
   wrapper.appendChild(previewHost);
   layoutPdfPreviewImage(previewHost, image);
   syncPdfAttachmentLinkVisibility(wrapper);
+}
+
+function prepareBlockPdfAttachmentWrapper(wrapper: HTMLElement) {
+  wrapper.contentEditable = "false";
+  if (wrapper.dataset.freePosition === "true") {
+    wrapper.style.float = "none";
+    wrapper.style.position = "absolute";
+    wrapper.style.removeProperty("display");
+    wrapper.style.margin = "0";
+    wrapper.style.marginBottom = "0";
+    return;
+  }
+  wrapper.style.removeProperty("position");
+  wrapper.style.removeProperty("left");
+  wrapper.style.removeProperty("top");
+  wrapper.style.removeProperty("float");
 }
 
 function syncPdfAttachmentLinkVisibility(wrapper: HTMLElement) {
@@ -4341,6 +4374,7 @@ function normalizePdfAttachmentPreviews(editor: HTMLElement) {
       stripNestedPdfPreviewChrome(normalizedPreviewHost);
       ensurePdfPreviewControls(wrapper);
       syncPdfAttachmentLinkVisibility(wrapper);
+      prepareBlockPdfAttachmentWrapper(wrapper);
     });
 }
 

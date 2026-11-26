@@ -1084,6 +1084,13 @@ body {
   transition: none;
 }
 
+.detail-file-attachment-wrapper[data-free-position="true"] {
+  float: none;
+  position: absolute;
+  z-index: 1;
+  margin: 0 !important;
+}
+
 .detail-file-attachment-wrapper[data-dragging="true"] .detail-file-attachment-preview {
   cursor: grabbing;
 }

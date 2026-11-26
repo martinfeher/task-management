@@ -2,10 +2,12 @@ import {
   getEditorTextBlockRects,
 } from "./detail-image-text-clearance";
 import {
+  getLineCanvasWrappers,
   getLineElements,
   getLineImageWrappers,
   getLineIndex,
   isDetailLineEmpty,
+  isDetailPdfPreviewWrapper,
   syncLineEmptyState,
 } from "./detail-lines";
 
@@ -40,11 +42,18 @@ function ensureContentBelowWrapper(wrapper: HTMLElement) {
   }
 }
 
-/** Line holds image(s) but no editable text (title excluded). */
+/** Line holds image(s) and/or PDF preview(s) but no editable text (title excluded). */
 export function isImageCanvasLine(line: HTMLElement) {
-  if (!line.querySelector(".detail-image-wrapper")) return false;
   if (line.dataset.lineType === "h1") return false;
-  return isDetailLineEmpty(line);
+  if (!isDetailLineEmpty(line)) return false;
+  return getLineCanvasWrappers(line).length > 0;
+}
+
+export function isDetailCanvasAttachmentWrapper(wrapper: HTMLElement) {
+  return (
+    wrapper.classList.contains("detail-image-wrapper") ||
+    isDetailPdfPreviewWrapper(wrapper)
+  );
 }
 
 export function canUseImageCanvasPlacement(
@@ -71,6 +80,9 @@ export function prepareFreeImageWrapper(wrapper: HTMLElement) {
   wrapper.style.removeProperty("margin-right");
   wrapper.style.marginBottom = "0";
   wrapper.style.position = "absolute";
+  if (isDetailPdfPreviewWrapper(wrapper)) {
+    wrapper.style.margin = "0";
+  }
 }
 
 export function applyFreeImageViewportPosition(
@@ -104,7 +116,7 @@ export function applyFreeImageViewportPosition(
 }
 
 export function syncImageCanvasLineBounds(line: HTMLElement) {
-  const wrappers = getLineImageWrappers(line);
+  const wrappers = getLineCanvasWrappers(line);
   const hasFree = wrappers.some(
     (wrapper) => wrapper.dataset.freePosition === "true",
   );
@@ -176,7 +188,7 @@ export function reparentImageWrapperToCanvasLine(
 
   if (
     isImageCanvasLine(sourceLine) &&
-    getLineImageWrappers(sourceLine).length === 0
+    getLineCanvasWrappers(sourceLine).length === 0
   ) {
     sourceLine.remove();
   } else {
@@ -223,4 +235,10 @@ export function clampImageCanvasDragDelta(
   }
 
   return { deltaX: nextDeltaX, deltaY: nextDeltaY };
+}
+
+export function syncEditorAttachmentCanvasLineBounds(editor: HTMLElement) {
+  for (const line of getLineElements(editor)) {
+    syncImageCanvasLineBounds(line);
+  }
 }

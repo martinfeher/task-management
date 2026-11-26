@@ -104,7 +104,11 @@ export function getEditorTextBlockRects(editor: HTMLElement) {
 
   for (const line of getLineElements(editor)) {
     if (getLineIndex(editor, line) <= 0) continue;
-    if (line.querySelector(".detail-image-wrapper") && isLineTextEmpty(line)) {
+    if (
+      isLineTextEmpty(line) &&
+      (line.querySelector(".detail-image-wrapper") ||
+        line.querySelector(".detail-file-attachment-wrapper"))
+    ) {
       continue;
     }
 

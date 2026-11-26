@@ -192,6 +192,7 @@ import {
   getImageDragTarget,
   startImagePointerInteraction,
 } from "./detail-image-drag";
+import { syncEditorAttachmentCanvasLineBounds } from "./detail-image-canvas";
 import {
   getImageResizeHandle,
   startImageResize,
@@ -3682,6 +3683,7 @@ export function TaskDetailsPanel({
 
     const before = normalizeDetails(editor.innerHTML);
     syncLineEmptyState(editor);
+    syncEditorAttachmentCanvasLineBounds(editor);
     syncEditorBodyPlaceholderVisibility(editor, {
       hoveredLine: hoveredLineRef.current,
     });
