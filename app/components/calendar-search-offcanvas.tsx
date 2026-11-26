@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { LuX } from "react-icons/lu";
 import { formatDueTimeLabel } from "@/lib/task-due-time";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import {
   formatCalendarTaskDueDateLabel,
   getCalendarSidebarSearchResults,
@@ -25,6 +26,7 @@ export function CalendarSearchOffcanvas({
   onClose,
   onSelectTask,
 }: CalendarSearchOffcanvasProps) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const panelRef = useRef<HTMLElement>(null);
 
   const results = useMemo(
@@ -102,7 +104,10 @@ export function CalendarSearchOffcanvas({
           ) : (
             <ul className="py-1">
               {results.map((task) => {
-                const dueTimeLabel = formatDueTimeLabel(task.dueTimeMinutes);
+                const dueTimeLabel = formatDueTimeLabel(
+                  task.dueTimeMinutes,
+                  timeFormatPreference,
+                );
                 const dueDateLabel = task.dueDate
                   ? formatCalendarTaskDueDateLabel(task.dueDate)
                   : null;

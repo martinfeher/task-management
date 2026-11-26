@@ -28,6 +28,7 @@ import {
 import {
   formatDueTimeLabel,
 } from "@/lib/task-due-time";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import { useCalendarHoveredTaskId } from "./calendar-task-hover-preview";
 import {
   CALENDAR_SIDEBAR_GRID_DAY_HIGHLIGHT_MIN_DAY_COUNT,
@@ -216,6 +217,7 @@ function CalendarSidebarDayTasks({
   onHoverTaskEnd?: () => void;
   activeModalTaskId?: string | null;
 }) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const calendarHoveredTaskId = useCalendarHoveredTaskId();
   const taskGroups = useMemo(() => {
     const upcomingTasks = getCalendarSidebarUpcomingTasks(tasks, focusDate);
@@ -247,7 +249,10 @@ function CalendarSidebarDayTasks({
                 </h4>
                 <ul className="flex flex-col gap-1">  
                   {group.tasks.map((task) => {
-                    const dueTimeLabel = formatDueTimeLabel(task.dueTimeMinutes);
+                    const dueTimeLabel = formatDueTimeLabel(
+                      task.dueTimeMinutes,
+                      timeFormatPreference,
+                    );
                     const isSelected = task.id === selectedTaskId;
                     const isHighlightedFromCalendar =
                       task.id === calendarHoveredTaskId;
@@ -335,6 +340,7 @@ function CalendarSidebarSearchResults({
   onHoverTaskEnd?: () => void;
   activeModalTaskId?: string | null;
 }) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const trimmedQuery = query.trim();
 
   const results = useMemo(
@@ -372,7 +378,10 @@ function CalendarSidebarSearchResults({
         ) : (
           <ul className="flex flex-col gap-1">
             {results.map((task) => {
-              const dueTimeLabel = formatDueTimeLabel(task.dueTimeMinutes);
+              const dueTimeLabel = formatDueTimeLabel(
+                task.dueTimeMinutes,
+                timeFormatPreference,
+              );
               const dueDateLabel = task.dueDate
                 ? formatCalendarTaskDueDateLabel(task.dueDate)
                 : null;

@@ -37,6 +37,7 @@ import {
   normalizeDueDurationMinutes,
   normalizeDueTimeMinutes,
 } from "@/lib/task-due-time";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import type { TaskListItem } from "./todo-app";
 import {
   formatCalendarTaskTimeRange,
@@ -48,9 +49,9 @@ export const CALENDAR_TASK_HOVER_PREVIEW_WIDTH_PX = 300;
 const PREVIEW_WIDTH = CALENDAR_TASK_HOVER_PREVIEW_WIDTH_PX;
 const PREVIEW_ESTIMATED_HEIGHT = 252;
 const PREVIEW_TITLE_CLASS =
-  "line-clamp-2 text-[15px] font-semibold leading-5 text-[#3C3C3E]";
+  "line-clamp-2 text-[15px] font-semibold leading-5 text-[#111111]";
 const PREVIEW_TIME_CLASS =
-  "shrink-0 pt-px text-[11px] font-medium tabular-nums leading-5 text-[#bababd]";
+  "shrink-0 pt-px text-[11px] font-medium tabular-nums leading-5 text-[#737382]";
 const PREVIEW_SUBTITLE_CLASS =
   "text-[13.5px] leading-[16px] text-[#78789f] dark:text-[#78789f]";
 /** Horizontal space between task block edge and hover preview. */
@@ -205,14 +206,17 @@ async function loadTaskDetailsForPreview(task: TaskListItem): Promise<string> {
   return details;
 }
 
-function getCalendarHoverPreviewTimeLabel(task: TaskListItem) {
+function getCalendarHoverPreviewTimeLabel(
+  task: TaskListItem,
+  preference?: import("@/lib/time-format-preference").TimeFormatPreference,
+) {
   const start = normalizeDueTimeMinutes(task.dueTimeMinutes);
   if (start === null) return null;
 
   const duration =
     normalizeDueDurationMinutes(task.dueDurationMinutes) ??
     getDefaultTaskDurationMinutes(task);
-  return formatCalendarTaskTimeRange(start, duration);
+  return formatCalendarTaskTimeRange(start, duration, preference);
 }
 
 export function getTaskPreviewDescriptionLines(
@@ -286,7 +290,11 @@ function PreviewMetaRow({
 }
 
 export function CalendarTaskHoverPreviewCard({ task }: { task: TaskListItem }) {
-  const timeLabel = getCalendarHoverPreviewTimeLabel(task);
+  const { timeFormatPreference } = useTimeFormatPreference();
+  const timeLabel = getCalendarHoverPreviewTimeLabel(
+    task,
+    timeFormatPreference,
+  );
   const descriptionLines = getTaskPreviewDescriptionLines(
     task.details,
     task.name,
@@ -294,9 +302,14 @@ export function CalendarTaskHoverPreviewCard({ task }: { task: TaskListItem }) {
   const repeats = Boolean(parseRecurrenceRule(task.recurrenceRule));
   const hasImages = Boolean(task.imageSrcs && task.imageSrcs.length > 0);
   const showListAndImagesRow = Boolean(task.listName) || hasImages;
+  const hasDescription = descriptionLines.length > 0;
 
   return (
-    <div className="flex flex-col gap-2.5 px-[15px] py-[16px]">
+    <div
+      className={`flex flex-col gap-2.5 px-[15px] ${
+        hasDescription ? "py-[13px]" : "py-[10px]"
+      }`}
+    >
       <div className="flex flex-col gap-1">
         <div className="flex min-w-0 items-start gap-2">
           <div className="flex min-w-0 flex-1 items-start gap-0.5">

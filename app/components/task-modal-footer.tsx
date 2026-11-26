@@ -39,8 +39,8 @@ const MODAL_FOOTER_ACTION_COLOR = "#a4a4a4";
 
 const MODAL_FOOTER_DELETE_TOOLTIP_ID = "task-modal-footer-delete-tooltip";
 const MODAL_FOOTER_COPY_LINK_TOOLTIP_ID = "task-modal-footer-copy-link-tooltip";
-/** Horizontal offset from the ⅔ anchor for the calendar task modal copy link control. */
-const MODAL_FOOTER_COPY_LINK_TWO_THIRDS_LEFT_OFFSET_PX = 250;
+/** Space between copy-link and delete in the calendar task modal footer. */
+const MODAL_FOOTER_COPY_LINK_BEFORE_DELETE_GAP_PX = 25;
 const MODAL_FOOTER_PRIORITY_TOOLTIP_ID = "task-modal-footer-priority-tooltip";
 
 const MODAL_FOOTER_ICON_TOOLTIP_GAP_PX = 8;
@@ -197,7 +197,7 @@ type TaskModalFooterProps = {
   deleteButtonVariant?: "text" | "icon";
   /** Calendar task modal: open priority / labels / move menus on footer control hover. */
   openMenusOnHover?: boolean;
-  /** Pin copy link at 66⅔% of the modal footer (calendar task modal). */
+  /** Calendar task modal: pin copy link on the right, before the delete control. */
   fixCopyLinkAtTwoThirds?: boolean;
 };
 
@@ -894,36 +894,44 @@ export function TaskModalFooter({
         </div>
       ) : null}
 
-      {fixCopyLinkAtTwoThirds ? (
-        <div
-          className="pointer-events-none absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2"
-          style={{
-            left: `calc(66.666667% - ${MODAL_FOOTER_COPY_LINK_TWO_THIRDS_LEFT_OFFSET_PX}px)`,
-          }}
-        >
-          <div className="pointer-events-auto">{copyLinkControl}</div>
-        </div>
-      ) : (
-        copyLinkControl
-      )}
+      {!fixCopyLinkAtTwoThirds ? copyLinkControl : null}
 
-      {hasDeleteActions ? (
-        <div ref={deleteScopeAnchorRef} className="ml-auto -mr-1.5 shrink-0">
-          {deleteButtonVariant === "icon" ? (
-            <ModalFooterPortaledIconButton
-              tooltipId={MODAL_FOOTER_DELETE_TOOLTIP_ID}
-              ariaLabel="Delete task"
-              tooltipText="Delete task"
-              onClick={handleDeleteClick}
-              className={`${MODAL_FOOTER_ICON_BUTTON_CLASS} hover:text-red-500 dark:hover:text-red-400`}
+      {fixCopyLinkAtTwoThirds || hasDeleteActions ? (
+        <div className="ml-auto flex shrink-0 items-center -mr-1.5">
+          {fixCopyLinkAtTwoThirds ? (
+            <div
+              className="shrink-0"
+              style={{
+                marginRight: hasDeleteActions
+                  ? MODAL_FOOTER_COPY_LINK_BEFORE_DELETE_GAP_PX
+                  : 0,
+              }}
             >
-              <MdDeleteOutline className="size-[18px]" />
-            </ModalFooterPortaledIconButton>
-          ) : (
-            <FooterTextButton ariaLabel="Delete task" onClick={handleDeleteClick}>
-              Delete
-            </FooterTextButton>
-          )}
+              {copyLinkControl}
+            </div>
+          ) : null}
+          {hasDeleteActions ? (
+            <div ref={deleteScopeAnchorRef} className="shrink-0">
+              {deleteButtonVariant === "icon" ? (
+                <ModalFooterPortaledIconButton
+                  tooltipId={MODAL_FOOTER_DELETE_TOOLTIP_ID}
+                  ariaLabel="Delete task"
+                  tooltipText="Delete task"
+                  onClick={handleDeleteClick}
+                  className={`${MODAL_FOOTER_ICON_BUTTON_CLASS} hover:text-red-500 dark:hover:text-red-400`}
+                >
+                  <MdDeleteOutline className="size-[18px]" />
+                </ModalFooterPortaledIconButton>
+              ) : (
+                <FooterTextButton
+                  ariaLabel="Delete task"
+                  onClick={handleDeleteClick}
+                >
+                  Delete
+                </FooterTextButton>
+              )}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

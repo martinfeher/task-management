@@ -1,3 +1,5 @@
+import { getMinAllowedWrapperTop } from "./detail-image-text-clearance";
+
 export type ImageResizeHandle =
   | "n"
   | "s"
@@ -51,46 +53,6 @@ function isUpwardHeightHandle(handle: ImageResizeHandle) {
 /** Handles whose drag moves the left edge (right edge/opposite side stays fixed). */
 function isWestHandle(handle: ImageResizeHandle) {
   return handle === "w" || handle === "nw" || handle === "sw";
-}
-
-function getMinAllowedWrapperTop(line: HTMLElement, wrapper: HTMLElement) {
-  const lineRect = line.getBoundingClientRect();
-  let minTop = lineRect.top;
-  let hasInlineContentAbove = false;
-
-  for (const node of Array.from(line.childNodes)) {
-    if (node === wrapper) break;
-
-    const text =
-      node.nodeType === Node.TEXT_NODE
-        ? (node.textContent ?? "").replace(/\u200B/g, "").trim()
-        : "";
-    if (node.nodeType === Node.TEXT_NODE && !text) continue;
-
-    hasInlineContentAbove = true;
-
-    const range = document.createRange();
-    if (node.nodeType === Node.TEXT_NODE) {
-      range.selectNodeContents(node);
-    } else if (node instanceof HTMLElement) {
-      range.selectNode(node);
-    } else {
-      continue;
-    }
-
-    for (const rect of Array.from(range.getClientRects())) {
-      minTop = Math.max(minTop, rect.bottom);
-    }
-  }
-
-  if (!hasInlineContentAbove) {
-    const previousLine = line.previousElementSibling;
-    if (previousLine instanceof HTMLElement) {
-      minTop = Math.max(minTop, previousLine.getBoundingClientRect().bottom);
-    }
-  }
-
-  return minTop;
 }
 
 type ResizeStartState = {

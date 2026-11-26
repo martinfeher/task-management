@@ -4,7 +4,9 @@ import {
   getCalendarTaskColorItemStyle,
 } from "@/lib/calendar-task-colors";
 import { getCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color";
+import { formatHourLabelForDisplay } from "@/lib/display-time-format";
 import { mixHexWithWhite } from "@/lib/sidebar-background-types";
+import type { TimeFormatPreference } from "@/lib/time-format-preference";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
 import { parseRecurrenceRule } from "@/lib/task-recurrence";
 
@@ -314,12 +316,11 @@ export const CALENDAR_MONTH_SELECTED_CELL_CLASS = "bg-[#f6f6f9]";
 export const CALENDAR_HOUR_COLUMN_DIVIDER_CLASS =
   "border-r border-zinc-200 dark:border-zinc-800";
 
-export function formatCalendarHourLabel(hour: number) {
-  const normalized = ((hour % 24) + 24) % 24;
-  const period = normalized >= 12 ? "pm" : "am";
-  const hours12 = normalized % 12 || 12;
-
-  return `${hours12}${period}`;
+export function formatCalendarHourLabel(
+  hour: number,
+  preference?: TimeFormatPreference,
+) {
+  return formatHourLabelForDisplay(hour, preference);
 }
 
 export function shouldShowCalendarHourLabel(hour: number) {

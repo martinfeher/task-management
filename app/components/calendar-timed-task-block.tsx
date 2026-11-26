@@ -52,6 +52,9 @@ import {
 } from "./calendar-task-image-thumbs";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
 import type { TaskListItem } from "./todo-app";
+import { formatDueTimeRangeForDisplay } from "@/lib/display-time-format";
+import type { TimeFormatPreference } from "@/lib/time-format-preference";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import { taskDetailsHasContent } from "@/lib/task-details-content";
 
 export const CALENDAR_MIN_DURATION_MINUTES = 15;
@@ -362,6 +365,7 @@ export function CalendarTaskDropPreview({
 }) {
   const { defaultColor: calendarTaskDefaultColor } =
     useCalendarTaskDefaultColor();
+  const { timeFormatPreference } = useTimeFormatPreference();
   const availableHeight =
     height - CALENDAR_TASK_CONTENT_PADDING_PX * 2;
   const { showTime, titleMaxLines } =
@@ -415,7 +419,11 @@ export function CalendarTaskDropPreview({
             title={taskName}
             timeLabel={
               startMinutes !== undefined && durationMinutes !== undefined
-                ? formatCalendarTaskTimeRange(startMinutes, durationMinutes)
+                ? formatCalendarTaskTimeRange(
+                    startMinutes,
+                    durationMinutes,
+                    timeFormatPreference,
+                  )
                 : ""
             }
             timeClassName={calendarTaskTimeRangeClassName()}
@@ -557,9 +565,14 @@ export function CalendarTimedTaskContent({
   hideImageThumbs = false,
   showInlineDetailsPreview = false,
 }: CalendarTimedTaskContentProps) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const availableHeight = height - contentPaddingTop - contentPaddingBottom;
   const isSingleLineOnly = isCalendarTimedTaskCompactSingleLine(availableHeight);
-  const timeLabel = formatCalendarTaskTimeRange(startMinutes, durationMinutes);
+  const timeLabel = formatCalendarTaskTimeRange(
+    startMinutes,
+    durationMinutes,
+    timeFormatPreference,
+  );
   const timeClassName = calendarTaskTimeRangeClassName();
   const imageThumbLayout =
     !hideImageThumbs && task.imageSrcs && task.imageSrcs.length > 0
@@ -683,9 +696,11 @@ export function getTaskTiming(
 export function formatCalendarTaskTimeRange(
   startMinutes: number,
   durationMinutes: number,
+  preference?: TimeFormatPreference,
 ) {
-  const endMinutes = startMinutes + durationMinutes;
-  return `${formatCalendarSlotTimeLabel(startMinutes)}-${formatCalendarSlotTimeLabel(endMinutes)}`;
+  return (
+    formatDueTimeRangeForDisplay(startMinutes, durationMinutes, preference) ?? ""
+  );
 }
 
 function snapDuration(minutes: number) {

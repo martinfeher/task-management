@@ -89,6 +89,7 @@ import {
   CALENDAR_TIMED_GRID_SCROLL_CLASS,
 } from "@/lib/calendar-layout";
 import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-settings";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import type { CalendarSidebarSyncProps } from "./calendar-view-sidebar-layout";
 import {
   calendarNowLineIntersectsAnyBlock,
@@ -215,6 +216,7 @@ export function CalendarDayView({
   }
   const { defaultColor: calendarTaskDefaultColor } =
     useCalendarTaskDefaultColor();
+  const { timeFormatPreference } = useTimeFormatPreference();
   const [dropTargetSlot, setDropTargetSlot] = useState<CalendarDropSlot | null>(
     null,
   );
@@ -510,7 +512,7 @@ export function CalendarDayView({
 
   useLayoutEffect(() => {
     const scrollEl = timeScrollRef.current;
-    if (!scrollEl || !isTimedGridReady) return;
+    if (!scrollEl || !isTimedGridReady || !selectedDay || !today) return;
 
     const viewingToday = isSameDay(selectedDay, today);
     const selectedDayKey = toDateKey(selectedDay);
@@ -847,7 +849,7 @@ export function CalendarDayView({
                 >
                   {shouldShowCalendarHourLabel(hour) ? (
                     <div className={calendarHourLabelClassName()}>
-                      {formatCalendarHourLabel(hour)}
+                      {formatCalendarHourLabel(hour, timeFormatPreference)}
                     </div>
                   ) : null}
                 </div>

@@ -27,7 +27,6 @@ import { getNextWeekendSaturdayDate } from "@/lib/task-due-date";
 import {
   formatDueTimeLabel,
   formatDurationInputText,
-  formatTime24Hour,
   generateTimeListOptions,
   DEFAULT_TIME_PICKER_DURATION_MINUTES,
   isPresetDurationMinutes,
@@ -39,6 +38,7 @@ import {
   TIME_PRESETS,
   type TaskDueTime,
 } from "@/lib/task-due-time";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import {
   formatRecurrenceLabel,
   getRecurrenceMenuSelectionId,
@@ -601,6 +601,7 @@ function formatPickerSummary(
   today: Date,
   tomorrow: Date,
   dueTimeMinutes: number | null,
+  timeFormatPreference: import("@/lib/time-format-preference").TimeFormatPreference,
 ) {
   let dateLabel = "No date";
   if (selectedDate) {
@@ -613,7 +614,7 @@ function formatPickerSummary(
     }
   }
 
-  const timeLabel = formatDueTimeLabel(dueTimeMinutes);
+  const timeLabel = formatDueTimeLabel(dueTimeMinutes, timeFormatPreference);
   if (timeLabel && selectedDate) {
     return `${dateLabel}, ${timeLabel}`;
   }
@@ -1144,10 +1145,16 @@ function TaskTimeMenu({
   initialDueTime: TaskDueTime;
   onSave: (dueTime: TaskDueTime, options?: TaskDueTimeSaveOptions) => void;
 }) {
+  const { timeFormatPreference } = useTimeFormatPreference();
+  const formatPickerTime = useCallback(
+    (minutes: number | null) =>
+      formatDueTimeLabel(minutes, timeFormatPreference) ?? "",
+    [timeFormatPreference],
+  );
   const initialMinutes = normalizeDueTimeMinutes(initialDueTime.dueTimeMinutes);
   const [draftMinutes, setDraftMinutes] = useState<number | null>(initialMinutes);
   const [typedTime, setTypedTime] = useState(() =>
-    initialMinutes != null ? formatTime24Hour(initialMinutes) : "",
+    initialMinutes != null ? formatPickerTime(initialMinutes) : "",
   );
   const [durationMinutes, setDurationMinutes] = useState(
     initialDueTime.dueDurationMinutes,
@@ -1240,7 +1247,7 @@ function TaskTimeMenu({
   function selectTime(minutes: number) {
     const nextDuration = applyDurationIfDefault(minutes, durationMinutes);
     setDraftMinutes(minutes);
-    setTypedTime(formatTime24Hour(minutes));
+    setTypedTime(formatPickerTime(minutes));
     setTimeInputError(false);
     persistDueTime(minutes, nextDuration, { keepOpen: true });
   }
@@ -1255,7 +1262,7 @@ function TaskTimeMenu({
     }
 
     setDraftMinutes(parsed);
-    setTypedTime(formatTime24Hour(parsed));
+    setTypedTime(formatPickerTime(parsed));
     setTimeInputError(false);
     return true;
   }
@@ -1426,7 +1433,7 @@ function TaskTimeMenu({
                 className="block text-[12.5px]"
                 style={{ color: PICKER_MUTED_FG }}
               >
-                {formatTime24Hour(preset.minutes)}
+                {formatPickerTime(preset.minutes)}
               </span>
             </button>
           );
@@ -1456,7 +1463,7 @@ function TaskTimeMenu({
                   : { color: PICKER_FOREGROUND }
               }
             >
-              {formatTime24Hour(minutes)}
+              {formatPickerTime(minutes)}
             </button>
           );
         })}
@@ -1601,6 +1608,7 @@ export function TaskDatePicker({
   compactForTaskList = false,
   autoFocusDateInput = false,
 }: TaskDatePickerProps) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const pickerScale = compactForTaskList
     ? TASK_DATE_PICKER_LIST_PANEL_SCALE
     : TASK_DATE_PICKER_SCALE;
@@ -1640,7 +1648,7 @@ export function TaskDatePicker({
   const [displayRecurrence, setDisplayRecurrence] =
     useState<TaskRecurrenceRule | null>(activeRecurrence);
   const timeButtonLabel =
-    formatDueTimeLabel(dueTimeMinutes) ?? "Add time";
+    formatDueTimeLabel(dueTimeMinutes, timeFormatPreference) ?? "Add time";
   const dateInputRef = useRef<HTMLInputElement>(null);
   const calendarScrollRef = useRef<HTMLDivElement>(null);
   const timeMenuAnchorRef = useRef<HTMLButtonElement>(null);
@@ -1864,6 +1872,7 @@ export function TaskDatePicker({
     today,
     tomorrow,
     normalizeDueTimeMinutes(dueTimeMinutes),
+    timeFormatPreference,
   );
 
   const quickOptions = [

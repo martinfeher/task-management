@@ -17,6 +17,7 @@ import {
   type TaskVersionDetail,
 } from "@/lib/task-versions-api";
 import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 
 type TaskVersionHistoryOffcanvasProps = {
   open: boolean;
@@ -31,6 +32,7 @@ export function TaskVersionHistoryOffcanvas({
   onClose,
   onRestore,
 }: TaskVersionHistoryOffcanvasProps) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const panelRef = useRef<HTMLElement>(null);
   const expandedVersionIdRef = useRef<string | null>(null);
   const [versions, setVersions] = useState<TaskVersionListItem[]>([]);
@@ -268,7 +270,7 @@ export function TaskVersionHistoryOffcanvas({
                         >
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-                              {formatTaskVersionTimestamp(version.createdAt)}
+                              {formatTaskVersionTimestamp(version.createdAt, timeFormatPreference)}
                             </p>
                             {isCurrent ? (
                               <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">

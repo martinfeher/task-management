@@ -1,3 +1,6 @@
+import { formatTimestampForDisplay } from "@/lib/display-time-format";
+import type { TimeFormatPreference } from "@/lib/time-format-preference";
+
 export type TaskVersionSource = "auto" | "manual" | "revert";
 
 export type TaskVersionListItem = {
@@ -9,19 +12,16 @@ export type TaskVersionListItem = {
   isCurrent?: boolean;
 };
 
-export function formatTaskVersionTimestamp(isoDate: string) {
+export function formatTaskVersionTimestamp(
+  isoDate: string,
+  preference?: TimeFormatPreference,
+) {
   const date = new Date(isoDate);
   if (Number.isNaN(date.getTime())) {
     return isoDate;
   }
 
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    second: "2-digit",
-  }).format(date);
+  return formatTimestampForDisplay(date, preference, { includeSeconds: true });
 }
 
 export function getTaskVersionSourceLabel(source: TaskVersionSource) {

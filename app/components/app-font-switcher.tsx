@@ -90,7 +90,7 @@ export function AppFontSetting() {
               onClick={() => selectFont(option.value)}
               className={`px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 isActive
-                  ? "bg-zinc-900 text-white dark:bg-zinc-50 dark:text-zinc-900"
+                  ? "bg-zinc-750 text-white dark:bg-zinc-50 dark:text-zinc-900"
                   : "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
               }`}
               style={getFontPreviewStyle(option.value)}

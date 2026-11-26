@@ -6,6 +6,7 @@ import {
   formatDueTimeLabel,
   normalizeDueTimeMinutes,
 } from "@/lib/task-due-time";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import { getCalendarTaskKey } from "@/lib/calendar-recurring-tasks";
 import type { TaskListItem } from "./todo-app";
 
@@ -55,6 +56,7 @@ export function CalendarMiniMonthDayPreview({
   onMouseEnter,
   onMouseLeave,
 }: CalendarMiniMonthDayPreviewProps) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const [position, setPosition] = useState<{ top: number; left: number }>(() => ({
     top: anchorRect.bottom + 8,
     left: anchorRect.left + anchorRect.width / 2,
@@ -108,7 +110,10 @@ export function CalendarMiniMonthDayPreview({
         </div>
         <ul className="max-h-[220px] overflow-y-auto px-4 py-2">
           {sortedTasks.map((task) => {
-            const timeLabel = formatDueTimeLabel(task.dueTimeMinutes);
+            const timeLabel = formatDueTimeLabel(
+              task.dueTimeMinutes,
+              timeFormatPreference,
+            );
 
             return (
               <li key={getCalendarTaskKey(task)} className="py-1.5">

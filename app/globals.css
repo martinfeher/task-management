@@ -378,6 +378,7 @@
   --panel-text-subtask-title: #3f3f46;
   --panel-text-task-datetime: #9f9fa9;
   --panel-text-completed-tasks: #9f9fa9;
+  /* --panel-text-task-item-divider: #909090; */
   --panel-text-task-item-divider: #f4f4f5;
   --panel-text-task-detail-background: #f8f8f9;
   --panel-text-task-detail-fullscreen-frame-background: #f2f2f5;
@@ -668,7 +669,8 @@ body {
   color: #93c5fd;
 }
 
-.task-details-editor .detail-line:has(.detail-image-wrapper) {
+.task-details-editor .detail-line:has(.detail-image-wrapper),
+.task-details-editor .detail-line:has(.detail-file-attachment-preview) {
   cursor: text;
 }
 
@@ -698,7 +700,7 @@ body {
 }
 
 .task-details-editor
-  .detail-line[data-empty="true"]:not([data-line-type="code"]):not(:has(.detail-image-wrapper)) {
+  .detail-line[data-empty="true"]:not([data-line-type="code"]):not(:has(.detail-image-wrapper)):not(:has(.detail-file-attachment-preview)) {
   min-height: calc(
     1em * var(--detail-line-height, var(--task-editor-default-line-height, 1.7))
   );
@@ -706,7 +708,7 @@ body {
 
 @supports (height: 1lh) {
   .task-details-editor
-    .detail-line[data-empty="true"]:not([data-line-type="code"]):not(:has(.detail-image-wrapper)) {
+    .detail-line[data-empty="true"]:not([data-line-type="code"]):not(:has(.detail-image-wrapper)):not(:has(.detail-file-attachment-preview)) {
     min-height: 1lh;
   }
 }
@@ -1030,7 +1032,8 @@ body {
   font-family: var(--font-app), ui-sans-serif, system-ui, sans-serif !important;
 }
 
-.task-details-editor .detail-line:has(.detail-image-wrapper) {
+.task-details-editor .detail-line:has(.detail-image-wrapper),
+.task-details-editor .detail-line:has(.detail-file-attachment-preview) {
   cursor: text;
 }
 
@@ -1065,6 +1068,8 @@ body {
 .detail-file-attachment-wrapper--has-preview,
 .detail-file-attachment-wrapper:has(.detail-file-attachment-preview) {
   cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .detail-file-attachment-wrapper[data-dragging="true"] {
@@ -1096,6 +1101,9 @@ body {
   box-shadow: var(--task-detail-image-shadow);
   text-decoration: none;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease;
@@ -1114,6 +1122,10 @@ body {
   object-fit: contain;
   object-position: top center;
   background: #f8fafc;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: auto;
 }
 
 .task-details-editor .detail-line:has(.detail-file-attachment-wrapper)::after {
@@ -1813,6 +1825,26 @@ body {
   );
 }
 
+.archive-restore-tooltip {
+  background-color: rgb(61 62 63 / 0.8);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.archive-restore-tooltip::after {
+  border-top-color: rgb(61 62 63 / 0.8);
+}
+
+.archive-restore-tooltip.add-task-date-tooltip-below::after {
+  border-top-color: transparent;
+  border-bottom-color: rgb(61 62 63 / 0.8);
+}
+
+.archive-modal-scroll--tooltip-clearance {
+  --archive-modal-tooltip-clearance: 44px;
+  padding-top: var(--archive-modal-tooltip-clearance);
+}
+
 .format-toolbar-tooltip-shortcut {
   color: rgba(255, 255, 255, 0.55);
 }
@@ -2268,7 +2300,7 @@ body {
   content: none !important;
 }
 
-.search-result-content-preview .detail-line[data-empty="true"]:not(:has(.detail-image-wrapper)) {
+.search-result-content-preview .detail-line[data-empty="true"]:not(:has(.detail-image-wrapper)):not(:has(.detail-file-attachment-preview)) {
   display: none;
 }
 

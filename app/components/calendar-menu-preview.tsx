@@ -6,6 +6,8 @@ import {
   formatDueTimeRange,
   normalizeDueTimeMinutes,
 } from "@/lib/task-due-time";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
+import type { TimeFormatPreference } from "@/lib/time-format-preference";
 import type { TaskListItem } from "./todo-app";
 
 type CalendarMenuPreviewProps = {
@@ -57,6 +59,7 @@ type PreviewDaySectionProps = {
   highlight?: boolean;
   tasks: TaskListItem[];
   emptyMessage: string;
+  timeFormatPreference: TimeFormatPreference;
 };
 
 function PreviewDaySection({
@@ -65,6 +68,7 @@ function PreviewDaySection({
   highlight = false,
   tasks,
   emptyMessage,
+  timeFormatPreference,
 }: PreviewDaySectionProps) {
   return (
     <div className="flex gap-3 py-3 first:pt-0 last:pb-0">
@@ -99,6 +103,7 @@ function PreviewDaySection({
               const timeLabel = formatDueTimeRange(
                 task.dueTimeMinutes,
                 task.dueDurationMinutes,
+                timeFormatPreference,
               );
 
               return (
@@ -133,6 +138,7 @@ export function CalendarMenuPreview({
   onMouseEnter,
   onMouseLeave,
 }: CalendarMenuPreviewProps) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const { todayTasks, tomorrowTasks, today, tomorrow } = useMemo(() => {
     const todayDate = new Date();
     const tomorrowDate = new Date();
@@ -174,12 +180,14 @@ export function CalendarMenuPreview({
           highlight
           tasks={todayTasks}
           emptyMessage="No more events"
+          timeFormatPreference={timeFormatPreference}
         />
         <PreviewDaySection
           heading={formatWeekday(tomorrow)}
           subheading={formatMonthDay(tomorrow)}
           tasks={tomorrowTasks}
           emptyMessage="No events"
+          timeFormatPreference={timeFormatPreference}
         />
       </div>
     </div>

@@ -1,4 +1,9 @@
+"use client";
+
 import type { CSSProperties } from "react";
+import { formatClockTimeFromDate } from "@/lib/display-time-format";
+import type { TimeFormatPreference } from "@/lib/time-format-preference";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import { CALENDAR_HOUR_COLUMN_WIDTH_PX } from "@/lib/calendar-layout";
 import {
   CALENDAR_NOW_LINE_OPACITY,
@@ -8,12 +13,11 @@ import {
 export const CALENDAR_NOW_LINE_COLOR = "#3FAF79";
 const CALENDAR_NOW_LABEL_BG = "#3FAF79";
 
-export function formatCalendarCurrentTimeLabel(date: Date) {
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).format(date);
+export function formatCalendarCurrentTimeLabel(
+  date: Date,
+  preference?: TimeFormatPreference,
+) {
+  return formatClockTimeFromDate(date, preference);
 }
 
 function calendarNowLineStyle(opacity: number): CSSProperties {
@@ -56,6 +60,7 @@ export function CalendarCurrentTimeLine({
   lineOpacity = CALENDAR_NOW_LINE_OPACITY,
   overTaskLineOpacity = CALENDAR_NOW_LINE_OVER_TASK_OPACITY,
 }: CalendarCurrentTimeLineProps) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const showAccentColumns =
     variant === "accent" &&
     todayColumnIndex !== undefined &&
@@ -82,7 +87,7 @@ export function CalendarCurrentTimeLine({
             }
             style={{ backgroundColor: CALENDAR_NOW_LABEL_BG }}
           >
-            {formatCalendarCurrentTimeLabel(now)}
+            {formatCalendarCurrentTimeLabel(now, timeFormatPreference)}
           </span>
         ) : null}
       </div>

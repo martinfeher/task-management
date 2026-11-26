@@ -51,6 +51,7 @@ import {
   CALENDAR_DAYS_ALLDAY_STICKY_CLASS,
 } from "@/lib/calendar-layout";
 import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-settings";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
 import {
   parseCalendarDateNavigationAnchor,
@@ -310,6 +311,7 @@ export function CalendarMultiDayView({
 }: CalendarMultiDayViewProps) {
   const { defaultColor: calendarTaskDefaultColor } =
     useCalendarTaskDefaultColor();
+  const { timeFormatPreference } = useTimeFormatPreference();
   const [today, setToday] = useState<Date | null>(null);
   const [internalRangeStart, setInternalRangeStart] = useState<Date | null>(
     null,
@@ -1195,7 +1197,7 @@ export function CalendarMultiDayView({
                 >
                   {shouldShowCalendarHourLabel(hour) ? (
                     <div className={calendarHourLabelClassName()}>
-                      {formatCalendarHourLabel(hour)}
+                      {formatCalendarHourLabel(hour, timeFormatPreference)}
                     </div>
                   ) : null}
                 </div>

@@ -9,6 +9,7 @@ import {
   getCalendarNewTaskPreviewHeight,
   getCalendarNewTaskPreviewTop,
 } from "@/lib/calendar-time-grid";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 
 type CalendarNewTaskSlotPreviewProps = {
   slotTop: number;
@@ -37,10 +38,12 @@ export function CalendarNewTaskSlotPreview({
   previewRef,
   onTimeChange,
 }: CalendarNewTaskSlotPreviewProps) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const top = getCalendarNewTaskPreviewTop(slotTop);
   const height = getCalendarNewTaskPreviewHeight(hourHeightPx);
   const displayLabel =
-    label?.trim() || formatCalendarSlotTimeLabel(timeMinutes);
+    label?.trim() ||
+    formatCalendarSlotTimeLabel(timeMinutes, timeFormatPreference);
 
   return (
     <div

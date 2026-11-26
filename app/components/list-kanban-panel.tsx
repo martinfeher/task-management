@@ -32,6 +32,8 @@ import {
   type TaskDueTime,
 } from "@/lib/task-due-time";
 import { parseRecurrenceRule, type TaskRecurrenceRule } from "@/lib/task-recurrence";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
+import type { TimeFormatPreference } from "@/lib/time-format-preference";
 import {
   createKanbanTaskDragGhost,
   KANBAN_DRAG_THRESHOLD_PX,
@@ -116,8 +118,14 @@ function KanbanTaskLabelBars({
   );
 }
 
-function getKanbanTaskSchedule(task: TaskListItem) {
-  const dueTimeLabel = formatDueTimeLabel(task.dueTimeMinutes);
+function getKanbanTaskSchedule(
+  task: TaskListItem,
+  timeFormatPreference: TimeFormatPreference,
+) {
+  const dueTimeLabel = formatDueTimeLabel(
+    task.dueTimeMinutes,
+    timeFormatPreference,
+  );
   const dueDateLabel = formatTaskDueDateLabel(task.dueDate);
   const dueScheduleSubline = formatTaskListScheduleSubline(
     task.dueDate,
@@ -329,6 +337,7 @@ export function ListKanbanPanel({
   const dragStateRef = useRef<KanbanDragState | null>(null);
   const boardScrollRef = useRef<HTMLDivElement>(null);
   const listColor = getListColor({ color: list?.color ?? null });
+  const { timeFormatPreference } = useTimeFormatPreference();
 
   const contextMenuTask = taskContextMenu
     ? (tasks.find((item) => item.id === taskContextMenu.task.id) ??
@@ -1018,7 +1027,10 @@ export function ListKanbanPanel({
                   ) : null}
 
                   {columnTasks.map((task, taskIndex) => {
-                    const schedule = getKanbanTaskSchedule(task);
+                    const schedule = getKanbanTaskSchedule(
+                      task,
+                      timeFormatPreference,
+                    );
                     const isCompleting = completingTaskIds.has(task.id);
                     const isCheckAnimating = checkAnimatingTaskIds.has(task.id);
                     const showCompletionBackground =

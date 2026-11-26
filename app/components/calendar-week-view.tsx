@@ -54,6 +54,7 @@ import {
   CALENDAR_WEEK_ALLDAY_STICKY_CLASS,
 } from "@/lib/calendar-layout";
 import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-settings";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import type { CalendarSidebarSyncProps } from "./calendar-view-sidebar-layout";
 import {
   CALENDAR_COLLAPSE_EARLY_END_HOUR,
@@ -323,6 +324,7 @@ export function CalendarWeekView({
   }
   const { defaultColor: calendarTaskDefaultColor } =
     useCalendarTaskDefaultColor();
+  const { timeFormatPreference } = useTimeFormatPreference();
   const [dropTargetSlot, setDropTargetSlot] = useState<CalendarDropSlot | null>(
     null,
   );
@@ -1023,7 +1025,7 @@ export function CalendarWeekView({
                       >
                         {shouldShowCalendarHourLabel(hour) ? (
                           <div className={calendarHourLabelClassName()}>
-                            {formatCalendarHourLabel(hour)}
+                            {formatCalendarHourLabel(hour, timeFormatPreference)}
                           </div>
                         ) : null}
                       </div>

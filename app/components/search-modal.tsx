@@ -18,7 +18,9 @@ import {
   LuChevronRight,
   LuCommand,
   LuCornerDownLeft,
+  LuX,
 } from "react-icons/lu";
+import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
 import { PiNoteLight } from "react-icons/pi";
 import { fetchTaskById } from "@/lib/task-details-api";
 import { buildTodoPath } from "@/lib/todo-routes";
@@ -419,21 +421,28 @@ function filterTasks(
   return [...openMatches, ...completedMatches].slice(0, SEARCH_RESULT_LIMIT);
 }
 
+function SearchModalEscapeCloseButton({ onClose }: { onClose: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-label="Close search"
+      onClick={onClose}
+      className={`group inline-flex size-[29px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] border border-[#d8d8df] bg-white text-[10px] leading-none tracking-normal text-[#6b6b75] shadow-[0_1px_0_#e8e8ed] transition-[border-radius,background-color,border-color,box-shadow,color] hover:rounded-full hover:border-transparent hover:bg-zinc-200/30 hover:text-zinc-600 hover:shadow-none dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-[0_1px_0_#3f3f46] dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+    >
+      <span className="group-hover:hidden">esc</span>
+      <LuX
+        className="hidden size-[15px] group-hover:block"
+        aria-hidden="true"
+      />
+    </button>
+  );
+}
+
 function SearchModalShortcutKey({
   children,
-  variant = "default",
 }: {
   children: ReactNode;
-  variant?: "default" | "escape";
 }) {
-  if (variant === "escape") {
-    return (
-      <kbd className="inline-flex h-[22px] min-w-[34px] items-center justify-center rounded-[6px] border border-[#d8d8df] bg-white px-[7px] text-[10px] leading-none tracking-normal text-[#6b6b75] shadow-[0_1px_0_#e8e8ed] dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-[0_1px_0_#3f3f46]">
-        {children}
-      </kbd>
-    );
-  }
-
   return (
     <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[4px] border border-zinc-200 bg-white px-[5px] text-[10px] leading-[14px] text-zinc-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-400">
       {children}
@@ -480,7 +489,7 @@ function SearchModalFooter({ resultCount }: { resultCount: number }) {
           <LuCornerDownLeft className="size-3" aria-hidden="true" />
         </SearchModalShortcutKey>
       </SearchModalFooterAction>
-      <span className="ml-auto text-[11px] text-zinc-350 dark:text-zinc-500">
+      <span className="ml-auto text-[11.5px] text-zinc-400 dark:text-zinc-500">
         {resultCount} {resultCount === 1 ? "result" : "results"}
       </span>
     </div>
@@ -1491,7 +1500,7 @@ export function SearchModal({
               >
                 Clear
               </button>
-              <SearchModalShortcutKey variant="escape">esc</SearchModalShortcutKey>
+              <SearchModalEscapeCloseButton onClose={onClose} />
             </div>
           </div>
           {showEntityFilterBar ? (

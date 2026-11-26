@@ -53,6 +53,7 @@ import {
   resolveTaskDetailsForSave,
   taskDetailsHasContent,
 } from "@/lib/task-details-content";
+import { formatClockTimeFromDate } from "@/lib/display-time-format";
 import { formatShortDayMonthYear } from "@/lib/date-format";
 import {
   formatDueTimeLabel,
@@ -66,6 +67,7 @@ import {
   getDefaultDetailLineHeight,
   useTaskEditorDefaults,
 } from "@/lib/task-editor-defaults-settings";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import { TASK_DETAIL_SELECTION_SETTINGS_CHANGE_EVENT } from "@/lib/task-detail-selection-settings";
 import {
   getAverageForegroundColorInRange,
@@ -93,6 +95,7 @@ import {
   getLineIndex,
   placeCaretBelowWrapper,
   tryPlaceCaretBesideImageAtPoint,
+  tryPlaceCaretAbovePdfPreviewAtPoint,
   shouldAllowNativeTextSelectionBesideFloatedImage,
   getSelectedListBlockLines,
   getSelectedBlockLinesInRange,
@@ -150,6 +153,7 @@ import {
   syncListLineMarkerMetrics,
   toggleChecklistLine,
   insertPdfAttachmentsIntoEditor,
+  repairPdfAttachmentPreviews,
   getDetailImageWrapperAtClientPoint,
   getDetailDraggableWrapperAtClientPoint,
   isDetailPdfPreviewWrapper,
@@ -889,6 +893,14 @@ function getPdfAttachmentWrapperFromTarget(target: EventTarget | null) {
   return null;
 }
 
+function resolvePdfAttachmentWrapper(
+  target: EventTarget | null,
+  editor: HTMLElement,
+) {
+  repairPdfAttachmentPreviews(editor);
+  return getPdfAttachmentWrapperFromTarget(target);
+}
+
 function imageControlHost(target: Element) {
   const host = target.closest(
     ".detail-image-wrapper, .detail-file-attachment-wrapper",
@@ -1187,11 +1199,11 @@ function formatDueDateLabel(value: string | null) {
   return formatShortDayMonthYear(date);
 }
 
-function formatSaveTime(date: Date) {
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(date);
+function formatSaveTime(
+  date: Date,
+  preference?: import("@/lib/time-format-preference").TimeFormatPreference,
+) {
+  return formatClockTimeFromDate(date, preference);
 }
 
 function normalizeDetails(html: string) {
@@ -3234,6 +3246,7 @@ export function TaskDetailsPanel({
   imagePreviewCloseRequest = 0,
   noteMenu = null,
 }: TaskDetailsPanelProps) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const isModalLayout = layout === "modal";
   const calendarModalFooterMinHeightPx = isRecurringCalendarModal
     ? CALENDAR_RECURRING_TASK_MODAL_FOOTER_MIN_HEIGHT_PX
@@ -3429,6 +3442,49 @@ export function TaskDetailsPanel({
   const editorWrapperRef = useRef<HTMLDivElement>(null);
   const suppressImageLightboxClickRef = useRef(false);
   const suppressPdfPreviewClickRef = useRef(false);
+  const suppressPdfPreviewClickTimerRef = useRef<number | null>(null);
+  const lastPdfPreviewOpenAtRef = useRef(0);
+
+  function armPdfPreviewClickSuppress() {
+    suppressPdfPreviewClickRef.current = true;
+    if (suppressPdfPreviewClickTimerRef.current !== null) {
+      window.clearTimeout(suppressPdfPreviewClickTimerRef.current);
+    }
+    // preventDefault(pointerdown) can skip the follow-up click that clears this;
+    // expire so later preview clicks are never permanently blocked.
+    suppressPdfPreviewClickTimerRef.current = window.setTimeout(() => {
+      suppressPdfPreviewClickTimerRef.current = null;
+      suppressPdfPreviewClickRef.current = false;
+    }, 500);
+  }
+
+  function clearPdfPreviewClickSuppress() {
+    suppressPdfPreviewClickRef.current = false;
+    if (suppressPdfPreviewClickTimerRef.current !== null) {
+      window.clearTimeout(suppressPdfPreviewClickTimerRef.current);
+      suppressPdfPreviewClickTimerRef.current = null;
+    }
+  }
+
+  useEffect(() => {
+    if (pdfPreviewSessions.length > 0) return;
+
+    clearPdfPreviewClickSuppress();
+    lastPdfPreviewOpenAtRef.current = 0;
+    // Safety: remove any orphaned portal nodes that can block preview clicks.
+    document
+      .querySelectorAll(".task-detail-pdf-preview")
+      .forEach((node) => node.remove());
+  }, [pdfPreviewSessions.length]);
+
+  useEffect(() => {
+    return () => {
+      if (suppressPdfPreviewClickTimerRef.current !== null) {
+        window.clearTimeout(suppressPdfPreviewClickTimerRef.current);
+      }
+    };
+  }, []);
+
   const editorRef = useRef<HTMLDivElement>(null);
   const editorHeightFrameRef = useRef<number | null>(null);
   const pendingEditorHeightSyncOptionsRef = useRef<{
@@ -8768,12 +8824,15 @@ export function TaskDetailsPanel({
     const editor = editorRef.current;
     if (!editor) return;
 
-    const pdfWrapper = getPdfAttachmentWrapperFromTarget(event.target);
+    const pdfWrapper = resolvePdfAttachmentWrapper(event.target, editor);
     if (pdfWrapper && editor.contains(pdfWrapper)) {
-      const fileLink = pdfWrapper.querySelector("a.detail-file-attachment");
-      if (fileLink instanceof HTMLAnchorElement && fileLink.href) {
-        event.preventDefault();
-        if (event.metaKey || event.ctrlKey) {
+      // Always prevent contenteditable caret/selection on the PDF preview so
+      // it stays a click target after the modal closes.
+      event.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      if (event.metaKey || event.ctrlKey) {
+        const fileLink = pdfWrapper.querySelector("a.detail-file-attachment");
+        if (fileLink instanceof HTMLAnchorElement && fileLink.href) {
           event.stopPropagation();
           window.open(fileLink.href, "_blank", "noopener,noreferrer");
         }
@@ -8875,6 +8934,25 @@ export function TaskDetailsPanel({
       const gapLine = gapWrapper.closest(".detail-line");
       if (gapLine instanceof HTMLElement) {
         clickedLineRef.current = gapLine;
+      }
+      pendingClickLineRef.current = null;
+      updateLineControls();
+      requestAnimationFrame(() => {
+        updateLineControls();
+      });
+      return;
+    }
+
+    if (
+      !event.shiftKey &&
+      !isMultiClick &&
+      tryPlaceCaretAbovePdfPreviewAtPoint(editor, event.clientX, event.clientY)
+    ) {
+      event.preventDefault();
+      editor.focus();
+      const pdfLine = getLineElementAtPoint(editor, event.clientY);
+      if (pdfLine) {
+        clickedLineRef.current = pdfLine;
       }
       pendingClickLineRef.current = null;
       updateLineControls();
@@ -9636,6 +9714,10 @@ export function TaskDetailsPanel({
     const target = event.target as HTMLElement;
     const editorElement = editorRef.current;
 
+    if (editorElement) {
+      repairPdfAttachmentPreviews(editorElement);
+    }
+
     const handle = getImageResizeHandle(target);
     if (handle) {
       const wrapper = target.closest(".detail-image-wrapper");
@@ -9711,7 +9793,7 @@ export function TaskDetailsPanel({
           editorForImagePointer,
           () => {
             if (isPdfPreviewWrapper) {
-              suppressPdfPreviewClickRef.current = true;
+              armPdfPreviewClickSuppress();
             } else {
               suppressImageLightboxClickRef.current = true;
             }
@@ -9725,7 +9807,7 @@ export function TaskDetailsPanel({
           () => {
             if (isPdfPreviewWrapper) {
               if (openDetailPdfPreviewFromWrapper(wrapper)) {
-                suppressPdfPreviewClickRef.current = true;
+                armPdfPreviewClickSuppress();
               }
             } else {
               openDetailImageLightboxFromWrapper(wrapper);
@@ -9758,7 +9840,7 @@ export function TaskDetailsPanel({
       if (distance < DETAIL_IMAGE_DRAG_THRESHOLD_PX) {
         if (isPdfPreviewWrapper) {
           if (openDetailPdfPreviewFromWrapper(wrapper)) {
-            suppressPdfPreviewClickRef.current = true;
+            armPdfPreviewClickSuppress();
           }
         } else {
           openDetailImageLightboxFromWrapper(wrapper);
@@ -9778,12 +9860,25 @@ export function TaskDetailsPanel({
     const attachment = getPdfAttachmentFromWrapper(wrapper);
     if (!attachment) return false;
 
+    const now = Date.now();
+    // pointerup + click (or pointercancel re-entry) can fire open twice in one
+    // gesture and leave a stuck overlay that eats later preview clicks.
+    if (now - lastPdfPreviewOpenAtRef.current < 400) {
+      return true;
+    }
+    lastPdfPreviewOpenAtRef.current = now;
+
     window.getSelection()?.removeAllRanges();
-    editor.blur();
+    // Blur after the pointer gesture ends so blur-driven pointercancel cannot
+    // re-enter drag/tap handlers and stack a second blocking modal session.
+    window.setTimeout(() => {
+      editorRef.current?.blur();
+    }, 0);
     pdfPreviewSessionIdRef.current += 1;
     const sessionId = `detail-pdf-preview-${pdfPreviewSessionIdRef.current}`;
     setPdfPreviewSessions((current) => [
-      ...current,
+      // Replace any existing session for this URL (including orphans).
+      ...current.filter((session) => session.url !== attachment.url),
       {
         id: sessionId,
         url: attachment.url,
@@ -9794,9 +9889,20 @@ export function TaskDetailsPanel({
   }
 
   function closeDetailPdfPreviewSession(sessionId: string) {
-    setPdfPreviewSessions((current) =>
-      current.filter((session) => session.id !== sessionId),
-    );
+    clearPdfPreviewClickSuppress();
+    lastPdfPreviewOpenAtRef.current = 0;
+    setPdfPreviewSessions((current) => {
+      const closed = current.find((session) => session.id === sessionId);
+      if (!closed) {
+        return current.filter((session) => session.id !== sessionId);
+      }
+      // Drop the closed session and any duplicate overlays for the same file.
+      return current.filter(
+        (session) =>
+          session.id !== sessionId && session.url !== closed.url,
+      );
+    });
+    window.getSelection()?.removeAllRanges();
   }
 
   function openDetailImageLightboxFromWrapper(wrapper: HTMLElement) {
@@ -10355,7 +10461,7 @@ export function TaskDetailsPanel({
       return;
     }
 
-    const pdfWrapper = getPdfAttachmentWrapperFromTarget(event.target);
+    const pdfWrapper = resolvePdfAttachmentWrapper(event.target, editor);
     if (pdfWrapper && editor.contains(pdfWrapper)) {
       if (event.metaKey || event.ctrlKey) {
         return;
@@ -10363,7 +10469,7 @@ export function TaskDetailsPanel({
       event.preventDefault();
       event.stopPropagation();
       if (suppressPdfPreviewClickRef.current) {
-        suppressPdfPreviewClickRef.current = false;
+        clearPdfPreviewClickSuppress();
         return;
       }
       openDetailPdfPreviewFromWrapper(pdfWrapper);
@@ -10379,15 +10485,15 @@ export function TaskDetailsPanel({
       !(event.target as HTMLElement).closest(".detail-file-attachment-wrapper")
     ) {
       const legacyPdfWrapper =
-        getPdfAttachmentWrapperFromTarget(imageWrapperClick) ??
-        getPdfAttachmentWrapperFromTarget(event.target);
+        resolvePdfAttachmentWrapper(imageWrapperClick, editor) ??
+        resolvePdfAttachmentWrapper(event.target, editor);
       if (legacyPdfWrapper && editor.contains(legacyPdfWrapper)) {
         event.preventDefault();
         event.stopPropagation();
         if (!suppressPdfPreviewClickRef.current) {
           openDetailPdfPreviewFromWrapper(legacyPdfWrapper);
         } else {
-          suppressPdfPreviewClickRef.current = false;
+          clearPdfPreviewClickSuppress();
         }
         return;
       }
@@ -10699,10 +10805,15 @@ export function TaskDetailsPanel({
 
   const dueDateLabel = task ? formatDueDateLabel(task.dueDate) : null;
   const dueTimeLabel = task
-    ? formatDueTimeRange(task.dueTimeMinutes, task.dueDurationMinutes)
+    ? formatDueTimeRange(
+        task.dueTimeMinutes,
+        task.dueDurationMinutes,
+        timeFormatPreference,
+      )
     : null;
   const showModalMarkComplete =
     isModalLayout &&
+    !modalCreateAction &&
     Boolean(
       (onMarkTaskComplete || onToggleTask) &&
         task &&
@@ -11114,7 +11225,23 @@ export function TaskDetailsPanel({
     return (
       <>
       <div className="absolute right-2 top-2 z-20 flex items-center gap-1">
-        {showModalMarkComplete ? (
+        {modalCreateAction ? (
+          <button
+            type="button"
+            disabled={
+              modalCreateAction.disabled === true ||
+              saveStatus === "loading" ||
+              !modalCreateHasTitle
+            }
+            onClick={() => {
+              if (!modalCreateHasTitle) return;
+              void modalCreateAction.onClick();
+            }}
+            className="flex cursor-pointer items-center justify-center rounded-full border border-transparent bg-[#688bd0] py-[5px] pl-3 pr-3 text-[12px] font-medium text-white transition-colors hover:bg-[#3f68bd] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#688bd0] dark:hover:bg-[#3f68bd]"
+          >
+            {modalCreateAction.label}
+          </button>
+        ) : showModalMarkComplete ? (
           <button
             ref={markCompleteScopeAnchorRef}
             type="button"
@@ -11271,7 +11398,7 @@ export function TaskDetailsPanel({
               onClick={() => onExpandFromModal()}
               className={`flex size-[29px] -mt-[2px] cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors bg-zinc-200/30 hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
             >
-              <LayoutThreeColumnsIcon className="size-[14px] text-[#bababf]" />
+              <LayoutThreeColumnsIcon className="size-[14px] text-[#9393a1]" />
             </ModalHeaderPortaledTooltipButton>
           ) : null}
           {onClose ? (
@@ -11400,21 +11527,6 @@ export function TaskDetailsPanel({
                 </button>
               </span>
             ) : null}
-            <button
-              type="button"
-              disabled={
-                modalCreateAction.disabled === true ||
-                saveStatus === "loading" ||
-                !modalCreateHasTitle
-              }
-              onClick={() => {
-                if (!modalCreateHasTitle) return;
-                void modalCreateAction.onClick();
-              }}
-              className="rounded-full bg-[#688bd0] px-3.5 py-1.5 cursor-pointer text-[13px] font-medium text-white transition-colors hover:bg-[#3f68bd] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {modalCreateAction.label}
-            </button>
           </div>
         ) : taskId &&
           saveStatus !== "loading" &&
@@ -11774,7 +11886,7 @@ export function TaskDetailsPanel({
               <button
                 type="button"
                 onClick={() => onToggleTask(task.id)}
-                className="mr-1 ml-3 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#e6e9ec] bg-white pl-2 pr-[9px] py-[5px] text-[12px] font-normal text-[#454545] transition-colors hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                className="mr-1 -ml-[38px] flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#e6e9ec] bg-white pl-2 pr-[9px] py-[5px] text-[12px] font-normal text-[#454545] transition-colors hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
               >
                 <LuCheck className="size-3.5 shrink-0 text-[#79cf79]" />
                 Mark complete
@@ -11782,6 +11894,24 @@ export function TaskDetailsPanel({
             ) : null}
             {!isModalLayout ? (
               <div className="mr-1 flex shrink-0 items-center gap-0.5">
+                <div className="group/history relative translate-x-0.5">
+                  <button
+                    type="button"
+                    aria-label="Version history"
+                    aria-describedby="task-details-history-tooltip"
+                    onClick={() => setIsVersionHistoryOpen(true)}
+                    className={`flex h-9 min-w-[2.025rem] cursor-pointer items-center justify-center rounded-full px-1 text-slate-400 transition-colors hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+                  >
+                    <LuHistory className="size-[15px] text-[#cecece]" />
+                  </button>
+                  <span
+                    id="task-details-history-tooltip"
+                    role="tooltip"
+                    className={TASK_DETAILS_TOOLTIP_CLASS}
+                  >
+                    Version history
+                  </span>
+                </div>
                 {detailsFullscreen && onExitDetailsFullscreen ? (
                   <div className="group/details-collapse relative">
                     <button
@@ -11810,10 +11940,10 @@ export function TaskDetailsPanel({
                       aria-label="Open note full width"
                       aria-describedby="task-details-enter-fullscreen-tooltip"
                       onClick={onEnterDetailsFullscreen}
-                      className={`flex size-9 cursor-pointer items-center justify-center rounded-full px-1 text-slate-400 transition-colors hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+                      className={`flex size-[2.025rem] cursor-pointer items-center justify-center rounded-full px-1 text-slate-400 transition-colors hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
                     >
                       <RxEnterFullScreen
-                        className="size-[15px] text-[#b6b6b6]"
+                        className="size-[15px] text-[#b0b1b9]"
                         aria-hidden="true"
                       />
                     </button>
@@ -11826,24 +11956,6 @@ export function TaskDetailsPanel({
                     </span>
                   </div>
                 ) : null}
-                <div className="group/history relative">
-                  <button
-                    type="button"
-                    aria-label="Version history"
-                    aria-describedby="task-details-history-tooltip"
-                    onClick={() => setIsVersionHistoryOpen(true)}
-                    className={`flex h-10 min-w-[2.25rem] cursor-pointer items-center justify-center rounded-full px-1 text-slate-400 transition-colors hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
-                  >
-                    <LuHistory className="size-[16px] text-[#b6b6b6]" />
-                  </button>
-                  <span
-                    id="task-details-history-tooltip"
-                    role="tooltip"
-                    className={TASK_DETAILS_TOOLTIP_CLASS}
-                  >
-                    Version history
-                  </span>
-                </div>
                 {showNoteActionsMenu && noteMenu ? (
                   <div
                     ref={noteMenuView ? noteMenuRef : null}
@@ -11858,7 +11970,7 @@ export function TaskDetailsPanel({
                       aria-haspopup="menu"
                       aria-expanded={noteMenuView !== null}
                       onClick={toggleNoteActionsMenu}
-                      className={`flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full text-[#8a8a8a] transition-colors hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+                      className={`flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full text-[#a2a2a9] transition-colors hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
                     >
                       <PiDotsThreeBold className="size-[18px]" />
                     </button>
@@ -12634,7 +12746,7 @@ export function TaskDetailsPanel({
               </span>
             ) : null}
             {lastSavedAt && saveStatus === "saved" ? (
-              <span>Saved · {formatSaveTime(lastSavedAt)}</span>
+              <span>Saved · {formatSaveTime(lastSavedAt, timeFormatPreference)}</span>
             ) : null}
           </span>
                 </div>

@@ -13,6 +13,7 @@ import { BiListUl } from "react-icons/bi";
 import { LuCheck, LuX } from "react-icons/lu";
 import { formatShortDayMonthYear } from "@/lib/date-format";
 import { formatDueTimeLabel } from "@/lib/task-due-time";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import { plainTextToTaskDetails } from "@/lib/task-details-content";
 import { TaskMoveToSelector } from "./task-move-to-selector";
 import type { TodoList } from "./todo-app";
@@ -123,6 +124,7 @@ export function CalendarAddTaskPopover({
   onClose,
   onAddTask,
 }: CalendarAddTaskPopoverProps) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const dialogRef = useRef<HTMLDivElement>(null);
   const [dialogStyle, setDialogStyle] = useState<CSSProperties | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -141,7 +143,7 @@ export function CalendarAddTaskPopover({
   const dueTimeLabel =
     dueTimeMinutes === null || dueTimeMinutes === undefined
       ? null
-      : formatDueTimeLabel(dueTimeMinutes);
+      : formatDueTimeLabel(dueTimeMinutes, timeFormatPreference);
   const selectedList =
     lists.find((list) => list.id === selectedListId) ?? lists[0] ?? null;
 

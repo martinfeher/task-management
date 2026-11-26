@@ -282,7 +282,14 @@ export function splitBlockLinesOnBreaks(editor: HTMLElement) {
   let changed = false;
 
   for (const line of [...lines]) {
-    if (line.querySelector(".detail-image-wrapper") || isCodeLine(line)) {
+    if (
+      line.querySelector(".detail-image-wrapper") ||
+      line.querySelector(".detail-file-attachment-wrapper") ||
+      line.querySelector(
+        "a.detail-file-attachment img.detail-file-attachment-preview-image",
+      ) ||
+      isCodeLine(line)
+    ) {
       continue;
     }
 
@@ -2783,6 +2790,161 @@ export function placeCaretBelowWrapper(wrapper: HTMLElement) {
   selection.addRange(range);
 }
 
+function lineHasEditableTextBeforeNode(line: HTMLElement, node: ChildNode) {
+  for (const child of line.childNodes) {
+    if (child === node) break;
+
+    if (child.nodeType === Node.TEXT_NODE) {
+      if ((child.textContent ?? "").replace(/\u200B/g, "").trim()) {
+        return true;
+      }
+      continue;
+    }
+
+    if (child instanceof HTMLBRElement) continue;
+
+    if (
+      child instanceof HTMLElement &&
+      (child.classList.contains("detail-image-wrapper") ||
+        child.classList.contains(DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS))
+    ) {
+      continue;
+    }
+
+    if ((child.textContent ?? "").replace(/\u200B/g, "").trim()) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/** Ensures a caret can land before a block attachment (PDF preview, image row). */
+export function ensureEditableContentBeforeAttachmentWrapper(wrapper: HTMLElement) {
+  const line = wrapper.parentElement;
+  if (!(line instanceof HTMLElement)) return;
+
+  if (lineHasEditableTextBeforeNode(line, wrapper)) return;
+
+  if (wrapper.previousSibling) return;
+
+  wrapper.before(document.createElement("br"));
+}
+
+export function placeCaretBeforeAttachmentWrapper(wrapper: HTMLElement) {
+  ensureEditableContentBeforeAttachmentWrapper(wrapper);
+
+  const line = wrapper.parentElement;
+  const selection = window.getSelection();
+  if (!line || !selection) return;
+
+  const range = document.createRange();
+  const previous = wrapper.previousSibling;
+
+  if (previous?.nodeType === Node.TEXT_NODE) {
+    const length = previous.textContent?.length ?? 0;
+    range.setStart(previous, length);
+  } else if (previous instanceof HTMLElement) {
+    range.setStartAfter(previous);
+  } else {
+    range.setStart(line, 0);
+  }
+
+  range.collapse(true);
+  selection.removeAllRanges();
+  selection.addRange(range);
+}
+
+/**
+ * Ensures an empty text body line sits above a PDF/image attachment so the
+ * user can type there after moving the attachment downward.
+ */
+export function ensureEmptyTextLineAboveAttachment(
+  editor: HTMLElement,
+  wrapper: HTMLElement,
+): HTMLElement | null {
+  const line = wrapper.closest(`.${DETAIL_LINE_CLASS}`);
+  if (!(line instanceof HTMLElement)) return null;
+
+  const index = getLineIndex(editor, line);
+  if (index <= 0) return null;
+
+  const previous = getLineElements(editor)[index - 1];
+  if (
+    previous &&
+    !isTitleLine(editor, previous) &&
+    isEmptyEditableBodyLine(editor, previous) &&
+    !previous.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
+  ) {
+    return previous;
+  }
+
+  const emptyLine = createLineElement("<br>", "text");
+  line.before(emptyLine);
+  syncLineEmptyState(editor);
+  return emptyLine;
+}
+
+/**
+ * Click in the empty band above a PDF preview (or on an empty line left above
+ * it after a downward drag) places the caret so the user can type there.
+ */
+export function tryPlaceCaretAbovePdfPreviewAtPoint(
+  editor: HTMLElement,
+  clientX: number,
+  clientY: number,
+): boolean {
+  const lineAtPoint = getLineElementAtPoint(editor, clientY);
+
+  if (
+    lineAtPoint &&
+    getLineIndex(editor, lineAtPoint) > 0 &&
+    isEmptyEditableBodyLine(editor, lineAtPoint)
+  ) {
+    const next = lineAtPoint.nextElementSibling;
+    if (
+      next instanceof HTMLElement &&
+      next.classList.contains(DETAIL_LINE_CLASS) &&
+      next.querySelector(`.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`)
+    ) {
+      placeCaretInLine(lineAtPoint);
+      return true;
+    }
+  }
+
+  const line = lineAtPoint;
+  if (!line || getLineIndex(editor, line) <= 0) return false;
+
+  const wrapper = line.querySelector(
+    `.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`,
+  );
+  if (!(wrapper instanceof HTMLElement) || !isDetailPdfPreviewWrapper(wrapper)) {
+    return false;
+  }
+
+  const lineRect = line.getBoundingClientRect();
+  const wrapperRect = wrapper.getBoundingClientRect();
+
+  if (
+    clientX < lineRect.left ||
+    clientX > lineRect.right ||
+    clientY < lineRect.top ||
+    clientY >= wrapperRect.top - 2
+  ) {
+    return false;
+  }
+
+  const emptyLine = ensureEmptyTextLineAboveAttachment(editor, wrapper);
+  if (emptyLine) {
+    wrapper.style.marginTop = "";
+    placeCaretInLine(emptyLine);
+    return true;
+  }
+
+  placeCaretBeforeAttachmentWrapper(wrapper);
+  return true;
+}
+
 /** Places the caret immediately after the image so typed text wraps beside it (floated left). */
 export function placeCaretAfterImageWrapper(wrapper: HTMLElement) {
   const line = wrapper.parentElement;
@@ -3577,8 +3739,11 @@ export function moveImageWrapperToLineSlot(
   if (!(sourceLine instanceof HTMLElement)) return false;
 
   const lines = getLineElements(editor);
+  const sourceIndex = lines.indexOf(sourceLine);
   const slot = Math.max(1, Math.min(lines.length, slotIndex));
   const anchorLine = slot >= lines.length ? null : lines[slot];
+  const movingPdfDown =
+    isDetailPdfPreviewWrapper(wrapper) && slot > sourceIndex;
 
   wrapper.remove();
 
@@ -3597,7 +3762,12 @@ export function moveImageWrapperToLineSlot(
     editor.appendChild(newLine);
   }
 
-  if (sourceIsRemovable) {
+  if (sourceIsRemovable && movingPdfDown) {
+    // Keep the vacated line so the user can type above the moved PDF.
+    if (!sourceLine.firstChild) {
+      sourceLine.appendChild(document.createElement("br"));
+    }
+  } else if (sourceIsRemovable) {
     sourceLine.remove();
   } else {
     if (!sourceLine.firstChild) {
@@ -3608,7 +3778,16 @@ export function moveImageWrapperToLineSlot(
 
   syncImageRowLayout(newLine);
   syncLineEmptyState(editor);
-  placeCaretBelowWrapper(wrapper);
+  if (movingPdfDown) {
+    const emptyAbove = ensureEmptyTextLineAboveAttachment(editor, wrapper);
+    if (emptyAbove) {
+      placeCaretInLine(emptyAbove);
+    } else {
+      placeCaretBelowWrapper(wrapper);
+    }
+  } else {
+    placeCaretBelowWrapper(wrapper);
+  }
   editor.focus();
 
   return true;
@@ -4059,7 +4238,41 @@ function createPdfAttachmentWrapper(
   return wrapper;
 }
 
+function migrateLegacyInlinePdfAttachments(editor: HTMLElement) {
+  editor.querySelectorAll("a.detail-file-attachment").forEach((node) => {
+    if (!(node instanceof HTMLAnchorElement)) return;
+    if (node.closest(".detail-file-attachment-wrapper")) return;
+
+    const previewImage = node.querySelector(
+      "img.detail-file-attachment-preview-image",
+    );
+    const previewUrl =
+      node.getAttribute("data-detail-file-preview")?.trim() ||
+      (previewImage instanceof HTMLImageElement
+        ? (previewImage.getAttribute("src")?.trim() ?? "")
+        : "");
+    if (!previewUrl) return;
+
+    const href = node.getAttribute("href")?.trim();
+    if (!href) return;
+
+    const displayName =
+      node.getAttribute("data-detail-file-name")?.trim() ||
+      node.querySelector(".detail-file-attachment-name")?.textContent?.trim() ||
+      "document.pdf";
+
+    const wrapper = createPdfAttachmentWrapper(href, displayName, previewUrl);
+    node.replaceWith(wrapper);
+  });
+}
+
+export function repairPdfAttachmentPreviews(editor: HTMLElement) {
+  normalizePdfAttachmentPreviews(editor);
+}
+
 function normalizePdfAttachmentPreviews(editor: HTMLElement) {
+  migrateLegacyInlinePdfAttachments(editor);
+
   editor
     .querySelectorAll(".detail-file-attachment-wrapper")
     .forEach((wrapper) => {
@@ -4309,11 +4522,19 @@ function normalizeImageLines(editor: HTMLElement) {
 }
 
 function isLineEmpty(line: HTMLElement) {
-  if (line.querySelector("img")) {
+  if (
+    line.querySelector("img") ||
+    line.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
+  ) {
     const clone = line.cloneNode(true) as HTMLElement;
     clone.querySelectorAll(".detail-image-wrapper").forEach((wrapper) => {
       wrapper.remove();
     });
+    clone
+      .querySelectorAll(`.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`)
+      .forEach((wrapper) => {
+        wrapper.remove();
+      });
     return !(clone.textContent ?? "")
       .replace(/\u00a0|\u200B/g, " ")
       .trim();
@@ -4864,7 +5085,10 @@ function isDetailsHtmlEmpty(html: string) {
   // alone here or a body that is only an image would be misreported as
   // empty and dropped before being persisted.
   return getLineElements(container).every(
-    (line) => isLineEmpty(line) && !line.querySelector(".detail-image-wrapper"),
+    (line) =>
+      isLineEmpty(line) &&
+      !line.querySelector(".detail-image-wrapper") &&
+      !line.querySelector(`.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`),
   );
 }
 
@@ -4969,7 +5193,8 @@ export function flattenNestedDetailLines(editor: HTMLElement) {
       stripLineTransientState(nestedLine);
       if (
         isLineEmpty(nestedLine) &&
-        !nestedLine.querySelector(".detail-image-wrapper")
+        !nestedLine.querySelector(".detail-image-wrapper") &&
+        !nestedLine.querySelector(`.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`)
       ) {
         nestedLine.remove();
         continue;
@@ -4991,19 +5216,26 @@ export function flattenNestedDetailLines(editor: HTMLElement) {
 
 function isBodyPlaceholderCandidateLine(line: HTMLElement) {
   return (
-    !line.querySelector(".detail-image-wrapper") && !isCodeLine(line)
+    !line.querySelector(".detail-image-wrapper") &&
+    !line.querySelector(`.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`) &&
+    !isCodeLine(line)
   );
 }
 
 function isBodyLineWithContent(line: HTMLElement) {
-  return !isLineEmpty(line) || line.querySelector(".detail-image-wrapper") !== null;
+  return (
+    !isLineEmpty(line) ||
+    line.querySelector(".detail-image-wrapper") !== null ||
+    line.querySelector(`.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`) !== null
+  );
 }
 
 function isRemovableTrailingEmptyBodyLine(line: HTMLElement) {
   return (
     isLineEmpty(line) &&
     !isCodeLine(line) &&
-    !line.querySelector(".detail-image-wrapper")
+    !line.querySelector(".detail-image-wrapper") &&
+    !line.querySelector(`.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`)
   );
 }
 

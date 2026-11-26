@@ -113,8 +113,10 @@ import {
   readTaskListPanelWidthFromStorage,
   saveTaskListPanelWidth,
 } from "@/lib/task-list-panel-width-settings";
+import type { CalendarDateNavigationSnapshot } from "@/lib/calendar-date-navigation-undo";
 import {
   useAppNavigationHistory,
+  type AppNavigationCalendarPanelState,
   type AppNavigationSnapshot,
 } from "@/lib/app-navigation-history";
 import { Sidebar } from "./sidebar";
@@ -897,6 +899,8 @@ export function TodoApp({
   const clearSidebarHoverTimerRef = useRef<number | null>(null);
   const [focusNoteAtEndRequest, setFocusNoteAtEndRequest] = useState(0);
   const [focusTaskTitleRequest, setFocusTaskTitleRequest] = useState(0);
+  const [scrollSelectedTaskIntoViewRequest, setScrollSelectedTaskIntoViewRequest] =
+    useState(0);
   const suppressDetailsTitleFocusRef = useRef(false);
   const handleListTitleEditStart = useCallback(() => {
     suppressDetailsTitleFocusRef.current = true;
@@ -1064,7 +1068,42 @@ export function TodoApp({
   const pendingPathRef = useRef<string | null>(null);
   const currentRouteRef = useRef<TodoRoute>(bootRoute);
   const isApplyingAppNavigationRef = useRef(false);
+  const [calendarAppNavigationPanelState, setCalendarAppNavigationPanelState] =
+    useState<AppNavigationCalendarPanelState | null>(null);
+  const [
+    listCalendarAppNavigationPanelState,
+    setListCalendarAppNavigationPanelState,
+  ] = useState<AppNavigationCalendarPanelState | null>(null);
+  const [
+    calendarAppNavigationDateRestoreSnapshot,
+    setCalendarAppNavigationDateRestoreSnapshot,
+  ] = useState<CalendarDateNavigationSnapshot | null>(null);
+  const [
+    calendarAppNavigationDateRestoreRequestId,
+    setCalendarAppNavigationDateRestoreRequestId,
+  ] = useState(0);
+  const [
+    listCalendarAppNavigationDateRestoreSnapshot,
+    setListCalendarAppNavigationDateRestoreSnapshot,
+  ] = useState<CalendarDateNavigationSnapshot | null>(null);
+  const [
+    listCalendarAppNavigationDateRestoreRequestId,
+    setListCalendarAppNavigationDateRestoreRequestId,
+  ] = useState(0);
   taskListWidthRef.current = taskListWidth;
+
+  const handleCalendarAppNavigationStateChange = useCallback(
+    (state: AppNavigationCalendarPanelState) => {
+      setCalendarAppNavigationPanelState(state);
+    },
+    [],
+  );
+  const handleListCalendarAppNavigationStateChange = useCallback(
+    (state: AppNavigationCalendarPanelState) => {
+      setListCalendarAppNavigationPanelState(state);
+    },
+    [],
+  );
 
   const selectTaskImmediate = useCallback(
     (taskId: string) => {
@@ -2293,6 +2332,8 @@ export function TodoApp({
     } else {
       setFocusTaskTitleRequest((current) => current + 1);
     }
+
+    setScrollSelectedTaskIntoViewRequest((current) => current + 1);
   }
 
   async function convertTaskToNote(taskId: string) {
@@ -4658,6 +4699,9 @@ export function TodoApp({
   );
 
   const getAppNavigationSnapshot = useCallback((): AppNavigationSnapshot => {
+    const mainCalendar = calendarAppNavigationPanelState;
+    const listCalendar = listCalendarAppNavigationPanelState;
+
     return {
       activeView,
       selectedListId,
@@ -4666,23 +4710,51 @@ export function TodoApp({
       isListCalendarOpen,
       isListCalendarPreview,
       listCalendarShowingDetails,
-      listCalendarView,
-      listCalendarMultiDayCount,
-      listCalendarMultiWeekCount,
-      calendarView,
-      calendarMultiDayCount,
-      calendarMultiWeekCount,
+      listCalendarView:
+        isListCalendarOpen || isListCalendarPreview
+          ? (listCalendar?.viewTab ?? listCalendarView)
+          : listCalendarView,
+      listCalendarMultiDayCount:
+        isListCalendarOpen || isListCalendarPreview
+          ? (listCalendar?.multiDayCount ?? listCalendarMultiDayCount)
+          : listCalendarMultiDayCount,
+      listCalendarMultiWeekCount:
+        isListCalendarOpen || isListCalendarPreview
+          ? (listCalendar?.multiWeekCount ?? listCalendarMultiWeekCount)
+          : listCalendarMultiWeekCount,
+      calendarView:
+        activeView === "calendar"
+          ? (mainCalendar?.viewTab ?? calendarView)
+          : calendarView,
+      calendarMultiDayCount:
+        activeView === "calendar"
+          ? (mainCalendar?.multiDayCount ?? calendarMultiDayCount)
+          : calendarMultiDayCount,
+      calendarMultiWeekCount:
+        activeView === "calendar"
+          ? (mainCalendar?.multiWeekCount ?? calendarMultiWeekCount)
+          : calendarMultiWeekCount,
       kanbanModalTaskId,
       taskDetailsFullscreen,
+      calendarDateNavigation:
+        activeView === "calendar"
+          ? (mainCalendar?.dateNavigation ?? null)
+          : null,
+      listCalendarDateNavigation:
+        isListCalendarOpen || isListCalendarPreview
+          ? (listCalendar?.dateNavigation ?? null)
+          : null,
     };
   }, [
     activeView,
+    calendarAppNavigationPanelState,
     calendarMultiDayCount,
     calendarMultiWeekCount,
     calendarView,
     isListCalendarOpen,
     isListCalendarPreview,
     kanbanModalTaskId,
+    listCalendarAppNavigationPanelState,
     listCalendarMultiDayCount,
     listCalendarMultiWeekCount,
     listCalendarShowingDetails,
@@ -4710,14 +4782,43 @@ export function TodoApp({
       setCalendarView(snapshot.calendarView);
       setCalendarMultiDayCount(snapshot.calendarMultiDayCount);
       setCalendarMultiWeekCount(snapshot.calendarMultiWeekCount);
+      setCalendarPanelView(snapshot.calendarView);
+      setListCalendarPanelView(snapshot.listCalendarView);
       setKanbanModalTaskId(snapshot.kanbanModalTaskId);
       setTaskDetailsFullscreen(snapshot.taskDetailsFullscreen);
 
       if (snapshot.activeView === "calendar") {
-        setCalendarPanelView(snapshot.calendarView);
+        setCalendarAppNavigationPanelState({
+          viewTab: snapshot.calendarView,
+          multiDayCount: snapshot.calendarMultiDayCount,
+          multiWeekCount: snapshot.calendarMultiWeekCount,
+          dateNavigation: snapshot.calendarDateNavigation,
+        });
       }
+
       if (snapshot.isListCalendarOpen || snapshot.isListCalendarPreview) {
-        setListCalendarPanelView(snapshot.listCalendarView);
+        setListCalendarAppNavigationPanelState({
+          viewTab: snapshot.listCalendarView,
+          multiDayCount: snapshot.listCalendarMultiDayCount,
+          multiWeekCount: snapshot.listCalendarMultiWeekCount,
+          dateNavigation: snapshot.listCalendarDateNavigation,
+        });
+      }
+
+      if (snapshot.calendarDateNavigation) {
+        setCalendarAppNavigationDateRestoreSnapshot(
+          snapshot.calendarDateNavigation,
+        );
+        setCalendarAppNavigationDateRestoreRequestId((requestId) => requestId + 1);
+      }
+
+      if (snapshot.listCalendarDateNavigation) {
+        setListCalendarAppNavigationDateRestoreSnapshot(
+          snapshot.listCalendarDateNavigation,
+        );
+        setListCalendarAppNavigationDateRestoreRequestId(
+          (requestId) => requestId + 1,
+        );
       }
 
       const route = getRouteFromAppState({
@@ -4965,6 +5066,15 @@ export function TodoApp({
               onMultiDayCountChange={handleCalendarMultiDayCountChange}
               onMultiWeekCountChange={handleCalendarMultiWeekCountChange}
               persistViewSession={false}
+              onAppNavigationCalendarStateChange={
+                handleCalendarAppNavigationStateChange
+              }
+              appNavigationDateRestoreSnapshot={
+                calendarAppNavigationDateRestoreSnapshot
+              }
+              appNavigationDateRestoreRequestId={
+                calendarAppNavigationDateRestoreRequestId
+              }
             />
           </div>
         ) : showingUpcoming ? (
@@ -5101,6 +5211,9 @@ export function TodoApp({
                   }
                   checkAnimatingTaskIds={checkAnimatingTaskIds}
                   selectedTaskId={selectedTaskId}
+                  scrollSelectedTaskIntoViewRequest={
+                    scrollSelectedTaskIntoViewRequest
+                  }
                   panelWidth={isCompactLayout ? undefined : taskListWidth}
                   defaultPanelWidth={taskListDefaultWidth}
                   panelMaxWidth={
@@ -5264,6 +5377,15 @@ export function TodoApp({
                       calendarExternalDropTarget?.taskName ?? null
                     }
                     onExpandCalendarTaskToPanel={expandCalendarTaskFromModal}
+                    onAppNavigationCalendarStateChange={
+                      handleListCalendarAppNavigationStateChange
+                    }
+                    appNavigationDateRestoreSnapshot={
+                      listCalendarAppNavigationDateRestoreSnapshot
+                    }
+                    appNavigationDateRestoreRequestId={
+                      listCalendarAppNavigationDateRestoreRequestId
+                    }
                   />
                 </ListCalendarOverlapShell>
               ) : null}
@@ -5335,6 +5457,9 @@ export function TodoApp({
                 }
                 checkAnimatingTaskIds={checkAnimatingTaskIds}
                 selectedTaskId={selectedTaskId}
+                scrollSelectedTaskIntoViewRequest={
+                  scrollSelectedTaskIntoViewRequest
+                }
                 defaultPanelWidth={taskListDefaultWidth}
                 expanded={!showListCalendar}
                 showAddTask={
@@ -5459,6 +5584,15 @@ export function TodoApp({
                       calendarExternalDropTarget?.taskName ?? null
                     }
                     onExpandCalendarTaskToPanel={expandCalendarTaskFromModal}
+                    onAppNavigationCalendarStateChange={
+                      handleListCalendarAppNavigationStateChange
+                    }
+                    appNavigationDateRestoreSnapshot={
+                      listCalendarAppNavigationDateRestoreSnapshot
+                    }
+                    appNavigationDateRestoreRequestId={
+                      listCalendarAppNavigationDateRestoreRequestId
+                    }
                   />
                 </ListCalendarOverlapShell>
               </div>

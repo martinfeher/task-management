@@ -611,6 +611,7 @@ type TaskListPanelProps = {
   completingWithoutBackgroundTaskIds?: Set<string>;
   checkAnimatingTaskIds?: Set<string>;
   selectedTaskId: string | null;
+  scrollSelectedTaskIntoViewRequest?: number;
   expanded?: boolean;
   panelWidth?: number;
   panelMaxWidth?: number;
@@ -699,6 +700,7 @@ export function TaskListPanel({
   completingWithoutBackgroundTaskIds,
   checkAnimatingTaskIds,
   selectedTaskId,
+  scrollSelectedTaskIntoViewRequest = 0,
   expanded = false,
   panelWidth,
   panelMaxWidth,
@@ -2104,13 +2106,75 @@ export function TaskListPanel({
   }
 
   function scrollTaskRowIntoView(taskId: string) {
-    requestAnimationFrame(() => {
-      const row = taskListScrollRef.current?.querySelector(
-        `[data-task-id="${CSS.escape(taskId)}"]`,
-      );
-      row?.scrollIntoView({ block: "nearest" });
+    const root = taskListScrollRef.current;
+    if (!root) return false;
+
+    const row = root.querySelector(
+      `[data-task-id="${CSS.escape(taskId)}"]`,
+    );
+    if (!(row instanceof HTMLElement)) return false;
+
+    row.scrollIntoView({ block: "nearest", inline: "nearest" });
+    return true;
+  }
+
+  function revealSelectedTaskInList(taskId: string) {
+    if (completedTasks.some((task) => task.id === taskId)) {
+      setIsCompletedOpen(true);
+    }
+
+    const task = tasksById.get(taskId);
+    if (!task?.parentId) return;
+
+    const parentIds: string[] = [];
+    let parentId: string | null = task.parentId;
+    while (parentId) {
+      parentIds.push(parentId);
+      parentId = tasksById.get(parentId)?.parentId ?? null;
+    }
+
+    if (parentIds.length === 0) return;
+
+    setSubtasksExpandedByTaskId((current) => {
+      const next = { ...current };
+      for (const id of parentIds) {
+        next[id] = true;
+        saveSubtasksExpanded(id, true);
+      }
+      return next;
     });
   }
+
+  useEffect(() => {
+    if (!scrollSelectedTaskIntoViewRequest || !selectedTaskId) return;
+
+    const taskId = selectedTaskId;
+    revealSelectedTaskInList(taskId);
+
+    let cancelled = false;
+    let attempt = 0;
+
+    const tryScroll = () => {
+      if (cancelled) return;
+      if (scrollTaskRowIntoView(taskId)) return;
+
+      attempt += 1;
+      if (attempt < 10) {
+        requestAnimationFrame(tryScroll);
+      }
+    };
+
+    requestAnimationFrame(tryScroll);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    completedTasks,
+    scrollSelectedTaskIntoViewRequest,
+    selectedTaskId,
+    tasksById,
+  ]);
 
   function navigateTitleEditByArrow(task: TaskListItem, direction: "up" | "down") {
     const currentIndex = keyboardNavigableTasks.findIndex(

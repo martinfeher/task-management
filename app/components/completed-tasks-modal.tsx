@@ -3,6 +3,11 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { BsArchiveFill } from "react-icons/bs";
 import { LuRotateCcw, LuX } from "react-icons/lu";
+import { getCompletedTasksStorageBytes } from "@/app/actions/todo";
+import {
+  formatStorageBytes,
+  permanentDeleteFreesLabel,
+} from "@/lib/format-storage-bytes";
 import type { CompletedTask } from "./todo-app";
 
 type CompletedTasksModalProps = {
@@ -16,12 +21,30 @@ type CompletedTasksModalProps = {
 };
 
 type CompletedScope = "all" | "tasks" | "notes";
+type CompletedSort = "recent" | "size";
 
 const COMPLETED_SCOPE_TABS: { id: CompletedScope; label: string }[] = [
   { id: "all", label: "All" },
   { id: "tasks", label: "Tasks" },
   { id: "notes", label: "Notes" },
 ];
+
+const COMPLETED_SORT_TABS: { id: CompletedSort; label: string }[] = [
+  { id: "recent", label: "Recent" },
+  { id: "size", label: "Size" },
+];
+
+const COMPLETED_FILTER_PILL_ACTIVE_CLASS =
+  "bg-[#454553] text-white dark:bg-zinc-100 dark:text-zinc-900";
+
+const COMPLETED_FILTER_PILL_INACTIVE_CLASS =
+  "bg-zinc-200 text-zinc-600 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700";
+
+function completedFilterPillClass(isActive: boolean) {
+  return `rounded-full px-[13px] py-[5px] text-xs font-medium transition-colors cursor-pointer ${
+    isActive ? COMPLETED_FILTER_PILL_ACTIVE_CLASS : COMPLETED_FILTER_PILL_INACTIVE_CLASS
+  }`;
+}
 
 function matchesCompletedScope(task: CompletedTask, scope: CompletedScope) {
   if (scope === "all") return true;
@@ -48,12 +71,11 @@ export function CompletedTasksModal({
   const [isMounted, setIsMounted] = useState(open);
   const [isEntered, setIsEntered] = useState(false);
   const [scope, setScope] = useState<CompletedScope>("all");
-  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
-
-  const filteredTasks = useMemo(
-    () => tasks.filter((task) => matchesCompletedScope(task, scope)),
-    [tasks, scope],
+  const [sort, setSort] = useState<CompletedSort>("recent");
+  const [storageByTaskId, setStorageByTaskId] = useState<Record<string, number>>(
+    {},
   );
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -74,7 +96,38 @@ export function CompletedTasksModal({
   useEffect(() => {
     if (open) return;
     setScope("all");
+    setSort("recent");
   }, [open]);
+
+  useEffect(() => {
+    if (!open || tasks.length === 0) {
+      setStorageByTaskId({});
+      return;
+    }
+
+    let cancelled = false;
+
+    void getCompletedTasksStorageBytes(
+      tasks.map((task) => ({
+        id: task.id,
+        parentId: task.parentId,
+      })),
+    )
+      .then((next) => {
+        if (!cancelled) {
+          setStorageByTaskId(next);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setStorageByTaskId({});
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, tasks]);
 
   useEffect(() => {
     if (!open) return;
@@ -88,6 +141,35 @@ export function CompletedTasksModal({
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [open, onClose]);
+
+  const scopedTasks = useMemo(
+    () => tasks.filter((task) => matchesCompletedScope(task, scope)),
+    [tasks, scope],
+  );
+
+  const filteredTasks = useMemo(() => {
+    if (sort === "size") {
+      return [...scopedTasks].sort((left, right) => {
+        const leftBytes = storageByTaskId[left.id] ?? 0;
+        const rightBytes = storageByTaskId[right.id] ?? 0;
+        if (rightBytes !== leftBytes) {
+          return rightBytes - leftBytes;
+        }
+        return left.name.localeCompare(right.name);
+      });
+    }
+
+    return scopedTasks;
+  }, [scopedTasks, sort, storageByTaskId]);
+
+  const filteredStorageTotal = useMemo(
+    () =>
+      filteredTasks.reduce(
+        (sum, task) => sum + (storageByTaskId[task.id] ?? 0),
+        0,
+      ),
+    [filteredTasks, storageByTaskId],
+  );
 
   async function runAction(
     taskId: string,
@@ -130,36 +212,28 @@ export function CompletedTasksModal({
         }`}
         style={revealStyle}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+        <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 pt-3 pb-1.5 dark:border-zinc-800">
           <h2
             id="completed-tasks-modal-title"
-            className="text-[16px] font-semibold text-zinc-900 dark:text-zinc-50"
+            className="text-[16px] font-semibold text-zinc-750 dark:text-zinc-50"
           >
-            Completed items
+            Completed
           </h2>
           <button
             type="button"
             aria-label="Close completed tasks"
             onClick={onClose}
-            className="flex size-8 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
-          >
+            className="flex size-8 -mt-[3px] -mr-[5px] cursor-pointer bg-[#f6f6f9] items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-100 hover:text-zinc-900 dark:hover:bg-zinc-800 dark:hover:text-zinc-50"
+            >
             <LuX className="size-4" aria-hidden="true" />
           </button>
         </div>
 
-        <p className="shrink-0 border-b border-zinc-200 px-4 py-2 text-[13px] text-zinc-400 z-[10000] dark:border-zinc-800 dark:text-zinc-400">
-          {tasks.length === 0
-            ? "Tasks you mark complete appear here."
-            : scope === "all"
-              ? `${tasks.length} completed ${tasks.length === 1 ? "item" : "items"}. Undo reopens a task; archive moves it to Archive.`
-              : `${filteredTasks.length} of ${tasks.length} completed items. Undo reopens a task; archive moves it to Archive.`}
-        </p>
-
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800">
+        <div className="flex shrink-0 flex-col gap-1.5 border-b border-zinc-200 bg-white px-4 pt-2 pb-[6.5px] dark:border-zinc-800">
           <div
-            className="flex flex-wrap gap-2"
+            className="flex flex-wrap items-center gap-2"
             role="tablist"
-            aria-label="Completed items filter"
+            aria-label="Completed items filters"
           >
             {COMPLETED_SCOPE_TABS.map((tab) => (
               <button
@@ -168,86 +242,118 @@ export function CompletedTasksModal({
                 role="tab"
                 aria-selected={scope === tab.id}
                 onClick={() => setScope(tab.id)}
-                className={`rounded-full px-[13px] py-[5px] text-xs font-medium transition-colors cursor-pointer ${
-                  scope === tab.id
-                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                    : "bg-zinc-200 text-zinc-600 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
-                }`}
+                className={completedFilterPillClass(scope === tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+            <span className="hidden h-5 w-px shrink-0 bg-zinc-200 sm:inline dark:bg-zinc-700" />
+            {COMPLETED_SORT_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={sort === tab.id}
+                onClick={() => setSort(tab.id)}
+                className={completedFilterPillClass(sort === tab.id)}
               >
                 {tab.label}
               </button>
             ))}
           </div>
-          {scope !== "all" ? (
-            <button
-              type="button"
-              onClick={() => setScope("all")}
-              className="ml-auto text-xs font-medium text-zinc-500 transition-colors hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-50"
-            >
-              Clear filter
-            </button>
+          {filteredTasks.length > 0 ? (
+            <p className="text-[11px] text-zinc-450 ml-1 dark:text-zinc-400">
+              {filteredTasks.length}{" "}
+              {filteredTasks.length === 1 ? "item" : "items"} ·{" "}
+              {formatStorageBytes(filteredStorageTotal)} total storage
+            </p>
           ) : null}
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        <div className="search-modal-results-scroll min-h-0 flex-1 overflow-y-auto px-2 py-2">
           {tasks.length === 0 ? (
             <p className="px-3 py-6 text-sm text-zinc-500 dark:text-zinc-400">
               No completed items
             </p>
           ) : filteredTasks.length === 0 ? (
             <p className="px-3 py-6 text-sm text-zinc-500 dark:text-zinc-400">
-              {scope === "notes"
-                ? "No completed notes"
-                : "No completed tasks"}
+              {scope === "all"
+                ? "No completed items"
+                : scope === "notes"
+                  ? "No completed notes"
+                  : "No completed tasks"}
             </p>
           ) : (
             <ul className="flex flex-col gap-0.5">
-              {filteredTasks.map((task) => (
-                <li
-                  key={task.id}
-                  className="group flex items-center gap-3 rounded-md px-3 py-2 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
-                >
-                  <button
-                    type="button"
-                    disabled={busyTaskId === task.id}
-                    onClick={() => {
-                      onOpenTask?.(task.id, task.listId);
-                      onClose();
-                    }}
-                    className="min-w-0 flex-1 text-left disabled:opacity-50"
+              {filteredTasks.map((task) => {
+                const storageBytes = storageByTaskId[task.id] ?? 0;
+
+                return (
+                  <li
+                    key={task.id}
+                    className="group flex items-center gap-3 rounded-md px-3 py-2 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
                   >
-                    <p className="truncate text-sm text-zinc-500 dark:text-zinc-400">
-                      {task.name}
-                    </p>
-                    <p className="truncate text-[10px] text-zinc-500 dark:text-zinc-400">
-                      {task.listName}
-                      {task.isNote ? " · Note" : ""}
-                    </p>
-                  </button>
-                  <div className="flex shrink-0 items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100">
                     <button
                       type="button"
-                      aria-label={`Undo completion of ${task.name}`}
                       disabled={busyTaskId === task.id}
-                      onClick={() => void runAction(task.id, onUndoTask)}
-                      className="flex size-8 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-200/80 hover:text-zinc-900 disabled:opacity-50 dark:hover:bg-zinc-700 dark:hover:text-zinc-50"
-                      title="Undo"
+                      onClick={() => {
+                        onOpenTask?.(task.id, task.listId);
+                        onClose();
+                      }}
+                      className="min-w-0 flex-1 text-left disabled:opacity-50"
                     >
-                      <LuRotateCcw className="size-4" aria-hidden="true" />
+                      <div className="flex items-center gap-2">
+                        <p className="truncate text-sm text-zinc-900 dark:text-zinc-50">
+                          {task.name}
+                        </p>
+                        <span className="shrink-0 rounded-full bg-zinc-200/80 px-2 pt-0.5 pb-px text-[11px] font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
+                          {task.isNote ? "Note" : "Task"}
+                        </span>
+                      </div>
+                      <p className="truncate text-[10px] text-zinc-450 dark:text-zinc-400">
+                        {task.listName}
+                      </p>
+                      <p className="truncate text-[10px] text-zinc-500 sm:hidden dark:text-zinc-400">
+                        {storageBytes > 0
+                          ? permanentDeleteFreesLabel(storageBytes)
+                          : "—"}
+                      </p>
                     </button>
-                    <button
-                      type="button"
-                      aria-label={`Archive ${task.name}`}
-                      disabled={busyTaskId === task.id}
-                      onClick={() => void runAction(task.id, onArchiveTask)}
-                      className="flex size-8 cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors hover:bg-zinc-200/80 hover:text-zinc-900 disabled:opacity-50 dark:hover:bg-zinc-700 dark:hover:text-zinc-50"
-                      title="Archive"
-                    >
-                      <BsArchiveFill className="size-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </li>
-              ))}
+                    <div className="hidden shrink-0 text-right sm:block">
+                      <p className="text-xs font-medium tabular-nums text-zinc-700 dark:text-zinc-200">
+                        {storageBytes > 0 ? formatStorageBytes(storageBytes) : "—"}
+                      </p>
+                      <p className="max-w-[9.5rem] truncate text-[10px] text-zinc-350 dark:text-zinc-400">
+                        {storageBytes > 0
+                          ? permanentDeleteFreesLabel(storageBytes)
+                          : ""}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        aria-label={`Undo completion of ${task.name}`}
+                        disabled={busyTaskId === task.id}
+                        onClick={() => void runAction(task.id, onUndoTask)}
+                        className="flex h-7.5 w-7.5 cursor-pointer items-center justify-center rounded-full text-[#bdbdc0] transition-colors group-hover:text-zinc-500 hover:bg-zinc-200/80 hover:text-zinc-600 disabled:opacity-50 dark:group-hover:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-50"
+                        title="Undo"
+                      >
+                        <LuRotateCcw className="size-[14px]" strokeWidth={2} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Archive ${task.name}`}
+                        disabled={busyTaskId === task.id}
+                        onClick={() => void runAction(task.id, onArchiveTask)}
+                        className="flex h-7.5 w-7.5 cursor-pointer items-center justify-center rounded-full text-[#bdbdc0] transition-colors group-hover:text-gray-600 hover:bg-zinc-200/80 hover:text-zinc-600 disabled:opacity-50 dark:group-hover:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-50"
+                        title="Archive"
+                      >
+                        <BsArchiveFill className="size-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>

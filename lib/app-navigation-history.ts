@@ -7,7 +7,19 @@ import {
   useState,
   type MutableRefObject,
 } from "react";
+import {
+  calendarDateNavigationSnapshotsEqual,
+  type CalendarDateNavigationSnapshot,
+} from "@/lib/calendar-date-navigation-undo";
 import type { ListCalendarView } from "@/lib/todo-routes";
+
+/** Live calendar panel scale + visible period for back/forward navigation. */
+export type AppNavigationCalendarPanelState = {
+  viewTab: ListCalendarView;
+  multiDayCount: number;
+  multiWeekCount: number;
+  dateNavigation: CalendarDateNavigationSnapshot | null;
+};
 
 export type AppNavigationActiveView =
   | "today"
@@ -33,6 +45,10 @@ export type AppNavigationSnapshot = {
   calendarMultiWeekCount: number;
   kanbanModalTaskId: string | null;
   taskDetailsFullscreen: boolean;
+  /** Visible calendar period when the main calendar view is active. */
+  calendarDateNavigation: CalendarDateNavigationSnapshot | null;
+  /** Visible calendar period when a list-embedded calendar is active. */
+  listCalendarDateNavigation: CalendarDateNavigationSnapshot | null;
 };
 
 const MAX_APP_NAVIGATION_HISTORY = 50;
@@ -56,8 +72,25 @@ export function areAppNavigationSnapshotsEqual(
     left.calendarMultiDayCount === right.calendarMultiDayCount &&
     left.calendarMultiWeekCount === right.calendarMultiWeekCount &&
     left.kanbanModalTaskId === right.kanbanModalTaskId &&
-    left.taskDetailsFullscreen === right.taskDetailsFullscreen
+    left.taskDetailsFullscreen === right.taskDetailsFullscreen &&
+    appNavigationCalendarDateSnapshotsEqual(
+      left.calendarDateNavigation,
+      right.calendarDateNavigation,
+    ) &&
+    appNavigationCalendarDateSnapshotsEqual(
+      left.listCalendarDateNavigation,
+      right.listCalendarDateNavigation,
+    )
   );
+}
+
+function appNavigationCalendarDateSnapshotsEqual(
+  left: CalendarDateNavigationSnapshot | null,
+  right: CalendarDateNavigationSnapshot | null,
+) {
+  if (left === right) return true;
+  if (!left || !right) return false;
+  return calendarDateNavigationSnapshotsEqual(left, right);
 }
 
 type UseAppNavigationHistoryOptions = {

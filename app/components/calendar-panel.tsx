@@ -65,10 +65,12 @@ import {
   useRecordCalendarDateNavigation,
   useSyncCalendarDateNavigationAnchor,
 } from "./calendar-date-navigation-undo";
-import type {
-  CalendarDateNavigationPanelState,
-  CalendarDateNavigationSnapshot,
+import {
+  buildCalendarDateNavigationSnapshot,
+  type CalendarDateNavigationPanelState,
+  type CalendarDateNavigationSnapshot,
 } from "@/lib/calendar-date-navigation-undo";
+import type { AppNavigationCalendarPanelState } from "@/lib/app-navigation-history";
 import { buildCalendarAllDayTaskMoveSnapshot } from "@/lib/calendar-task-move-undo";
 import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
 import {
@@ -241,6 +243,11 @@ type CalendarPanelProps = {
   periodLabelAction?: ReactNode;
   headerTrailingAction?: ReactNode;
   onExpandCalendarTaskToPanel?: (taskId: string) => void | Promise<void>;
+  appNavigationDateRestoreSnapshot?: CalendarDateNavigationSnapshot | null;
+  appNavigationDateRestoreRequestId?: number;
+  onAppNavigationCalendarStateChange?: (
+    state: AppNavigationCalendarPanelState,
+  ) => void;
 };
 
 function CalendarViewCounter({
@@ -1044,7 +1051,7 @@ export function CalendarMonthView({
                       handleDaySelect(day);
                     }
                   }}
-                  className={`flex h-full min-h-0 flex-col py-[5px] pl-[5px] pr-[5px] text-left ${CALENDAR_MONTH_CELL_BORDER_CLASS} ${getCalendarMonthDayColumnDividerClass(index % 7, 7)} ${
+                  className={`flex h-full min-h-0 flex-col py-[3px] pl-[5px] pr-[5px] text-left ${CALENDAR_MONTH_CELL_BORDER_CLASS} ${getCalendarMonthDayColumnDividerClass(index % 7, 7)} ${
                     isDropTarget
                       ? "bg-blue-50 dark:bg-blue-950/30 dark:ring-blue-500"
                       : isSelected
@@ -1213,6 +1220,11 @@ type CalendarViewsPanelProps = {
   periodLabelAction?: ReactNode;
   headerTrailingAction?: ReactNode;
   onExpandCalendarTaskToPanel?: (taskId: string) => void | Promise<void>;
+  appNavigationDateRestoreSnapshot?: CalendarDateNavigationSnapshot | null;
+  appNavigationDateRestoreRequestId?: number;
+  onAppNavigationCalendarStateChange?: (
+    state: AppNavigationCalendarPanelState,
+  ) => void;
 };
 
 export function CalendarViewsPanel({
@@ -1265,20 +1277,16 @@ export function CalendarViewsPanel({
   periodLabelAction,
   headerTrailingAction,
   onExpandCalendarTaskToPanel,
+  appNavigationDateRestoreSnapshot,
+  appNavigationDateRestoreRequestId,
+  onAppNavigationCalendarStateChange,
 }: CalendarViewsPanelProps) {
   const listCalendarOverlap = useListCalendarOverlapLayout();
   const [internalActiveView, setInternalActiveView] =
     useState<CalendarViewTab>(defaultView);
   const activeView = view ?? internalActiveView;
-  const handleActiveViewChange = useCallback(
-    (nextView: CalendarViewTab) => {
-      if (view === undefined) {
-        setInternalActiveView(nextView);
-      }
-      onViewChange?.(nextView);
-    },
-    [onViewChange, view],
-  );
+  const recordCalendarDateNavigationRef = useRef<(() => void) | null>(null);
+
   const [internalMultiDayCount, setInternalMultiDayCount] = useState(
     MULTI_CALENDAR_VIEW_OPTIONS.find((option) => option.id === "days")
       ?.defaultValue ?? LIST_CALENDAR_MULTI_DAY_DEFAULT,
@@ -1344,7 +1352,8 @@ export function CalendarViewsPanel({
     useState(0);
   const [dateNavigationRestoreSnapshot, setDateNavigationRestoreSnapshot] =
     useState<CalendarDateNavigationSnapshot | null>(null);
-  const recordCalendarDateNavigationRef = useRef<(() => void) | null>(null);
+  const activeViewAnchorDateKeyRef = useRef<string | null>(null);
+  const lastAppNavigationDateRestoreRequestIdRef = useRef(0);
   const panelNavigationStateRef = useRef<CalendarDateNavigationPanelState>({
     focusDateKey: toDateKey(sidebarFocusDate),
     sidebarMonthKey: toDateKey(sidebarMonthDate),
@@ -1360,6 +1369,18 @@ export function CalendarViewsPanel({
   );
   const [searchQuery, setSearchQuery] = useState("");
   const previousActiveViewRef = useRef<CalendarViewTab | null>(null);
+
+  const handleActiveViewChange = useCallback(
+    (nextView: CalendarViewTab) => {
+      recordCalendarDateNavigationRef.current?.();
+      if (view === undefined) {
+        setInternalActiveView(nextView);
+      }
+      onViewChange?.(nextView);
+    },
+    [onViewChange, view],
+  );
+
   const sidebarMinViewportWidth =
     activeView === "week"
       ? 1950
@@ -1589,6 +1610,69 @@ export function CalendarViewsPanel({
     [],
   );
 
+  const publishAppNavigationCalendarState = useCallback(() => {
+    if (!onAppNavigationCalendarStateChange) return;
+
+    const anchorDateKey = activeViewAnchorDateKeyRef.current;
+    const dateNavigation = anchorDateKey
+      ? buildCalendarDateNavigationSnapshot(
+          anchorDateKey,
+          panelNavigationStateRef.current,
+        )
+      : null;
+
+    onAppNavigationCalendarStateChange({
+      viewTab: activeView,
+      multiDayCount,
+      multiWeekCount,
+      dateNavigation,
+    });
+  }, [
+    activeView,
+    multiDayCount,
+    multiWeekCount,
+    onAppNavigationCalendarStateChange,
+  ]);
+
+  const handleActiveViewAnchorDateKeyChange = useCallback(
+    (anchorDateKey: string | null) => {
+      activeViewAnchorDateKeyRef.current = anchorDateKey;
+      publishAppNavigationCalendarState();
+    },
+    [publishAppNavigationCalendarState],
+  );
+
+  useLayoutEffect(() => {
+    publishAppNavigationCalendarState();
+  }, [
+    activeView,
+    daysViewRangeStart,
+    multiDayCount,
+    multiWeekCount,
+    publishAppNavigationCalendarState,
+    sidebarFocusDate,
+    sidebarMonthDate,
+  ]);
+
+  useLayoutEffect(() => {
+    if (
+      !appNavigationDateRestoreSnapshot ||
+      !appNavigationDateRestoreRequestId ||
+      appNavigationDateRestoreRequestId ===
+        lastAppNavigationDateRestoreRequestIdRef.current
+    ) {
+      return;
+    }
+
+    lastAppNavigationDateRestoreRequestIdRef.current =
+      appNavigationDateRestoreRequestId;
+    handleRestoreCalendarDateNavigation(appNavigationDateRestoreSnapshot);
+  }, [
+    appNavigationDateRestoreRequestId,
+    appNavigationDateRestoreSnapshot,
+    handleRestoreCalendarDateNavigation,
+  ]);
+
   function recordCalendarDateNavigation() {
     recordCalendarDateNavigationRef.current?.();
   }
@@ -1737,6 +1821,7 @@ export function CalendarViewsPanel({
       getPanelNavigationState={() => panelNavigationStateRef.current}
       onRestore={handleRestoreCalendarDateNavigation}
       recordRef={recordCalendarDateNavigationRef}
+      onActiveAnchorDateKeyChange={handleActiveViewAnchorDateKeyChange}
     >
     <div
       className={`calendar-panel flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden pt-0.5 pb-3 pl-2 z-50! ${
@@ -2040,6 +2125,9 @@ export function CalendarPanel({
   onCompleteRecurringOccurrence,
   onApplyRecurringScheduleChangeThisOnly,
   onApplyRecurringScheduleChangeFollowing,
+  appNavigationDateRestoreSnapshot,
+  appNavigationDateRestoreRequestId,
+  onAppNavigationCalendarStateChange,
 }: CalendarPanelProps) {
   return (
     <section className="relative z-[4000] flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white dark:bg-zinc-950 calendar-panel">
@@ -2094,6 +2182,9 @@ export function CalendarPanel({
         periodLabelAction={periodLabelAction}
         headerTrailingAction={headerTrailingAction}
         onExpandCalendarTaskToPanel={onExpandCalendarTaskToPanel}
+        appNavigationDateRestoreSnapshot={appNavigationDateRestoreSnapshot}
+        appNavigationDateRestoreRequestId={appNavigationDateRestoreRequestId}
+        onAppNavigationCalendarStateChange={onAppNavigationCalendarStateChange}
       />
     </section>
   );

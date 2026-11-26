@@ -41,6 +41,8 @@ import {
 } from "./task-label-selector";
 import { TaskLabelPills } from "./task-label-pills";
 import { TaskListImageThumbs } from "./task-list-image-thumbs";
+
+export const TASK_LIST_ROW_TITLE_MIN_WIDTH_PX = 100;
 import { TaskPriorityMenu } from "./task-priority-menu";
 import { TaskPriorityPill } from "./task-priority-pill";
 import { TaskPriorityFlagIcon } from "./task-priority-icon";
@@ -64,6 +66,7 @@ import {
 } from "@/lib/task-due-time";
 import { SUBTASK_INDENT_PX, SUBTASK_ICON_INDENT_PX } from "@/lib/task-subtasks";
 import { formatTaskListScheduleSubline } from "@/lib/task-due-date";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 
 type TaskListTaskRowProps = {
   task: TaskListItem;
@@ -408,6 +411,7 @@ export function TaskListTaskRow({
   onToggleSubtasksExpanded,
   showSubtaskCollapseToggle = false,
 }: TaskListTaskRowProps) {
+  const { timeFormatPreference } = useTimeFormatPreference();
   const isRestoredForFade = useIsTaskRestoredForFade(task.id);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const [reminderOptionId, setReminderOptionId] =
@@ -514,14 +518,16 @@ export function TaskListTaskRow({
   const [priorityMenuPosition, setPriorityMenuPosition] =
     useState<AnchoredMenuPosition | null>(null);
   const isDatePickerOpen = openDatePickerTaskId === task.id;
-  const dueTimeLabel = formatDueTimeLabel(task.dueTimeMinutes);
+  const dueTimeLabel = formatDueTimeLabel(
+    task.dueTimeMinutes,
+    timeFormatPreference,
+  );
   const hasDueTime = normalizeDueTimeMinutes(task.dueTimeMinutes) !== null;
   const showSetDateOnHover =
     hasDueDateActions &&
     !task.isNote &&
     !hasDueTime &&
-    !task.dueDate &&
-    task.labels.length === 0;
+    !task.dueDate;
   const showHoverLabelIcon =
     !isCompleting && task.labels.length === 0 && hasLabelActions;
   const showHoverPriorityIcon =
@@ -556,6 +562,10 @@ export function TaskListTaskRow({
     (!task.imageSrcs || task.imageSrcs.length === 0)
       ? taskRowImageMarginRightPx
       : 0;
+  const taskRowTrailingMinWidthPx =
+    task.labels.length > 0 || (task.imageSrcs?.length ?? 0) > 0
+      ? taskRowTrailingReservePx
+      : Math.max(taskRowTrailingReservePx, taskRowImageMarginRightPx);
   const rowActionHoverVisibilityClass = hideSelectedActionsOnPanelHover
     ? "opacity-100 transition-opacity task-row-selected-quick-actions"
     : showRowHoverActions
@@ -755,7 +765,7 @@ export function TaskListTaskRow({
           ? (event) => onTaskDragStart(event, task.id)
           : undefined
       }
-      className={`group ${dividerClass} flex ${rowMinHeightClass} items-center rounded-r-[4px]! py-1.5 pr-2 pl-0 ${leftBorderClass} ${
+      className={`group ${dividerClass} flex min-w-0 ${rowMinHeightClass} items-center rounded-r-[4px]! py-1.5 pr-2 pl-0 ${leftBorderClass} ${
         isCompleting
           ? showCompletionBackground
             ? "task-row-completing"
@@ -767,7 +777,8 @@ export function TaskListTaskRow({
         isCompleting
           ? ""
           : isListFocusRow
-            ? "relative z-[1] bg-[#e9ebee]/50 shadow-[0_7px_17px_rgba(0,0,0,0.06)] hover:bg-[#e9ebee]/80"
+            // ? "relative z-[1] shadow-[0_2px_5px_rgba(0,0,0,0.06)]"
+            ? "relative z-[1] bg-[#e9ebee]/50 shadow-[0_2px_5px_rgba(0,0,0,0.06)] hover:bg-[#e9ebee]/80"
             : suppressRowHoverChrome
               ? ""
               : "hover:bg-[#faf6ff]"
@@ -779,7 +790,7 @@ export function TaskListTaskRow({
     >
       {showDragHandle && depth === 0 ? (
         <span
-          className={`flex size-[19px] shrink-0 cursor-move items-center justify-center ${
+          className={`flex size-[18px] shrink-0 cursor-move items-center justify-center ${
             hideDueDate || suppressRowHoverChrome
               ? ""
               : "group-hover:opacity-100"
@@ -791,7 +802,7 @@ export function TaskListTaskRow({
       ) : null}
 
       <div
-        className="flex min-w-0 flex-1 items-center"
+        className="flex min-w-0 flex-1 items-center overflow-hidden"
         style={
           rowContentPaddingLeft > 0
             ? { paddingLeft: rowContentPaddingLeft }
@@ -840,8 +851,11 @@ export function TaskListTaskRow({
       )}
 
       <div
-        className={`${task.isNote ? "ml-0" : "ml-[7px]"} flex min-w-0 flex-1 flex-col justify-center ${checkedContentDim}`}
-        style={{ transition: dimTransition }}
+        className={`${task.isNote ? "ml-0" : "ml-[7px]"} flex min-w-0 flex-1 flex-col justify-center overflow-hidden ${checkedContentDim}`}
+        style={{
+          transition: dimTransition,
+          minWidth: TASK_LIST_ROW_TITLE_MIN_WIDTH_PX,
+        }}
       >
         {editingTaskId === task.id ? (
           <input
@@ -860,10 +874,13 @@ export function TaskListTaskRow({
         ) : (
           <span
             data-task-truncate-measure
-            className={`min-w-0 truncate text-left ${taskTitleTextClass} transition-colors ${checkedTextStyle}${
+            className={`block w-full min-w-0 truncate text-left ${taskTitleTextClass} transition-colors ${checkedTextStyle}${
               hasSubtasksWithoutSchedule ? " relative top-[6px]" : ""
             }`}
-            style={{ transitionDuration: `${CHECKED_ROW_DIM_MS}ms` }}
+            style={{
+              transitionDuration: `${CHECKED_ROW_DIM_MS}ms`,
+              minWidth: TASK_LIST_ROW_TITLE_MIN_WIDTH_PX,
+            }}
           >
             {task.name}
           </span>
@@ -1046,10 +1063,10 @@ export function TaskListTaskRow({
 
       {!hideDueDate ? (
       <div
-        className="relative ml-auto flex min-h-[22px] shrink-0 self-center items-center justify-end gap-1.5 pl-2"
+        className="relative ml-auto flex min-h-[22px] min-w-0 max-w-[52%] shrink self-center items-center justify-end gap-1.5 overflow-visible pl-2"
         style={
-          taskRowTrailingReservePx > 0
-            ? { minWidth: taskRowTrailingReservePx }
+          taskRowTrailingMinWidthPx > 0
+            ? { minWidth: taskRowTrailingMinWidthPx }
             : undefined
         }
       >
@@ -1071,7 +1088,7 @@ export function TaskListTaskRow({
         {task.labels.length > 0 ? (
           <span
             ref={labelPillsAnchorRef}
-            className={`relative z-10 flex min-w-0 max-w-[180px] items-center gap-1 ${checkedContentDim}`}
+            className={`relative z-10 flex min-w-0 max-w-full flex-1 items-center gap-1 overflow-hidden ${checkedContentDim}`}
             style={{
               transition: dimTransition,
               marginRight: taskRowMetaMarginRightPx,
@@ -1087,7 +1104,7 @@ export function TaskListTaskRow({
           >
             <TaskLabelPills
               labels={task.labels}
-              className="min-w-0"
+              className="min-w-0 max-w-full overflow-hidden"
               onClick={
                 hasLabelActions
                   ? (event) => {

@@ -30,6 +30,10 @@ import {
   useCalendarDefaultViewPreference,
   type CalendarDefaultViewPreference,
 } from "@/lib/calendar-default-view-settings";
+import {
+  TIME_FORMAT_PREFERENCE_OPTIONS,
+  useTimeFormatPreference,
+} from "@/lib/time-format-settings";
 
 export type SettingsSection = "account" | "general" | "tasks" | "calendar";
 
@@ -289,6 +293,8 @@ function AccountSettingsContent() {
 function GeneralSettingsContent() {
   const { importantEnabled, setImportantEnabled } = useImportantEnabled();
   const { listPreviewEnabled, setListPreviewEnabled } = useListPreviewEnabled();
+  const { timeFormatPreference, setTimeFormatPreference } =
+    useTimeFormatPreference();
 
   return (
     <div className="space-y-4">
@@ -300,6 +306,12 @@ function GeneralSettingsContent() {
           General app preferences.
         </p>
       </div>
+      <SettingsSelectField
+        label="Time format"
+        value={timeFormatPreference}
+        options={TIME_FORMAT_PREFERENCE_OPTIONS}
+        onChange={setTimeFormatPreference}
+      />
       <SettingsToggle
         label="Enable Important"
         checked={importantEnabled}

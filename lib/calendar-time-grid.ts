@@ -2,6 +2,8 @@ import {
   CALENDAR_TASK_FONT_CLASS,
   CALENDAR_TASK_TITLE_TEXT_CLASS,
 } from "@/lib/calendar-layout";
+import { formatMinutesForDisplay } from "@/lib/display-time-format";
+import type { TimeFormatPreference } from "@/lib/time-format-preference";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
 
 export const CALENDAR_TIME_SLOT_MINUTES = 15;
@@ -348,10 +350,11 @@ export function getCalendarTimedGridScrollTop({
   return Math.min(targetScrollTop, maxScrollTop);
 }
 
-export function formatCalendarSlotTimeLabel(minutes: number) {
-  const hours = Math.floor(minutes / 60);
-  const mins = minutes % 60;
-  return `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}`;
+export function formatCalendarSlotTimeLabel(
+  minutes: number,
+  preference?: TimeFormatPreference,
+) {
+  return formatMinutesForDisplay(minutes, preference) ?? "";
 }
 
 export function isCalendarSlotWithinTimedGrid(

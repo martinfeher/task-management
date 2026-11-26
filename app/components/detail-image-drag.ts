@@ -1,5 +1,6 @@
 import {
   canMoveImageWrapperToLineSlot,
+  ensureEmptyTextLineAboveAttachment,
   getEditorDraggableAttachmentWrappers,
   getLineElements,
   getLineImageWrappers,
@@ -10,7 +11,9 @@ import {
   moveImageWrapperIntoImageRow,
   moveImageWrapperToLineSlot,
   placeCaretBelowWrapper,
+  placeCaretInLine,
 } from "./detail-lines";
+import { clampDetailImageWrapperViewportTop } from "./detail-image-text-clearance";
 
 export const DETAIL_IMAGE_DRAG_THRESHOLD_PX = 5;
 
@@ -147,6 +150,12 @@ function getImageRowTarget(
   return { line, beforeWrapper };
 }
 
+function getWrapperBaseTop(wrapper: HTMLElement, fallbackTop: number) {
+  const marginTop = parseFloat(wrapper.style.marginTop) || 0;
+  if (!marginTop) return fallbackTop;
+  return wrapper.getBoundingClientRect().top - marginTop;
+}
+
 /** Adjusts an image's margins so its top-left corner lands on (left, top). */
 function pinImageTo(element: HTMLElement, left: number, top: number) {
   const line = element.closest(".detail-line");
@@ -166,8 +175,24 @@ function pinImageTo(element: HTMLElement, left: number, top: number) {
     rect = element.getBoundingClientRect();
   }
 
+  let targetTop = top;
+  if (
+    line instanceof HTMLElement &&
+    element.classList.contains("detail-image-wrapper")
+  ) {
+    const baseTop = getWrapperBaseTop(element, rect.top);
+    targetTop = clampDetailImageWrapperViewportTop(
+      line,
+      element,
+      top,
+      rect.height,
+      rect.width,
+      baseTop,
+    );
+  }
+
   const currentTop = parseFloat(element.style.marginTop) || 0;
-  const nextTop = Math.max(0, Math.round(currentTop + (top - rect.top)));
+  const nextTop = Math.max(0, Math.round(currentTop + (targetTop - rect.top)));
   if (Math.abs(nextTop - currentTop) >= 1) {
     element.style.marginTop = nextTop > 0 ? `${nextTop}px` : "";
   }
@@ -190,8 +215,11 @@ export function startImagePointerInteraction(
   const startX = event.clientX;
   const startY = event.clientY;
   const startRect = wrapper.getBoundingClientRect();
+  const startMarginTop = parseFloat(wrapper.style.marginTop) || 0;
+  const startBaseTop = startRect.top - startMarginTop;
   const canMoveBetweenLines = getLineIndex(editor, line) > 0;
   let dragging = false;
+  let finished = false;
   let lastDeltaX = 0;
   let lastDeltaY = 0;
 
@@ -204,7 +232,17 @@ export function startImagePointerInteraction(
     document.body.style.cursor = "grabbing";
   }
 
+  function cleanupPointerListeners() {
+    document.removeEventListener("pointermove", onPointerMove);
+    document.removeEventListener("pointerup", onPointerUp);
+    document.removeEventListener("pointercancel", onPointerUp);
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+  }
+
   function onPointerMove(moveEvent: PointerEvent) {
+    if (finished) return;
+
     const deltaX = moveEvent.clientX - startX;
     const deltaY = moveEvent.clientY - startY;
 
@@ -222,12 +260,36 @@ export function startImagePointerInteraction(
     const minDeltaY = editorRect.top - startRect.top;
 
     lastDeltaX = Math.max(minDeltaX, Math.min(maxDeltaX, deltaX));
-    lastDeltaY = canMoveBetweenLines ? Math.max(minDeltaY, deltaY) : 0;
+    let nextDeltaY = canMoveBetweenLines ? Math.max(minDeltaY, deltaY) : 0;
+
+    if (
+      wrapper.classList.contains("detail-image-wrapper") &&
+      canMoveBetweenLines
+    ) {
+      const proposedTop = startRect.top + nextDeltaY;
+      const clampedTop = clampDetailImageWrapperViewportTop(
+        line,
+        wrapper,
+        proposedTop,
+        startRect.height,
+        startRect.width,
+        startBaseTop,
+      );
+      nextDeltaY = clampedTop - startRect.top;
+    }
+
+    lastDeltaY = nextDeltaY;
 
     wrapper.style.transform = `translate(${Math.round(lastDeltaX)}px, ${Math.round(lastDeltaY)}px)`;
   }
 
   function onPointerUp() {
+    // Detach first so blur/focus work in onTap cannot re-enter via pointercancel
+    // and open a second overlay that blocks the editor after the first is closed.
+    if (finished) return;
+    finished = true;
+    cleanupPointerListeners();
+
     if (dragging) {
       if (wrapper.hasPointerCapture(event.pointerId)) {
         wrapper.releasePointerCapture(event.pointerId);
@@ -252,6 +314,8 @@ export function startImagePointerInteraction(
         dropRect,
       );
 
+      let movedPdfToLowerSlot = false;
+
       if (canMoveBetweenLines) {
         const rowTarget = getImageRowTarget(editor, wrapper, dropRect);
         const sourceLine = wrapper.closest(".detail-line");
@@ -264,12 +328,15 @@ export function startImagePointerInteraction(
             rowTarget.beforeWrapper,
           );
         } else if (sourceLine instanceof HTMLElement) {
+          const sourceIndex = getLineIndex(editor, sourceLine);
           const slot = getImageDropSlot(
             dropTop,
             getLineElements(editor),
             sourceLine,
           );
           if (canMoveImageWrapperToLineSlot(editor, wrapper, slot)) {
+            movedPdfToLowerSlot =
+              isDetailPdfPreviewWrapper(wrapper) && slot > sourceIndex;
             moveImageWrapperToLineSlot(editor, wrapper, slot);
           }
         }
@@ -283,6 +350,21 @@ export function startImagePointerInteraction(
       );
       for (const element of getImageWrappers(editor)) {
         if (element === wrapper) {
+          if (isDetailPdfPreviewWrapper(wrapper)) {
+            // Prefer real empty lines above a PDF over margin-only offset so
+            // the gap stays editable after drop.
+            if (!movedPdfToLowerSlot && lastDeltaY > 12) {
+              const emptyAbove = ensureEmptyTextLineAboveAttachment(
+                editor,
+                wrapper,
+              );
+              if (emptyAbove) {
+                placeCaretInLine(emptyAbove);
+              }
+            }
+            continue;
+          }
+
           pinImageTo(wrapper, dropLeft, dropTop);
           continue;
         }
@@ -298,12 +380,6 @@ export function startImagePointerInteraction(
       placeCaretBelowWrapper(wrapper);
       editor.focus();
     }
-
-    document.removeEventListener("pointermove", onPointerMove);
-    document.removeEventListener("pointerup", onPointerUp);
-    document.removeEventListener("pointercancel", onPointerUp);
-    document.body.style.cursor = "";
-    document.body.style.userSelect = "";
   }
 
   document.addEventListener("pointermove", onPointerMove);

@@ -52,6 +52,7 @@ type CalendarDateNavigationUndoProviderProps = {
   getPanelNavigationState: () => CalendarDateNavigationPanelState;
   onRestore: (snapshot: CalendarDateNavigationSnapshot) => void;
   recordRef?: MutableRefObject<(() => void) | null>;
+  onActiveAnchorDateKeyChange?: (anchorDateKey: string | null) => void;
 };
 
 export function CalendarDateNavigationUndoProvider({
@@ -59,6 +60,7 @@ export function CalendarDateNavigationUndoProvider({
   getPanelNavigationState,
   onRestore,
   recordRef,
+  onActiveAnchorDateKeyChange,
 }: CalendarDateNavigationUndoProviderProps) {
   const undoStackRef = useRef<CalendarDateNavigationSnapshot[]>([]);
   const activeAnchorDateKeyRef = useRef<string | null>(null);
@@ -68,9 +70,13 @@ export function CalendarDateNavigationUndoProvider({
   getPanelNavigationStateRef.current = getPanelNavigationState;
   onRestoreRef.current = onRestore;
 
+  const onActiveAnchorDateKeyChangeRef = useRef(onActiveAnchorDateKeyChange);
+  onActiveAnchorDateKeyChangeRef.current = onActiveAnchorDateKeyChange;
+
   const registerActiveViewAnchorDateKey = useCallback(
     (anchorDateKey: string | null) => {
       activeAnchorDateKeyRef.current = anchorDateKey;
+      onActiveAnchorDateKeyChangeRef.current?.(anchorDateKey);
     },
     [],
   );

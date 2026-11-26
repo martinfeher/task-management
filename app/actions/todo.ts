@@ -26,6 +26,10 @@ import {
   deleteTaskImageDirectory,
   repairBrokenTaskImageReferences,
 } from "@/lib/task-image-storage";
+import {
+  deleteAllTaskUploadArtifacts,
+  getTaskStoredBytes,
+} from "@/lib/task-storage-size";
 import { persistTaskDetailsUpdate, persistTaskRename } from "@/lib/task-version-persistence";
 import { stampTaskFields } from "@/lib/task-field-clock";
 import {
@@ -1492,13 +1496,18 @@ export async function toggleTask(taskId: string, completed: boolean) {
   };
 }
 
-export type ArchivedTaskItem = {
+export type ArchivedTaskBase = {
   id: string;
   name: string;
   isNote: boolean;
   listId: string;
   listName: string;
   deletedAt: string;
+};
+
+export type ArchivedTaskItem = ArchivedTaskBase & {
+  /** Bytes reclaimed on permanent delete (DB rows, versions, and uploads). */
+  storageBytes: number;
 };
 
 const archivedTaskSelect = {
@@ -1515,6 +1524,77 @@ const archivedTaskSelect = {
   },
 } as const;
 
+async function resolvePermanentDeleteTaskIds(
+  userId: string,
+  task: { id: string; parentId: string | null },
+) {
+  if (task.parentId) return [task.id];
+
+  const childIds = (
+    await prisma.task.findMany({
+      where: { parentId: task.id, deletedAt: { not: null }, userId },
+      select: { id: true },
+    })
+  ).map((child) => child.id);
+
+  return [task.id, ...childIds];
+}
+
+export async function getCompletedTasksStorageBytes(
+  tasks: { id: string; parentId: string | null }[],
+): Promise<Record<string, number>> {
+  if (tasks.length === 0) return {};
+
+  const { id: userId } = await requireUser();
+  const unique = new Map(tasks.map((task) => [task.id, task] as const));
+
+  const entries = await Promise.all(
+    [...unique.values()].map(async (task) => {
+      await requireOwnedTask(task.id, userId);
+
+      let storageTaskIds: string[];
+      if (task.parentId) {
+        storageTaskIds = [task.id];
+      } else {
+        const childIds = (
+          await prisma.task.findMany({
+            where: { parentId: task.id, deletedAt: null, userId },
+            select: { id: true },
+          })
+        ).map((child) => child.id);
+        storageTaskIds = [task.id, ...childIds];
+      }
+
+      const storageBytes = await getTaskStoredBytes(storageTaskIds);
+      return [task.id, storageBytes] as const;
+    }),
+  );
+
+  return Object.fromEntries(entries);
+}
+
+async function attachArchivedTaskStorageBytes(
+  userId: string,
+  items: ArchivedTaskBase[],
+  records: { id: string; parentId: string | null }[],
+): Promise<ArchivedTaskItem[]> {
+  const parentIdByTaskId = new Map(
+    records.map((record) => [record.id, record.parentId] as const),
+  );
+
+  return Promise.all(
+    items.map(async (item) => {
+      const parentId = parentIdByTaskId.get(item.id) ?? null;
+      const deleteIds = await resolvePermanentDeleteTaskIds(userId, {
+        id: item.id,
+        parentId,
+      });
+      const storageBytes = await getTaskStoredBytes(deleteIds);
+      return { ...item, storageBytes };
+    }),
+  );
+}
+
 function mapArchivedTaskRecord(
   task: {
     id: string;
@@ -1528,7 +1608,7 @@ function mapArchivedTaskRecord(
     };
   },
   deletedBatchIds?: Set<string>,
-): ArchivedTaskItem | null {
+): ArchivedTaskBase | null {
   if (!task.deletedAt) return null;
   if (
     task.parentId &&
@@ -1577,10 +1657,12 @@ export async function deleteTask(
 
   revalidatePath("/");
 
-  return archivedTasks
+  const mapped = archivedTasks
     .map((task) => mapArchivedTaskRecord(task, deletedBatchIds))
-    .filter((item): item is ArchivedTaskItem => item !== null)
+    .filter((item): item is ArchivedTaskBase => item !== null)
     .sort((left, right) => right.deletedAt.localeCompare(left.deletedAt));
+
+  return attachArchivedTaskStorageBytes(userId, mapped, archivedTasks);
 }
 
 export type RestoredTaskItem = {
@@ -1829,9 +1911,11 @@ export async function getArchivedTasks(): Promise<ArchivedTaskItem[]> {
     select: archivedTaskSelect,
   });
 
-  return tasks
+  const mapped = tasks
     .map((task) => mapArchivedTaskRecord(task))
-    .filter((item): item is ArchivedTaskItem => item !== null);
+    .filter((item): item is ArchivedTaskBase => item !== null);
+
+  return attachArchivedTaskStorageBytes(userId, mapped, tasks);
 }
 
 export async function restoreArchivedTask(
@@ -1899,7 +1983,7 @@ export async function permanentlyDeleteArchivedTask(taskId: string) {
     where: { id: { in: idsToDelete }, userId },
   });
 
-  await Promise.all(idsToDelete.map((id) => deleteTaskImageDirectory(id)));
+  await Promise.all(idsToDelete.map((id) => deleteAllTaskUploadArtifacts(id)));
 
   revalidatePath("/");
 }
