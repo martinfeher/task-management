@@ -2987,11 +2987,17 @@ function getLineContentRightEdge(line: HTMLElement) {
   return rect.right - paddingRight;
 }
 
+type FloatedImageBesideHit = {
+  line: HTMLElement;
+  wrapper: HTMLElement;
+  side: "left" | "right";
+};
+
 function isPointerInFloatedImageBesideBand(
   editor: HTMLElement,
   clientX: number,
   clientY: number,
-): { line: HTMLElement; wrapper: HTMLElement } | null {
+): FloatedImageBesideHit | null {
   const line = getLineElementAtPoint(editor, clientY);
   if (!line || getLineIndex(editor, line) <= 0) return null;
 
@@ -3005,13 +3011,24 @@ function isPointerInFloatedImageBesideBand(
 
   for (const wrapper of floatedWrappers) {
     const rect = wrapper.getBoundingClientRect();
-    const inBesideBand =
-      clientX > rect.right + 1 &&
-      clientX <= contentRight &&
+    const inVerticalBand =
       clientY >= rect.top - 1 &&
       clientY <= Math.max(rect.bottom, lineRect.bottom) + 1;
 
-    if (inBesideBand) return { line, wrapper };
+    if (!inVerticalBand) continue;
+
+    if (
+      clientX >= lineRect.left &&
+      clientX < rect.left &&
+      !lineHasEditableTextBeforeNode(line, wrapper)
+    ) {
+      return { line, wrapper, side: "left" };
+    }
+
+    const inBesideBand =
+      clientX > rect.right + 1 && clientX <= contentRight;
+
+    if (inBesideBand) return { line, wrapper, side: "right" };
   }
 
   return null;
@@ -3069,8 +3086,8 @@ export function shouldAllowNativeTextSelectionBesideFloatedImage(
 }
 
 /**
- * When the pointer is in the empty space to the right of a floated image, places
- * the caret so the user can type text that wraps beside the image.
+ * When the pointer is in empty space beside a floated image, places the caret so
+ * the user can type text that wraps beside the image.
  */
 export function tryPlaceCaretBesideImageAtPoint(
   editor: HTMLElement,
@@ -3082,6 +3099,11 @@ export function tryPlaceCaretBesideImageAtPoint(
 
   const selection = window.getSelection();
   if (!selection) return false;
+
+  if (hit.side === "left") {
+    placeCaretBeforeAttachmentWrapper(hit.wrapper);
+    return true;
+  }
 
   const caretFromPoint =
     typeof document.caretRangeFromPoint === "function"
@@ -5481,7 +5503,6 @@ export function syncLineEmptyState(editor: HTMLElement) {
     }
 
     delete line.dataset.bodyPlaceholder;
-    delete line.dataset.showBodyPlaceholder;
   });
 }
 
@@ -5499,10 +5520,6 @@ export function syncEditorBodyPlaceholderVisibility(
     focusedLine?: HTMLElement | null;
   },
 ) {
-  for (const line of getLineElements(editor)) {
-    delete line.dataset.showBodyPlaceholder;
-  }
-
   const selection = window.getSelection();
   const editorHasFocus =
     document.activeElement === editor ||
@@ -5552,31 +5569,54 @@ export function syncEditorBodyPlaceholderVisibility(
   const placeholderLine = focusedPlaceholderLine ?? hoverPlaceholderLine;
   const previousPlaceholderLine = lastPlaceholderLineByEditor.get(editor) ?? null;
 
+  if (
+    previousPlaceholderLine &&
+    !previousPlaceholderLine.isConnected
+  ) {
+    lastPlaceholderLineByEditor.delete(editor);
+  }
+
+  if (!placeholderLine && !previousPlaceholderLine) {
+    return;
+  }
+
+  if (
+    placeholderLine === previousPlaceholderLine &&
+    placeholderLine?.isConnected &&
+    placeholderLine.dataset.showBodyPlaceholder === "true"
+  ) {
+    return;
+  }
+
+  for (const line of getLineElements(editor)) {
+    if (line !== placeholderLine) {
+      delete line.dataset.showBodyPlaceholder;
+      line.style.removeProperty("--body-placeholder-shift");
+    }
+  }
+
   if (placeholderLine) {
     placeholderLine.dataset.showBodyPlaceholder = "true";
 
-    if (placeholderLine !== previousPlaceholderLine) {
-      // Slide the placeholder in from the row it was previously shown on
-      // (see the `body-placeholder-slide-in` animation in globals.css).
-      let shift = 0;
-      if (
-        previousPlaceholderLine &&
-        previousPlaceholderLine.isConnected &&
-        editor.contains(previousPlaceholderLine)
-      ) {
-        const previousRect = previousPlaceholderLine.getBoundingClientRect();
-        const nextRect = placeholderLine.getBoundingClientRect();
-        shift =
-          previousRect.top +
-          previousRect.height / 2 -
-          (nextRect.top + nextRect.height / 2);
-      }
-      placeholderLine.style.setProperty(
-        "--body-placeholder-shift",
-        `${Math.round(shift)}px`,
-      );
-      previousPlaceholderLine?.style.removeProperty("--body-placeholder-shift");
+    // Slide the placeholder in from the row it was previously shown on
+    // (see the `body-placeholder-slide-in` animation in globals.css).
+    let shift = 0;
+    if (
+      previousPlaceholderLine &&
+      previousPlaceholderLine.isConnected &&
+      editor.contains(previousPlaceholderLine)
+    ) {
+      const previousRect = previousPlaceholderLine.getBoundingClientRect();
+      const nextRect = placeholderLine.getBoundingClientRect();
+      shift =
+        previousRect.top +
+        previousRect.height / 2 -
+        (nextRect.top + nextRect.height / 2);
     }
+    placeholderLine.style.setProperty(
+      "--body-placeholder-shift",
+      `${Math.round(shift)}px`,
+    );
     lastPlaceholderLineByEditor.set(editor, placeholderLine);
   } else {
     previousPlaceholderLine?.style.removeProperty("--body-placeholder-shift");

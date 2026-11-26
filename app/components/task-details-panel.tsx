@@ -94,6 +94,7 @@ import {
   getLineImageWrappers,
   getLineIndex,
   placeCaretBelowWrapper,
+  placeCaretBeforeAttachmentWrapper,
   tryPlaceCaretBesideImageAtPoint,
   tryPlaceCaretAboveAttachmentAtPoint,
   shouldAllowNativeTextSelectionBesideFloatedImage,
@@ -8735,7 +8736,8 @@ export function TaskDetailsPanel({
     }
 
     const line = getLineElementAtPoint(editor, event.clientY);
-    if (line !== hoveredLineRef.current) {
+    const previousHoveredLine = hoveredLineRef.current;
+    if (line !== previousHoveredLine) {
       lineControlsFollowCaretRef.current = false;
     }
     hoveredLineRef.current = line;
@@ -8744,7 +8746,11 @@ export function TaskDetailsPanel({
       editor,
     );
     if (!shouldDeferEditorStructureSync(editor)) {
-      syncEditorLineEmptyState(editor);
+      if (line !== previousHoveredLine) {
+        syncEditorLineEmptyState(editor);
+      } else {
+        syncEditorBodyPlaceholderVisibility(editor, { hoveredLine: line });
+      }
       updateLineControls();
     }
   }
@@ -8989,20 +8995,20 @@ export function TaskDetailsPanel({
 
     if (line && !isTitleLine(editor, line) && !isCodeLine(line)) {
       const imageWrappers = getLineImageWrappers(line);
-      const firstImageRect = imageWrappers[0]?.getBoundingClientRect();
-      if (
-        firstImageRect &&
-        !event.shiftKey &&
-        !isMultiClick &&
-        event.clientX < firstImageRect.left &&
-        event.clientY >= firstImageRect.top &&
-        event.clientY <= firstImageRect.bottom
-      ) {
-        // Click to the left of an image: put the caret under the image.
+      const wrapperLeftOfPointer = imageWrappers.find((wrapper) => {
+        const rect = wrapper.getBoundingClientRect();
+        return (
+          event.clientX < rect.left &&
+          event.clientY >= rect.top &&
+          event.clientY <= rect.bottom
+        );
+      });
+      if (wrapperLeftOfPointer && !event.shiftKey && !isMultiClick) {
+        // Click to the left of an image: caret before it so text can sit beside/above the float.
         event.preventDefault();
         window.getSelection()?.removeAllRanges();
         editor.focus();
-        placeCaretBelowWrapper(imageWrappers[imageWrappers.length - 1]);
+        placeCaretBeforeAttachmentWrapper(wrapperLeftOfPointer);
         clickedLineRef.current = line;
         pendingClickLineRef.current = null;
         updateLineControls();
