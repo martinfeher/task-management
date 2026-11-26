@@ -2987,17 +2987,17 @@ function getLineContentRightEdge(line: HTMLElement) {
   return rect.right - paddingRight;
 }
 
-type FloatedImageBesideHit = {
+type FloatedImageAsideHit = {
   line: HTMLElement;
   wrapper: HTMLElement;
-  side: "left" | "right";
+  side: "left" | "right" | "below";
 };
 
-function isPointerInFloatedImageBesideBand(
+function isPointerInFloatedImageAsideBand(
   editor: HTMLElement,
   clientX: number,
   clientY: number,
-): FloatedImageBesideHit | null {
+): FloatedImageAsideHit | null {
   const line = getLineElementAtPoint(editor, clientY);
   if (!line || getLineIndex(editor, line) <= 0) return null;
 
@@ -3029,9 +3029,126 @@ function isPointerInFloatedImageBesideBand(
       clientX > rect.right + 1 && clientX <= contentRight;
 
     if (inBesideBand) return { line, wrapper, side: "right" };
+
+    const inBelowBand =
+      clientY > rect.bottom - 1 &&
+      clientY <= lineRect.bottom + 1 &&
+      clientX >= lineRect.left &&
+      clientX <= rect.right + 1;
+
+    if (inBelowBand) return { line, wrapper, side: "below" };
   }
 
   return null;
+}
+
+/**
+ * True when the pointer hit editable text (not chrome/attachments), so mousedown
+ * should not run custom caret placement and should allow drag-to-select.
+ */
+export function shouldPreferNativeTextSelectionAtPoint(
+  editor: HTMLElement,
+  clientX: number,
+  clientY: number,
+): boolean {
+  const caret =
+    typeof document.caretRangeFromPoint === "function"
+      ? document.caretRangeFromPoint(clientX, clientY)
+      : null;
+  if (!caret) return false;
+
+  const line = getDetailLineFromNode(caret.startContainer, editor);
+  if (!line || !editor.contains(line) || isTitleLine(editor, line)) return false;
+  if (isCodeLine(line)) return false;
+
+  const attachmentRoot =
+    caret.startContainer instanceof Element
+      ? caret.startContainer.closest(
+          ".detail-image-wrapper, .detail-file-attachment-wrapper",
+        )
+      : caret.startContainer.parentElement?.closest(
+          ".detail-image-wrapper, .detail-file-attachment-wrapper",
+        );
+  if (attachmentRoot) return false;
+
+  if (caret.startContainer.nodeType === Node.TEXT_NODE) {
+    return Boolean(
+      (caret.startContainer.textContent ?? "")
+        .replace(/[\u200B\uFEFF]/g, "")
+        .length,
+    );
+  }
+
+  return false;
+}
+
+/** Selects a single task-detail image wrapper in the editor. */
+export function selectDetailImageWrapper(wrapper: HTMLElement) {
+  const selection = window.getSelection();
+  if (!selection) return;
+
+  try {
+    const range = document.createRange();
+    range.selectNode(wrapper);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  } catch {
+    // Ignore detached wrappers.
+  }
+}
+
+/**
+ * Empty space beside/below a floated image: place the caret without blocking
+ * native text selection when the pointer is on real text.
+ */
+export function tryPlaceCaretAsideFloatedImageAtPoint(
+  editor: HTMLElement,
+  clientX: number,
+  clientY: number,
+): boolean {
+  const floatedHit = isPointerInFloatedImageAsideBand(editor, clientX, clientY);
+  if (floatedHit) {
+    if (floatedHit.side === "left") {
+      placeCaretBeforeAttachmentWrapper(floatedHit.wrapper);
+      return true;
+    }
+
+    if (floatedHit.side === "below") {
+      placeCaretBelowWrapper(floatedHit.wrapper);
+      return true;
+    }
+
+    return tryPlaceCaretBesideImageAtPoint(editor, clientX, clientY);
+  }
+
+  const line = getLineElementAtPoint(editor, clientY);
+  if (!line || getLineIndex(editor, line) <= 0) return false;
+
+  const lineRect = line.getBoundingClientRect();
+  for (const wrapper of getLineImageWrappers(line)) {
+    const rect = wrapper.getBoundingClientRect();
+    if (
+      clientX < rect.left &&
+      clientY >= rect.top - 1 &&
+      clientY <= rect.bottom + 1
+    ) {
+      placeCaretBeforeAttachmentWrapper(wrapper);
+      return true;
+    }
+
+    const inBelowBand =
+      clientY > rect.bottom - 1 &&
+      clientY <= lineRect.bottom + 1 &&
+      clientX >= lineRect.left &&
+      clientX <= rect.right + 1;
+
+    if (inBelowBand) {
+      placeCaretBelowWrapper(wrapper);
+      return true;
+    }
+  }
+
+  return false;
 }
 
 /**
@@ -3043,8 +3160,8 @@ export function shouldAllowNativeTextSelectionBesideFloatedImage(
   clientX: number,
   clientY: number,
 ): boolean {
-  const hit = isPointerInFloatedImageBesideBand(editor, clientX, clientY);
-  if (!hit) return false;
+  const hit = isPointerInFloatedImageAsideBand(editor, clientX, clientY);
+  if (!hit || hit.side === "below") return false;
 
   const caretFromPoint =
     typeof document.caretRangeFromPoint === "function"
@@ -3094,7 +3211,7 @@ export function tryPlaceCaretBesideImageAtPoint(
   clientX: number,
   clientY: number,
 ): boolean {
-  const hit = isPointerInFloatedImageBesideBand(editor, clientX, clientY);
+  const hit = isPointerInFloatedImageAsideBand(editor, clientX, clientY);
   if (!hit) return false;
 
   const selection = window.getSelection();
@@ -3102,6 +3219,11 @@ export function tryPlaceCaretBesideImageAtPoint(
 
   if (hit.side === "left") {
     placeCaretBeforeAttachmentWrapper(hit.wrapper);
+    return true;
+  }
+
+  if (hit.side === "below") {
+    placeCaretBelowWrapper(hit.wrapper);
     return true;
   }
 

@@ -94,10 +94,11 @@ import {
   getLineImageWrappers,
   getLineIndex,
   placeCaretBelowWrapper,
-  placeCaretBeforeAttachmentWrapper,
-  tryPlaceCaretBesideImageAtPoint,
+  tryPlaceCaretAsideFloatedImageAtPoint,
   tryPlaceCaretAboveAttachmentAtPoint,
   shouldAllowNativeTextSelectionBesideFloatedImage,
+  shouldPreferNativeTextSelectionAtPoint,
+  selectDetailImageWrapper,
   getSelectedListBlockLines,
   getSelectedBlockLinesInRange,
   indentListLines,
@@ -1924,7 +1925,11 @@ function extendEditorPointerDragSelection(
   return null;
 }
 
-function captureEditorPointerDragAnchor(editor: HTMLElement) {
+function captureEditorPointerDragAnchor(
+  editor: HTMLElement,
+  clientX?: number,
+  clientY?: number,
+) {
   const selection = window.getSelection();
   if (
     selection?.anchorNode &&
@@ -1936,7 +1941,34 @@ function captureEditorPointerDragAnchor(editor: HTMLElement) {
     };
   }
 
+  if (clientX != null && clientY != null) {
+    const caret = getEditorCaretRangeFromClientPoint(editor, clientX, clientY);
+    if (caret) {
+      return {
+        node: caret.startContainer,
+        offset: caret.startOffset,
+      };
+    }
+  }
+
   return null;
+}
+
+function primeEditorPointerDragAnchor(
+  anchor: { node: Node; offset: number },
+) {
+  const selection = window.getSelection();
+  if (!selection) return;
+
+  try {
+    const range = document.createRange();
+    range.setStart(anchor.node, anchor.offset);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  } catch {
+    // Fall back to the browser's default mousedown caret behavior.
+  }
 }
 
 function editorHasLiveExtendedTextSelection(editor: HTMLElement): boolean {
@@ -3608,6 +3640,10 @@ export function TaskDetailsPanel({
     node: Node;
     offset: number;
   } | null>(null);
+  const editorPointerDownClientRef = useRef<{
+    clientX: number;
+    clientY: number;
+  } | null>(null);
   const pointerDragSelectionRangeRef = useRef<Range | null>(null);
   const isRestoringEditorSelectionRef = useRef(false);
   const dragStateRef = useRef<{
@@ -4930,9 +4966,13 @@ export function TaskDetailsPanel({
     [isModalLayout, scheduleEditorHeightSync, taskId, updateLineControls],
   );
 
-  function beginEditorPointerInteraction() {
+  function beginEditorPointerInteraction(clientX?: number, clientY?: number) {
     isEditorPointerDownRef.current = true;
     editorPointerDragAnchorRef.current = null;
+    editorPointerDownClientRef.current =
+      clientX != null && clientY != null
+        ? { clientX, clientY }
+        : null;
     pointerDragSelectionRangeRef.current = null;
     if (typeof document !== "undefined") {
       document.documentElement.dataset.detailEditorTextDrag = "true";
@@ -4957,6 +4997,7 @@ export function TaskDetailsPanel({
 
     isEditorPointerDownRef.current = false;
     editorPointerDragAnchorRef.current = null;
+    editorPointerDownClientRef.current = null;
     pointerDragSelectionRangeRef.current = null;
     if (typeof document !== "undefined") {
       delete document.documentElement.dataset.detailEditorTextDrag;
@@ -6323,25 +6364,28 @@ export function TaskDetailsPanel({
       }
 
       const editor = editorRef.current;
-      const anchor = editorPointerDragAnchorRef.current;
-      if (!editor || !anchor || !editor.contains(anchor.node)) {
+      if (!editor) {
         return;
       }
 
-      const selection = window.getSelection();
-      const focusInEditor = Boolean(
-        selection?.focusNode && editor.contains(selection.focusNode),
-      );
-      const pointerTarget = event.target;
-      const pointerInEditor =
-        pointerTarget instanceof Node && editor.contains(pointerTarget);
-
-      if (
-        pointerInEditor &&
-        focusInEditor &&
-        editorHasLiveExtendedTextSelection(editor)
-      ) {
+      if (editorHasLiveExtendedTextSelection(editor)) {
         return;
+      }
+
+      let anchor = editorPointerDragAnchorRef.current;
+      if (!anchor?.node || !editor.contains(anchor.node)) {
+        const down = editorPointerDownClientRef.current;
+        if (!down) return;
+
+        anchor = captureEditorPointerDragAnchor(
+          editor,
+          down.clientX,
+          down.clientY,
+        );
+        if (!anchor || !editor.contains(anchor.node)) {
+          return;
+        }
+        editorPointerDragAnchorRef.current = anchor;
       }
 
       isRestoringEditorSelectionRef.current = true;
@@ -8869,8 +8913,17 @@ export function TaskDetailsPanel({
     const imageInteractionTarget = getImageDragTarget(event.target);
     if (imageInteractionTarget) {
       event.preventDefault();
-      window.getSelection()?.removeAllRanges();
-      beginEditorPointerInteraction();
+      beginEditorPointerInteraction(event.clientX, event.clientY);
+      if (event.shiftKey) {
+        editor.focus();
+        selectDetailImageWrapper(imageInteractionTarget.wrapper);
+        editorPointerDragAnchorRef.current = getDetailImageDragAnchorFromPointer(
+          imageInteractionTarget.wrapper,
+          event.clientX,
+        );
+        closeFormatMenu();
+        return;
+      }
       editorPointerDragAnchorRef.current = getDetailImageDragAnchorFromPointer(
         imageInteractionTarget.wrapper,
         event.clientX,
@@ -8879,10 +8932,15 @@ export function TaskDetailsPanel({
       return;
     }
 
-    beginEditorPointerInteraction();
+    beginEditorPointerInteraction(event.clientX, event.clientY);
     pendingLineEndClickRef.current = null;
 
     const isMultiClick = isMultiClickMouseEvent(event);
+    const preferNativeTextSelection = shouldPreferNativeTextSelectionAtPoint(
+      editor,
+      event.clientX,
+      event.clientY,
+    );
 
     if (!event.shiftKey && !isMultiClick) {
       savedFormatSelectionRef.current = null;
@@ -8898,7 +8956,20 @@ export function TaskDetailsPanel({
       }
     }
 
-    editorPointerDragAnchorRef.current = captureEditorPointerDragAnchor(editor);
+    const pointerDragAnchor = captureEditorPointerDragAnchor(
+      editor,
+      event.clientX,
+      event.clientY,
+    );
+    editorPointerDragAnchorRef.current = pointerDragAnchor;
+    if (
+      pointerDragAnchor &&
+      !event.shiftKey &&
+      !isMultiClick &&
+      preferNativeTextSelection
+    ) {
+      primeEditorPointerDragAnchor(pointerDragAnchor);
+    }
 
     const hoverLine = getLineElementAtPoint(editor, event.clientY);
     if (hoverLine) {
@@ -8994,41 +9065,23 @@ export function TaskDetailsPanel({
     }
 
     if (line && !isTitleLine(editor, line) && !isCodeLine(line)) {
-      const imageWrappers = getLineImageWrappers(line);
-      const wrapperLeftOfPointer = imageWrappers.find((wrapper) => {
-        const rect = wrapper.getBoundingClientRect();
-        return (
-          event.clientX < rect.left &&
-          event.clientY >= rect.top &&
-          event.clientY <= rect.bottom
-        );
-      });
-      if (wrapperLeftOfPointer && !event.shiftKey && !isMultiClick) {
-        // Click to the left of an image: caret before it so text can sit beside/above the float.
-        event.preventDefault();
-        window.getSelection()?.removeAllRanges();
-        editor.focus();
-        placeCaretBeforeAttachmentWrapper(wrapperLeftOfPointer);
-        clickedLineRef.current = line;
-        pendingClickLineRef.current = null;
-        updateLineControls();
-        requestAnimationFrame(() => {
-          updateLineControls();
-        });
-        return;
-      }
-
       if (
         !event.shiftKey &&
         !isMultiClick &&
+        !preferNativeTextSelection &&
         !shouldAllowNativeTextSelectionBesideFloatedImage(
           editor,
           event.clientX,
           event.clientY,
         ) &&
-        tryPlaceCaretBesideImageAtPoint(editor, event.clientX, event.clientY)
+        tryPlaceCaretAsideFloatedImageAtPoint(
+          editor,
+          event.clientX,
+          event.clientY,
+        )
       ) {
         event.preventDefault();
+        window.getSelection()?.removeAllRanges();
         editor.focus();
         clickedLineRef.current = line;
         pendingClickLineRef.current = null;
@@ -9851,7 +9904,8 @@ export function TaskDetailsPanel({
             armPdfPreviewClickSuppress();
           }
         } else {
-          openDetailImageLightboxFromWrapper(wrapper);
+          selectDetailImageWrapper(wrapper);
+          editorForImagePointer.focus();
         }
       }
     }
@@ -10018,12 +10072,17 @@ export function TaskDetailsPanel({
       return;
     }
 
-    if (target.closest(".detail-image-wrapper")) {
+    const editor = editorRef.current;
+    const imageWrapper = target.closest(".detail-image-wrapper");
+    if (
+      imageWrapper instanceof HTMLElement &&
+      editor?.contains(imageWrapper)
+    ) {
       event.preventDefault();
+      openDetailImageLightboxFromWrapper(imageWrapper);
       return;
     }
 
-    const editor = editorRef.current;
     if (editor) {
       const line =
         getDetailLineFromNode(event.target as Node, editor) ??

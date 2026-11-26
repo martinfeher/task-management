@@ -2105,10 +2105,10 @@ export function TaskDatePicker({
                 strokeWidth={2}
                 aria-hidden="true"
               />
-              <span className="text-[11px] font-medium leading-none">
+              <span className="text-[11.5px] font-medium leading-none">
                 {option.label}
               </span>
-              <span className="text-[10px] leading-none text-zinc-500">
+              <span className="text-[11px] leading-none text-zinc-500">
                 {option.hint}
               </span>
             </button>

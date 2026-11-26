@@ -765,7 +765,7 @@ export function TaskListTaskRow({
           ? (event) => onTaskDragStart(event, task.id)
           : undefined
       }
-      className={`group ${dividerClass} flex min-w-0 ${rowMinHeightClass} items-center rounded-r-[4px]! py-1.5 pr-2 pl-0 ${leftBorderClass} ${
+      className={`group ${dividerClass} flex min-w-0 ${rowMinHeightClass} items-center rounded-r-[4px]! py-1.5 pr-0 mr-2 pl-0 ${leftBorderClass} ${
         isCompleting
           ? showCompletionBackground
             ? "task-row-completing"
