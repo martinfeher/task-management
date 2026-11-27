@@ -102,6 +102,7 @@ import {
   placeCaretBelowWrapper,
   tryPlaceCaretAsideFloatedImageAtPoint,
   tryPlaceCaretAboveAttachmentAtPoint,
+  isPointerInEditorSurroundDeadZone,
   shouldAllowNativeTextSelectionBesideFloatedImage,
   shouldPreferNativeTextSelectionAtPoint,
   selectDetailImageWrapper,
@@ -205,6 +206,10 @@ import {
   getImageResizeHandle,
   startImageResize,
 } from "./detail-image-resize";
+import {
+  isPdfPreviewResizeHandle,
+  startPdfPreviewResize,
+} from "./detail-pdf-preview-resize";
 import { TaskDetailImageLightbox } from "./task-detail-image-lightbox";
 import { TaskDetailPdfPreviewModal } from "./task-detail-pdf-preview-modal";
 import {
@@ -335,6 +340,7 @@ import {
   SlashCommandBlockPreview,
 } from "./slash-command-block-preview";
 import {
+  applyLineBodyPlaceholderOffset,
   getLineControlsPositionForLine,
   InteractIcon,
   PlusIcon,
@@ -4791,6 +4797,10 @@ export function TaskDetailsPanel({
         showDrag: !isEmpty && showControls,
       },
     ]);
+
+    if (isEmpty && (showControls || line.dataset.showBodyPlaceholder === "true")) {
+      applyLineBodyPlaceholderOffset(line);
+    }
   }, [addBlockMenu, slashCommandMenu]);
 
   const applyFocusTaskTitleIfReady = useCallback(
@@ -9000,6 +9010,19 @@ export function TaskDetailsPanel({
     beginEditorPointerInteraction(event.clientX, event.clientY);
     pendingLineEndClickRef.current = null;
 
+    if (
+      isPointerInEditorSurroundDeadZone(
+        editor,
+        event.clientX,
+        event.clientY,
+        event.target,
+      )
+    ) {
+      event.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      return;
+    }
+
     const isMultiClick = isMultiClickMouseEvent(event);
     const preferNativeTextSelection =
       shouldPreferNativeTextSelectionAtPoint(
@@ -9851,6 +9874,20 @@ export function TaskDetailsPanel({
       repairPdfAttachmentPreviews(editorElement);
     }
 
+    if (isPdfPreviewResizeHandle(target)) {
+      const previewHost = target.closest(".detail-file-attachment-preview");
+      if (previewHost instanceof HTMLElement) {
+        startPdfPreviewResize(event.nativeEvent, previewHost, () => {
+          armPdfPreviewClickSuppress();
+          syncEditorContent();
+          recordHistorySnapshot("Resize PDF preview");
+          requestSave("flush");
+          scheduleEditorHeightSync();
+        });
+      }
+      return;
+    }
+
     const handle = getImageResizeHandle(target);
     if (handle) {
       const wrapper = target.closest(".detail-image-wrapper");
@@ -10138,7 +10175,8 @@ export function TaskDetailsPanel({
       target.closest(".detail-image-crop") ||
       target.closest(".detail-image-annotate") ||
       target.closest(".detail-image-gif-toggle") ||
-      target.closest("[data-resize]")
+      target.closest("[data-resize]") ||
+      target.closest("[data-pdf-preview-resize]")
     ) {
       scheduleFormatMenuReveal();
       updateLineControls();
@@ -10603,6 +10641,13 @@ export function TaskDetailsPanel({
 
     const pdfWrapper = resolvePdfAttachmentWrapper(event.target, editor);
     if (pdfWrapper && editor.contains(pdfWrapper)) {
+      if (
+        (event.target as HTMLElement).closest(
+          "[data-pdf-preview-resize], .detail-pdf-preview-resize-handle",
+        )
+      ) {
+        return;
+      }
       if (event.metaKey || event.ctrlKey) {
         return;
       }

@@ -9,11 +9,8 @@ import {
   syncLineEmptyState,
 } from "./detail-lines";
 import {
-  applyFreeImageViewportPosition,
-  canUseFreeImagePlacement,
   clampImageCanvasDragDelta,
-  findLineForFreeImageDrop,
-  prepareFloatedDetailImageWrapper,
+  prepareFloatedDetailAttachmentWrapper,
   reparentImageWrapperToCanvasLine,
 } from "./detail-image-canvas";
 import {
@@ -74,7 +71,7 @@ function placeDetailImageAfterDrop(
     reparentImageWrapperToCanvasLine(editor, wrapper, targetLine);
   }
 
-  prepareFloatedDetailImageWrapper(wrapper);
+  prepareFloatedDetailAttachmentWrapper(wrapper);
   wrapper.style.marginTop = "";
   pinImageHorizontal(wrapper, dropLeft);
   syncImageRowLayout(targetLine);
@@ -82,8 +79,8 @@ function placeDetailImageAfterDrop(
 }
 
 /**
- * Drags an image inside the editor. Body-line images use block-slot row moves
- * (no margin-top). PDF previews may use absolute free placement.
+ * Drags images and in-editor PDF preview cards. Body-line attachments use
+ * block-slot row moves (no margin-top / absolute top).
  */
 export function startImagePointerInteraction(
   event: PointerEvent,
@@ -149,11 +146,6 @@ export function startImagePointerInteraction(
 
     wrapper.style.transform = `translate(${Math.round(lastDeltaX)}px, ${Math.round(lastDeltaY)}px)`;
 
-    if (canUseFreeImagePlacement(editor, wrapper)) {
-      clearDetailImageDropPreview(editor);
-      return;
-    }
-
     const dropTop = startTop + lastDeltaY;
     const previewSlot = resolveDetailImageDropSlot(
       editor,
@@ -184,22 +176,6 @@ export function startImagePointerInteraction(
       delete wrapper.dataset.dragging;
       delete wrapper.dataset.dragAxis;
 
-      if (canUseFreeImagePlacement(editor, wrapper)) {
-        const targetLine =
-          findLineForFreeImageDrop(editor, dropTop, line) ?? line;
-        if (targetLine !== line) {
-          reparentImageWrapperToCanvasLine(editor, wrapper, targetLine);
-        }
-        applyFreeImageViewportPosition(
-          wrapper,
-          targetLine,
-          dropLeft,
-          dropTop,
-        );
-        onComplete();
-        return;
-      }
-
       placeDetailImageAfterDrop(
         editor,
         wrapper,
@@ -227,7 +203,7 @@ export function getImageDragTarget(element: EventTarget | null) {
   if (!(element instanceof HTMLElement)) return null;
   if (
     element.closest(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-pdf-open-tab, [data-resize]",
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-pdf-open-tab, [data-resize], [data-pdf-preview-resize], .detail-pdf-preview-resize-handle",
     )
   ) {
     return null;

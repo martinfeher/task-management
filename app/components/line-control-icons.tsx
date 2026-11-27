@@ -111,11 +111,8 @@ const LINE_CONTROL_TEXT_GAP_PX = 10;
 const LINE_CONTROL_ICON_WIDTH_PX = 20;
 const LINE_CONTROL_MIN_LEFT_PX = 4;
 
-export function getLineControlsPositionForLine(
-  line: HTMLElement,
-  wrapper: HTMLElement,
-) {
-  const wrapperRect = wrapper.getBoundingClientRect();
+/** Vertical center of the first content row in `line` (px from the line's top edge). */
+export function getLineContentCenterOffset(line: HTMLElement): number | null {
   const lineRect = line.getBoundingClientRect();
   if (lineRect.height === 0) return null;
 
@@ -129,6 +126,32 @@ export function getLineControlsPositionForLine(
     textRects.length > 0
       ? textRects[0].top + textRects[0].height / 2
       : lineRect.top + lineRect.height / 2;
+
+  return Math.round(centerY - lineRect.top);
+}
+
+/** Keeps the body placeholder pseudo-element aligned with the "+" line control. */
+export function applyLineBodyPlaceholderOffset(line: HTMLElement) {
+  const offset = getLineContentCenterOffset(line);
+  if (offset == null) {
+    line.style.removeProperty("--body-placeholder-offset-y");
+    return;
+  }
+  line.style.setProperty("--body-placeholder-offset-y", `${offset}px`);
+}
+
+export function getLineControlsPositionForLine(
+  line: HTMLElement,
+  wrapper: HTMLElement,
+) {
+  const wrapperRect = wrapper.getBoundingClientRect();
+  const lineRect = line.getBoundingClientRect();
+  if (lineRect.height === 0) return null;
+
+  const offset = getLineContentCenterOffset(line);
+  if (offset == null) return null;
+
+  const centerY = lineRect.top + offset;
 
   // Anchor in the editor gutter from the line box, not from list text (e.g. after a checklist checkbox).
   const left = Math.max(

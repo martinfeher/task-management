@@ -59,12 +59,31 @@ export function readFreeImagePlacement(
   return { x: Math.max(0, x), y: Math.max(0, y), w };
 }
 
+function applyFloatedAttachmentWidth(
+  wrapper: HTMLElement,
+  placement: FreeImagePlacement,
+) {
+  if (placement.w == null || !Number.isFinite(placement.w)) return;
+
+  const width = Math.max(1, Math.round(placement.w));
+  const image =
+    wrapper.querySelector<HTMLImageElement>("img.detail-image") ??
+    wrapper.querySelector<HTMLImageElement>(
+      "img.detail-file-attachment-preview-image",
+    );
+  if (image) {
+    image.style.width = `${width}px`;
+    image.style.height = "auto";
+  }
+}
+
 export function writeFreeImagePlacement(
   wrapper: HTMLElement,
   placement: FreeImagePlacement,
 ) {
+  const x = Math.max(0, Math.round(placement.x));
+
   if (wrapper.classList.contains("detail-image-wrapper")) {
-    const x = Math.max(0, Math.round(placement.x));
     clearFreeImagePlacement(wrapper);
     const inRow = wrapper.dataset.imageRow === "true";
     if (inRow) {
@@ -84,18 +103,19 @@ export function writeFreeImagePlacement(
     }
     wrapper.style.marginLeft = x > 0 ? `${x}px` : "";
     wrapper.style.marginTop = "";
-    if (placement.w != null && Number.isFinite(placement.w)) {
-      const width = Math.max(1, Math.round(placement.w));
-      const image = wrapper.querySelector<HTMLImageElement>("img.detail-image");
-      if (image) {
-        image.style.width = `${width}px`;
-        image.style.height = "auto";
-      }
-    }
+    applyFloatedAttachmentWidth(wrapper, placement);
     return;
   }
 
-  const x = Math.max(0, Math.round(placement.x));
+  if (isDetailPdfPreviewWrapper(wrapper)) {
+    clearFreeImagePlacement(wrapper);
+    prepareFloatedDetailPdfAttachmentWrapper(wrapper);
+    wrapper.style.marginLeft = x > 0 ? `${x}px` : "";
+    wrapper.style.marginTop = "";
+    applyFloatedAttachmentWidth(wrapper, placement);
+    return;
+  }
+
   const y = Math.max(0, Math.round(placement.y));
 
   wrapper.dataset.freePosition = "true";
@@ -106,18 +126,12 @@ export function writeFreeImagePlacement(
   wrapper.style.marginLeft = "";
   wrapper.style.marginTop = "";
 
+  applyFloatedAttachmentWidth(wrapper, placement);
   if (placement.w != null && Number.isFinite(placement.w)) {
-    const width = Math.max(1, Math.round(placement.w));
-    wrapper.setAttribute("data-free-w", String(width));
-    const image =
-      wrapper.querySelector<HTMLImageElement>("img.detail-image") ??
-      wrapper.querySelector<HTMLImageElement>(
-        "img.detail-file-attachment-preview-image",
-      );
-    if (image) {
-      image.style.width = `${width}px`;
-      image.style.height = "auto";
-    }
+    wrapper.setAttribute(
+      "data-free-w",
+      String(Math.max(1, Math.round(placement.w))),
+    );
   }
 }
 
@@ -161,6 +175,36 @@ export function prepareFloatedDetailImageWrapper(wrapper: HTMLElement) {
   const x = Math.max(0, Math.round(placement?.x ?? 0));
   wrapper.style.marginLeft = x > 0 ? `${x}px` : "";
   wrapper.style.marginTop = "";
+}
+
+/** Clears absolute free placement and floats PDF preview cards like detail images. */
+export function prepareFloatedDetailPdfAttachmentWrapper(wrapper: HTMLElement) {
+  if (!isDetailPdfPreviewWrapper(wrapper)) return;
+
+  const placement = readFreeImagePlacement(wrapper);
+  clearFreeImagePlacement(wrapper);
+
+  wrapper.style.float = "left";
+  wrapper.style.clear = "none";
+  wrapper.style.removeProperty("position");
+  wrapper.style.removeProperty("left");
+  wrapper.style.removeProperty("top");
+  wrapper.style.marginRight = "0.75rem";
+  wrapper.style.marginBottom = "0.35rem";
+
+  const x = Math.max(0, Math.round(placement?.x ?? 0));
+  wrapper.style.marginLeft = x > 0 ? `${x}px` : "";
+  wrapper.style.marginTop = "";
+}
+
+export function prepareFloatedDetailAttachmentWrapper(wrapper: HTMLElement) {
+  if (wrapper.classList.contains("detail-image-wrapper")) {
+    prepareFloatedDetailImageWrapper(wrapper);
+    return;
+  }
+  if (isDetailPdfPreviewWrapper(wrapper)) {
+    prepareFloatedDetailPdfAttachmentWrapper(wrapper);
+  }
 }
 
 /** Reverts a free-positioned detail image to float layout (left/top stay unset). */
@@ -207,23 +251,12 @@ export function isDetailCanvasAttachmentWrapper(wrapper: HTMLElement) {
   );
 }
 
-/**
- * Free absolute placement is allowed for any body-line image/PDF preview.
- * Overlap with text or other images is intentional (not blocked).
- */
+/** Body attachments use block-slot rows (images and PDF previews). */
 export function canUseFreeImagePlacement(
-  editor: HTMLElement,
-  wrapper: HTMLElement,
+  _editor: HTMLElement,
+  _wrapper: HTMLElement,
 ) {
-  if (!isDetailCanvasAttachmentWrapper(wrapper)) return false;
-
-  // Body images stay in the float/margin layout so text can wrap beside them.
-  if (wrapper.classList.contains("detail-image-wrapper")) return false;
-
-  const line = wrapper.closest(".detail-line");
-  if (!(line instanceof HTMLElement)) return false;
-
-  return getLineIndex(editor, line) > 0;
+  return false;
 }
 
 /** @deprecated Prefer canUseFreeImagePlacement — kept for call-site compatibility. */
@@ -322,9 +355,15 @@ export function restoreFreeImagePlacement(wrapper: HTMLElement) {
   const line = wrapper.closest(".detail-line");
   if (!(line instanceof HTMLElement)) return false;
 
-  // Images: drop absolute offsets and return to flow so text stays editable.
   if (wrapper.classList.contains("detail-image-wrapper")) {
     return settleDetailImageInFlow(wrapper, line);
+  }
+
+  if (isDetailPdfPreviewWrapper(wrapper)) {
+    prepareFloatedDetailPdfAttachmentWrapper(wrapper);
+    ensureContentBelowWrapper(wrapper);
+    syncImageCanvasLineBounds(line);
+    return true;
   }
 
   prepareFreeImageWrapper(wrapper);

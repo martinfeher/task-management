@@ -79,6 +79,7 @@ const UI_CHROME_CLASSES = [
   "detail-image-annotate",
   "detail-image-resize-handles",
   "detail-image-resize-handle",
+  "detail-pdf-preview-resize-handle",
 ];
 const UI_CHROME_TAGS = new Set(["button", "svg", "path"]);
 

@@ -16,12 +16,18 @@ import {
   traceEditorEnterDebug,
 } from "./detail-enter-debug";
 import { runWithDetailLineFlip } from "./detail-line-flip";
-import { DETAIL_PDF_PREVIEW_HEIGHT_PX } from "@/lib/pdf-first-page-preview";
 import {
+  applyPdfPreviewDisplaySize,
+  ensurePdfPreviewResizeHandle,
+  readPdfPreviewDisplayHeight,
+} from "./detail-pdf-preview-resize";
+import {
+  prepareFloatedDetailAttachmentWrapper,
   prepareFloatedDetailImageWrapper,
   restoreEditorFreeImagePlacements,
   restoreFreeImagePlacement,
 } from "./detail-image-canvas";
+import { applyLineBodyPlaceholderOffset } from "./line-control-icons";
 
 export const DETAIL_LINE_CLASS = "detail-line";
 export const MAX_LIST_INDENT_LEVEL = 16;
@@ -1369,19 +1375,16 @@ export function handleClickBelowLastLine(
     return null;
   }
 
-  editor.focus();
-
-  const lastLineHasContent =
-    !isDetailLineEmpty(lastLine) ||
-    lastLine.querySelector(".detail-image-wrapper") !== null;
-
-  if (lastLineHasContent) {
-    insertLineBelowLine(editor, lastLine);
-    return "inserted";
+  if (
+    isDetailLineEmpty(lastLine) &&
+    !lastLine.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
+  ) {
+    editor.focus();
+    placeCaretInLine(lastLine);
+    return "focused";
   }
 
-  placeCaretInLine(lastLine);
-  return "focused";
+  return null;
 }
 
 function getNextListNumber(editor: HTMLElement, afterLine: HTMLElement) {
@@ -2889,6 +2892,7 @@ export function placeCaretBeforeAttachmentWrapper(wrapper: HTMLElement) {
 export function ensureEmptyTextLineAboveAttachment(
   editor: HTMLElement,
   wrapper: HTMLElement,
+  options?: { createIfMissing?: boolean },
 ): HTMLElement | null {
   const line = wrapper.closest(`.${DETAIL_LINE_CLASS}`);
   if (!(line instanceof HTMLElement)) return null;
@@ -2906,6 +2910,10 @@ export function ensureEmptyTextLineAboveAttachment(
     return previous;
   }
 
+  if (options?.createIfMissing === false) {
+    return null;
+  }
+
   const emptyLine = createLineElement("<br>", "text");
   line.before(emptyLine);
   syncLineEmptyState(editor);
@@ -2920,6 +2928,78 @@ function lineHasDraggableAttachmentBlock(line: HTMLElement): boolean {
   );
 }
 
+function isPointerOnAttachmentControlTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
+  return Boolean(
+    target.closest(
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-gif-toggle, .detail-pdf-open-tab, [data-resize], [data-pdf-preview-resize], .detail-pdf-preview-resize-handle",
+    ),
+  );
+}
+
+/**
+ * Clicks in padding around block attachments / empty bands beside floated
+ * images should not place a caret or insert a new body row.
+ */
+export function isPointerInEditorSurroundDeadZone(
+  editor: HTMLElement,
+  clientX: number,
+  clientY: number,
+  eventTarget: EventTarget | null,
+): boolean {
+  if (isPointerOnAttachmentControlTarget(eventTarget)) {
+    return false;
+  }
+
+  const floatedHit = isPointerInFloatedImageAsideBand(editor, clientX, clientY);
+  if (floatedHit && floatedHit.side !== "right") {
+    return true;
+  }
+
+  const line = getLineElementAtPoint(editor, clientY);
+  if (!line || isTitleLine(editor, line) || isCodeLine(line)) {
+    return false;
+  }
+
+  const attachments = Array.from(
+    line.querySelectorAll(DETAIL_DELETABLE_ATTACHMENT_SELECTOR),
+  ).filter(
+    (node): node is HTMLElement =>
+      node instanceof HTMLElement && isDetailDraggableAttachmentWrapper(node),
+  );
+
+  if (
+    !detailLineHasSelectableText(line) &&
+    attachments.length > 0
+  ) {
+    const insideAttachment = attachments.some((wrapper) => {
+      const rect = wrapper.getBoundingClientRect();
+      return (
+        clientX >= rect.left - 2 &&
+        clientX <= rect.right + 2 &&
+        clientY >= rect.top - 2 &&
+        clientY <= rect.bottom + 2
+      );
+    });
+    return !insideAttachment;
+  }
+
+  for (const wrapper of attachments) {
+    const lineRect = line.getBoundingClientRect();
+    const wrapperRect = wrapper.getBoundingClientRect();
+    if (
+      clientX >= lineRect.left &&
+      clientX <= lineRect.right &&
+      clientY >= lineRect.top &&
+      clientY < wrapperRect.top - 2
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 /**
  * Click in the empty band above a PDF preview or floated image (or on an empty
  * line left above it after a downward drag) places the caret so the user can
@@ -2930,6 +3010,17 @@ export function tryPlaceCaretAboveAttachmentAtPoint(
   clientX: number,
   clientY: number,
 ): boolean {
+  if (
+    isPointerInEditorSurroundDeadZone(
+      editor,
+      clientX,
+      clientY,
+      document.elementFromPoint(clientX, clientY),
+    )
+  ) {
+    return false;
+  }
+
   const lineAtPoint = getLineElementAtPoint(editor, clientY);
 
   if (
@@ -2971,7 +3062,9 @@ export function tryPlaceCaretAboveAttachmentAtPoint(
     return false;
   }
 
-  const emptyLine = ensureEmptyTextLineAboveAttachment(editor, wrapper);
+  const emptyLine = ensureEmptyTextLineAboveAttachment(editor, wrapper, {
+    createIfMissing: false,
+  });
   if (emptyLine) {
     wrapper.style.marginTop = "";
     placeCaretInLine(emptyLine);
@@ -4250,10 +4343,8 @@ function layoutPdfPreviewImage(
     const naturalHeight = image.naturalHeight;
     if (naturalWidth <= 0 || naturalHeight <= 0) return;
 
-    image.style.aspectRatio = `${naturalWidth} / ${naturalHeight}`;
-    image.style.height = `${DETAIL_PDF_PREVIEW_HEIGHT_PX}px`;
-    image.style.width = "auto";
-    image.style.maxWidth = "100%";
+    const displayHeight = readPdfPreviewDisplayHeight(image);
+    applyPdfPreviewDisplaySize(image, displayHeight);
 
     previewHost.style.width = "fit-content";
     previewHost.style.maxWidth = "100%";
@@ -4296,6 +4387,7 @@ function appendPdfAttachmentPreview(
   previewHost.append(image, label);
   wrapper.appendChild(previewHost);
   layoutPdfPreviewImage(previewHost, image);
+  ensurePdfPreviewResizeHandle(previewHost);
   syncPdfAttachmentLinkVisibility(wrapper);
 }
 
@@ -4306,13 +4398,18 @@ function prepareBlockPdfAttachmentWrapper(wrapper: HTMLElement) {
     wrapper.hasAttribute("data-free-x") ||
     wrapper.hasAttribute("data-free-y")
   ) {
-    restoreFreeImagePlacement(wrapper);
+    prepareFloatedDetailAttachmentWrapper(wrapper);
     return;
   }
   wrapper.style.removeProperty("position");
   wrapper.style.removeProperty("left");
   wrapper.style.removeProperty("top");
-  wrapper.style.removeProperty("float");
+  if (!wrapper.style.float) {
+    wrapper.style.float = "left";
+    wrapper.style.clear = "none";
+    wrapper.style.marginRight = "0.75rem";
+  }
+  wrapper.style.marginTop = "";
 }
 
 function syncPdfAttachmentLinkVisibility(wrapper: HTMLElement) {
@@ -4416,7 +4513,7 @@ function restorePdfPreviewImage(
 function stripNestedPdfPreviewChrome(preview: HTMLElement) {
   preview
     .querySelectorAll(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-gif-toggle, .detail-image-gif-title, .detail-image-resize-handles",
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-gif-toggle, .detail-image-gif-title, .detail-image-resize-handles, .detail-pdf-preview-resize-handle",
     )
     .forEach((node) => node.remove());
 }
@@ -4450,6 +4547,11 @@ function ensurePdfPreviewControls(wrapper: HTMLElement) {
 
   ensure("detail-image-delete", createImageDeleteButton);
   ensure("detail-pdf-open-tab", createPdfOpenInNewTabButton);
+
+  const previewHost = wrapper.querySelector(".detail-file-attachment-preview");
+  if (previewHost instanceof HTMLElement) {
+    ensurePdfPreviewResizeHandle(previewHost);
+  }
 }
 
 function createPdfAttachmentWrapper(
@@ -5693,6 +5795,50 @@ function editorHasStartedBodyContent(editor: HTMLElement) {
   return lines.slice(1).some((line) => isBodyLineWithContent(line));
 }
 
+function syncBodyPlaceholderOffsets(
+  editor: HTMLElement,
+  placeholderLine: HTMLElement | null,
+) {
+  const lines = getLineElements(editor);
+  if (lines.length <= 1) return;
+
+  const lastLine = lines[lines.length - 1];
+  const hideIdle =
+    editor.dataset.hideBodyPlaceholder === "true" &&
+    placeholderLine?.dataset.showBodyPlaceholder !== "true";
+
+  for (let index = 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (isCodeLine(line)) continue;
+    if (
+      line.querySelector(".detail-image-wrapper") ||
+      line.querySelector(".detail-file-attachment-wrapper")
+    ) {
+      continue;
+    }
+
+    const isListLine =
+      line.dataset.lineType === "bullet" ||
+      line.dataset.lineType === "numbered" ||
+      line.dataset.lineType === "checklist";
+
+    const shouldOffset =
+      line === placeholderLine ||
+      line.dataset.showBodyPlaceholder === "true" ||
+      (line === lastLine &&
+        line.dataset.empty === "true" &&
+        !hideIdle &&
+        !isListLine);
+
+    if (!shouldOffset) {
+      line.style.removeProperty("--body-placeholder-offset-y");
+      continue;
+    }
+
+    applyLineBodyPlaceholderOffset(line);
+  }
+}
+
 export function syncEditorBodyPlaceholderVisibility(
   editor: HTMLElement,
   options?: {
@@ -5758,6 +5904,7 @@ export function syncEditorBodyPlaceholderVisibility(
   }
 
   if (!placeholderLine && !previousPlaceholderLine) {
+    syncBodyPlaceholderOffsets(editor, null);
     return;
   }
 
@@ -5803,6 +5950,8 @@ export function syncEditorBodyPlaceholderVisibility(
     previousPlaceholderLine?.style.removeProperty("--body-placeholder-shift");
     lastPlaceholderLineByEditor.delete(editor);
   }
+
+  syncBodyPlaceholderOffsets(editor, placeholderLine);
 }
 
 const lastPlaceholderLineByEditor = new WeakMap<HTMLElement, HTMLElement>();
