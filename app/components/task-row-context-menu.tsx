@@ -5,7 +5,7 @@ import { BiChevronLeft, BiChevronRight } from "react-icons/bi";
 // import { IoMdPricetag } from "react-icons/io";
 import { IoDuplicateOutline } from "react-icons/io5";
 import { PiListStarThin, PiNoteThin } from "react-icons/pi";
-import { RiDeleteBinLine } from "react-icons/ri";
+import { RiDeleteBinLine, RiFilePdf2Line } from "react-icons/ri";
 import { LiaTagSolid } from "react-icons/lia";
 import { LuListVideo } from "react-icons/lu";
 import {
@@ -58,6 +58,9 @@ type TaskRowContextMenuProps = {
   onAddSubtask: () => void;
   onDuplicateTask: () => void;
   onDeleteTask: () => void;
+  hasDownloadPdfActions?: boolean;
+  downloadPdfLabel?: string;
+  onDownloadPdf?: () => void;
   hasDueDateActions: boolean;
   hasPriorityActions: boolean;
   hasNoteActions: boolean;
@@ -153,6 +156,9 @@ function MainMenuItems({
   onAddSubtask,
   onDuplicateTask,
   onDeleteTask,
+  hasDownloadPdfActions = false,
+  downloadPdfLabel = "Download PDF",
+  onDownloadPdf,
   dateShortcutVariant = "full",
   moveSubmenuSide = "right",
 }: Pick<
@@ -168,6 +174,9 @@ function MainMenuItems({
   | "hasSubtaskActions"
   | "hasDuplicateActions"
   | "hasDeleteActions"
+  | "hasDownloadPdfActions"
+  | "downloadPdfLabel"
+  | "onDownloadPdf"
   | "onClose"
   | "onToggleTaskImportant"
   | "onOpenLabelMenu"
@@ -418,6 +427,36 @@ function MainMenuItems({
           </span>
         </button>
       ) : null}
+      {hasDownloadPdfActions && onDownloadPdf ? (
+        <button
+          type="button"
+          role="menuitem"
+          className={`${menuItemClassName} group cursor-pointer`}
+          onClick={(event) => {
+            event.stopPropagation();
+            onDownloadPdf();
+          }}
+        >
+          <span className={menuItemWithIconClassName}>
+            <span className={menuItemIconSlotClassName}>
+              <RiFilePdf2Line
+                className="tcm-icon size-[16px] dark:text-zinc-400"
+                style={{
+                  color: "var(--tcm-icon-450)",
+                  ["--tcm-icon" as string]: TASK_CONTEXT_MENU_COLORS.icon450,
+                  ["--tcm-icon-hover" as string]: TASK_CONTEXT_MENU_COLORS.icon500,
+                }}
+              />
+            </span>
+            <span
+              className="text-[15px]"
+              style={{ color: TASK_CONTEXT_MENU_ITEM_TEXT_COLOR }}
+            >
+              {downloadPdfLabel}
+            </span>
+          </span>
+        </button>
+      ) : null}
       {hasDeleteActions ? (
         <>
           <div role="separator" className="mx-4 border-t border-[#f3f3f5]" />
@@ -484,6 +523,9 @@ export function TaskRowContextMenu({
   onAddSubtask,
   onDuplicateTask,
   onDeleteTask,
+  hasDownloadPdfActions = false,
+  downloadPdfLabel = "Download PDF",
+  onDownloadPdf,
   hasDueDateActions,
   hasPriorityActions,
   hasNoteActions,
@@ -605,6 +647,9 @@ export function TaskRowContextMenu({
     hasSubtaskActions,
     hasDuplicateActions,
     hasDeleteActions,
+    hasDownloadPdfActions,
+    downloadPdfLabel,
+    onDownloadPdf,
     onClose,
     onToggleTaskImportant,
     onOpenLabelMenu,

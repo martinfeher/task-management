@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -299,6 +300,11 @@ import {
 } from "@/lib/app-hover-tooltip-classes";
 import { LayoutThreeColumnsIcon } from "./layout-three-columns-icon";
 import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
+import {
+  collectNotePdfAttachments,
+  downloadNotePdfAttachments,
+  exportNoteEditorAsPdf,
+} from "@/lib/note-pdf-download";
 import {
   blockTypeHistoryLabel,
   EDITOR_HISTORY_DEFAULT_LABEL,
@@ -9969,9 +9975,10 @@ export function TaskDetailsPanel({
           if (openDetailPdfPreviewFromWrapper(wrapper)) {
             armPdfPreviewClickSuppress();
           }
+        } else if (!suppressImageLightboxClickRef.current) {
+          openDetailImageLightboxFromWrapper(wrapper);
         } else {
-          selectDetailImageWrapper(wrapper);
-          editorForImagePointer.focus();
+          suppressImageLightboxClickRef.current = false;
         }
       }
     }
@@ -10633,10 +10640,11 @@ export function TaskDetailsPanel({
 
       if (suppressImageLightboxClickRef.current) {
         suppressImageLightboxClickRef.current = false;
+        return;
       }
       event.preventDefault();
       event.stopPropagation();
-      window.getSelection()?.removeAllRanges();
+      openDetailImageLightboxFromWrapper(imageWrapperClick);
       return;
     }
 
@@ -10972,6 +10980,16 @@ export function TaskDetailsPanel({
       noteMenu.task.id === task.id,
   );
 
+  const notePdfDownloadLabel = useMemo(() => {
+    if (!task?.isNote) return "Download PDF";
+    const editor = editorRef.current;
+    if (!editor) return "Export as PDF";
+    const attachmentCount = collectNotePdfAttachments(editor).length;
+    if (attachmentCount > 1) return `Download PDFs (${attachmentCount})`;
+    if (attachmentCount === 1) return "Download PDF";
+    return "Export as PDF";
+  }, [noteMenuView, task?.id, task?.isNote]);
+
   const clearNoteMenuOpenTimer = useCallback(() => {
     if (noteMenuOpenTimerRef.current !== null) {
       window.clearTimeout(noteMenuOpenTimerRef.current);
@@ -10995,6 +11013,24 @@ export function TaskDetailsPanel({
     setNoteMenuLabelQuery("");
     setIsNoteMenuLabelSubmitting(false);
   }, [clearNoteMenuCloseTimer, clearNoteMenuOpenTimer]);
+
+  const handleNoteDownloadPdf = useCallback(async () => {
+    if (!task?.isNote) return;
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    const attachments = collectNotePdfAttachments(editor);
+    try {
+      if (attachments.length > 0) {
+        await downloadNotePdfAttachments(attachments);
+      } else {
+        exportNoteEditorAsPdf(task.name, editor.innerHTML);
+      }
+      closeNoteActionsMenu();
+    } catch (error) {
+      console.warn("Failed to download or export PDF:", error);
+    }
+  }, [closeNoteActionsMenu, task?.id, task?.isNote, task?.name]);
 
   const openNoteActionsMenu = useCallback(
     (options?: { fromHover?: boolean }) => {
@@ -12190,6 +12226,11 @@ export function TaskDetailsPanel({
                           hasSubtaskActions={false}
                           hasDuplicateActions
                           hasDeleteActions
+                          hasDownloadPdfActions
+                          downloadPdfLabel={notePdfDownloadLabel}
+                          onDownloadPdf={() => {
+                            void handleNoteDownloadPdf();
+                          }}
                           dateShortcutVariant="full"
                         />
                       </div>

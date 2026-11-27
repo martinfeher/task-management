@@ -4314,7 +4314,7 @@ export function TaskListPanel({
                           selectedTaskId,
                         )} ${
                           task.id === selectedTaskId
-                            ? "relative z-[1] bg-[#e9ebee]/50 shadow-[0_7px_17px_rgba(0,0,0,0.06)] hover:bg-[#e9ebee]/80"
+                            ? "relative z-[1] bg-[#e9ebee]/50 shadow-[0_2px_3px_rgba(0,0,0,0.03)] hover:bg-[#e9ebee]/80"
                             : "hover:bg-[#faf6ff]"
                         }`}
                       >

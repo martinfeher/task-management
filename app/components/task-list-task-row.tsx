@@ -42,7 +42,7 @@ import {
 import { TaskLabelPills } from "./task-label-pills";
 import { TaskListImageThumbs } from "./task-list-image-thumbs";
 
-export const TASK_LIST_ROW_TITLE_MIN_WIDTH_PX = 100;
+export const TASK_LIST_ROW_TITLE_MIN_WIDTH_PX = 75;
 import { TaskPriorityMenu } from "./task-priority-menu";
 import { TaskPriorityPill } from "./task-priority-pill";
 import { TaskPriorityFlagIcon } from "./task-priority-icon";
@@ -546,7 +546,7 @@ export function TaskListTaskRow({
     task.labels.length > 0
       ? Math.max(
           showPriorityPillInActionColumn ? 54 : 20,
-          taskRowHoverActionCount * taskRowHoverActionSlotPx,
+          taskRowHoverActionCount * taskRowHoverActionSlotPx + 10,
         )
       : 0;
   /** Real widths of the hover action slots (icon + side margins), so previews clear them. */
@@ -765,7 +765,7 @@ export function TaskListTaskRow({
           ? (event) => onTaskDragStart(event, task.id)
           : undefined
       }
-      className={`group ${dividerClass} flex min-w-0 ${rowMinHeightClass} items-center rounded-r-[7px]! mr-[5px] ${leftBorderClass} ${
+      className={`group ${dividerClass} flex min-w-0 ${rowMinHeightClass} items-center rounded-r-[7px]! ${leftBorderClass} ${
         isCompleting
           ? showCompletionBackground
             ? "task-row-completing"
@@ -777,8 +777,7 @@ export function TaskListTaskRow({
         isCompleting
           ? ""
           : isListFocusRow
-            // ? "relative z-[1] shadow-[0_2px_5px_rgba(0,0,0,0.06)]"
-            ? "relative z-[1] bg-[#e9ebee]/50 shadow-[0_2px_5px_rgba(0,0,0,0.06)] hover:bg-[#e9ebee]/80"
+            ? "relative z-[1] bg-[#E7ECF3]/30 shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-[#E7ECF3]/40"
             : suppressRowHoverChrome
               ? ""
               : "hover:bg-[#faf6ff]"
@@ -1331,7 +1330,7 @@ export function TaskListTaskRow({
               aria-haspopup="menu"
               aria-expanded={isPointerMenuOpen || rowMenuView !== null}
               title="More options"
-              className="flex size-[23px] shrink-0 items-center justify-center rounded-full ptxt-400 cursor-pointer transition-colors hover:bg-zinc-200/80 hover:ptxt-500 dark:ptxt-400 dark:hover:bg-zinc-800 dark:hover:ptxt-100"
+              className="flex size-[23px] mr-2 shrink-0 items-center justify-center rounded-full ptxt-400 cursor-pointer transition-colors hover:bg-zinc-200/80 hover:ptxt-500 dark:ptxt-400 dark:hover:bg-zinc-800 dark:hover:ptxt-100"
               onPointerDown={(event) => {
                 if (event.button !== 0) return;
                 event.stopPropagation();

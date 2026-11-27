@@ -16,6 +16,14 @@ import {
   type RenderedCrop,
 } from "@/lib/image-crop";
 import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
+import {
+  DIALOG_RESIZE_HANDLES,
+  type DialogRect,
+  type DialogResizeHandle,
+  getDefaultDialogRect,
+  moveDialogRect,
+  resizeDialogRect,
+} from "@/lib/task-detail-image-dialog-layout";
 
 /** Above the image lightbox (`z-[10070]`) and calendar task modal. */
 const TASK_DETAIL_IMAGE_CROP_Z_CLASS = "z-[10080]";
@@ -103,6 +111,21 @@ type DragState = {
   startCrop: CropRect;
 };
 
+type DialogMoveDrag = {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  startRect: DialogRect;
+};
+
+type DialogResizeDrag = {
+  handle: DialogResizeHandle;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  startRect: DialogRect;
+};
+
 type TaskDetailImageCropModalProps = {
   src: string;
   onCancel: () => void;
@@ -128,6 +151,14 @@ export function TaskDetailImageCropModal({
   const [isApplying, setIsApplying] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
+  const [dialogRect, setDialogRect] = useState<DialogRect>(() =>
+    getDefaultDialogRect(),
+  );
+  const [dialogMoveDrag, setDialogMoveDrag] = useState<DialogMoveDrag | null>(
+    null,
+  );
+  const [dialogResizeDrag, setDialogResizeDrag] =
+    useState<DialogResizeDrag | null>(null);
 
   const scale =
     natural && stageSize.w > 0 && stageSize.h > 0
@@ -171,6 +202,103 @@ export function TaskDetailImageCropModal({
   useEffect(() => {
     dialogRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    if (!dialogMoveDrag) return;
+
+    const { startX, startY, startRect, pointerId } = dialogMoveDrag;
+
+    function onPointerMove(event: PointerEvent) {
+      if (event.pointerId !== pointerId) return;
+      setDialogRect(
+        moveDialogRect(
+          startRect,
+          event.clientX - startX,
+          event.clientY - startY,
+        ),
+      );
+    }
+
+    function endDrag(event: PointerEvent) {
+      if (event.pointerId !== pointerId) return;
+      setDialogMoveDrag(null);
+    }
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", endDrag);
+      window.removeEventListener("pointercancel", endDrag);
+    };
+  }, [dialogMoveDrag]);
+
+  useEffect(() => {
+    if (!dialogResizeDrag) return;
+
+    const { handle, startX, startY, startRect, pointerId } = dialogResizeDrag;
+
+    function onPointerMove(event: PointerEvent) {
+      if (event.pointerId !== pointerId) return;
+      const dx = event.clientX - startX;
+      const dy = event.clientY - startY;
+      setDialogRect(resizeDialogRect(startRect, handle, dx, dy));
+    }
+
+    function endDrag(event: PointerEvent) {
+      if (event.pointerId !== pointerId) return;
+      setDialogResizeDrag(null);
+    }
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", endDrag);
+      window.removeEventListener("pointercancel", endDrag);
+    };
+  }, [dialogResizeDrag]);
+
+  const canResizeDialog = !isApplying && !showDiscardConfirm;
+
+  function startDialogResize(
+    handle: DialogResizeHandle,
+    event: React.PointerEvent<HTMLDivElement>,
+  ) {
+    if (!canResizeDialog) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDialogResizeDrag({
+      handle,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startRect: dialogRect,
+    });
+  }
+
+  function startDialogMove(event: React.PointerEvent<HTMLElement>) {
+    if (!canResizeDialog || dialogResizeDrag) return;
+    if (event.button !== 0) return;
+    const target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      target.closest("button, input, select, textarea, a")
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    setDialogMoveDrag({
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startRect: dialogRect,
+    });
+  }
 
   const attemptClose = useCallback(() => {
     if (isApplying) return;
@@ -378,9 +506,30 @@ export function TaskDetailImageCropModal({
         ref={dialogRef}
         tabIndex={-1}
         onPointerDown={handleDialogSurfacePointerDown}
-        className="relative flex h-[95vh] max-h-[95vh] w-full max-w-[920px] flex-col overflow-hidden rounded-[30px] bg-white shadow-[0_24px_60px_rgba(15,23,42,0.28)] outline-none dark:bg-zinc-900"
+        className="relative flex flex-col overflow-hidden rounded-[30px] bg-white shadow-[0_24px_60px_rgba(15,23,42,0.28)] outline-none dark:bg-zinc-900"
+        style={{
+          position: "fixed",
+          left: dialogRect.left,
+          top: dialogRect.top,
+          width: dialogRect.width,
+          height: dialogRect.height,
+        }}
       >
-        <div className="flex shrink-0 items-center bg-zinc-250 justify-between gap-3 border-b border-zinc-150 px-5 pt-[11px] pb-1.5 dark:border-zinc-800">
+        {canResizeDialog
+          ? DIALOG_RESIZE_HANDLES.map((handle) => (
+              <div
+                key={handle.id}
+                role="presentation"
+                aria-hidden="true"
+                className={`absolute z-30 touch-none ${handle.hitClassName}`}
+                onPointerDown={(event) => startDialogResize(handle.id, event)}
+              />
+            ))
+          : null}
+        <div
+          className="flex shrink-0 cursor-grab items-center justify-between gap-3 border-b border-zinc-150 bg-zinc-250 px-5 pt-[11px] pb-1.5 active:cursor-grabbing dark:border-zinc-800"
+          onPointerDown={startDialogMove}
+        >
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
               <LuCrop className="size-4" aria-hidden="true" />

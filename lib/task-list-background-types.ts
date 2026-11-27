@@ -26,8 +26,9 @@ export type TaskListBackgroundPresentation = {
   style?: { background?: string };
 };
 
-export const DEFAULT_TASK_LIST_BASE_COLOR = "#f1f5ff";
-export const DEFAULT_TASK_LIST_BACKGROUND_ID: TaskListBackgroundId = "white";
+export const DEFAULT_TASK_LIST_BASE_COLOR = "#eceef9";
+export const DEFAULT_TASK_LIST_BACKGROUND_ID: TaskListBackgroundId =
+  "gradient-short";
 
 export const TASK_LIST_BACKGROUND_OPTIONS: TaskListBackgroundOption[] = [
   {
