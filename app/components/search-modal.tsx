@@ -86,7 +86,7 @@ const detailsCache = new Map<string, string>();
 const detailsTextCache = new Map<string, string>();
 
 /** Where the query must match: independent of task vs note. */
-type MatchScope = "all" | "names" | "content";
+type MatchScope = "all" | "names" | "content" | "labels" | "lists";
 /** Which entity types to show in the results list. */
 type EntityFilter = "all" | "tasks" | "notes";
 
@@ -94,6 +94,8 @@ const MATCH_SCOPE_TABS: { id: MatchScope; label: string }[] = [
   { id: "all", label: "All" },
   { id: "names", label: "Names" },
   { id: "content", label: "Content" },
+  { id: "labels", label: "Labels" },
+  { id: "lists", label: "Lists" },
 ];
 
 const ENTITY_FILTER_TABS: { id: EntityFilter; label: string }[] = [
@@ -211,6 +213,7 @@ function SearchResultLabels({
 
 type IndexedSearchTask = SearchTask & {
   normalizedName: string;
+  normalizedListName: string;
   normalizedDetails: string;
   plainDetails: string;
 };
@@ -267,6 +270,7 @@ function buildSearchIndex(tasks: SearchTask[]) {
     return {
       ...task,
       normalizedName: task.name.toLowerCase(),
+      normalizedListName: task.listName.toLowerCase(),
       plainDetails,
       normalizedDetails: plainDetails.toLowerCase(),
     };
@@ -317,6 +321,37 @@ function getLabelNameMatchRelevance(task: IndexedSearchTask, query: string) {
   return best;
 }
 
+function taskHasListNameMatch(task: IndexedSearchTask, query: string) {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return false;
+
+  return task.normalizedListName.includes(trimmed);
+}
+
+function getListNameMatchRelevance(task: IndexedSearchTask, query: string) {
+  return getNameMatchRelevance(task.normalizedListName, query.trim().toLowerCase());
+}
+
+function getBestMatchingLabelName(
+  task: IndexedSearchTask,
+  query: string,
+): string | null {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return null;
+
+  let best: { label: string; score: number } | null = null;
+  for (const item of task.labels) {
+    const normalized = item.label.toLowerCase();
+    if (!normalized.includes(trimmed)) continue;
+    const score = getNameMatchRelevance(normalized, trimmed);
+    if (!best || score > best.score) {
+      best = { label: item.label, score };
+    }
+  }
+
+  return best?.label ?? null;
+}
+
 function taskMatchesMatchScope(
   task: IndexedSearchTask,
   query: string,
@@ -326,10 +361,13 @@ function taskMatchesMatchScope(
   const nameMatch = task.normalizedName.includes(trimmed);
   const contentMatch = task.normalizedDetails.includes(trimmed);
   const labelMatch = taskHasLabelNameMatch(task, query);
+  const listMatch = taskHasListNameMatch(task, query);
 
   if (matchScope === "names") return nameMatch;
   if (matchScope === "content") return contentMatch;
-  return nameMatch || contentMatch || labelMatch;
+  if (matchScope === "labels") return labelMatch;
+  if (matchScope === "lists") return listMatch;
+  return nameMatch || contentMatch || labelMatch || listMatch;
 }
 
 function taskMatchesScope(
@@ -385,13 +423,79 @@ function getSearchRelevanceScore(
   const nameScore = getNameMatchRelevance(task.normalizedName, trimmed);
   const contentScore = getContentMatchRelevance(task.normalizedDetails, trimmed);
   const labelScore = getLabelNameMatchRelevance(task, trimmed);
+  const listScore = getListNameMatchRelevance(task, trimmed);
 
   if (matchScope === "names") return nameScore;
   if (matchScope === "content") return contentScore;
+  if (matchScope === "labels") return labelScore;
+  if (matchScope === "lists") return listScore;
 
   if (nameScore > 0) return nameScore;
   if (labelScore > 0) return labelScore;
+  if (listScore > 0) return listScore;
   return contentScore;
+}
+
+function getSearchResultSecondaryLine(
+  task: IndexedSearchTask,
+  highlightQuery: string,
+  matchScope: MatchScope,
+) {
+  const trimmed = highlightQuery.trim().toLowerCase();
+  if (!trimmed || task.normalizedName.includes(trimmed)) return null;
+
+  if (matchScope === "names") return null;
+
+  if (matchScope === "content" || matchScope === "all") {
+    const contentSnippet = getContentMatchSnippet(
+      task.plainDetails,
+      highlightQuery,
+    );
+    if (contentSnippet) {
+      return (
+        <>
+          {highlightSearchMatch(
+            contentSnippet,
+            highlightQuery,
+            SEARCH_MODAL_HIGHLIGHT_CLASS,
+          )}
+        </>
+      );
+    }
+  }
+
+  if (matchScope === "labels" || matchScope === "all") {
+    const labelName = getBestMatchingLabelName(task, highlightQuery);
+    if (labelName) {
+      return (
+        <>
+          <span className="text-zinc-400 dark:text-zinc-500">In label: </span>
+          {highlightSearchMatch(
+            labelName,
+            highlightQuery,
+            SEARCH_MODAL_HIGHLIGHT_CLASS,
+          )}
+        </>
+      );
+    }
+  }
+
+  if (matchScope === "lists" || matchScope === "all") {
+    if (taskHasListNameMatch(task, highlightQuery)) {
+      return (
+        <>
+          <span className="text-zinc-400 dark:text-zinc-500">In list: </span>
+          {highlightSearchMatch(
+            task.listName,
+            highlightQuery,
+            SEARCH_MODAL_HIGHLIGHT_CLASS,
+          )}
+        </>
+      );
+    }
+  }
+
+  return null;
 }
 
 function compareSearchResults(
@@ -529,6 +633,7 @@ type SearchModalResultRowProps = {
   index: number;
   activeIndex: number;
   highlightQuery: string;
+  matchScope: MatchScope;
   unblurCompleted: boolean;
   isCompleting: boolean;
   isCheckAnimating: boolean;
@@ -543,6 +648,7 @@ function SearchModalResultRow({
   index,
   activeIndex,
   highlightQuery,
+  matchScope,
   unblurCompleted,
   isCompleting,
   isCheckAnimating,
@@ -557,14 +663,11 @@ function SearchModalResultRow({
     : dueDateLabel
       ? `${task.listName} · ${dueDateLabel}`
       : task.listName;
-  const nameMatches = Boolean(
-    highlightQuery &&
-      task.normalizedName.includes(highlightQuery.trim().toLowerCase()),
+  const secondaryLine = getSearchResultSecondaryLine(
+    task,
+    highlightQuery,
+    matchScope,
   );
-  const contentSnippet =
-    highlightQuery && !nameMatches
-      ? getContentMatchSnippet(task.plainDetails, highlightQuery)
-      : null;
 
   return (
     <li
@@ -629,13 +732,9 @@ function SearchModalResultRow({
             SEARCH_MODAL_HIGHLIGHT_CLASS,
           )}
         </span>
-        {contentSnippet ? (
+        {secondaryLine ? (
           <span className="mt-0.5 block truncate text-xs text-zinc-500 dark:text-zinc-400">
-            {highlightSearchMatch(
-              contentSnippet,
-              highlightQuery,
-              SEARCH_MODAL_HIGHLIGHT_CLASS,
-            )}
+            {secondaryLine}
           </span>
         ) : null}
         {task.imageSrcs && task.imageSrcs.length > 0 ? (
@@ -1125,7 +1224,12 @@ export function SearchModal({
   }, [open]);
 
   useEffect(() => {
-    if (!open || matchScope === "names") {
+    if (
+      !open ||
+      matchScope === "names" ||
+      matchScope === "labels" ||
+      matchScope === "lists"
+    ) {
       setIsLoadingDetails(false);
       return;
     }
@@ -1351,7 +1455,11 @@ export function SearchModal({
       ? "Start typing to search task and note names"
       : matchScope === "content"
         ? "Start typing to search content"
-        : "Start typing to search task names and content";
+        : matchScope === "labels"
+          ? "Start typing to search label names"
+          : matchScope === "lists"
+            ? "Start typing to search list names"
+            : "Start typing to search names, content, labels, and lists";
   const noResultsMessage =
     entityFilter === "notes"
       ? "No notes found"
@@ -1450,6 +1558,7 @@ export function SearchModal({
             index={index}
             activeIndex={activeIndex}
             highlightQuery={highlightQuery}
+            matchScope={matchScope}
             unblurCompleted={unblurCompleted}
             isCompleting={isCompleting}
             isCheckAnimating={isCheckAnimating}
