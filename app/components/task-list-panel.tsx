@@ -4035,7 +4035,7 @@ export function TaskListPanel({
                           : ""
                       }`}
                     >
-                      <BsCalendarPlus className="size-[20px] ptxt-400 group-hover:text-[#767984] " />
+                      <BsCalendarPlus className="size-[14px] ptxt-400 group-hover:text-[#91939a]" strokeWidth={0.2} />
                     </button>
                     {isAddTaskDatePickerOpen ? (
                       <div className="absolute left-0 right-0 top-full z-[1000] mt-1 flex justify-center">
