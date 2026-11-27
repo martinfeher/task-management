@@ -3046,11 +3046,39 @@ function isPointerInFloatedImageAsideBand(
  * True when the pointer hit editable text (not chrome/attachments), so mousedown
  * should not run custom caret placement and should allow drag-to-select.
  */
+function detailLineHasSelectableText(line: HTMLElement): boolean {
+  if (isLineEmpty(line) || isCodeLine(line)) return false;
+
+  const clone = line.cloneNode(true) as HTMLElement;
+  clone
+    .querySelectorAll(
+      ".detail-image-wrapper, .detail-file-attachment-wrapper",
+    )
+    .forEach((node) => {
+      node.remove();
+    });
+
+  return Boolean(
+    (clone.textContent ?? "").replace(/[\u200B\uFEFF\u00a0]/g, " ").trim(),
+  );
+}
+
 export function shouldPreferNativeTextSelectionAtPoint(
   editor: HTMLElement,
   clientX: number,
   clientY: number,
 ): boolean {
+  const lineAtPoint = getLineElementAtPoint(editor, clientY);
+  if (
+    lineAtPoint &&
+    editor.contains(lineAtPoint) &&
+    !isTitleLine(editor, lineAtPoint) &&
+    !isCodeLine(lineAtPoint) &&
+    shouldPlaceCaretAtLineEnd(lineAtPoint, clientX, clientY)
+  ) {
+    return true;
+  }
+
   const caret =
     typeof document.caretRangeFromPoint === "function"
       ? document.caretRangeFromPoint(clientX, clientY)
@@ -3077,6 +3105,18 @@ export function shouldPreferNativeTextSelectionAtPoint(
         .replace(/[\u200B\uFEFF]/g, "")
         .length,
     );
+  }
+
+  if (
+    detailLineHasSelectableText(line) &&
+    !line.querySelector(".detail-image-wrapper") &&
+    line.contains(
+      caret.startContainer instanceof Element
+        ? caret.startContainer
+        : caret.startContainer.parentElement,
+    )
+  ) {
+    return true;
   }
 
   return false;

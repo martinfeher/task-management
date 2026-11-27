@@ -1388,7 +1388,7 @@ export function ListKanbanPanel({
             <div
               ref={datePickerRef}
               data-task-date-picker-menu
-              className="fixed z-[100]"
+              className="fixed z-[1000]"
               style={{
                 left: Math.min(
                   Math.max(8, openDatePicker.x),

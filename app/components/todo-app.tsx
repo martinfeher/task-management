@@ -246,6 +246,7 @@ type PendingUndo = {
   taskId: string;
   listId: string;
   taskName: string;
+  undoAnchor?: ToggleTaskOptions["undoAnchor"];
 };
 
 type PendingRecurrenceUndo = {
@@ -3305,6 +3306,7 @@ export function TodoApp({
             taskId,
             listId,
             taskName: task.name,
+            undoAnchor: options?.undoAnchor,
           },
           options?.undoVisibleMs,
         );
@@ -5717,6 +5719,7 @@ export function TodoApp({
             ? `Undo completing ${pendingUndo.taskName.trim() || "Untitled task"}`
             : undefined
         }
+        anchor={pendingUndo?.undoAnchor ?? null}
         onUndo={handleUndoCompletion}
       />
       <UndoButton

@@ -12,6 +12,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { BsCalendarPlus } from "react-icons/bs";
 import { BiChevronDown, BiSortAlt2 } from "react-icons/bi";
 import {
   LuCalendarCheck2,
@@ -36,7 +37,6 @@ import {
   armTaskDatePickerHoverDismiss,
   disarmTaskDatePickerHoverDismiss,
 } from "@/lib/task-date-picker-hover-zone";
-import { TaskSetDateIcon } from "./task-set-date-icon";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
 import {
   TaskListTaskRow,
@@ -1058,12 +1058,17 @@ export function TaskListPanel({
   );
 
   const showEntityFilter = useMemo(() => {
-    const candidates = [...orderedTasks, ...completedTasks];
-    if (candidates.length === 0) return false;
-    const hasNotes = candidates.some((task) => task.isNote);
-    const hasTasks = candidates.some((task) => !task.isNote);
-    return hasNotes && hasTasks;
-  }, [completedTasks, orderedTasks]);
+    if (orderedTasks.length === 0) return false;
+
+    const hasIncompleteNote = orderedTasks.some(
+      (task) => task.isNote && !task.completed,
+    );
+    const hasIncompleteTask = orderedTasks.some(
+      (task) => !task.isNote && !task.completed,
+    );
+
+    return hasIncompleteNote && hasIncompleteTask;
+  }, [orderedTasks]);
 
   const filterTaskByEntityScope = useCallback(
     (task: TaskListItem) => taskMatchesEntityScope(task.isNote, entityScope),
@@ -4030,7 +4035,7 @@ export function TaskListPanel({
                           : ""
                       }`}
                     >
-                      <TaskSetDateIcon className="size-[20px] ptxt-400 group-hover:text-[#767984] " />
+                      <BsCalendarPlus className="size-[20px] ptxt-400 group-hover:text-[#767984] " />
                     </button>
                     {isAddTaskDatePickerOpen ? (
                       <div className="absolute left-0 right-0 top-full z-[1000] mt-1 flex justify-center">
@@ -4047,7 +4052,7 @@ export function TaskListPanel({
                           }}
                         >
                         <TaskDatePicker
-                          className={`relative z-50 overflow-visible ${FROSTED_POPOVER_SURFACE_CLASS} ${TASK_LIST_DATE_PICKER_POPOVER_SHADOW_CLASS}`}
+                          className={`relative z-[1000] overflow-visible ${FROSTED_POPOVER_SURFACE_CLASS} ${TASK_LIST_DATE_PICKER_POPOVER_SHADOW_CLASS}`}
                           compactForTaskList
                           onDone={() => setIsAddTaskDatePickerOpen(false)}
                           onDateInputFocusChange={handleTaskDateInputFocusChange}

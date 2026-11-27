@@ -2090,7 +2090,7 @@ export function TaskDatePicker({
       data-task-date-picker-root
       className={
         className ??
-        "relative z-50 overflow-visible border bg-white text-zinc-900 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-50"
+        "relative z-[1000] overflow-visible border text-zinc-900 dark:border-zinc-700 dark:text-zinc-50"
       }
       style={{
         width: pickerDesignWidth,

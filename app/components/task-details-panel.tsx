@@ -12,7 +12,8 @@ import {
 import { createPortal } from "react-dom";
 import { BiLink, BiLeftArrowAlt, BiRedo, BiUndo } from "react-icons/bi";
 import { MdKeyboardArrowUp, MdOutlineKeyboardArrowDown } from "react-icons/md";
-import { LuCheck, LuCode, LuHeading1, LuHeading2, LuHeading3, LuHistory, LuPilcrow, LuRemoveFormatting, LuType, LuX } from "react-icons/lu";
+import { GiConfirmed } from "react-icons/gi";
+import { LuCode, LuHeading1, LuHeading2, LuHeading3, LuHistory, LuPilcrow, LuRemoveFormatting, LuType, LuX } from "react-icons/lu";
 import { RxEnterFullScreen, RxExitFullScreen } from "react-icons/rx";
 import { HiItalic, HiOutlineNumberedList } from "react-icons/hi2";
 import { VscChecklist } from "react-icons/vsc";
@@ -41,6 +42,10 @@ import {
   type TaskScheduleSnapshot,
 } from "@/lib/task-schedule-undo";
 import type { TaskReminderOptionId } from "@/lib/task-reminder";
+import {
+  type ToggleTaskOptions,
+  undoAnchorRectFromElement,
+} from "@/lib/toggle-task-options";
 import {
   fetchTaskById,
   invalidateTaskDetailsFetchCache,
@@ -415,7 +420,7 @@ type TaskDetailsPanelProps = {
       dueTimeZone: string;
     },
   ) => void;
-  onToggleTask?: (taskId: string) => void;
+  onToggleTask?: (taskId: string, options?: ToggleTaskOptions) => void;
   /** Modal header only: save, mark complete, and close without affecting subtask toggles. */
   onMarkTaskComplete?: (taskId: string) => void | Promise<void>;
   recurrenceOccurrenceDateKey?: string | null;
@@ -1840,6 +1845,21 @@ function getEditorCaretRangeFromClientPoint(
 
   const line = getLineElementAtPoint(editor, clampedY);
   if (!line) return null;
+
+  if (shouldPlaceCaretAtLineEnd(line, clientX, clientY)) {
+    const endRange = document.createRange();
+    const br = line.querySelector("br");
+
+    if (isDetailLineEmpty(line) && br) {
+      endRange.setStartBefore(br);
+      endRange.collapse(true);
+    } else {
+      endRange.selectNodeContents(line);
+      endRange.collapse(false);
+    }
+
+    return endRange;
+  }
 
   const lineRange = document.createRange();
   lineRange.selectNodeContents(line);
@@ -3455,6 +3475,7 @@ export function TaskDetailsPanel({
   const [recurringCompleteScopeOpen, setRecurringCompleteScopeOpen] =
     useState(false);
   const markCompleteScopeAnchorRef = useRef<HTMLButtonElement>(null);
+  const markCompleteButtonRef = useRef<HTMLButtonElement>(null);
   const [recentFormatColors, setRecentFormatColors] = useState<RecentFormatColor[]>(
     () => readRecentFormatColors(),
   );
@@ -3650,6 +3671,7 @@ export function TaskDetailsPanel({
     clientY: number;
   } | null>(null);
   const pointerDragSelectionRangeRef = useRef<Range | null>(null);
+  const editorPreferNativeDragSelectionRef = useRef(false);
   const isRestoringEditorSelectionRef = useRef(false);
   const dragStateRef = useRef<{
     sourceIndex: number;
@@ -5003,6 +5025,7 @@ export function TaskDetailsPanel({
         ? { clientX, clientY }
         : null;
     pointerDragSelectionRangeRef.current = null;
+    editorPreferNativeDragSelectionRef.current = false;
     if (typeof document !== "undefined") {
       document.documentElement.dataset.detailEditorTextDrag = "true";
     }
@@ -5028,6 +5051,7 @@ export function TaskDetailsPanel({
     editorPointerDragAnchorRef.current = null;
     editorPointerDownClientRef.current = null;
     pointerDragSelectionRangeRef.current = null;
+    editorPreferNativeDragSelectionRef.current = false;
     if (typeof document !== "undefined") {
       delete document.documentElement.dataset.detailEditorTextDrag;
     }
@@ -6397,7 +6421,10 @@ export function TaskDetailsPanel({
         return;
       }
 
-      if (editorHasLiveExtendedTextSelection(editor)) {
+      if (
+        editorPreferNativeDragSelectionRef.current ||
+        editorHasLiveExtendedTextSelection(editor)
+      ) {
         return;
       }
 
@@ -7811,7 +7838,10 @@ export function TaskDetailsPanel({
           if (liveRange) {
             pointerDragSelectionRangeRef.current = liveRange;
             rememberFormatSelection(editor, liveRange);
-          } else if (pointerDragSelectionRangeRef.current) {
+          } else if (
+            pointerDragSelectionRangeRef.current &&
+            !editorPreferNativeDragSelectionRef.current
+          ) {
             isRestoringEditorSelectionRef.current = true;
             try {
               restoreEditorSelectionRange(
@@ -8965,11 +8995,18 @@ export function TaskDetailsPanel({
     pendingLineEndClickRef.current = null;
 
     const isMultiClick = isMultiClickMouseEvent(event);
-    const preferNativeTextSelection = shouldPreferNativeTextSelectionAtPoint(
-      editor,
-      event.clientX,
-      event.clientY,
-    );
+    const preferNativeTextSelection =
+      shouldPreferNativeTextSelectionAtPoint(
+        editor,
+        event.clientX,
+        event.clientY,
+      ) ||
+      shouldAllowNativeTextSelectionBesideFloatedImage(
+        editor,
+        event.clientX,
+        event.clientY,
+      );
+    editorPreferNativeDragSelectionRef.current = preferNativeTextSelection;
 
     if (!event.shiftKey && !isMultiClick) {
       savedFormatSelectionRef.current = null;
@@ -11287,6 +11324,15 @@ export function TaskDetailsPanel({
       parseRecurrenceRule(task.recurrenceRule),
   );
 
+  function markCompleteToggleOptions(): ToggleTaskOptions | undefined {
+    const anchor = undoAnchorRectFromElement(
+      isModalLayout
+        ? markCompleteScopeAnchorRef.current
+        : markCompleteButtonRef.current,
+    );
+    return anchor ? { undoAnchor: anchor } : undefined;
+  }
+
   function handleModalMarkCompleteClick() {
     if (!task) return;
 
@@ -11299,7 +11345,7 @@ export function TaskDetailsPanel({
       void onMarkTaskComplete(task.id);
       return;
     }
-    onToggleTask?.(task.id);
+    onToggleTask?.(task.id, markCompleteToggleOptions());
   }
 
   function handleCompleteRecurringOccurrence() {
@@ -11348,11 +11394,11 @@ export function TaskDetailsPanel({
           <button
             ref={markCompleteScopeAnchorRef}
             type="button"
+            aria-label="Mark complete"
             onClick={handleModalMarkCompleteClick}
-            className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[#e6e9ec] bg-white py-[5px] pl-2 pr-[9px] text-[12px] font-normal text-[#454545] transition-colors hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+            className={`flex size-8 cursor-pointer items-center justify-center rounded-full text-[#c8c8c8] transition-colors hover:text-[#9d9d9d] dark:text-[#79cf79] dark:hover:text-[#8ed88e] ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
           >
-            <LuCheck className="size-3.5 shrink-0 text-[#79cf79]" />
-            Mark complete
+            <GiConfirmed className="size-[18px]" aria-hidden="true" />
           </button>
         ) : null}
 
@@ -11541,7 +11587,7 @@ export function TaskDetailsPanel({
         className={
           isModalLayout
             ? `fixed ${TASK_DETAILS_MODAL_DATE_MENU_Z_CLASS}`
-            : "absolute left-0 top-full z-50 pt-1.5"
+            : "absolute left-0 top-full z-[1000] pt-1.5"
         }
         style={
           isModalLayout
@@ -11993,12 +12039,15 @@ export function TaskDetailsPanel({
             !task.isNote &&
             !isModalLayout ? (
               <button
+                ref={markCompleteButtonRef}
                 type="button"
-                onClick={() => onToggleTask(task.id)}
-                className="mr-1 -ml-[38px] flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#e6e9ec] bg-white pl-2 pr-[9px] py-[5px] text-[12px] font-normal text-[#454545] transition-colors hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                aria-label="Mark complete"
+                onClick={() =>
+                  onToggleTask(task.id, markCompleteToggleOptions())
+                }
+                className={`mr-1 -ml-[38px] flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#79cf79] transition-colors hover:text-[#5fb85f] dark:text-[#79cf79] dark:hover:text-[#8ed88e] ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
               >
-                <LuCheck className="size-3.5 shrink-0 text-[#79cf79]" />
-                Mark complete
+                <GiConfirmed className="size-[18px]" aria-hidden="true" />
               </button>
             ) : null}
             {!isModalLayout ? (

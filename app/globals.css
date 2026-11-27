@@ -1898,7 +1898,7 @@ body {
 
 .add-task-form .frosted-popover-surface,
 .add-task-form [data-task-date-picker-root].frosted-popover-surface {
-  @apply backdrop-blur-[5px];
+  @apply backdrop-blur-[4px];
   background-color: rgb(255 255 255 / 0.94);
   z-index: 100000;
 }
@@ -1909,11 +1909,28 @@ body {
 }
 
 [data-task-date-picker-root].frosted-popover-surface {
+  @apply backdrop-blur-[4px];
   background-color: rgb(255 255 255 / 0.89);
 }
 
 .dark [data-task-date-picker-root].frosted-popover-surface {
   background-color: rgb(9 9 11 / 0.89);
+}
+
+[data-task-date-picker-menu] {
+  z-index: 1000;
+}
+
+[data-task-date-picker-root] {
+  position: relative;
+  z-index: 1000;
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  background-color: rgb(255 255 255 / 0.88);
+}
+
+.dark [data-task-date-picker-root] {
+  background-color: rgb(9 9 11 / 0.88);
 }
 
 /* Task detail header font family / font size menus — match TaskDatePicker chrome. */
@@ -3226,7 +3243,8 @@ body {
 }
 
 .list-panel-scroll {
-  --list-panel-scrollbar-size: 1px;
+  /* ~50% of the ~8px default vertical scrollbar (WebKit). */
+  --list-panel-scrollbar-size: 4px;
   --sidebar-row-trailing-inset: 12px;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
@@ -3283,7 +3301,7 @@ body {
 
 /* Sidebar lists: scrollbar sits on the left edge of the task list column. */
 .list-panel-scroll--sidebar-leading {
-  --list-panel-scrollbar-size: 1px;
+  --list-panel-scrollbar-size: 4px;
 }
 
 .list-panel-scroll[data-has-vertical-scroll="true"] {
@@ -3728,7 +3746,7 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
 .task-item-date-picker-popover {
   /* Inline TaskDatePicker styles set radius (zoom-compensated for list panel). */
   border: 1px solid #efeff2;
-  background-color: rgb(255 255 255);
+  background-color: rgb(255 255 255 / 0.88);
   box-shadow: 0 10px 23px rgba(0, 0, 0, 0.09);
 }
 
@@ -3776,7 +3794,7 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
   }
 
   .task-item-date-picker-popover {
-    background-color: rgb(9 9 11);
+    background-color: rgb(9 9 11 / 0.88);
     box-shadow: 0 10px 23px rgba(0, 0, 0, 0.09);
   }
 }

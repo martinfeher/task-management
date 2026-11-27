@@ -765,7 +765,7 @@ export function TaskListTaskRow({
           ? (event) => onTaskDragStart(event, task.id)
           : undefined
       }
-      className={`group ${dividerClass} flex min-w-0 ${rowMinHeightClass} items-center rounded-r-[7px]! py-1.5 pr-2 pl-0 ${leftBorderClass} ${
+      className={`group ${dividerClass} flex min-w-0 ${rowMinHeightClass} items-center rounded-r-[7px]! mr-[5px] ${leftBorderClass} ${
         isCompleting
           ? showCompletionBackground
             ? "task-row-completing"
@@ -1166,7 +1166,7 @@ export function TaskListTaskRow({
                   innerRef={taskDateMenuRef}
                   active={datePickerPosition !== null}
                   data-task-date-picker-menu
-                  className="fixed z-[100]"
+                  className="fixed z-[1000]"
                   style={{
                     top: datePickerPosition?.top,
                     bottom: datePickerPosition?.bottom,
