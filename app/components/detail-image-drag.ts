@@ -1,8 +1,6 @@
 import {
   DETAIL_LINE_CLASS,
-  getLineElements,
   getLineIndex,
-  insertEmptyBodyLineBelow,
   isDetailDraggableAttachmentWrapper,
   isDetailPdfPreviewImage,
   isDetailPdfPreviewWrapper,
@@ -18,16 +16,16 @@ import {
   prepareFloatedDetailImageWrapper,
   reparentImageWrapperToCanvasLine,
 } from "./detail-image-canvas";
+import {
+  clearDetailImageDropPreview,
+  resolveDetailImageDropSlot,
+  setDetailImageDropPreview,
+} from "./detail-image-drop-slot";
 
 export const DETAIL_IMAGE_DRAG_THRESHOLD_PX = 5;
 
-const LINE_SNAP_THRESHOLD_PX = 10;
-
 /** Adjusts horizontal margin so the image's left edge lands on `left`. */
-function pinImageHorizontal(
-  element: HTMLElement,
-  left: number,
-) {
+function pinImageHorizontal(element: HTMLElement, left: number) {
   const line = element.closest(".detail-line");
   let rect = element.getBoundingClientRect();
 
@@ -52,96 +50,21 @@ function pinImageHorizontal(
   }
 }
 
-function lineHasTextBesideImage(line: HTMLElement) {
-  const clone = line.cloneNode(true) as HTMLElement;
-  clone
-    .querySelectorAll(".detail-image-wrapper, .detail-file-attachment-wrapper")
-    .forEach((node) => node.remove());
-  return Boolean(
-    (clone.textContent ?? "").replace(/\u00a0|\u200B/g, " ").trim(),
-  );
-}
-
-function getLineFirstRowBottom(line: HTMLElement) {
-  const rect = line.getBoundingClientRect();
-  const style = getComputedStyle(line);
-  const paddingTop = parseFloat(style.paddingTop) || 0;
-  const fontSize = parseFloat(style.fontSize) || 16;
-  const rawLineHeight = style.lineHeight;
-  const lineHeight =
-    rawLineHeight === "normal" || !rawLineHeight
-      ? fontSize * 1.7
-      : parseFloat(rawLineHeight) || fontSize * 1.7;
-
-  return rect.top + line.clientTop + paddingTop + lineHeight;
-}
-
-/**
- * Picks the body line for an image drop. Vertical position is which row holds
- * the image (never margin-top). Inserts new rows when dropping in a gap or
- * below text on a shared line.
- */
-function resolveDetailImageDropLine(
-  editor: HTMLElement,
-  dropTop: number,
-  sourceLine: HTMLElement,
-) {
-  const bodyLines = getLineElements(editor).filter(
-    (line) => getLineIndex(editor, line) > 0,
-  );
-  if (bodyLines.length === 0) return sourceLine;
-
-  for (let index = 0; index < bodyLines.length; index += 1) {
-    const line = bodyLines[index];
-    const rect = line.getBoundingClientRect();
-    const next = bodyLines[index + 1];
-
-    if (dropTop >= rect.top - LINE_SNAP_THRESHOLD_PX && dropTop <= rect.bottom) {
-      if (
-        lineHasTextBesideImage(line) &&
-        dropTop > getLineFirstRowBottom(line) + LINE_SNAP_THRESHOLD_PX
-      ) {
-        const below = line.nextElementSibling;
-        if (
-          below instanceof HTMLElement &&
-          below.classList.contains(DETAIL_LINE_CLASS) &&
-          !lineHasTextBesideImage(below)
-        ) {
-          return below;
-        }
-        return insertEmptyBodyLineBelow(editor, line);
-      }
-      return line;
-    }
-
-    if (next) {
-      const nextRect = next.getBoundingClientRect();
-      if (dropTop > rect.bottom && dropTop < nextRect.top) {
-        return insertEmptyBodyLineBelow(editor, line);
-      }
-    }
-  }
-
-  const last = bodyLines[bodyLines.length - 1];
-  const lastRect = last.getBoundingClientRect();
-  if (dropTop > lastRect.bottom - LINE_SNAP_THRESHOLD_PX) {
-    if (!lineHasTextBesideImage(last) && dropTop <= lastRect.bottom) {
-      return last;
-    }
-    return insertEmptyBodyLineBelow(editor, last);
-  }
-
-  return findLineForFreeImageDrop(editor, dropTop, sourceLine) ?? sourceLine;
-}
-
 function placeDetailImageAfterDrop(
   editor: HTMLElement,
   wrapper: HTMLElement,
   dropTop: number,
   dropLeft: number,
   sourceLine: HTMLElement,
+  startTop: number,
 ) {
-  const targetLine = resolveDetailImageDropLine(editor, dropTop, sourceLine);
+  const slot = resolveDetailImageDropSlot(
+    editor,
+    sourceLine,
+    startTop,
+    dropTop,
+  );
+  const targetLine = slot.targetLine;
   const currentLine = wrapper.closest(`.${DETAIL_LINE_CLASS}`);
 
   if (
@@ -159,8 +82,8 @@ function placeDetailImageAfterDrop(
 }
 
 /**
- * Drags an image inside the editor. Body-line images use row changes for
- * vertical moves (no margin-top). PDF previews may use absolute free placement.
+ * Drags an image inside the editor. Body-line images use block-slot row moves
+ * (no margin-top). PDF previews may use absolute free placement.
  */
 export function startImagePointerInteraction(
   event: PointerEvent,
@@ -175,6 +98,7 @@ export function startImagePointerInteraction(
   const startX = event.clientX;
   const startY = event.clientY;
   const startRect = wrapper.getBoundingClientRect();
+  const startTop = startRect.top;
   const canMoveBetweenLines = getLineIndex(editor, line) > 0;
   let dragging = false;
   let finished = false;
@@ -196,6 +120,7 @@ export function startImagePointerInteraction(
     document.removeEventListener("pointercancel", onPointerUp);
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
+    clearDetailImageDropPreview(editor);
   }
 
   function onPointerMove(moveEvent: PointerEvent) {
@@ -223,6 +148,21 @@ export function startImagePointerInteraction(
     lastDeltaY = clamped.deltaY;
 
     wrapper.style.transform = `translate(${Math.round(lastDeltaX)}px, ${Math.round(lastDeltaY)}px)`;
+
+    if (canUseFreeImagePlacement(editor, wrapper)) {
+      clearDetailImageDropPreview(editor);
+      return;
+    }
+
+    const dropTop = startTop + lastDeltaY;
+    const previewSlot = resolveDetailImageDropSlot(
+      editor,
+      line,
+      startTop,
+      dropTop,
+      { preview: true },
+    );
+    setDetailImageDropPreview(editor, previewSlot);
   }
 
   function onPointerUp() {
@@ -238,7 +178,7 @@ export function startImagePointerInteraction(
       }
 
       const dropLeft = startRect.left + lastDeltaX;
-      const dropTop = startRect.top + lastDeltaY;
+      const dropTop = startTop + lastDeltaY;
 
       wrapper.style.transform = "";
       delete wrapper.dataset.dragging;
@@ -266,6 +206,7 @@ export function startImagePointerInteraction(
         dropTop,
         dropLeft,
         line,
+        startTop,
       );
       onComplete();
     } else if (onTap) {

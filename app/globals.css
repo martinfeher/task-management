@@ -1269,6 +1269,27 @@ body {
   z-index: 5;
 }
 
+.task-details-editor .detail-line[data-image-drop-target="true"] {
+  position: relative;
+}
+
+.task-details-editor .detail-line[data-image-drop-target="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: rgba(99, 102, 241, 0.55);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.task-details-editor .detail-line[data-image-drop-after="true"]::before {
+  top: auto;
+  bottom: 0;
+}
+
 .detail-image-wrapper[data-dragging="true"] {
   cursor: grabbing;
 }
