@@ -43,6 +43,9 @@
 @source inline("dark:hover:bg-[#282830]");
 @source inline("border-[#e4e4f0]");
 @source inline("bg-[#f4f4fa]/70");
+@source inline("min-h-[38px]");
+@source inline("min-h-[43px]");
+@source inline("z-[10050]");
 
 @layer base {
   * {
@@ -1087,7 +1090,7 @@ body {
 .detail-file-attachment-wrapper[data-free-position="true"] {
   float: none;
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   margin: 0 !important;
 }
 
@@ -1243,7 +1246,8 @@ body {
 .detail-image-wrapper[data-free-position="true"] {
   float: none;
   position: absolute;
-  z-index: 1;
+  /* Above nearby text so free-placed images stay clickable when overlapping. */
+  z-index: 2;
   margin: 0 !important;
 }
 
@@ -3746,7 +3750,8 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
 .task-item-date-picker-popover {
   /* Inline TaskDatePicker styles set radius (zoom-compensated for list panel). */
   border: 1px solid #efeff2;
-  background-color: rgb(255 255 255 / 0.88);
+  /* Near-opaque so task-row priority flags (z-10) cannot show through. */
+  background-color: rgb(255 255 255 / 0.98);
   box-shadow: 0 10px 23px rgba(0, 0, 0, 0.09);
 }
 
@@ -3794,7 +3799,7 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
   }
 
   .task-item-date-picker-popover {
-    background-color: rgb(9 9 11 / 0.88);
+    background-color: rgb(9 9 11 / 0.98);
     box-shadow: 0 10px 23px rgba(0, 0, 0, 0.09);
   }
 }

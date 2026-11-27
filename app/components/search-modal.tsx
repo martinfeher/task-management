@@ -822,7 +822,7 @@ function SearchTaskPreviewPanel({
         <div className="flex items-center gap-2">
             <LuList
               className="size-[14px] shrink-0 mt-[3.5px]"
-              style={{ color: getListColor(task) }}
+              style={{ color: getListColor({ color: task.listColor ?? null }) }}
               aria-hidden="true"
             />
             <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">

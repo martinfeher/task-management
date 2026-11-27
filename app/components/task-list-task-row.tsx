@@ -595,7 +595,7 @@ export function TaskListTaskRow({
       : showSublineRow
         ? subtaskCount > 0
           ? "h-[44px]"
-          : "min-h-[35px]"
+          : "min-h-[43px]"
         : subtaskCount > 0
           ? "h-[44px]"
           : "min-h-[37px]";
@@ -1010,7 +1010,7 @@ export function TaskListTaskRow({
                   aria-haspopup="dialog"
                   aria-expanded={isDatePickerOpen}
                   title="Change date"
-                  className={`group/schedule inline-flex w-fit max-w-full cursor-pointer appearance-none items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] leading-none outline-none focus:outline-none focus-visible:outline-none ${TASK_ROW_SCHEDULE_COLOR_CLASS} ${TASK_ROW_SCHEDULE_TRANSITION_CLASS}`}
+                  className={`group/schedule inline-flex mb-px w-fit max-w-full cursor-pointer appearance-none items-center gap-1 border-0 bg-transparent p-0 text-left text-[11px] leading-none outline-none focus:outline-none focus-visible:outline-none ${TASK_ROW_SCHEDULE_COLOR_CLASS} ${TASK_ROW_SCHEDULE_TRANSITION_CLASS}`}
                   style={{ transition: dimTransition }}
                   onMouseEnter={keepDatePickerPreviewOpen}
                   onMouseLeave={(event) =>
@@ -1165,7 +1165,7 @@ export function TaskListTaskRow({
                   innerRef={taskDateMenuRef}
                   active={datePickerPosition !== null}
                   data-task-date-picker-menu
-                  className="fixed z-[1000]"
+                  className="fixed z-[10050]"
                   style={{
                     top: datePickerPosition?.top,
                     bottom: datePickerPosition?.bottom,

@@ -1,10 +1,6 @@
 import {
-  getEditorTextBlockRects,
-} from "./detail-image-text-clearance";
-import {
   getLineCanvasWrappers,
   getLineElements,
-  getLineImageWrappers,
   getLineIndex,
   isDetailLineEmpty,
   isDetailPdfPreviewWrapper,
@@ -12,18 +8,6 @@ import {
 } from "./detail-lines";
 
 type Box = { left: number; top: number; right: number; bottom: number };
-
-function horizontalOverlap(a: Box, b: Box) {
-  return Math.min(a.right, b.right) - Math.max(a.left, b.left);
-}
-
-function verticalOverlap(a: Box, b: Box) {
-  return Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-}
-
-function boxOverlapsRect(box: Box, rect: DOMRect) {
-  return horizontalOverlap(box, rect) > 0 && verticalOverlap(box, rect) > 0;
-}
 
 function ensureContentBelowWrapper(wrapper: HTMLElement) {
   let next = wrapper.nextSibling;
@@ -56,18 +40,29 @@ export function isDetailCanvasAttachmentWrapper(wrapper: HTMLElement) {
   );
 }
 
+/**
+ * Free absolute placement is allowed for any body-line image/PDF preview.
+ * Overlap with text or other images is intentional (not blocked).
+ */
+export function canUseFreeImagePlacement(
+  editor: HTMLElement,
+  wrapper: HTMLElement,
+) {
+  if (!isDetailCanvasAttachmentWrapper(wrapper)) return false;
+
+  const line = wrapper.closest(".detail-line");
+  if (!(line instanceof HTMLElement)) return false;
+
+  return getLineIndex(editor, line) > 0;
+}
+
+/** @deprecated Prefer canUseFreeImagePlacement — kept for call-site compatibility. */
 export function canUseImageCanvasPlacement(
   editor: HTMLElement,
   wrapper: HTMLElement,
-  dropRect: Box,
+  _dropRect?: Box,
 ) {
-  const line = wrapper.closest(".detail-line");
-  if (!(line instanceof HTMLElement) || !isImageCanvasLine(line)) {
-    return false;
-  }
-
-  const textRects = getEditorTextBlockRects(editor);
-  return !textRects.some((rect) => boxOverlapsRect(dropRect, rect));
+  return canUseFreeImagePlacement(editor, wrapper);
 }
 
 export function prepareFreeImageWrapper(wrapper: HTMLElement) {
@@ -140,8 +135,11 @@ export function syncImageCanvasLineBounds(line: HTMLElement) {
   line.style.minHeight = `${Math.ceil(maxBottom + padBottom + 8)}px`;
 }
 
-/** Pick the image canvas line that best contains the drop point. */
-export function findImageCanvasLineForDrop(
+/**
+ * Pick the body line that best contains the drop point (text or image lines).
+ * Free images may sit on text lines and overlap their content.
+ */
+export function findLineForFreeImageDrop(
   editor: HTMLElement,
   dropTop: number,
   sourceLine: HTMLElement,
@@ -152,7 +150,6 @@ export function findImageCanvasLineForDrop(
 
   for (const line of lines) {
     if (getLineIndex(editor, line) <= 0) continue;
-    if (!isImageCanvasLine(line)) continue;
 
     const rect = line.getBoundingClientRect();
     if (dropTop >= rect.top && dropTop <= rect.bottom) {
@@ -169,7 +166,17 @@ export function findImageCanvasLineForDrop(
     }
   }
 
-  return best ?? (isImageCanvasLine(sourceLine) ? sourceLine : null);
+  if (best) return best;
+  return getLineIndex(editor, sourceLine) > 0 ? sourceLine : null;
+}
+
+/** @deprecated Prefer findLineForFreeImageDrop. */
+export function findImageCanvasLineForDrop(
+  editor: HTMLElement,
+  dropTop: number,
+  sourceLine: HTMLElement,
+) {
+  return findLineForFreeImageDrop(editor, dropTop, sourceLine);
 }
 
 export function reparentImageWrapperToCanvasLine(
@@ -199,40 +206,22 @@ export function reparentImageWrapperToCanvasLine(
   syncLineEmptyState(editor);
 }
 
+/** Clamp drag deltas to the editor box only — text/image overlap is allowed. */
 export function clampImageCanvasDragDelta(
   editor: HTMLElement,
   startRect: DOMRect,
   deltaX: number,
   deltaY: number,
+  options?: { allowVertical?: boolean },
 ) {
+  const allowVertical = options?.allowVertical !== false;
   const editorRect = editor.getBoundingClientRect();
   const minDeltaX = editorRect.left - startRect.left;
   const maxDeltaX = editorRect.right - startRect.right;
-  let nextDeltaX = Math.max(minDeltaX, Math.min(maxDeltaX, deltaX));
-  let nextDeltaY = Math.max(editorRect.top - startRect.top, deltaY);
-
-  const textRects = getEditorTextBlockRects(editor);
-  if (textRects.length === 0) {
-    return { deltaX: nextDeltaX, deltaY: nextDeltaY };
-  }
-
-  const proposed: Box = {
-    left: startRect.left + nextDeltaX,
-    top: startRect.top + nextDeltaY,
-    right: startRect.right + nextDeltaX,
-    bottom: startRect.bottom + nextDeltaY,
-  };
-
-  if (textRects.some((rect) => boxOverlapsRect(proposed, rect))) {
-    for (let attempt = 0; attempt < 24; attempt += 1) {
-      nextDeltaY += 4;
-      proposed.top = startRect.top + nextDeltaY;
-      proposed.bottom = startRect.bottom + nextDeltaY;
-      if (!textRects.some((rect) => boxOverlapsRect(proposed, rect))) {
-        break;
-      }
-    }
-  }
+  const nextDeltaX = Math.max(minDeltaX, Math.min(maxDeltaX, deltaX));
+  const nextDeltaY = allowVertical
+    ? Math.max(editorRect.top - startRect.top, deltaY)
+    : 0;
 
   return { deltaX: nextDeltaX, deltaY: nextDeltaY };
 }

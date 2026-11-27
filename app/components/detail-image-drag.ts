@@ -1,169 +1,19 @@
 import {
-  canMoveImageWrapperToLineSlot,
-  ensureEmptyTextLineAboveAttachment,
-  getEditorDraggableAttachmentWrappers,
-  getLineElements,
-  getLineImageWrappers,
   getLineIndex,
   isDetailDraggableAttachmentWrapper,
   isDetailPdfPreviewImage,
   isDetailPdfPreviewWrapper,
-  moveImageWrapperIntoImageRow,
-  moveImageWrapperToLineSlot,
   placeCaretBelowWrapper,
-  placeCaretInLine,
 } from "./detail-lines";
 import {
   applyFreeImageViewportPosition,
-  canUseImageCanvasPlacement,
+  canUseFreeImagePlacement,
   clampImageCanvasDragDelta,
-  findImageCanvasLineForDrop,
-  isDetailCanvasAttachmentWrapper,
-  isImageCanvasLine,
+  findLineForFreeImageDrop,
   reparentImageWrapperToCanvasLine,
 } from "./detail-image-canvas";
-import { clampDetailImageWrapperViewportTop } from "./detail-image-text-clearance";
 
 export const DETAIL_IMAGE_DRAG_THRESHOLD_PX = 5;
-
-/**
- * Picks the line gap the image's top edge was dropped into, ignoring the
- * line the image currently sits in.
- */
-function getImageDropSlot(
-  dropTop: number,
-  lines: HTMLElement[],
-  sourceLine: HTMLElement,
-) {
-  for (let index = 1; index < lines.length; index += 1) {
-    if (lines[index] === sourceLine) continue;
-
-    const rect = lines[index].getBoundingClientRect();
-    if (dropTop < rect.top + rect.height / 2) {
-      return index;
-    }
-  }
-
-  return lines.length;
-}
-
-type Box = { left: number; top: number; right: number; bottom: number };
-
-type ImageSnapshot = { element: HTMLElement; rect: DOMRect };
-
-type ImageRowTarget = { line: HTMLElement; beforeWrapper: HTMLElement | null };
-
-function getImageWrappers(editor: HTMLElement) {
-  return getEditorDraggableAttachmentWrappers(editor);
-}
-
-function horizontalOverlap(a: Box, b: Box) {
-  return Math.min(a.right, b.right) - Math.max(a.left, b.left);
-}
-
-function verticalOverlap(a: Box, b: Box) {
-  return Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-}
-
-function rectsOverlap(a: Box, b: Box) {
-  return horizontalOverlap(a, b) > 0 && verticalOverlap(a, b) > 0;
-}
-
-function getLineContentRight(line: HTMLElement) {
-  const rect = line.getBoundingClientRect();
-  const paddingRight = parseFloat(getComputedStyle(line).paddingRight) || 0;
-  return rect.left + line.clientLeft + line.clientWidth - paddingRight;
-}
-
-function getLineContentWidth(line: HTMLElement) {
-  const style = getComputedStyle(line);
-  return (
-    line.clientWidth -
-    (parseFloat(style.paddingLeft) || 0) -
-    (parseFloat(style.paddingRight) || 0)
-  );
-}
-
-/**
- * Snapshots every other image that does not overlap the drop area, so it can
- * be pinned back to its on-screen position after the dragged image is moved.
- */
-function snapshotUnaffectedImages(
-  editor: HTMLElement,
-  wrapper: HTMLElement,
-  dropRect: Box,
-) {
-  const snapshots: ImageSnapshot[] = [];
-
-  for (const element of getImageWrappers(editor)) {
-    if (element === wrapper) continue;
-    const rect = element.getBoundingClientRect();
-    if (rectsOverlap(rect, dropRect)) continue;
-    snapshots.push({ element, rect });
-  }
-
-  return snapshots;
-}
-
-/**
- * When the drop area sits beside (same height, no horizontal overlap) other
- * images, returns the line to join so the images end up side by side.
- */
-function getImageRowTarget(
-  editor: HTMLElement,
-  wrapper: HTMLElement,
-  dropRect: Box,
-): ImageRowTarget | null {
-  if (!wrapper.classList.contains("detail-image-wrapper")) {
-    return null;
-  }
-
-  const lines = getLineElements(editor);
-  let anchor: { element: HTMLElement; overlap: number } | null = null;
-
-  for (const element of getImageWrappers(editor)) {
-    if (element === wrapper) continue;
-    if (!element.classList.contains("detail-image-wrapper")) continue;
-    const rect = element.getBoundingClientRect();
-    const overlap = verticalOverlap(rect, dropRect);
-    if (overlap <= 0) continue;
-    if (horizontalOverlap(rect, dropRect) > 0) return null;
-    if (!anchor || overlap > anchor.overlap) {
-      anchor = { element, overlap };
-    }
-  }
-
-  if (!anchor) return null;
-
-  const line = anchor.element.closest(".detail-line");
-  if (!(line instanceof HTMLElement) || lines.indexOf(line) <= 0) return null;
-
-  const rowWrappers = getLineImageWrappers(line).filter(
-    (element) => element !== wrapper,
-  );
-  const rowWidth = rowWrappers.reduce(
-    (total, element) => total + element.getBoundingClientRect().width,
-    0,
-  );
-  if (rowWidth + (dropRect.right - dropRect.left) > getLineContentWidth(line)) {
-    return null;
-  }
-
-  const dropCenter = (dropRect.left + dropRect.right) / 2;
-  const beforeWrapper =
-    rowWrappers.find((element) => {
-      const rect = element.getBoundingClientRect();
-      return dropCenter < rect.left + rect.width / 2;
-    }) ?? null;
-
-  return { line, beforeWrapper };
-}
-
-function getWrapperBaseTop(wrapper: HTMLElement, fallbackTop: number) {
-  const marginTop = parseFloat(wrapper.style.marginTop) || 0;
-  if (!marginTop) return fallbackTop;
-  return wrapper.getBoundingClientRect().top - marginTop;
-}
 
 /** Adjusts an image's margins so its top-left corner lands on (left, top). */
 function pinImageTo(element: HTMLElement, left: number, top: number) {
@@ -173,9 +23,16 @@ function pinImageTo(element: HTMLElement, left: number, top: number) {
   const currentLeft = parseFloat(element.style.marginLeft) || 0;
   let nextLeft = currentLeft + (left - rect.left);
   if (line instanceof HTMLElement) {
+    const style = getComputedStyle(line);
+    const paddingRight = parseFloat(style.paddingRight) || 0;
+    const contentRight =
+      line.getBoundingClientRect().left +
+      line.clientLeft +
+      line.clientWidth -
+      paddingRight;
     nextLeft = Math.min(
       nextLeft,
-      currentLeft + (getLineContentRight(line) - rect.right),
+      currentLeft + (contentRight - rect.right),
     );
   }
   nextLeft = Math.max(0, Math.round(nextLeft));
@@ -184,29 +41,16 @@ function pinImageTo(element: HTMLElement, left: number, top: number) {
     rect = element.getBoundingClientRect();
   }
 
-  let targetTop = top;
-  if (line instanceof HTMLElement && isDetailCanvasAttachmentWrapper(element)) {
-    const baseTop = getWrapperBaseTop(element, rect.top);
-    targetTop = clampDetailImageWrapperViewportTop(
-      line,
-      element,
-      top,
-      rect.height,
-      rect.width,
-      baseTop,
-    );
-  }
-
   const currentTop = parseFloat(element.style.marginTop) || 0;
-  const nextTop = Math.max(0, Math.round(currentTop + (targetTop - rect.top)));
+  const nextTop = Math.max(0, Math.round(currentTop + (top - rect.top)));
   if (Math.abs(nextTop - currentTop) >= 1) {
     element.style.marginTop = nextTop > 0 ? `${nextTop}px` : "";
   }
 }
 
 /**
- * Drags an image freely inside the editor; on drop it is moved to the nearest
- * line gap and offset with margins so it stays exactly where it was released.
+ * Drags an image freely inside the editor. On drop, body-line images are
+ * placed with absolute free positioning and may overlap text or other images.
  */
 export function startImagePointerInteraction(
   event: PointerEvent,
@@ -221,8 +65,6 @@ export function startImagePointerInteraction(
   const startX = event.clientX;
   const startY = event.clientY;
   const startRect = wrapper.getBoundingClientRect();
-  const startMarginTop = parseFloat(wrapper.style.marginTop) || 0;
-  const startBaseTop = startRect.top - startMarginTop;
   const canMoveBetweenLines = getLineIndex(editor, line) > 0;
   let dragging = false;
   let finished = false;
@@ -260,42 +102,15 @@ export function startImagePointerInteraction(
       beginDragging();
     }
 
-    const editorRect = editor.getBoundingClientRect();
-    const minDeltaX = editorRect.left - startRect.left;
-    const maxDeltaX = editorRect.right - startRect.right;
-    const minDeltaY = editorRect.top - startRect.top;
-
-    const useCanvasDrag =
-      isDetailCanvasAttachmentWrapper(wrapper) && isImageCanvasLine(line);
-
-    if (useCanvasDrag) {
-      const clamped = clampImageCanvasDragDelta(
-        editor,
-        startRect,
-        deltaX,
-        deltaY,
-      );
-      lastDeltaX = clamped.deltaX;
-      lastDeltaY = clamped.deltaY;
-    } else {
-      lastDeltaX = Math.max(minDeltaX, Math.min(maxDeltaX, deltaX));
-      let nextDeltaY = canMoveBetweenLines ? Math.max(minDeltaY, deltaY) : 0;
-
-      if (isDetailCanvasAttachmentWrapper(wrapper) && canMoveBetweenLines) {
-        const proposedTop = startRect.top + nextDeltaY;
-        const clampedTop = clampDetailImageWrapperViewportTop(
-          line,
-          wrapper,
-          proposedTop,
-          startRect.height,
-          startRect.width,
-          startBaseTop,
-        );
-        nextDeltaY = clampedTop - startRect.top;
-      }
-
-      lastDeltaY = nextDeltaY;
-    }
+    const clamped = clampImageCanvasDragDelta(
+      editor,
+      startRect,
+      deltaX,
+      deltaY,
+      { allowVertical: canMoveBetweenLines },
+    );
+    lastDeltaX = clamped.deltaX;
+    lastDeltaY = clamped.deltaY;
 
     wrapper.style.transform = `translate(${Math.round(lastDeltaX)}px, ${Math.round(lastDeltaY)}px)`;
   }
@@ -319,19 +134,9 @@ export function startImagePointerInteraction(
       delete wrapper.dataset.dragging;
       delete wrapper.dataset.dragAxis;
 
-      const dropRect: Box = {
-        left: dropLeft,
-        top: dropTop,
-        right: dropLeft + startRect.width,
-        bottom: dropTop + startRect.height,
-      };
-
-      if (
-        isDetailCanvasAttachmentWrapper(wrapper) &&
-        canUseImageCanvasPlacement(editor, wrapper, dropRect)
-      ) {
+      if (canUseFreeImagePlacement(editor, wrapper)) {
         const targetLine =
-          findImageCanvasLineForDrop(editor, dropTop, line) ?? line;
+          findLineForFreeImageDrop(editor, dropTop, line) ?? line;
         if (targetLine !== line) {
           reparentImageWrapperToCanvasLine(editor, wrapper, targetLine);
         }
@@ -345,71 +150,10 @@ export function startImagePointerInteraction(
         return;
       }
 
-      const unaffectedImages = snapshotUnaffectedImages(
-        editor,
-        wrapper,
-        dropRect,
-      );
-
-      let movedToLowerSlot = false;
-
-      if (canMoveBetweenLines) {
-        const rowTarget = getImageRowTarget(editor, wrapper, dropRect);
-        const sourceLine = wrapper.closest(".detail-line");
-
-        if (rowTarget) {
-          moveImageWrapperIntoImageRow(
-            editor,
-            wrapper,
-            rowTarget.line,
-            rowTarget.beforeWrapper,
-          );
-        } else if (sourceLine instanceof HTMLElement) {
-          const sourceIndex = getLineIndex(editor, sourceLine);
-          const slot = getImageDropSlot(
-            dropTop,
-            getLineElements(editor),
-            sourceLine,
-          );
-          if (canMoveImageWrapperToLineSlot(editor, wrapper, slot)) {
-            movedToLowerSlot = slot > sourceIndex;
-            moveImageWrapperToLineSlot(editor, wrapper, slot);
-          }
-        }
-      }
-
+      // Title-line attachments: keep a simple pin without free overlay placement.
       wrapper.style.marginLeft = "";
       wrapper.style.marginTop = "";
-
-      const snapshotRects = new Map(
-        unaffectedImages.map(({ element, rect }) => [element, rect]),
-      );
-      for (const element of getImageWrappers(editor)) {
-        if (element === wrapper) {
-          if (movedToLowerSlot) {
-            continue;
-          }
-
-          const verticalOffset = dropTop - startBaseTop;
-          if (verticalOffset > 12) {
-            const emptyAbove = ensureEmptyTextLineAboveAttachment(
-              editor,
-              wrapper,
-            );
-            if (emptyAbove) {
-              pinImageTo(wrapper, dropLeft, startBaseTop);
-              placeCaretInLine(emptyAbove);
-              continue;
-            }
-          }
-
-          pinImageTo(wrapper, dropLeft, dropTop);
-          continue;
-        }
-        const rect = snapshotRects.get(element);
-        if (rect) pinImageTo(element, rect.left, rect.top);
-      }
-
+      pinImageTo(wrapper, dropLeft, dropTop);
       onComplete();
     } else if (onTap) {
       window.getSelection()?.removeAllRanges();
