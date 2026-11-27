@@ -9,6 +9,173 @@ import {
 
 type Box = { left: number; top: number; right: number; bottom: number };
 
+export type FreeImagePlacement = {
+  x: number;
+  y: number;
+  /** Display width in px when known (images / PDF previews). */
+  w?: number;
+};
+
+function parseFreeCoordinate(value: string | null | undefined) {
+  if (value == null || value === "") return null;
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? Math.round(parsed) : null;
+}
+
+function readStylePx(value: string) {
+  if (!value) return null;
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? Math.round(parsed) : null;
+}
+
+/** Prefer persisted data-free-* attrs; fall back to inline left/top/width. */
+export function readFreeImagePlacement(
+  wrapper: HTMLElement,
+): FreeImagePlacement | null {
+  const x =
+    parseFreeCoordinate(wrapper.getAttribute("data-free-x")) ??
+    readStylePx(wrapper.style.left);
+  const y =
+    parseFreeCoordinate(wrapper.getAttribute("data-free-y")) ??
+    readStylePx(wrapper.style.top);
+
+  if (x == null || y == null) {
+    if (wrapper.dataset.freePosition === "true") {
+      return { x: x ?? 0, y: y ?? 0 };
+    }
+    return null;
+  }
+
+  const image =
+    wrapper.querySelector<HTMLImageElement>("img.detail-image") ??
+    wrapper.querySelector<HTMLImageElement>(
+      "img.detail-file-attachment-preview-image",
+    );
+  const w =
+    parseFreeCoordinate(wrapper.getAttribute("data-free-w")) ??
+    readStylePx(image?.style.width ?? "") ??
+    undefined;
+
+  return { x: Math.max(0, x), y: Math.max(0, y), w };
+}
+
+export function writeFreeImagePlacement(
+  wrapper: HTMLElement,
+  placement: FreeImagePlacement,
+) {
+  if (wrapper.classList.contains("detail-image-wrapper")) {
+    const x = Math.max(0, Math.round(placement.x));
+    clearFreeImagePlacement(wrapper);
+    const inRow = wrapper.dataset.imageRow === "true";
+    if (inRow) {
+      wrapper.style.removeProperty("float");
+      wrapper.style.display = "inline-block";
+      wrapper.style.clear = "none";
+      wrapper.style.verticalAlign = "top";
+    } else {
+      wrapper.style.float = "left";
+      wrapper.style.removeProperty("display");
+      wrapper.style.removeProperty("clear");
+      wrapper.style.removeProperty("vertical-align");
+      wrapper.style.removeProperty("margin-right");
+    }
+    if (!wrapper.style.marginBottom) {
+      wrapper.style.marginBottom = "0.35rem";
+    }
+    wrapper.style.marginLeft = x > 0 ? `${x}px` : "";
+    wrapper.style.marginTop = "";
+    if (placement.w != null && Number.isFinite(placement.w)) {
+      const width = Math.max(1, Math.round(placement.w));
+      const image = wrapper.querySelector<HTMLImageElement>("img.detail-image");
+      if (image) {
+        image.style.width = `${width}px`;
+        image.style.height = "auto";
+      }
+    }
+    return;
+  }
+
+  const x = Math.max(0, Math.round(placement.x));
+  const y = Math.max(0, Math.round(placement.y));
+
+  wrapper.dataset.freePosition = "true";
+  wrapper.setAttribute("data-free-x", String(x));
+  wrapper.setAttribute("data-free-y", String(y));
+  wrapper.style.left = `${x}px`;
+  wrapper.style.top = `${y}px`;
+  wrapper.style.marginLeft = "";
+  wrapper.style.marginTop = "";
+
+  if (placement.w != null && Number.isFinite(placement.w)) {
+    const width = Math.max(1, Math.round(placement.w));
+    wrapper.setAttribute("data-free-w", String(width));
+    const image =
+      wrapper.querySelector<HTMLImageElement>("img.detail-image") ??
+      wrapper.querySelector<HTMLImageElement>(
+        "img.detail-file-attachment-preview-image",
+      );
+    if (image) {
+      image.style.width = `${width}px`;
+      image.style.height = "auto";
+    }
+  }
+}
+
+export function clearFreeImagePlacement(wrapper: HTMLElement) {
+  delete wrapper.dataset.freePosition;
+  wrapper.removeAttribute("data-free-x");
+  wrapper.removeAttribute("data-free-y");
+  wrapper.removeAttribute("data-free-w");
+  wrapper.style.removeProperty("left");
+  wrapper.style.removeProperty("top");
+  wrapper.style.removeProperty("position");
+}
+
+/**
+ * Leave absolute left/top unset and use float + margins so text can flow
+ * around moved detail images. Migrates legacy data-free-* offsets to margins.
+ */
+export function prepareFloatedDetailImageWrapper(wrapper: HTMLElement) {
+  if (!wrapper.classList.contains("detail-image-wrapper")) return;
+
+  const placement = readFreeImagePlacement(wrapper);
+  clearFreeImagePlacement(wrapper);
+
+  const inRow = wrapper.dataset.imageRow === "true";
+  if (inRow) {
+    wrapper.style.removeProperty("float");
+    wrapper.style.display = "inline-block";
+    wrapper.style.clear = "none";
+    wrapper.style.verticalAlign = "top";
+  } else {
+    wrapper.style.float = "left";
+    wrapper.style.removeProperty("display");
+    wrapper.style.removeProperty("clear");
+    wrapper.style.removeProperty("vertical-align");
+    wrapper.style.removeProperty("margin-right");
+  }
+  if (!wrapper.style.marginBottom) {
+    wrapper.style.marginBottom = "0.35rem";
+  }
+
+  const x = Math.max(0, Math.round(placement?.x ?? 0));
+  wrapper.style.marginLeft = x > 0 ? `${x}px` : "";
+  wrapper.style.marginTop = "";
+}
+
+/** Reverts a free-positioned detail image to float layout (left/top stay unset). */
+export function settleDetailImageInFlow(
+  wrapper: HTMLElement,
+  line: HTMLElement,
+) {
+  if (!wrapper.classList.contains("detail-image-wrapper")) return false;
+
+  prepareFloatedDetailImageWrapper(wrapper);
+  ensureContentBelowWrapper(wrapper);
+  syncImageCanvasLineBounds(line);
+  return true;
+}
+
 function ensureContentBelowWrapper(wrapper: HTMLElement) {
   let next = wrapper.nextSibling;
 
@@ -50,6 +217,9 @@ export function canUseFreeImagePlacement(
 ) {
   if (!isDetailCanvasAttachmentWrapper(wrapper)) return false;
 
+  // Body images stay in the float/margin layout so text can wrap beside them.
+  if (wrapper.classList.contains("detail-image-wrapper")) return false;
+
   const line = wrapper.closest(".detail-line");
   if (!(line instanceof HTMLElement)) return false;
 
@@ -68,6 +238,7 @@ export function canUseImageCanvasPlacement(
 export function prepareFreeImageWrapper(wrapper: HTMLElement) {
   delete wrapper.dataset.imageRow;
   wrapper.dataset.freePosition = "true";
+  wrapper.contentEditable = "false";
   wrapper.style.float = "none";
   wrapper.style.removeProperty("display");
   wrapper.style.removeProperty("clear");
@@ -77,6 +248,38 @@ export function prepareFreeImageWrapper(wrapper: HTMLElement) {
   wrapper.style.position = "absolute";
   if (isDetailPdfPreviewWrapper(wrapper)) {
     wrapper.style.margin = "0";
+  }
+}
+
+export function applyFreeImageLinePosition(
+  wrapper: HTMLElement,
+  line: HTMLElement,
+  x: number,
+  y: number,
+  width?: number,
+) {
+  prepareFreeImageWrapper(wrapper);
+
+  const image =
+    wrapper.querySelector<HTMLImageElement>("img.detail-image") ??
+    wrapper.querySelector<HTMLImageElement>(
+      "img.detail-file-attachment-preview-image",
+    );
+  const resolvedWidth =
+    width ??
+    parseFreeCoordinate(wrapper.getAttribute("data-free-w")) ??
+    readStylePx(image?.style.width ?? "") ??
+    undefined;
+
+  writeFreeImagePlacement(wrapper, {
+    x,
+    y,
+    w: resolvedWidth,
+  });
+
+  const lineEl = line;
+  if (lineEl.isConnected) {
+    syncImageCanvasLineBounds(lineEl);
   }
 }
 
@@ -102,12 +305,47 @@ export function applyFreeImageViewportPosition(
     Math.round(viewportTop - lineRect.top - line.clientTop - padTop),
   );
 
-  wrapper.style.marginLeft = "";
-  wrapper.style.marginTop = "";
-  wrapper.style.left = `${left}px`;
-  wrapper.style.top = `${top}px`;
+  applyFreeImageLinePosition(wrapper, line, left, top);
+}
 
+/** Re-apply absolute placement from data-free-* (or legacy inline left/top). */
+export function restoreFreeImagePlacement(wrapper: HTMLElement) {
+  if (wrapper.dataset.dragging === "true" || wrapper.dataset.resizing === "true") {
+    return false;
+  }
+
+  const placement = readFreeImagePlacement(wrapper);
+  if (!placement && wrapper.dataset.freePosition !== "true") {
+    return false;
+  }
+
+  const line = wrapper.closest(".detail-line");
+  if (!(line instanceof HTMLElement)) return false;
+
+  // Images: drop absolute offsets and return to flow so text stays editable.
+  if (wrapper.classList.contains("detail-image-wrapper")) {
+    return settleDetailImageInFlow(wrapper, line);
+  }
+
+  prepareFreeImageWrapper(wrapper);
+  writeFreeImagePlacement(wrapper, placement ?? { x: 0, y: 0 });
   syncImageCanvasLineBounds(line);
+  return true;
+}
+
+export function restoreEditorFreeImagePlacements(editor: HTMLElement) {
+  for (const line of getLineElements(editor)) {
+    for (const wrapper of getLineCanvasWrappers(line)) {
+      if (
+        wrapper.dataset.freePosition === "true" ||
+        wrapper.hasAttribute("data-free-x") ||
+        wrapper.hasAttribute("data-free-y")
+      ) {
+        restoreFreeImagePlacement(wrapper);
+      }
+    }
+    syncImageCanvasLineBounds(line);
+  }
 }
 
 export function syncImageCanvasLineBounds(line: HTMLElement) {

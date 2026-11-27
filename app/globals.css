@@ -1080,7 +1080,6 @@ body {
 }
 
 .detail-file-attachment-wrapper[data-drag-axis="free"] {
-  position: relative;
   z-index: 40;
   opacity: 0.88;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
@@ -1246,9 +1245,17 @@ body {
 .detail-image-wrapper[data-free-position="true"] {
   float: none;
   position: absolute;
+  /* Never keep free offsets on images — only 0px after a move. */
+  left: 0 !important;
+  top: 0 !important;
   /* Above nearby text so free-placed images stay clickable when overlapping. */
   z-index: 2;
   margin: 0 !important;
+}
+
+.detail-image-wrapper:not([data-free-position="true"]):not([data-dragging="true"]) {
+  left: 0;
+  top: 0;
 }
 
 .detail-image-wrapper[data-image-row="true"] {
@@ -1267,11 +1274,16 @@ body {
 }
 
 .detail-image-wrapper[data-drag-axis="free"] {
-  position: relative;
   z-index: 40;
   opacity: 0.8;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
   transition: none;
+}
+
+/* Keep free-placed images absolute while dragging (transform only). */
+.detail-image-wrapper[data-free-position="true"][data-drag-axis="free"],
+.detail-file-attachment-wrapper[data-free-position="true"][data-drag-axis="free"] {
+  position: absolute;
 }
 
 .detail-image {

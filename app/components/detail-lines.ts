@@ -17,6 +17,11 @@ import {
 } from "./detail-enter-debug";
 import { runWithDetailLineFlip } from "./detail-line-flip";
 import { DETAIL_PDF_PREVIEW_HEIGHT_PX } from "@/lib/pdf-first-page-preview";
+import {
+  prepareFloatedDetailImageWrapper,
+  restoreEditorFreeImagePlacements,
+  restoreFreeImagePlacement,
+} from "./detail-image-canvas";
 
 export const DETAIL_LINE_CLASS = "detail-line";
 export const MAX_LIST_INDENT_LEVEL = 16;
@@ -1306,6 +1311,17 @@ function applyBlockTypeToSelectionImmediate(
 
 export function insertLineBelowLine(editor: HTMLElement, line: HTMLElement) {
   insertTypedLineBelowLine(editor, line, "text");
+}
+
+/** Inserts an empty body row below `line` and returns it (no caret focus). */
+export function insertEmptyBodyLineBelow(
+  editor: HTMLElement,
+  line: HTMLElement,
+): HTMLElement {
+  ensureBlockLines(editor);
+  const newLine = createLineElement("<br>", "text");
+  insertLineAfterLine(line, newLine);
+  return newLine;
 }
 
 export function insertLineBeforeBodyPlaceholder(
@@ -2674,14 +2690,12 @@ function wrapImageWithControls(image: HTMLImageElement) {
 function prepareBlockImageWrapper(wrapper: HTMLElement) {
   wrapper.contentEditable = "false";
   wrapper.classList.add("detail-image-wrapper");
-  if (wrapper.dataset.freePosition === "true") {
-    wrapper.style.float = "none";
-    wrapper.style.position = "absolute";
-    wrapper.style.removeProperty("display");
-    wrapper.style.removeProperty("clear");
-    wrapper.style.removeProperty("vertical-align");
-    wrapper.style.removeProperty("margin-right");
-    wrapper.style.marginBottom = "0";
+  if (
+    wrapper.dataset.freePosition === "true" ||
+    wrapper.hasAttribute("data-free-x") ||
+    wrapper.hasAttribute("data-free-y")
+  ) {
+    prepareFloatedDetailImageWrapper(wrapper);
     return;
   }
   const inRow = wrapper.dataset.imageRow === "true";
@@ -2699,6 +2713,9 @@ function prepareBlockImageWrapper(wrapper: HTMLElement) {
   }
   if (!wrapper.style.marginBottom) {
     wrapper.style.marginBottom = "0.35rem";
+  }
+  if (!inRow) {
+    wrapper.style.marginTop = "";
   }
 }
 
@@ -4284,12 +4301,12 @@ function appendPdfAttachmentPreview(
 
 function prepareBlockPdfAttachmentWrapper(wrapper: HTMLElement) {
   wrapper.contentEditable = "false";
-  if (wrapper.dataset.freePosition === "true") {
-    wrapper.style.float = "none";
-    wrapper.style.position = "absolute";
-    wrapper.style.removeProperty("display");
-    wrapper.style.margin = "0";
-    wrapper.style.marginBottom = "0";
+  if (
+    wrapper.dataset.freePosition === "true" ||
+    wrapper.hasAttribute("data-free-x") ||
+    wrapper.hasAttribute("data-free-y")
+  ) {
+    restoreFreeImagePlacement(wrapper);
     return;
   }
   wrapper.style.removeProperty("position");
@@ -4759,6 +4776,8 @@ function normalizeImageLines(editor: HTMLElement) {
 
     syncImageRowLayout(line);
   });
+
+  restoreEditorFreeImagePlacements(editor);
 }
 
 function isLineEmpty(line: HTMLElement) {

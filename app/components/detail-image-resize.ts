@@ -1,3 +1,7 @@
+import {
+  syncImageCanvasLineBounds,
+  writeFreeImagePlacement,
+} from "./detail-image-canvas";
 import { getMinAllowedWrapperTop } from "./detail-image-text-clearance";
 
 export type ImageResizeHandle =
@@ -44,6 +48,27 @@ function parseMarginLeft(element: HTMLElement) {
 function parseMarginTop(element: HTMLElement) {
   const parsed = parseFloat(element.style.marginTop);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function parseOffsetPx(element: HTMLElement, property: "left" | "top") {
+  const fromAttr =
+    property === "left"
+      ? element.getAttribute("data-free-x")
+      : element.getAttribute("data-free-y");
+  if (fromAttr != null && fromAttr !== "") {
+    const parsedAttr = Number.parseFloat(fromAttr);
+    if (Number.isFinite(parsedAttr)) return Math.round(parsedAttr);
+  }
+  const parsed = Number.parseFloat(element.style[property]);
+  return Number.isFinite(parsed) ? Math.round(parsed) : 0;
+}
+
+function isFreePositionedWrapper(wrapper: HTMLElement) {
+  return (
+    wrapper.dataset.freePosition === "true" ||
+    wrapper.hasAttribute("data-free-x") ||
+    wrapper.hasAttribute("data-free-y")
+  );
 }
 
 function isUpwardHeightHandle(handle: ImageResizeHandle) {
@@ -152,6 +177,16 @@ function applyWrapperPosition(
     0,
     Math.min(maxHorizontalOffset, Math.round(marginLeft)),
   );
+  const clampedTop = Math.max(0, Math.round(marginTop));
+
+  if (isFreePositionedWrapper(wrapper)) {
+    writeFreeImagePlacement(wrapper, {
+      x: clampedLeft,
+      y: clampedTop,
+      w: imageWidth,
+    });
+    return;
+  }
 
   wrapper.style.marginLeft = clampedLeft === 0 ? "" : `${clampedLeft}px`;
   wrapper.style.marginTop =
@@ -367,8 +402,13 @@ export function startImageResize(
   const startY = event.clientY;
   const { width: startWidth, height: startHeight } = getImageDimensions(image);
   const aspectRatio = startWidth / startHeight;
-  const startMarginLeft = parseMarginLeft(wrapper);
-  const startMarginTop = parseMarginTop(wrapper);
+  const freePositioned = isFreePositionedWrapper(wrapper);
+  const startMarginLeft = freePositioned
+    ? parseOffsetPx(wrapper, "left")
+    : parseMarginLeft(wrapper);
+  const startMarginTop = freePositioned
+    ? parseOffsetPx(wrapper, "top")
+    : parseMarginTop(wrapper);
   const startWrapperTop = wrapper.getBoundingClientRect().top;
   const minAllowedTop = getMinAllowedWrapperTop(line, wrapper);
   const resizeState: ResizeStartState = {
@@ -407,7 +447,10 @@ export function startImageResize(
       layout.marginTop,
       layout.width,
     );
-    enforceLayoutBounds(line, wrapper, image, minAllowedTop, handle);
+    if (!freePositioned) {
+      enforceLayoutBounds(line, wrapper, image, minAllowedTop, handle);
+    }
+    syncImageCanvasLineBounds(line);
   }
 
   function onPointerUp() {
@@ -420,6 +463,15 @@ export function startImageResize(
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
     delete wrapper.dataset.resizing;
+    if (freePositioned) {
+      const { width } = getImageDimensions(image);
+      writeFreeImagePlacement(wrapper, {
+        x: parseOffsetPx(wrapper, "left"),
+        y: parseOffsetPx(wrapper, "top"),
+        w: width,
+      });
+      syncImageCanvasLineBounds(line);
+    }
     onComplete();
   }
 
