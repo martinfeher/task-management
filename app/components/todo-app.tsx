@@ -240,6 +240,7 @@ export type CompletedTask = Task & {
 export type SearchTask = Task & {
   listId: string;
   listName: string;
+  listColor?: string | null;
 };
 
 type PendingUndo = {
@@ -1517,6 +1518,7 @@ export function TodoApp({
           ...task,
           listId: list.id,
           listName: list.name,
+          listColor: list.color ?? null,
         })),
       ),
     [lists, tasksByList],

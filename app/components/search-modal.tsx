@@ -18,6 +18,7 @@ import {
   LuChevronRight,
   LuCommand,
   LuCornerDownLeft,
+  LuList,
   LuX,
 } from "react-icons/lu";
 import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
@@ -46,6 +47,7 @@ import {
   getLabelPillClassName,
   getLabelPillStyle,
 } from "@/lib/label-colors";
+import { getListColor } from "@/lib/list-colors";
 import { runSearchToDetailHandoff } from "@/lib/search-to-detail-handoff";
 import type { SearchTask, TaskLabel } from "./todo-app";
 import {
@@ -798,37 +800,49 @@ function SearchTaskPreviewPanel({
       <button
         type="button"
         onClick={(event) => handleOpenTask(event)}
-        className="border-b border-zinc-100 bg-[#fcfcfe] px-3 py-2.5 text-left transition-colors hover:bg-zinc-100/80 dark:border-zinc-800 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/50 cursor-pointer"
+        className="border-b border-zinc-100 bg-[#fefeff] px-3 py-2.5 text-left transition-colors hover:bg-zinc-100/80 dark:border-zinc-800 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/50 cursor-pointer"
       >
-        <h3
-          className={`text-[19.5px] font-medium leading-snug ${
-            task.completed
-              ? "text-zinc-400 dark:text-zinc-500"
-              : "text-zinc-900 dark:text-zinc-50"
-          }`}
-        >
-          {highlightSearchMatch(
-            task.name,
-            previewHighlightQuery,
-            SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS,
-          )}
-        </h3>
-        <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
-          {task.isNote ? (
-            <>
-              <span className="text-zinc-300">Note in </span>
-              {task.listName}
-            </>
-          ) : (
-            task.listName
-          )}
-        </p>
+        <div className="flex min-w-0 items-start gap-2">
+         
+          <h3
+            className={`min-w-0 flex-1 text-[19.5px] font-medium leading-snug ${
+              task.completed
+                ? "text-zinc-400 dark:text-zinc-500"
+                : "text-zinc-900 dark:text-zinc-50"
+            }`}
+          >
+            {highlightSearchMatch(
+              task.name,
+              previewHighlightQuery,
+              SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS,
+            )}
+          </h3>
+        </div>
+
+        <div className="flex items-center gap-2">
+            <LuList
+              className="size-[14px] shrink-0 mt-[3.5px]"
+              style={{ color: getListColor(task) }}
+              aria-hidden="true"
+            />
+            <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
+            {task.isNote ? (
+              <>
+                <span className="text-zinc-300">Note in </span>
+                {task.listName}
+              </>
+            ) : (
+              task.listName
+            )}
+          </p>
+        </div>
       </button>
       <button
         type="button"
         data-search-preview-handoff-content
         onClick={(event) => handleOpenTask(event)}
-        className="min-h-0 flex-1 overflow-y-auto bg-[#fafafc] px-3.5 py-1.5 text-left transition-colors hover:bg-zinc-100/60 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/30 cursor-pointer"
+        className="min-h-0 flex-1 overflow-y-auto bg-[#fefeff] px-3.5 py-1.5 text-left transition-colors hover:bg-zinc-100/60 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/30 cursor-pointer"
+        // className="min-h-0 flex-1 overflow-y-auto bg-[#fafafc] px-3.5 py-1.5 text-left transition-colors hover:bg-zinc-100/60 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/30 cursor-pointer"
       >
         {isLoading && !hasContent ? (
           <SearchModalPreviewContentSkeleton />

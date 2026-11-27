@@ -1971,7 +1971,7 @@ export function Sidebar({
                 />
               ) : (
                 <CiCalendar
-                  className={`size-[17px] mb-[1px] shrink-0 ${navIconColor}`}
+                  className={`size-[18px] mb-[1px] shrink-0 ${navIconColor}`}
                   strokeWidth={0.2}
                 />
               )}

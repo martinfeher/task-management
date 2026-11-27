@@ -9,7 +9,7 @@ export type TaskListTitleIconKind =
   | "list"
   | "label";
 
-const NAV_SELECTED_ICON_COLOR = "text-[#7474bb]";
+const NAV_SELECTED_ICON_COLOR = "text-[#9898A1]";
 const LIST_ICON_COLOR = "text-[#acadb7]";
 const LABEL_ICON_COLOR = "text-[#d4d4ea]";
 
