@@ -112,7 +112,6 @@ import {
   indentTextBlockLines,
   getSelectedBlockIndentableLines,
   isBlockIndentableLine,
-  canAdjustTextBlockIndent,
   handleClickBelowLastLine,
   insertImagesIntoEditor,
   refreshAnimatedDetailImages,
@@ -287,6 +286,7 @@ import {
   FormatToolbarTooltipWrap,
   getFormatToolbarShortcut,
   FORMAT_TOOLBAR_ICON_COLOR,
+  FORMAT_TOOLBAR_UTILITY_ICON_COLOR,
   FORMAT_TOOLBAR_ICON_SIZE_CLASS,
   type FormatToolbarDropdown,
   type RecentFormatColor,
@@ -347,10 +347,6 @@ import {
 import {
   applyLineBodyPlaceholderOffset,
   getLineControlsPositionForLine,
-  BlockIndentDecreaseIcon,
-  BlockIndentIncreaseIcon,
-  BlockMarginEndDecreaseIcon,
-  BlockMarginEndIncreaseIcon,
   InteractIcon,
   PlusIcon,
 } from "./line-control-icons";
@@ -654,15 +650,12 @@ type SlashCommandMenuState = {
   fromContextMenu?: boolean;
 };
 
-const LINE_CONTROL_BLOCK_INDENT_GUTTER_PX = 76;
-
 type LineControlItem = {
   lineId: string;
   top: number;
   left: number;
   showPlus: boolean;
   showDrag: boolean;
-  showBlockIndent: boolean;
 };
 
 type DropIndicatorState = {
@@ -712,6 +705,9 @@ const FORMAT_TOOLBAR_TEXT_BUTTON_CLASS =
 
 const FORMAT_TOOLBAR_ICON_BUTTON_CLASS =
   `flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
+
+const FORMAT_TOOLBAR_UTILITY_ICON_BUTTON_CLASS =
+  `flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg ${FORMAT_TOOLBAR_UTILITY_ICON_COLOR} transition-colors ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
 const MAX_TASK_SCHEDULE_UNDO_STACK = 20;
 /** Above `calendar-task-modal` overlay (`z-[10050]`). */
@@ -2704,7 +2700,7 @@ function getEditorSelectionHighlightRects(
       fontSizePx * getDefaultDetailLineHeight();
     const lineHeightRatio =
       fontSizePx > 0 ? lineHeightPx / fontSizePx : 1;
-    const borderRadius = (fontSizePx / 3.5) * lineHeightRatio;
+    const borderRadius = (fontSizePx / 6.5) * lineHeightRatio;
 
     const lineHeightForUnderTextExtraPx =
       metric?.lineHeightPx ?? lineHeightPx;
@@ -4780,13 +4776,7 @@ export function TaskDetailsPanel({
       return;
     }
 
-    const showBlockIndentControls =
-      isBlockIndentableLine(editor, line) && !isDetailLineEmpty(line);
-    const position = getLineControlsPositionForLine(
-      line,
-      wrapper,
-      showBlockIndentControls ? LINE_CONTROL_BLOCK_INDENT_GUTTER_PX : 0,
-    );
+    const position = getLineControlsPositionForLine(line, wrapper);
     if (!position) {
       activeLineControlsRef.current = null;
       setLineControls([]);
@@ -4813,7 +4803,6 @@ export function TaskDetailsPanel({
         left: position.left,
         showPlus: isEmpty && showControls,
         showDrag: !isEmpty && showControls,
-        showBlockIndent: showBlockIndentControls && showControls,
       },
     ]);
 
@@ -9300,68 +9289,6 @@ export function TaskDetailsPanel({
     });
   }
 
-  function applyBlockIndent(
-    lineIds: string[],
-    side: "start" | "end",
-    delta: number,
-  ) {
-    const editor = editorRef.current;
-    if (!editor || delta === 0) return;
-
-    const lines = lineIds
-      .map((lineId) => getLineById(editor, lineId))
-      .filter((line): line is HTMLElement => line instanceof HTMLElement);
-    if (lines.length === 0) return;
-
-    if (!indentTextBlockLines(editor, lines, side, delta)) return;
-
-    syncEditorLineEmptyState(editor);
-    syncEditorContent();
-    recordHistorySnapshot(
-      side === "start" ? "Paragraph indent" : "Paragraph right indent",
-    );
-    scheduleAutoSave();
-    updateLineControls();
-    scheduleEditorHeightSync();
-  }
-
-  function handleLineBlockIndentClick(
-    event: React.MouseEvent<HTMLButtonElement>,
-    lineId: string,
-    side: "start" | "end",
-    delta: number,
-  ) {
-    event.preventDefault();
-    event.stopPropagation();
-
-    const editor = editorRef.current;
-    if (!editor) return;
-
-    const selection = window.getSelection();
-    const range =
-      selection && selection.rangeCount > 0
-        ? selection.getRangeAt(0)
-        : null;
-    const blockLines = range
-      ? getSelectedBlockIndentableLines(editor, range)
-      : [];
-    const clickedLine = getLineById(editor, lineId);
-    const targets =
-      clickedLine &&
-      blockLines.some((line) => line.dataset.lineId === lineId)
-        ? blockLines
-        : clickedLine
-          ? [clickedLine]
-          : [];
-
-    const lineIds = targets
-      .map((line) => line.dataset.lineId)
-      .filter((id): id is string => Boolean(id));
-
-    applyBlockIndent(lineIds, side, delta);
-    editor.focus();
-  }
-
   function handlePlusClick(
     event: React.MouseEvent<HTMLButtonElement>,
     lineId: string,
@@ -10718,6 +10645,25 @@ export function TaskDetailsPanel({
       return;
     }
 
+    const pdfOpenTabButton = (event.target as HTMLElement).closest(
+      ".detail-pdf-open-tab",
+    );
+    if (pdfOpenTabButton) {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const pdfWrapper = pdfOpenTabButton.closest(
+        ".detail-file-attachment-wrapper",
+      );
+      if (!(pdfWrapper instanceof HTMLElement)) return;
+
+      const attachment = getPdfAttachmentFromWrapper(pdfWrapper);
+      if (attachment) {
+        window.open(attachment.url, "_blank", "noopener,noreferrer");
+      }
+      return;
+    }
+
     const cropButton = (event.target as HTMLElement).closest(
       ".detail-image-crop",
     );
@@ -10752,22 +10698,6 @@ export function TaskDetailsPanel({
       if (!(image instanceof HTMLImageElement)) return;
 
       toggleDetailGifPlayback(image);
-      return;
-    }
-
-    const pdfOpenTabButton = (event.target as HTMLElement).closest(
-      ".detail-pdf-open-tab",
-    );
-    if (pdfOpenTabButton) {
-      event.preventDefault();
-      event.stopPropagation();
-
-      const pdfWrapper = pdfOpenTabButton.closest(
-        ".detail-file-attachment-wrapper",
-      );
-      if (!(pdfWrapper instanceof HTMLElement)) return;
-
-      openDetailPdfPreviewFromWrapper(pdfWrapper);
       return;
     }
 
@@ -12555,86 +12485,12 @@ export function TaskDetailsPanel({
                 ref={lineControlsRef}
                 className="pointer-events-none absolute inset-0 z-10"
               >
-              {lineControls.map(
-                ({ lineId, top, left, showPlus, showDrag, showBlockIndent }) => {
-                  const editor = editorRef.current;
-                  const controlLine =
-                    editor && lineId ? getLineById(editor, lineId) : null;
-                  const canDecreaseStart =
-                    controlLine &&
-                    canAdjustTextBlockIndent(controlLine, "start", -1);
-                  const canIncreaseStart =
-                    controlLine &&
-                    canAdjustTextBlockIndent(controlLine, "start", 1);
-                  const canDecreaseEnd =
-                    controlLine &&
-                    canAdjustTextBlockIndent(controlLine, "end", -1);
-                  const canIncreaseEnd =
-                    controlLine &&
-                    canAdjustTextBlockIndent(controlLine, "end", 1);
-
-                  return (
+              {lineControls.map(({ lineId, top, left, showPlus, showDrag }) => (
                   <div
                     key={lineId}
-                    className="pointer-events-none absolute mt-[1px] flex h-[1.75em] -translate-y-1/2 items-center gap-px"
+                    className="pointer-events-none absolute mt-[1px] flex h-[1.75em] -translate-y-1/2 items-center"
                     style={{ top, left }}
                   >
-                    {showBlockIndent ? (
-                      <div className="pointer-events-auto flex items-center gap-px opacity-90">
-                        <button
-                          type="button"
-                          title="Decrease left indent (Shift+Tab)"
-                          aria-label="Decrease left indent"
-                          disabled={!canDecreaseStart}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={(event) =>
-                            handleLineBlockIndentClick(event, lineId, "start", -1)
-                          }
-                          className="flex size-[17px] cursor-pointer items-center justify-center rounded-md text-[#b4b4c6] transition-colors hover:bg-zinc-100 hover:text-[#787890] disabled:cursor-default disabled:opacity-35 dark:hover:bg-zinc-800"
-                        >
-                          <BlockIndentDecreaseIcon className="size-3" />
-                        </button>
-                        <button
-                          type="button"
-                          title="Increase left indent (Tab)"
-                          aria-label="Increase left indent"
-                          disabled={!canIncreaseStart}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={(event) =>
-                            handleLineBlockIndentClick(event, lineId, "start", 1)
-                          }
-                          className="flex size-[17px] cursor-pointer items-center justify-center rounded-md text-[#b4b4c6] transition-colors hover:bg-zinc-100 hover:text-[#787890] disabled:cursor-default disabled:opacity-35 dark:hover:bg-zinc-800"
-                        >
-                          <BlockIndentIncreaseIcon className="size-3" />
-                        </button>
-                        <button
-                          type="button"
-                          title="Decrease right indent"
-                          aria-label="Decrease right indent"
-                          disabled={!canDecreaseEnd}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={(event) =>
-                            handleLineBlockIndentClick(event, lineId, "end", -1)
-                          }
-                          className="flex size-[17px] cursor-pointer items-center justify-center rounded-md text-[#c8c8d4] transition-colors hover:bg-zinc-100 hover:text-[#787890] disabled:cursor-default disabled:opacity-30 dark:hover:bg-zinc-800"
-                        >
-                          <BlockMarginEndDecreaseIcon className="size-3" />
-                        </button>
-                        <button
-                          type="button"
-                          title="Increase right indent"
-                          aria-label="Increase right indent"
-                          disabled={!canIncreaseEnd}
-                          onMouseDown={(event) => event.preventDefault()}
-                          onClick={(event) =>
-                            handleLineBlockIndentClick(event, lineId, "end", 1)
-                          }
-                          className="flex size-[17px] cursor-pointer items-center justify-center rounded-md text-[#c8c8d4] transition-colors hover:bg-zinc-100 hover:text-[#787890] disabled:cursor-default disabled:opacity-30 dark:hover:bg-zinc-800"
-                        >
-                          <BlockMarginEndIncreaseIcon className="size-3" />
-                        </button>
-                      </div>
-                    ) : null}
                     {showPlus ? (
                     <button
                       type="button"
@@ -12646,7 +12502,7 @@ export function TaskDetailsPanel({
                           (slashCommandMenu?.lineId === lineId &&
                             slashCommandMenu.fromContextMenu)
                         }
-                        className="pointer-events-auto flex size-[19px] mb-px cursor-pointer items-center justify-center rounded rounded-lg px-[1px] py-[3px] text-[#d5d5d7] transition-colors hover:bg-zinc-100 hover:text-[#787890] dark:hover:bg-zinc-800 dark:hover:text-[#787890]"
+                        className="pointer-events-auto flex size-[19px] mb-px cursor-pointer items-center justify-center rounded rounded-lg px-[1px] py-[3px] text-[#d5d5d7] hover:bg-zinc-100 hover:text-[#787890] dark:hover:bg-zinc-800 dark:hover:text-[#787890]"
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={(event) => handlePlusClick(event, lineId)}
                     >
@@ -12658,18 +12514,17 @@ export function TaskDetailsPanel({
                       type="button"
                       aria-label="Drag line"
                       title="Drag to reorder line"
-                        className="pointer-events-auto flex w-[20px] pr-[2px] h-[26px] cursor-grab items-center justify-center rounded-[7px] px-[1px] py-[3px] mr-[2px] text-[#9f9fbd] transition-colors hover:bg-[#f5f5f7] hover:text-zinc-700 active:cursor-grabbing dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                        className="pointer-events-auto flex  -translate-y-[2px] -translate-x-[1px] w-[20px] pr-[2px] h-[27px] items-center justify-center rounded-[7px] px-[1px] py-[4px] text-[#9f9fbd] hover:text-[#555567] cursor-move hover:bg-[#f5f5f7] active:cursor-grabbing dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+                        // className="pointer-events-auto flex  -translate-y-[2px] w-[20px] pr-[2px] h-[26px] items-center justify-center rounded-[7px] px-[1px] py-[3px] mr-[2px] text-[#9f9fbd] cursor-move hover:bg-[#f5f5f7] hover:text-zinc-700 active:cursor-grabbing dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                       onPointerDown={(event) =>
                         handleLineDragStart(event, lineId)
                       }
                     >
-                      <InteractIcon className="size-4 -translate-y-[2px]" />
+                      <InteractIcon className="size-[15px]" />
                     </button>
                     ) : null}
                   </div>
-                  );
-                },
-              )}
+              ))}
               </div>
           </div>
 
@@ -13116,7 +12971,7 @@ export function TaskDetailsPanel({
                   type="button"
                   aria-label="Add link"
                     aria-describedby="format-toolbar-link-tooltip"
-                  className={FORMAT_TOOLBAR_ICON_BUTTON_CLASS}
+                  className={FORMAT_TOOLBAR_UTILITY_ICON_BUTTON_CLASS}
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={openLinkMenu}
                 >
@@ -13132,7 +12987,7 @@ export function TaskDetailsPanel({
                     type="button"
                     aria-label="Remove formatting"
                     aria-describedby="format-toolbar-clear-tooltip"
-                    className={FORMAT_TOOLBAR_ICON_BUTTON_CLASS}
+                    className={FORMAT_TOOLBAR_UTILITY_ICON_BUTTON_CLASS}
                     onMouseDown={(event) => {
                       event.preventDefault();
                       captureFormatSelectionFromEditor();
@@ -13140,7 +12995,7 @@ export function TaskDetailsPanel({
                     }}
                     >
                     <LuRemoveFormatting
-                      className={`text-[16px] ${FORMAT_TOOLBAR_ICON_COLOR}`}
+                      className={`text-[16px] ${FORMAT_TOOLBAR_UTILITY_ICON_COLOR}`}
                     />
                   </button>
                 </FormatToolbarTooltipWrap>

@@ -17,78 +17,6 @@ export function PlusIcon({ className }: IconProps) {
   );
 }
 
-export function BlockIndentDecreaseIcon({ className }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.35"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M2.5 4h6M2.5 8h11M2.5 12h8" />
-      <path d="M13.5 10v4M11.5 12h4" />
-    </svg>
-  );
-}
-
-export function BlockIndentIncreaseIcon({ className }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.35"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M2.5 4h6M2.5 8h11M2.5 12h8" />
-      <path d="M12.5 10v4M10.5 12h4" />
-    </svg>
-  );
-}
-
-export function BlockMarginEndDecreaseIcon({ className }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.35"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M2.5 4h11M2.5 8h6M2.5 12h11" />
-      <path d="M2.5 10v4M4.5 12H.5" />
-    </svg>
-  );
-}
-
-export function BlockMarginEndIncreaseIcon({ className }: IconProps) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.35"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M2.5 4h11M2.5 8h6M2.5 12h11" />
-      <path d="M1 10v4M3 12H-3" />
-    </svg>
-  );
-}
-
 export function InteractIcon({ className }: IconProps) {
   return (
     <svg viewBox="0 0 10 16" fill="currentColor" aria-hidden="true" className={className}>
@@ -181,7 +109,6 @@ function getActiveLineRect(
 
 const LINE_CONTROL_TEXT_GAP_PX = 10;
 const LINE_CONTROL_ICON_WIDTH_PX = 20;
-const LINE_CONTROL_INDENT_BUTTON_WIDTH_PX = 17;
 const LINE_CONTROL_MIN_LEFT_PX = 4;
 
 /** Vertical center of the first content row in `line` (px from the line's top edge). */
@@ -216,7 +143,6 @@ export function applyLineBodyPlaceholderOffset(line: HTMLElement) {
 export function getLineControlsPositionForLine(
   line: HTMLElement,
   wrapper: HTMLElement,
-  extraGutterWidthPx = 0,
 ) {
   const wrapperRect = wrapper.getBoundingClientRect();
   const lineRect = line.getBoundingClientRect();
@@ -233,8 +159,7 @@ export function getLineControlsPositionForLine(
     lineRect.left -
       wrapperRect.left -
       LINE_CONTROL_TEXT_GAP_PX -
-      LINE_CONTROL_ICON_WIDTH_PX -
-      extraGutterWidthPx,
+      LINE_CONTROL_ICON_WIDTH_PX,
   );
 
   return {

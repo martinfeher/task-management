@@ -1919,7 +1919,7 @@ export function Sidebar({
         }`}
       >
         <LuList
-          className="size-[14px] shrink-0"
+          className="size-[14.5px] shrink-0"
           style={{ color: getListColor(list) }}
           aria-hidden="true"
         />

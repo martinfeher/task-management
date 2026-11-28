@@ -14,6 +14,8 @@ import { LuExternalLink, LuMinus, LuPlus, LuX } from "react-icons/lu";
 import {
   computePdfPreviewModalSize,
   getDefaultPdfPreviewModalSize,
+  getPdfPreviewModalMinShellHeight,
+  PDF_PREVIEW_MODAL_MIN_HEIGHT_PX,
   loadPdfDocumentFromUrl,
   PDF_PREVIEW_MODAL_MIN_WIDTH,
   renderPdfPageThumbnailDataUrl,
@@ -67,7 +69,6 @@ const PDF_PREVIEW_MIN_ZOOM = 0.35;
 const PDF_PREVIEW_MAX_ZOOM = 4;
 const PDF_PREVIEW_ZOOM_STEP = 0.15;
 const PDF_PREVIEW_MAX_RENDER_SCALE = 6;
-const PDF_MODAL_MIN_HEIGHT_PX = 380;
 const PDF_MODAL_VIEWPORT_INSET_PX = 16;
 
 type DialogResizeDrag = {
@@ -158,7 +159,7 @@ function clampPdfPreviewDialogRect(rect: DialogRect): DialogRect {
   const minWidth = Math.min(PDF_PREVIEW_MODAL_MIN_WIDTH, maxWidth);
   const width = Math.min(Math.max(rect.width, minWidth), maxWidth);
   const height = Math.min(
-    Math.max(rect.height, PDF_MODAL_MIN_HEIGHT_PX),
+    Math.max(rect.height, getPdfPreviewModalMinShellHeight()),
     maxHeight,
   );
   const left = Math.min(
@@ -263,7 +264,7 @@ export function TaskDetailPdfPreviewModal({
   const selectedPageRef = useRef(1);
   const dialogUserAdjustedRef = useRef(false);
   const [dialogRect, setDialogRect] = useState<DialogRect>(() =>
-    centeredPdfDialogRect(900, 640),
+    centeredPdfDialogRect(900, PDF_PREVIEW_MODAL_MIN_HEIGHT_PX),
   );
   const [dialogResizeDrag, setDialogResizeDrag] =
     useState<DialogResizeDrag | null>(null);

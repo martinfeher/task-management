@@ -1,7 +1,7 @@
 import { LABEL_PRESET_COLORS, normalizeLabelColorHex } from "@/lib/label-colors";
 import type { TodoList } from "@/app/components/todo-app";
 
-export const DEFAULT_LIST_COLOR = "#acadb7";
+export const DEFAULT_LIST_COLOR = "rgb(196 199 216)";
 
 export const LIST_COLOR_PRESETS = LABEL_PRESET_COLORS.map((preset) => preset.dot);
 

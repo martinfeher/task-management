@@ -90,6 +90,17 @@ function isBlankLinePart(part: string) {
   );
 }
 
+function isEffectivelyEmptyLinePart(part: string) {
+  if (isBlankLinePart(part)) return true;
+
+  const probe = document.createElement("div");
+  probe.innerHTML = part;
+  return !(probe.textContent ?? "")
+    .replace(/[\u200B\uFEFF]/g, "")
+    .replace(/\u00a0/g, " ")
+    .trim();
+}
+
 function stripTrailingLineBreakMarkup(html: string) {
   let result = html;
   let previous = "";
@@ -181,6 +192,10 @@ function htmlToLineParts(html: string) {
 
   while (parts.length > 1 && isBlankLinePart(parts[parts.length - 1])) {
     parts.pop();
+  }
+
+  if (parts.length > 1 && parts.every(isEffectivelyEmptyLinePart)) {
+    return ["<br>"];
   }
 
   return parts.length > 0 ? parts.map((part) => part || "<br>") : ["<br>"];
@@ -322,6 +337,15 @@ export function splitBlockLinesOnBreaks(editor: HTMLElement) {
 
     const parts = htmlToLineParts(line.innerHTML);
     if (parts.length <= 1) continue;
+
+    if (parts.every(isEffectivelyEmptyLinePart)) {
+      line.innerHTML = "<br>";
+      if (isChecklistLine(line)) {
+        ensureChecklistTextWrapper(line);
+      }
+      changed = true;
+      continue;
+    }
 
     const lineType = (line.dataset.lineType as LineBlockType | undefined) ?? "text";
     line.innerHTML = parts[0];
@@ -2598,11 +2622,11 @@ function createPdfOpenInNewTabButton() {
   button.type = "button";
   button.className =
     "detail-pdf-open-tab detail-image-crop task-detail-image-control-surface";
-  button.setAttribute("aria-label", "Open PDF preview");
+  button.setAttribute("aria-label", "Open PDF in new tab");
   button.contentEditable = "false";
   button.innerHTML =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></svg>';
-  appendDetailImageControlTooltip(button, "pdf-open-tab", "Open preview");
+  appendDetailImageControlTooltip(button, "pdf-open-tab", "Open in new tab");
   return button;
 }
 
@@ -6092,7 +6116,63 @@ function isRemovableTrailingEmptyBodyLine(line: HTMLElement) {
   );
 }
 
+/** Two empty text rows above real content — usually a `<br><br>` split after Backspace. */
+function collapseSpuriousEmptyLineSplitBelow(editor: HTMLElement) {
+  const lines = getLineElements(editor);
+  for (let index = 1; index < lines.length - 1; index += 1) {
+    const line = lines[index];
+    const next = lines[index + 1];
+    const afterNext = lines[index + 2];
+    if (
+      !afterNext ||
+      !isBodyLineWithContent(afterNext) ||
+      !isLineEmpty(line) ||
+      !isLineEmpty(next) ||
+      isListBlockLine(line) ||
+      isListBlockLine(next) ||
+      isCodeLine(line) ||
+      isCodeLine(next) ||
+      line.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR) ||
+      next.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
+    ) {
+      continue;
+    }
+
+    next.remove();
+    break;
+  }
+}
+
+/** Backspace on the last character can leave two empty body rows in a row. */
+function collapseRedundantEmptyLineBeforeTrailingPlaceholder(
+  editor: HTMLElement,
+) {
+  const trailing = getTrailingBodyPlaceholderLine(editor);
+  if (!trailing) return;
+
+  const lines = getLineElements(editor);
+  const index = lines.indexOf(trailing);
+  if (index <= 1) return;
+
+  const previous = lines[index - 1];
+  if (
+    !previous ||
+    !isLineEmpty(previous) ||
+    !isLineEmpty(trailing) ||
+    !isEmptyEditableBodyLine(editor, previous) ||
+    isListBlockLine(previous) ||
+    isCodeLine(previous) ||
+    previous.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
+  ) {
+    return;
+  }
+
+  trailing.remove();
+}
+
 function syncTrailingBodyPlaceholderLine(editor: HTMLElement) {
+  collapseRedundantEmptyLineBeforeTrailingPlaceholder(editor);
+
   const lines = getLineElements(editor);
   if (lines.length <= 1) return;
 
@@ -6259,6 +6339,7 @@ export function syncLineEmptyState(editor: HTMLElement) {
   normalizeImageLines(editor);
   normalizeCodeLines(editor);
   normalizeChecklistLines(editor);
+  collapseSpuriousEmptyLineSplitBelow(editor);
   syncTrailingBodyPlaceholderLine(editor);
 
   const lines = getLineElements(editor);

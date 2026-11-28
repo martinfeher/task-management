@@ -79,6 +79,8 @@ export const FORMAT_TOOLBAR_TEXT_COLOR_ICON_SIZE_CLASS = "size-[20px]";
 
 export const FORMAT_TOOLBAR_ICON_COLOR = "text-zinc-600 dark:text-zinc-400";
 export const FORMAT_TOOLBAR_ICON_COLOR_MUTED = FORMAT_TOOLBAR_ICON_COLOR;
+/** Add link and remove-formatting icons in the floating format toolbar. */
+export const FORMAT_TOOLBAR_UTILITY_ICON_COLOR = "text-[#545457]";
 const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_SIZE_CLASS = "size-[13px]";
 const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_COLOR = FORMAT_TOOLBAR_ICON_COLOR;
 const FORMAT_TOOLBAR_LINE_HEIGHT_VALUE_CLASS =

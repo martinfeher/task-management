@@ -2,6 +2,24 @@ export const PDF_PREVIEW_MAX_WIDTH = 900;
 export const PDF_PREVIEW_MODAL_MIN_WIDTH = 700;
 /** Max modal shell height as a fraction of the viewport (task detail PDF preview). */
 export const PDF_PREVIEW_MODAL_MAX_VIEWPORT_HEIGHT = 0.92;
+/** Minimum modal shell height in px (also used as SSR fallback). */
+export const PDF_PREVIEW_MODAL_MIN_HEIGHT_PX = 600;
+/** Preferred modal height as a fraction of the viewport when opening. */
+export const PDF_PREVIEW_MODAL_TARGET_VIEWPORT_HEIGHT = 0.75;
+
+export function getPdfPreviewModalMinShellHeight(): number {
+  if (typeof window === "undefined") {
+    return PDF_PREVIEW_MODAL_MIN_HEIGHT_PX;
+  }
+
+  const maxShellHeight =
+    window.innerHeight * PDF_PREVIEW_MODAL_MAX_VIEWPORT_HEIGHT;
+  const preferredHeight = Math.max(
+    PDF_PREVIEW_MODAL_MIN_HEIGHT_PX,
+    window.innerHeight * PDF_PREVIEW_MODAL_TARGET_VIEWPORT_HEIGHT,
+  );
+  return Math.min(maxShellHeight, preferredHeight);
+}
 /** Fixed height for the first-page JPEG shown on PDF attachment cards in task details. */
 export const DETAIL_PDF_PREVIEW_HEIGHT_PX = 300;
 
@@ -26,7 +44,7 @@ export function getDefaultPdfPreviewModalSize(): PdfPreviewModalSize {
   if (typeof window === "undefined") {
     return {
       width: Math.max(PDF_PREVIEW_MODAL_MIN_WIDTH, PDF_PREVIEW_MAX_WIDTH),
-      height: 640,
+      height: PDF_PREVIEW_MODAL_MIN_HEIGHT_PX,
     };
   }
 
@@ -35,7 +53,7 @@ export function getDefaultPdfPreviewModalSize(): PdfPreviewModalSize {
 
   return {
     width: Math.max(minWidth, maxWidth),
-    height: window.innerHeight * PDF_PREVIEW_MODAL_MAX_VIEWPORT_HEIGHT,
+    height: getPdfPreviewModalMinShellHeight(),
   };
 }
 
@@ -53,7 +71,7 @@ export function computePdfPreviewModalSize(
     window.innerWidth * 0.94,
     PDF_PREVIEW_MODAL_MIN_WIDTH,
   );
-  const minShellHeight = Math.min(window.innerHeight * 0.55, 420);
+  const minShellHeight = getPdfPreviewModalMinShellHeight();
 
   const maxPageWidth = Math.max(
     240,
