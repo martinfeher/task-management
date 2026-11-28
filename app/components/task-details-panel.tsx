@@ -155,6 +155,7 @@ import {
   editorSelectionHasTextForNativeDeletion,
   getImageWrappersForBackspaceDelete,
   getImageWrappersForDeleteKeyDelete,
+  tryPlaceCaretAfterImageFromLineBelowOnBackspace,
   syncEditorBodyPlaceholderVisibility,
   flattenNestedDetailLines,
   stripTrailingBreakFromNonEmptyLine,
@@ -8087,6 +8088,14 @@ export function TaskDetailsPanel({
         return;
       }
 
+      if (
+        event.inputType === "deleteContentBackward" &&
+        tryPlaceCaretAfterImageFromLineBelowOnBackspace(editor)
+      ) {
+        event.preventDefault();
+        return;
+      }
+
       const wrappers =
         event.inputType === "deleteContentBackward"
           ? getImageWrappersForBackspaceDelete(editor)
@@ -9653,6 +9662,11 @@ export function TaskDetailsPanel({
       if (!editor) return;
 
       if (imageDeleteConfirm) {
+        event.preventDefault();
+        return;
+      }
+
+      if (tryPlaceCaretAfterImageFromLineBelowOnBackspace(editor)) {
         event.preventDefault();
         return;
       }
@@ -11867,7 +11881,7 @@ export function TaskDetailsPanel({
                       aria-haspopup="dialog"
                       aria-expanded={isDateMenuOpen}
                       onClick={handleDateButtonClick}
-                      className={`flex cursor-pointer shadow-[0_7px_17px_rgba(0,0,0,0.06)] gap-[2px] rounded-full bg-[#ebf1f7] pl-3.5 pr-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-600 transition-colors hover:bg-[#e0e2e5] dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 ${
+                      className={`flex cursor-pointer shadow-[0_1px_4px_rgba(0,0,0,0.06)] gap-[2px] rounded-full bg-[#ebf1f7] pl-3.5 pr-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-600 transition-colors hover:bg-[#e0e2e5] dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 ${
                         isModalLayout
                           ? dueDateLabel && dueTimeLabel
                             ? "min-h-[40px] items-start py-1.5"

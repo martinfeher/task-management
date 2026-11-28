@@ -21,6 +21,115 @@ import {
 
 export const DETAIL_IMAGE_DRAG_THRESHOLD_PX = 5;
 
+const DETAIL_IMAGE_DRAG_AUTO_SCROLL_EDGE_PX = 72;
+const DETAIL_IMAGE_DRAG_AUTO_SCROLL_MAX_PX = 18;
+const DETAIL_IMAGE_DROP_SCROLL_PADDING_PX = 28;
+
+function getTaskDetailsEditorScrollContainer(editor: HTMLElement): HTMLElement {
+  if (editor.scrollHeight > editor.clientHeight + 1) {
+    return editor;
+  }
+
+  let node: HTMLElement | null = editor.parentElement;
+  while (node) {
+    if (node.scrollHeight > node.clientHeight + 1) {
+      const overflowY = window.getComputedStyle(node).overflowY;
+      if (overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay") {
+        return node;
+      }
+    }
+    if (node.hasAttribute("data-task-details-panel")) {
+      break;
+    }
+    node = node.parentElement;
+  }
+
+  return editor;
+}
+
+/** Positive when scrolled downward. */
+function tickDetailImageDragAutoScroll(
+  editor: HTMLElement,
+  clientY: number,
+): number {
+  const container = getTaskDetailsEditorScrollContainer(editor);
+  if (container.scrollHeight <= container.clientHeight + 1) {
+    return 0;
+  }
+
+  const rect = container.getBoundingClientRect();
+  let delta = 0;
+
+  if (clientY > rect.bottom - DETAIL_IMAGE_DRAG_AUTO_SCROLL_EDGE_PX) {
+    const depth =
+      (clientY - (rect.bottom - DETAIL_IMAGE_DRAG_AUTO_SCROLL_EDGE_PX)) /
+      DETAIL_IMAGE_DRAG_AUTO_SCROLL_EDGE_PX;
+    delta = Math.ceil(
+      DETAIL_IMAGE_DRAG_AUTO_SCROLL_MAX_PX * Math.min(1, Math.max(0, depth)),
+    );
+  } else if (clientY < rect.top + DETAIL_IMAGE_DRAG_AUTO_SCROLL_EDGE_PX) {
+    const depth =
+      (rect.top + DETAIL_IMAGE_DRAG_AUTO_SCROLL_EDGE_PX - clientY) /
+      DETAIL_IMAGE_DRAG_AUTO_SCROLL_EDGE_PX;
+    delta = -Math.ceil(
+      DETAIL_IMAGE_DRAG_AUTO_SCROLL_MAX_PX * Math.min(1, Math.max(0, depth)),
+    );
+  }
+
+  if (delta === 0) return 0;
+
+  const before = container.scrollTop;
+  const maxScroll = container.scrollHeight - container.clientHeight;
+  container.scrollTop = Math.min(maxScroll, Math.max(0, before + delta));
+  return container.scrollTop - before;
+}
+
+function scrollDetailAttachmentIntoEditorView(
+  editor: HTMLElement,
+  wrapper: HTMLElement,
+) {
+  const container = getTaskDetailsEditorScrollContainer(editor);
+  if (container.scrollHeight <= container.clientHeight + 1) {
+    return;
+  }
+
+  const containerRect = container.getBoundingClientRect();
+  const rect = wrapper.getBoundingClientRect();
+  const padding = DETAIL_IMAGE_DROP_SCROLL_PADDING_PX;
+  let scrollDelta = 0;
+
+  if (rect.bottom > containerRect.bottom - padding) {
+    scrollDelta += rect.bottom - containerRect.bottom + padding;
+  }
+  if (rect.top < containerRect.top + padding) {
+    scrollDelta -= containerRect.top + padding - rect.top;
+  }
+
+  if (scrollDelta === 0) return;
+
+  const maxScroll = container.scrollHeight - container.clientHeight;
+  container.scrollTop = Math.min(
+    maxScroll,
+    Math.max(0, container.scrollTop + scrollDelta),
+  );
+}
+
+function pointerInDetailImageDragAutoScrollEdge(
+  editor: HTMLElement,
+  clientY: number,
+): boolean {
+  const container = getTaskDetailsEditorScrollContainer(editor);
+  if (container.scrollHeight <= container.clientHeight + 1) {
+    return false;
+  }
+
+  const rect = container.getBoundingClientRect();
+  return (
+    clientY > rect.bottom - DETAIL_IMAGE_DRAG_AUTO_SCROLL_EDGE_PX ||
+    clientY < rect.top + DETAIL_IMAGE_DRAG_AUTO_SCROLL_EDGE_PX
+  );
+}
+
 /** Adjusts horizontal margin so the image's left edge lands on `left`. */
 function pinImageHorizontal(element: HTMLElement, left: number) {
   const line = element.closest(".detail-line");
@@ -101,6 +210,53 @@ export function startImagePointerInteraction(
   let finished = false;
   let lastDeltaX = 0;
   let lastDeltaY = 0;
+  let lastPointerY = startY;
+  let autoScrollFrameId: number | null = null;
+
+  function syncDragPreview() {
+    wrapper.style.transform = `translate(${Math.round(lastDeltaX)}px, ${Math.round(lastDeltaY)}px)`;
+
+    const dropTop = startTop + lastDeltaY;
+    const previewSlot = resolveDetailImageDropSlot(
+      editor,
+      line,
+      startTop,
+      dropTop,
+      { preview: true },
+    );
+    setDetailImageDropPreview(editor, previewSlot);
+  }
+
+  function applyAutoScrollForPointer(clientY: number) {
+    const scrollDelta = tickDetailImageDragAutoScroll(editor, clientY);
+    if (scrollDelta === 0) return;
+
+    lastDeltaY += scrollDelta;
+    syncDragPreview();
+  }
+
+  function stopDragAutoScrollLoop() {
+    if (autoScrollFrameId !== null) {
+      window.cancelAnimationFrame(autoScrollFrameId);
+      autoScrollFrameId = null;
+    }
+  }
+
+  function dragAutoScrollLoop() {
+    autoScrollFrameId = null;
+    if (finished || !dragging) return;
+
+    applyAutoScrollForPointer(lastPointerY);
+
+    if (pointerInDetailImageDragAutoScrollEdge(editor, lastPointerY)) {
+      autoScrollFrameId = window.requestAnimationFrame(dragAutoScrollLoop);
+    }
+  }
+
+  function scheduleDragAutoScrollLoop() {
+    if (autoScrollFrameId !== null) return;
+    autoScrollFrameId = window.requestAnimationFrame(dragAutoScrollLoop);
+  }
 
   function beginDragging() {
     dragging = true;
@@ -112,6 +268,7 @@ export function startImagePointerInteraction(
   }
 
   function cleanupPointerListeners() {
+    stopDragAutoScrollLoop();
     document.removeEventListener("pointermove", onPointerMove);
     document.removeEventListener("pointerup", onPointerUp);
     document.removeEventListener("pointercancel", onPointerUp);
@@ -123,6 +280,7 @@ export function startImagePointerInteraction(
   function onPointerMove(moveEvent: PointerEvent) {
     if (finished) return;
 
+    lastPointerY = moveEvent.clientY;
     const deltaX = moveEvent.clientX - startX;
     const deltaY = moveEvent.clientY - startY;
 
@@ -144,17 +302,9 @@ export function startImagePointerInteraction(
     lastDeltaX = clamped.deltaX;
     lastDeltaY = clamped.deltaY;
 
-    wrapper.style.transform = `translate(${Math.round(lastDeltaX)}px, ${Math.round(lastDeltaY)}px)`;
-
-    const dropTop = startTop + lastDeltaY;
-    const previewSlot = resolveDetailImageDropSlot(
-      editor,
-      line,
-      startTop,
-      dropTop,
-      { preview: true },
-    );
-    setDetailImageDropPreview(editor, previewSlot);
+    syncDragPreview();
+    applyAutoScrollForPointer(lastPointerY);
+    scheduleDragAutoScrollLoop();
   }
 
   function onPointerUp() {
@@ -184,6 +334,7 @@ export function startImagePointerInteraction(
         line,
         startTop,
       );
+      scrollDetailAttachmentIntoEditorView(editor, wrapper);
       onComplete();
     } else if (onTap) {
       window.getSelection()?.removeAllRanges();

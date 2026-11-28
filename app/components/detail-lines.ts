@@ -2938,8 +2938,8 @@ function isPointerOnAttachmentControlTarget(target: EventTarget | null) {
 }
 
 /**
- * Clicks in padding around block attachments / empty bands beside floated
- * images should not place a caret or insert a new body row.
+ * Clicks in padding around block attachments (not the text band to the right of
+ * a floated image) should not place a caret or insert a new body row.
  */
 export function isPointerInEditorSurroundDeadZone(
   editor: HTMLElement,
@@ -2952,7 +2952,10 @@ export function isPointerInEditorSurroundDeadZone(
   }
 
   const floatedHit = isPointerInFloatedImageAsideBand(editor, clientX, clientY);
-  if (floatedHit && floatedHit.side !== "right") {
+  if (floatedHit?.side === "right") {
+    return false;
+  }
+  if (floatedHit) {
     return true;
   }
 
@@ -2981,6 +2984,25 @@ export function isPointerInEditorSurroundDeadZone(
         clientY <= rect.bottom + 2
       );
     });
+    if (!insideAttachment) {
+      const lineRect = line.getBoundingClientRect();
+      const contentRight = getLineContentRightEdge(line);
+      for (const wrapper of attachments) {
+        if (!wrapper.classList.contains("detail-image-wrapper")) continue;
+        if (wrapper.dataset.imageRow === "true") continue;
+        const rect = wrapper.getBoundingClientRect();
+        const inVerticalBand =
+          clientY >= rect.top - 1 &&
+          clientY <= Math.max(rect.bottom, lineRect.bottom) + 1;
+        if (
+          inVerticalBand &&
+          clientX > rect.right + 1 &&
+          clientX <= contentRight
+        ) {
+          return false;
+        }
+      }
+    }
     return !insideAttachment;
   }
 
@@ -3294,6 +3316,19 @@ export function tryPlaceCaretAsideFloatedImageAtPoint(
 
     if (inBelowBand) {
       placeCaretBelowWrapper(wrapper);
+      return true;
+    }
+
+    const contentRight = getLineContentRightEdge(line);
+    const inBesideBand =
+      wrapper.dataset.imageRow !== "true" &&
+      clientX > rect.right + 1 &&
+      clientX <= contentRight;
+    const inVerticalBand =
+      clientY >= rect.top - 1 &&
+      clientY <= Math.max(rect.bottom, lineRect.bottom) + 1;
+    if (inBesideBand && inVerticalBand) {
+      placeCaretAfterImageWrapper(wrapper);
       return true;
     }
   }
@@ -3751,7 +3786,69 @@ export function getImageWrapperBeforeCollapsedCaret(
   const fromLine = getImageWrapperBeforeCaretInLine(editor, range);
   if (fromLine) return fromLine;
 
-  return getFloatedImageWrapperFromPreviousLine(editor, range);
+  const fromPrevious = getFloatedImageWrapperFromPreviousLine(editor, range);
+  if (
+    fromPrevious &&
+    !fromPrevious.classList.contains("detail-image-wrapper")
+  ) {
+    return fromPrevious;
+  }
+
+  return null;
+}
+
+function getImageOnlyWrapperFromPreviousLine(
+  editor: HTMLElement,
+  range: Range,
+): HTMLElement | null {
+  const line = lineElementForRangePoint(range.startContainer, editor);
+  if (!line || !isCaretAtStartOfLineContent(line, range)) {
+    return null;
+  }
+
+  const lines = getLineElements(editor);
+  const lineIndex = lines.indexOf(line);
+  if (lineIndex < 2) return null;
+
+  const previousLine = lines[lineIndex - 1];
+  if (isTitleLine(editor, previousLine)) return null;
+
+  const previousWithoutAttachments = previousLine.cloneNode(true) as HTMLElement;
+  previousWithoutAttachments
+    .querySelectorAll(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
+    .forEach((wrapper) => wrapper.remove());
+  if (
+    (previousWithoutAttachments.textContent ?? "")
+      .replace(/\u00a0|\u200B/g, " ")
+      .trim() !== ""
+  ) {
+    return null;
+  }
+
+  const imageWrappers = getLineImageWrappers(previousLine);
+  return imageWrappers.length > 0
+    ? imageWrappers[imageWrappers.length - 1]!
+    : null;
+}
+
+/**
+ * Backspace at the start of a line under an image-only row moves the caret
+ * beside the image instead of opening delete (second Backspace there deletes).
+ */
+export function tryPlaceCaretAfterImageFromLineBelowOnBackspace(
+  editor: HTMLElement,
+): boolean {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount || !selection.isCollapsed) return false;
+
+  const range = selection.getRangeAt(0);
+  if (!editor.contains(range.startContainer)) return false;
+
+  const wrapper = getImageOnlyWrapperFromPreviousLine(editor, range);
+  if (!wrapper) return false;
+
+  placeCaretAfterImageWrapper(wrapper);
+  return true;
 }
 
 export function getImageWrapperAfterCollapsedCaret(
