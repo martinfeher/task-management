@@ -102,6 +102,41 @@ export function isDetailLinesClipboardHtml(html: string) {
   return html.includes(DETAIL_CLIPBOARD_ROOT_ATTR);
 }
 
+const DETAIL_CLIPBOARD_CHROME_SELECTOR =
+  ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-gif-toggle, .detail-image-gif-title, .detail-image-resize-handles, [data-resize], [data-pdf-preview-resize], .detail-pdf-preview-resize-handle";
+
+/** Keeps editor structure (image wrappers, sizes) for in-app copy/paste. */
+export function prepareDetailLinesClipboardLineHtml(html: string) {
+  const trimmed = html.trim();
+  if (!trimmed) return "<br>";
+
+  const container = document.createElement("div");
+  container.innerHTML = trimmed;
+
+  container
+    .querySelectorAll(DETAIL_CLIPBOARD_CHROME_SELECTOR)
+    .forEach((node) => node.remove());
+
+  container
+    .querySelectorAll("script, style, iframe, object, embed")
+    .forEach((node) => node.remove());
+
+  container.querySelectorAll("*").forEach((node) => {
+    if (!(node instanceof HTMLElement)) return;
+    for (const attribute of [...node.attributes]) {
+      const name = attribute.name.toLowerCase();
+      if (name.startsWith("on")) {
+        node.removeAttribute(attribute.name);
+      }
+    }
+    node.removeAttribute("contenteditable");
+    node.removeAttribute("spellcheck");
+    node.removeAttribute("draggable");
+  });
+
+  return container.innerHTML.trim() || "<br>";
+}
+
 function getDetailLinePasteHtml(element: HTMLElement) {
   const clone = element.cloneNode(true) as HTMLElement;
   clone
@@ -1709,7 +1744,7 @@ export function htmlToPasteLineParts(html: string): PasteLinePart[] {
   if (isDetailLinesClipboardHtml(cleaned)) {
     const parts = detailLinesHtmlToPasteLineParts(cleaned);
     for (const line of parts) {
-      line.html = sanitizePastedHtml(line.html).trim() || "<br>";
+      line.html = prepareDetailLinesClipboardLineHtml(line.html);
     }
     return parts.length > 0 ? parts : [{ html: "<br>" }];
   }

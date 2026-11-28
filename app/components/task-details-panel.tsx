@@ -8552,6 +8552,13 @@ export function TaskDetailsPanel({
     event.preventDefault();
     event.clipboardData.setData("text/plain", payload.plainText);
     event.clipboardData.setData("text/html", payload.html);
+    for (const file of payload.imageFiles ?? []) {
+      try {
+        event.clipboardData.items.add(file);
+      } catch {
+        // Some browsers reject multiple clipboard items on copy.
+      }
+    }
     return true;
   }
 
@@ -9946,6 +9953,7 @@ export function TaskDetailsPanel({
     const startX = nativeEvent.clientX;
     const startY = nativeEvent.clientY;
     const pointerId = nativeEvent.pointerId;
+    let pointerGestureWasSelection = false;
 
   function cleanupDeferredImagePointerListeners() {
       document.removeEventListener("pointermove", handleDeferredImagePointerMove);
@@ -9955,6 +9963,26 @@ export function TaskDetailsPanel({
 
     function handleDeferredImagePointerMove(moveEvent: PointerEvent) {
       if (moveEvent.pointerId !== pointerId) return;
+
+      const anchor = editorPointerDragAnchorRef.current;
+      if (anchor) {
+        const nextRange = extendEditorPointerDragSelection(
+          editorForImagePointer,
+          anchor,
+          moveEvent.clientX,
+          moveEvent.clientY,
+        );
+        if (
+          nextRange &&
+          editorRangeHasSelectionContent(editorForImagePointer, nextRange)
+        ) {
+          pointerGestureWasSelection = true;
+        }
+      }
+
+      if (pointerGestureWasSelection) {
+        return;
+      }
 
       const distance = Math.hypot(
         moveEvent.clientX - startX,
@@ -10000,22 +10028,20 @@ export function TaskDetailsPanel({
         );
         return;
       }
-
-      const anchor = editorPointerDragAnchorRef.current;
-      if (anchor) {
-        extendEditorPointerDragSelection(
-          editorForImagePointer,
-          anchor,
-          moveEvent.clientX,
-          moveEvent.clientY,
-        );
-      }
     }
 
     function handleDeferredImagePointerUp(upEvent: PointerEvent) {
       if (upEvent.pointerId !== pointerId) return;
 
       cleanupDeferredImagePointerListeners();
+
+      if (
+        pointerGestureWasSelection ||
+        editorHasLiveExtendedTextSelection(editorForImagePointer)
+      ) {
+        scheduleFormatMenuReveal();
+        return;
+      }
 
       const distance = Math.hypot(
         upEvent.clientX - startX,

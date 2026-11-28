@@ -6,6 +6,7 @@ import {
 import {
   choosePasteLineParts,
   DETAIL_CLIPBOARD_ROOT_ATTR,
+  prepareDetailLinesClipboardLineHtml,
   htmlToPasteLineParts,
   normalizeTitlePasteText,
   plainTextToPasteLineParts,
@@ -5409,6 +5410,217 @@ function getLinesIntersectingRange(editor: HTMLElement, range: Range) {
   return lines.slice(from, to + 1);
 }
 
+export function expandEditorCopyRangeToIncludeDetailImages(
+  editor: HTMLElement,
+  range: Range,
+): Range {
+  const expanded = range.cloneRange();
+  for (const wrapper of getDetailImageWrappersInRange(editor, expanded)) {
+    const wrapperRange = document.createRange();
+    try {
+      wrapperRange.selectNode(wrapper);
+    } catch {
+      continue;
+    }
+
+    if (expanded.compareBoundaryPoints(Range.START_TO_START, wrapperRange) > 0) {
+      expanded.setStartBefore(wrapper);
+    }
+    if (expanded.compareBoundaryPoints(Range.END_TO_END, wrapperRange) < 0) {
+      expanded.setEndAfter(wrapper);
+    }
+  }
+  return expanded;
+}
+
+function lineHasDetailImageWrappers(line: HTMLElement) {
+  return line.querySelector(".detail-image-wrapper") !== null;
+}
+
+function rangeIntersectsNodeForClipboard(range: Range, node: Node) {
+  const nodeRange = document.createRange();
+  try {
+    if (
+      node instanceof HTMLElement &&
+      node.classList.contains("detail-image-wrapper")
+    ) {
+      nodeRange.selectNode(node);
+    } else if (node.nodeType === Node.TEXT_NODE) {
+      nodeRange.selectNodeContents(node);
+    } else if (node instanceof HTMLElement) {
+      nodeRange.selectNodeContents(node);
+    } else {
+      return false;
+    }
+  } catch {
+    return false;
+  }
+
+  return (
+    range.compareBoundaryPoints(Range.END_TO_START, nodeRange) < 0 &&
+    range.compareBoundaryPoints(Range.START_TO_END, nodeRange) > 0
+  );
+}
+
+function intersectRangeWithNode(range: Range, node: Node) {
+  const nodeRange = document.createRange();
+  try {
+    if (
+      node instanceof HTMLElement &&
+      node.classList.contains("detail-image-wrapper")
+    ) {
+      nodeRange.selectNode(node);
+    } else if (node.nodeType === Node.TEXT_NODE) {
+      nodeRange.selectNodeContents(node);
+    } else if (node instanceof HTMLElement) {
+      nodeRange.selectNodeContents(node);
+    } else {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
+  if (range.compareBoundaryPoints(Range.END_TO_START, nodeRange) >= 0) {
+    return null;
+  }
+  if (range.compareBoundaryPoints(Range.START_TO_END, nodeRange) <= 0) {
+    return null;
+  }
+
+  const intersection = document.createRange();
+  if (range.compareBoundaryPoints(Range.START_TO_START, nodeRange) > 0) {
+    intersection.setStart(range.startContainer, range.startOffset);
+  } else {
+    intersection.setStart(nodeRange.startContainer, nodeRange.startOffset);
+  }
+
+  if (range.compareBoundaryPoints(Range.END_TO_END, nodeRange) < 0) {
+    intersection.setEnd(range.endContainer, range.endOffset);
+  } else {
+    intersection.setEnd(nodeRange.endContainer, nodeRange.endOffset);
+  }
+
+  return intersection;
+}
+
+function buildSelectedLineInnerHtml(line: HTMLElement, range: Range) {
+  const container = document.createElement("div");
+
+  for (const child of [...line.childNodes]) {
+    if (!rangeIntersectsNodeForClipboard(range, child)) continue;
+
+    if (
+      child instanceof HTMLElement &&
+      child.classList.contains("detail-image-wrapper")
+    ) {
+      container.appendChild(child.cloneNode(true));
+      continue;
+    }
+
+    const intersection = intersectRangeWithNode(range, child);
+    if (!intersection) continue;
+
+    const fragment = intersection.cloneContents();
+    container.appendChild(fragment);
+  }
+
+  return prepareDetailLinesClipboardLineHtml(container.innerHTML);
+}
+
+function detailImageElementToDataUrl(image: HTMLImageElement) {
+  if (!image.complete || image.naturalWidth === 0) return null;
+
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    if (!context) return null;
+
+    context.drawImage(image, 0, 0);
+    const mime =
+      image.src.includes(".png") ||
+      image.src.startsWith("data:image/png") ||
+      image.src.includes("image/png")
+        ? "image/png"
+        : "image/jpeg";
+    return canvas.toDataURL(mime, mime === "image/jpeg" ? 0.92 : undefined);
+  } catch {
+    return null;
+  }
+}
+
+function enrichClipboardHtmlWithRenderableImages(
+  html: string,
+  liveImages: HTMLImageElement[],
+) {
+  const imagesBySrc = new Map<string, HTMLImageElement>();
+  for (const image of liveImages) {
+    const src = image.getAttribute("src")?.trim();
+    if (src) {
+      imagesBySrc.set(src, image);
+    }
+  }
+
+  const container = document.createElement("div");
+  container.innerHTML = html;
+
+  for (const image of container.querySelectorAll("img[src]")) {
+    if (!(image instanceof HTMLImageElement)) continue;
+    const src = image.getAttribute("src")?.trim();
+    if (!src) continue;
+
+    const live = imagesBySrc.get(src);
+    const embedded = detailImageElementToDataUrl(live ?? image);
+    if (embedded) {
+      image.setAttribute("src", embedded);
+      continue;
+    }
+
+    if (src.startsWith("/")) {
+      image.setAttribute("src", new URL(src, window.location.origin).href);
+    }
+  }
+
+  return container.innerHTML;
+}
+
+function collectDetailImagesForClipboard(
+  editor: HTMLElement,
+  range: Range,
+) {
+  const images: HTMLImageElement[] = [];
+  for (const wrapper of getDetailImageWrappersInRange(editor, range)) {
+    const image = wrapper.querySelector("img.detail-image");
+    if (image instanceof HTMLImageElement) {
+      images.push(image);
+    }
+  }
+  return images;
+}
+
+function detailImageToClipboardFile(
+  image: HTMLImageElement,
+  index: number,
+): File | null {
+  const dataUrl = detailImageElementToDataUrl(image);
+  if (!dataUrl) return null;
+
+  const [header, base64] = dataUrl.split(",");
+  if (!base64) return null;
+
+  const mime = header.match(/data:(.*?);/)?.[1] ?? "image/png";
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let offset = 0; offset < binary.length; offset += 1) {
+    bytes[offset] = binary.charCodeAt(offset);
+  }
+
+  const extension = mime.includes("png") ? "png" : "jpg";
+  return new File([bytes], `image-${index + 1}.${extension}`, { type: mime });
+}
+
 function cloneLineMetadataForClipboard(source: HTMLElement, target: HTMLElement) {
   if (source.dataset.lineType) {
     target.dataset.lineType = source.dataset.lineType;
@@ -5433,11 +5645,13 @@ function detailLineSelectionHtml(
   isFirstLine: boolean,
   isLastLine: boolean,
 ) {
-  if (
-    (isFirstLine || isLastLine) &&
-    !isWholeLineSelected(line, range)
-  ) {
-    return rangeToInnerHtml(getLineSelectionRange(line, range));
+  if (isFirstLine || isLastLine) {
+    if (!isWholeLineSelected(line, range)) {
+      if (lineHasDetailImageWrappers(line)) {
+        return buildSelectedLineInnerHtml(line, range);
+      }
+      return rangeToInnerHtml(getLineSelectionRange(line, range));
+    }
   }
 
   return line.innerHTML;
@@ -5478,7 +5692,7 @@ function serializeDetailLineForClipboard(
   cloneLineMetadataForClipboard(line, clone);
 
   const html = detailLineSelectionHtml(line, range, isFirstLine, isLastLine);
-  clone.innerHTML = html;
+  clone.innerHTML = prepareDetailLinesClipboardLineHtml(html);
 
   return {
     element: clone,
@@ -5494,7 +5708,9 @@ export function serializeEditorSelectionForClipboard(
     return null;
   }
 
-  const lines = getLinesIntersectingRange(editor, range);
+  const expandedRange = expandEditorCopyRangeToIncludeDetailImages(editor, range);
+
+  const lines = getLinesIntersectingRange(editor, expandedRange);
   if (lines.length === 0) {
     return null;
   }
@@ -5509,7 +5725,7 @@ export function serializeEditorSelectionForClipboard(
   for (const line of lines) {
     const serialized = serializeDetailLineForClipboard(
       line,
-      range,
+      expandedRange,
       line === firstLine,
       line === lastLine,
     );
@@ -5517,9 +5733,26 @@ export function serializeEditorSelectionForClipboard(
     plainParts.push(serialized.plainText);
   }
 
+  const clipboardImages = collectDetailImagesForClipboard(editor, expandedRange);
+  const htmlHasImages = clipboardImages.length > 0;
+  if (
+    !htmlHasImages &&
+    plainParts.join("").trim().length === 0
+  ) {
+    return null;
+  }
+
+  const html = enrichClipboardHtmlWithRenderableImages(
+    container.outerHTML,
+    clipboardImages,
+  );
+
   return {
-    html: container.outerHTML,
+    html,
     plainText: plainParts.join("\n"),
+    imageFiles: clipboardImages
+      .map((image, index) => detailImageToClipboardFile(image, index))
+      .filter((file): file is File => file !== null),
   };
 }
 
