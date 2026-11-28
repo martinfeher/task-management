@@ -100,6 +100,7 @@ import {
   getLineImageWrappers,
   getLineIndex,
   placeCaretBelowWrapper,
+  placeCaretAfterImageWrapper,
   tryPlaceCaretAsideFloatedImageAtPoint,
   tryPlaceCaretAboveAttachmentAtPoint,
   isPointerInEditorSurroundDeadZone,
@@ -120,6 +121,7 @@ import {
   repairPastedEditorStructure,
   insertHtmlAtSelection,
   insertLineBeforeBodyPlaceholder,
+  insertLineBelow,
   insertPlainTextAtSelection,
   insertTitleLinePaste,
   captureEditorSelectionRange,
@@ -2611,6 +2613,7 @@ const FORMAT_MENU_ESTIMATED_HEIGHT = 44;
 const TASK_DETAILS_SELECTION_HORIZONTAL_PAD_PX = 5.5;
 const TASK_DETAILS_SELECTION_TEXT_HORIZONTAL_INSET_PX = 3;
 const TASK_DETAILS_SELECTION_HEIGHT_RATIO = 0.92;
+const TASK_DETAILS_IMAGE_SELECTION_HIGHLIGHT_BACKGROUND = "#D2D2DD";
 /** Extra highlight height below the text, as a fraction of line height. */
 const TASK_DETAILS_SELECTION_UNDER_TEXT_EXTRA_LINE_HEIGHT_RATIO = 0.1;
 
@@ -2642,6 +2645,80 @@ function groupSelectionClientRectsByLine(rects: DOMRect[]) {
   }
 
   return groups;
+}
+
+function boundsFromClientRects(rects: DOMRect[]) {
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let bottom = -Infinity;
+
+  for (const rect of rects) {
+    left = Math.min(left, rect.left);
+    right = Math.max(right, rect.right);
+    top = Math.min(top, rect.top);
+    bottom = Math.max(bottom, rect.bottom);
+  }
+
+  return { left, right, top, bottom };
+}
+
+function horizontalSelectionHighlightBounds(left: number, right: number) {
+  const pad = TASK_DETAILS_SELECTION_HORIZONTAL_PAD_PX;
+  const inset = TASK_DETAILS_SELECTION_TEXT_HORIZONTAL_INSET_PX;
+  return {
+    left: left - pad + inset,
+    width: right - left + pad * 2 - inset * 2,
+  };
+}
+
+function computeSelectionHighlightBandForLine(
+  top: number,
+  bottom: number,
+  metric: SelectionTextRectLineMetric | null,
+  lineHeightPx: number,
+) {
+  let highlightTop = top;
+  let highlightHeight = bottom - top;
+
+  if (metric) {
+    const fullLineHeightPx = metric.lineHeightPx;
+    highlightHeight = fullLineHeightPx * TASK_DETAILS_SELECTION_HEIGHT_RATIO;
+    const bandTop =
+      fullLineHeightPx > metric.fontSizePx * 1.001
+        ? bottom - fullLineHeightPx
+        : (top + bottom) / 2 - fullLineHeightPx / 2;
+    highlightTop = bandTop + (fullLineHeightPx - highlightHeight) / 2;
+  }
+
+  highlightHeight +=
+    lineHeightPx * TASK_DETAILS_SELECTION_UNDER_TEXT_EXTRA_LINE_HEIGHT_RATIO;
+
+  return { highlightTop, highlightHeight };
+}
+
+function summarizeLineMetricsForRects(
+  metrics: SelectionTextRectLineMetric[],
+  lineRects: DOMRect[],
+) {
+  let bestMetric: SelectionTextRectLineMetric | null = null;
+  let maxFontSizePx = 0;
+  let maxLineHeightPx = 0;
+
+  for (const metric of metrics) {
+    if (!lineMetricMatchesClientRects(metric, lineRects)) continue;
+    if (!bestMetric || metric.lineHeightPx > bestMetric.lineHeightPx) {
+      bestMetric = metric;
+    }
+    if (metric.fontSizePx > maxFontSizePx) {
+      maxFontSizePx = metric.fontSizePx;
+    }
+    if (metric.lineHeightPx > maxLineHeightPx) {
+      maxLineHeightPx = metric.lineHeightPx;
+    }
+  }
+
+  return { bestMetric, maxFontSizePx, maxLineHeightPx };
 }
 
 function getEditorSelectionHighlightRects(
@@ -2676,58 +2753,41 @@ function getEditorSelectionHighlightRects(
   const lineMetrics = getSelectionTextRectLineMetrics(range);
   const editorFontSizePx =
     Number.parseFloat(window.getComputedStyle(editor).fontSize) || 15;
-  const selectionBackgroundColor = resolveSelectionHighlightBackground(
-    getSelectionHighlightBaseColor(),
-    getAverageForegroundColorInRange(editor, range),
-    getSelectionTextBrightnessCoefficient(),
-  );
+  const selectionIncludesImage = selectedImageWrappers.length > 0;
+  const selectionBackgroundColor = selectionIncludesImage
+    ? TASK_DETAILS_IMAGE_SELECTION_HIGHLIGHT_BACKGROUND
+    : resolveSelectionHighlightBackground(
+        getSelectionHighlightBaseColor(),
+        getAverageForegroundColorInRange(editor, range),
+        getSelectionTextBrightnessCoefficient(),
+      );
   const highlights: TaskDetailsSelectionHighlightRect[] = [];
 
   for (const lineRects of groupSelectionClientRectsByLine(clientRects)) {
-    const left = Math.min(...lineRects.map((rect) => rect.left));
-    const right = Math.max(...lineRects.map((rect) => rect.right));
-    const top = Math.min(...lineRects.map((rect) => rect.top));
-    const bottom = Math.max(...lineRects.map((rect) => rect.bottom));
+    const { left, right, top, bottom } = boundsFromClientRects(lineRects);
+    const { bestMetric, maxFontSizePx, maxLineHeightPx } =
+      summarizeLineMetricsForRects(lineMetrics, lineRects);
 
-    let highlightTop = top;
-    let highlightHeight = bottom - top;
-
-    // Match the highlight to the row's line-height. Above 1 the text sits at
-    // the bottom of the highlight (extra leading goes above it); at or below 1
-    // the highlight is centered on the text.
-    const metric = findLineMetricForRects(lineMetrics, lineRects);
-    const fontSizePx =
-      maxFontSizeForLineRects(lineMetrics, lineRects) || editorFontSizePx;
+    const fontSizePx = maxFontSizePx || editorFontSizePx;
     const lineHeightPx =
-      metric?.lineHeightPx ??
-      maxLineHeightForLineRects(lineMetrics, lineRects) ??
+      bestMetric?.lineHeightPx ??
+      maxLineHeightPx ??
       fontSizePx * getDefaultDetailLineHeight();
-    const lineHeightRatio =
-      fontSizePx > 0 ? lineHeightPx / fontSizePx : 1;
+    const lineHeightRatio = fontSizePx > 0 ? lineHeightPx / fontSizePx : 1;
     const borderRadius = (fontSizePx / 6.5) * lineHeightRatio;
 
-    const lineHeightForUnderTextExtraPx =
-      metric?.lineHeightPx ?? lineHeightPx;
+    const { highlightTop, highlightHeight } = computeSelectionHighlightBandForLine(
+      top,
+      bottom,
+      bestMetric,
+      lineHeightPx,
+    );
+    const horizontal = horizontalSelectionHighlightBounds(left, right);
 
-    if (metric) {
-      const fullLineHeightPx = metric.lineHeightPx;
-      highlightHeight = fullLineHeightPx * TASK_DETAILS_SELECTION_HEIGHT_RATIO;
-      highlightTop =
-        fullLineHeightPx > metric.fontSizePx * 1.001
-          ? bottom - fullLineHeightPx
-          : (top + bottom) / 2 - fullLineHeightPx / 2;
-      highlightTop += (fullLineHeightPx - highlightHeight) / 2;
-    }
-
-    highlightHeight +=
-      lineHeightForUnderTextExtraPx *
-      TASK_DETAILS_SELECTION_UNDER_TEXT_EXTRA_LINE_HEIGHT_RATIO;
-
-    const textHorizontalInset = TASK_DETAILS_SELECTION_TEXT_HORIZONTAL_INSET_PX;
     highlights.push({
-      left: left - pad + textHorizontalInset,
+      left: horizontal.left,
       top: highlightTop,
-      width: right - left + pad * 2 - textHorizontalInset * 2,
+      width: horizontal.width,
       height: highlightHeight,
       borderRadius,
       backgroundColor: selectionBackgroundColor,
@@ -2821,50 +2881,21 @@ function findLineMetricForRects(
   metrics: SelectionTextRectLineMetric[],
   lineRects: DOMRect[],
 ) {
-  let best: SelectionTextRectLineMetric | null = null;
-
-  for (const metric of metrics) {
-    if (
-      lineMetricMatchesClientRects(metric, lineRects) &&
-      (!best || metric.lineHeightPx > best.lineHeightPx)
-    ) {
-      best = metric;
-    }
-  }
-
-  return best;
+  return summarizeLineMetricsForRects(metrics, lineRects).bestMetric;
 }
 
 function maxFontSizeForLineRects(
   metrics: SelectionTextRectLineMetric[],
   lineRects: DOMRect[],
 ) {
-  let maxFontSize = 0;
-
-  for (const metric of metrics) {
-    if (!lineMetricMatchesClientRects(metric, lineRects)) continue;
-    if (metric.fontSizePx > maxFontSize) {
-      maxFontSize = metric.fontSizePx;
-    }
-  }
-
-  return maxFontSize;
+  return summarizeLineMetricsForRects(metrics, lineRects).maxFontSizePx;
 }
 
 function maxLineHeightForLineRects(
   metrics: SelectionTextRectLineMetric[],
   lineRects: DOMRect[],
 ) {
-  let maxLineHeight = 0;
-
-  for (const metric of metrics) {
-    if (!lineMetricMatchesClientRects(metric, lineRects)) continue;
-    if (metric.lineHeightPx > maxLineHeight) {
-      maxLineHeight = metric.lineHeightPx;
-    }
-  }
-
-  return maxLineHeight;
+  return summarizeLineMetricsForRects(metrics, lineRects).maxLineHeightPx;
 }
 
 function shouldPlaceFormatMenuBelowTitle(
@@ -8770,9 +8801,15 @@ export function TaskDetailsPanel({
       return;
     }
 
+    const htmlIsDetailLinesClipboard = isDetailLinesClipboardHtml(html);
+    const hasPasteHtml = Boolean(html.trim());
+    const hasPasteText = Boolean(plainText.trim());
+    const preferFullHtmlPaste =
+      htmlIsDetailLinesClipboard || (hasPasteHtml && hasPasteText);
+
     const clipboardData = event.clipboardData;
     const directImageFiles = getImageFilesFromDataTransfer(clipboardData);
-    if (directImageFiles.length > 0) {
+    if (directImageFiles.length > 0 && !preferFullHtmlPaste) {
       event.preventDefault();
       void insertImagesFromFiles(directImageFiles, activeLine, {
         fromClipboard: true,
@@ -8780,7 +8817,7 @@ export function TaskDetailsPanel({
       return;
     }
 
-    if (/<img\b/i.test(html)) {
+    if (/<img\b/i.test(html) && !preferFullHtmlPaste) {
       event.preventDefault();
       void (async () => {
         const imageFiles = await getClipboardImageFiles(clipboardData);
@@ -8798,7 +8835,58 @@ export function TaskDetailsPanel({
 
     const htmlHasListStructure = /<(ul|ol)\b/i.test(html);
     const htmlHasFormatting = Boolean(html) && pastedHtmlHasFormatting(html);
-    const htmlIsDetailLinesClipboard = isDetailLinesClipboardHtml(html);
+
+    if (htmlIsDetailLinesClipboard && hasPasteHtml) {
+      event.preventDefault();
+      const currentTaskId = taskIdRef.current;
+
+      void (async () => {
+        let htmlToPaste = html;
+
+        if (currentTaskId && html.includes("<img")) {
+          try {
+            saveStatusRef.current = "pending";
+            setSaveStatus("pending");
+            htmlToPaste = await uploadEmbeddedImagesInHtml(html, currentTaskId);
+          } catch {
+            htmlToPaste = html;
+          }
+        }
+
+        const currentEditor = editorRef.current;
+        if (!currentEditor || taskIdRef.current !== currentTaskId) return;
+
+        currentEditor.focus();
+        if (
+          savedPasteRange &&
+          currentEditor.contains(savedPasteRange.commonAncestorContainer)
+        ) {
+          restoreEditorSelectionRange(savedPasteRange);
+        }
+
+        if (
+          !insertHtmlAtSelection(
+            currentEditor,
+            htmlToPaste,
+            undefined,
+            savedPasteRange,
+            plainText || null,
+          )
+        ) {
+          if (plainText) {
+            if (savedPasteRange) {
+              restoreEditorSelectionRange(savedPasteRange);
+            }
+            document.execCommand("insertText", false, plainText);
+          }
+        }
+
+        requestAnimationFrame(() => {
+          finalizePasteEditorState();
+        });
+      })();
+      return;
+    }
 
     if (
       plainText &&
@@ -9325,23 +9413,24 @@ export function TaskDetailsPanel({
           editor,
           event.clientX,
           event.clientY,
-        ) &&
-        tryPlaceCaretAsideFloatedImageAtPoint(
+        )
+      ) {
+        const placedCaretBesideImage = tryPlaceCaretAsideFloatedImageAtPoint(
           editor,
           event.clientX,
           event.clientY,
-        )
-      ) {
-        event.preventDefault();
-        window.getSelection()?.removeAllRanges();
-        editor.focus();
-        clickedLineRef.current = line;
-        pendingClickLineRef.current = null;
-        updateLineControls();
-        requestAnimationFrame(() => {
+        );
+        if (placedCaretBesideImage) {
+          event.preventDefault();
+          editor.focus();
+          clickedLineRef.current = line;
+          pendingClickLineRef.current = null;
           updateLineControls();
-        });
-        return;
+          requestAnimationFrame(() => {
+            updateLineControls();
+          });
+          return;
+        }
       }
     }
 
@@ -9964,7 +10053,13 @@ export function TaskDetailsPanel({
     }
 
     if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
+      if (event.nativeEvent.isComposing) {
+        return;
+      }
+
+      const editor = editorRef.current;
+      if (!editor) return;
+
       if (inputNormalizeTimerRef.current !== null) {
         window.clearTimeout(inputNormalizeTimerRef.current);
         inputNormalizeTimerRef.current = null;
@@ -9973,9 +10068,6 @@ export function TaskDetailsPanel({
         window.cancelAnimationFrame(inputNormalizeFrameRef.current);
         inputNormalizeFrameRef.current = null;
       }
-
-      const editor = editorRef.current;
-      if (!editor) return;
 
       beginEditorEnterDebugSession(editor);
       logEditorEnterDebug("Enter keydown: before", editor, {
@@ -10012,7 +10104,20 @@ export function TaskDetailsPanel({
           placeCaretInLine(lastLine);
         }
       }
-      if (!activeLine) return;
+      if (!activeLine) {
+        event.preventDefault();
+        ensureBlockLines(editor);
+        insertLineBelow(editor);
+        syncEditorLineEmptyState(editor);
+        syncEditorContent();
+        recordHistorySnapshot("New line");
+        scheduleAutoSave();
+        updateLineControls();
+        scheduleEditorHeightSync();
+        return;
+      }
+
+      event.preventDefault();
 
       enterScrollAnchorRef.current =
         captureTaskDetailsEditorEnterScrollAnchor(editor);
@@ -10302,10 +10407,26 @@ export function TaskDetailsPanel({
           if (openDetailPdfPreviewFromWrapper(wrapper)) {
             armPdfPreviewClickSuppress();
           }
-        } else if (!suppressImageLightboxClickRef.current) {
-          openDetailImageLightboxFromWrapper(wrapper);
         } else {
-          suppressImageLightboxClickRef.current = false;
+          const imageRect = wrapper.getBoundingClientRect();
+          const tappedBesideImage =
+            upEvent.clientX > imageRect.left + imageRect.width * 0.55;
+          if (tappedBesideImage) {
+            placeCaretAfterImageWrapper(wrapper);
+            editorForImagePointer.focus();
+            const caretLine = wrapper.closest(".detail-line");
+            if (caretLine instanceof HTMLElement) {
+              clickedLineRef.current = caretLine;
+            }
+            pendingClickLineRef.current = null;
+            updateLineControls();
+            return;
+          }
+          if (!suppressImageLightboxClickRef.current) {
+            openDetailImageLightboxFromWrapper(wrapper);
+          } else {
+            suppressImageLightboxClickRef.current = false;
+          }
         }
       }
     }

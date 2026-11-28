@@ -79,6 +79,34 @@ function createLineElement(html = "<br>", type: LineBlockType = "text") {
   return line;
 }
 
+/** Set on rows inserted by Enter; cleared after `syncLineEmptyState`. */
+const DETAIL_LINE_RECENT_ENTER_SPLIT_ATTR = "data-recent-enter-split";
+
+function markLineFromRecentEnterSplit(line: HTMLElement) {
+  line.dataset.recentEnterSplit = "true";
+}
+
+function isLineFromRecentEnterSplit(line: HTMLElement) {
+  return line.dataset.recentEnterSplit === "true";
+}
+
+function clearRecentEnterSplitMarks(editor: HTMLElement) {
+  for (const line of getLineElements(editor)) {
+    delete line.dataset.recentEnterSplit;
+  }
+}
+
+let pendingClearRecentEnterSplitEditor: HTMLElement | null = null;
+
+function scheduleClearRecentEnterSplitMarks(editor: HTMLElement) {
+  pendingClearRecentEnterSplitEditor = editor;
+  queueMicrotask(() => {
+    if (pendingClearRecentEnterSplitEditor !== editor) return;
+    clearRecentEnterSplitMarks(editor);
+    pendingClearRecentEnterSplitEditor = null;
+  });
+}
+
 function isBlankLinePart(part: string) {
   const trimmed = part.trim();
   if (!trimmed) return true;
@@ -1634,6 +1662,7 @@ export function insertLineBeforeBodyPlaceholder(
     ensureChecklistTextWrapper(newLine);
   }
 
+  markLineFromRecentEnterSplit(newLine);
   placeholderLine.before(newLine);
   placeCaretInLine(newLine);
 }
@@ -1747,6 +1776,7 @@ export function insertTypedLineBelowLine(
     ensureChecklistTextWrapper(newLine);
   }
 
+  markLineFromRecentEnterSplit(newLine);
   insertLineAfterLine(line, newLine);
   if (isListBlockLine(line)) {
     copyListIndent(line, newLine);
@@ -1767,6 +1797,7 @@ export function insertLineBelow(editor: HTMLElement) {
   }
 
   const newLine = createLineElement("<br>");
+  markLineFromRecentEnterSplit(newLine);
   editor.appendChild(newLine);
   focusDetailLine(editor, newLine);
 }
@@ -1906,6 +1937,7 @@ function splitListLineAtCursor(
       newLine.dataset.checked = "false";
       ensureChecklistTextWrapper(newLine);
     }
+    markLineFromRecentEnterSplit(newLine);
     copyListIndent(activeLine, newLine);
     insertLineAfterLine(activeLine, newLine);
     removeTrailingEmptyNonListLines(editor);
@@ -1926,6 +1958,7 @@ function splitListLineAtCursor(
     newLine.dataset.checked = "false";
     ensureChecklistTextWrapper(newLine);
   }
+  markLineFromRecentEnterSplit(newLine);
   copyListIndent(activeLine, newLine);
   insertLineAfterLine(activeLine, newLine);
   removeTrailingEmptyNonListLines(editor);
@@ -2045,6 +2078,7 @@ export function splitLineAtCursor(editor: HTMLElement) {
     normalizeCodeLine(newLine);
   }
 
+  markLineFromRecentEnterSplit(newLine);
   insertLineAfterLine(activeLine, newLine);
   placeCaretInLine(newLine);
 }
@@ -3454,6 +3488,43 @@ function isPointerInFloatedImageAsideBand(
   return null;
 }
 
+/** Image in a multi-image row immediately to the left of an empty beside click. */
+function getImageRowBesideWrapperAtPoint(
+  line: HTMLElement,
+  clientX: number,
+  clientY: number,
+): HTMLElement | null {
+  const contentRight = getLineContentRightEdge(line);
+  if (clientX > contentRight) return null;
+
+  let nearest: HTMLElement | null = null;
+  let nearestRight = -Infinity;
+
+  for (const wrapper of getLineImageWrappers(line)) {
+    if (wrapper.dataset.imageRow !== "true") continue;
+
+    const rect = wrapper.getBoundingClientRect();
+    if (clientY < rect.top - 1 || clientY > rect.bottom + 1) continue;
+    if (clientX <= rect.right + 1) continue;
+
+    const next = wrapper.nextElementSibling;
+    if (
+      next instanceof HTMLElement &&
+      next.classList.contains("detail-image-wrapper") &&
+      clientX >= next.getBoundingClientRect().left - 1
+    ) {
+      continue;
+    }
+
+    if (rect.right > nearestRight) {
+      nearestRight = rect.right;
+      nearest = wrapper;
+    }
+  }
+
+  return nearest;
+}
+
 /**
  * True when the pointer hit editable text (not chrome/attachments), so mousedown
  * should not run custom caret placement and should allow drag-to-select.
@@ -3575,6 +3646,16 @@ export function tryPlaceCaretAsideFloatedImageAtPoint(
 
   const line = getLineElementAtPoint(editor, clientY);
   if (!line || getLineIndex(editor, line) <= 0) return false;
+
+  const rowBesideWrapper = getImageRowBesideWrapperAtPoint(
+    line,
+    clientX,
+    clientY,
+  );
+  if (rowBesideWrapper) {
+    placeCaretAfterImageWrapper(rowBesideWrapper);
+    return true;
+  }
 
   const lineRect = line.getBoundingClientRect();
   for (const wrapper of getLineImageWrappers(line)) {
@@ -6229,6 +6310,8 @@ function collapseSpuriousEmptyLineSplitBelow(editor: HTMLElement) {
       !isBodyLineWithContent(afterNext) ||
       !isLineEmpty(line) ||
       !isLineEmpty(next) ||
+      isLineFromRecentEnterSplit(line) ||
+      isLineFromRecentEnterSplit(next) ||
       isListBlockLine(line) ||
       isListBlockLine(next) ||
       isCodeLine(line) ||
@@ -6265,6 +6348,20 @@ function collapseRedundantEmptyLineBeforeTrailingPlaceholder(
     isCodeLine(previous) ||
     previous.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
   ) {
+    return;
+  }
+
+  // Enter on the trailing placeholder inserts `previous` above it; only collapse
+  // when the duplicate empty row is below real body content (Backspace artifact).
+  const hasBodyContentAbovePrevious = lines
+    .slice(1, index - 1)
+    .some(isBodyLineWithContent);
+  if (!hasBodyContentAbovePrevious) {
+    return;
+  }
+
+  // Keep the trailing placeholder when Enter inserted the row above it.
+  if (isLineFromRecentEnterSplit(previous)) {
     return;
   }
 
@@ -6323,7 +6420,7 @@ function syncTrailingBodyPlaceholderLine(editor: HTMLElement) {
     return;
   }
 
-  const lastLine = getLineElements(editor).at(-1);
+  let lastLine = getLineElements(editor).at(-1);
   if (
     lastLine &&
     isBodyLineWithContent(lastLine) &&
@@ -6332,6 +6429,23 @@ function syncTrailingBodyPlaceholderLine(editor: HTMLElement) {
     traceEditorEnterDebug("syncTrailingBodyPlaceholderLine: append placeholder", {
       lastLineHtml: lastLine.outerHTML,
     });
+    editor.appendChild(createLineElement("<br>", "text"));
+    lastLine = getLineElements(editor).at(-1);
+  }
+
+  // Enter at the end left a new empty row as the last line — restore a
+  // dedicated trailing placeholder below it so the new row stays editable.
+  if (
+    lastLine &&
+    isLineFromRecentEnterSplit(lastLine) &&
+    isLineEmpty(lastLine) &&
+    !isListBlockLine(lastLine) &&
+    !isCodeLine(lastLine)
+  ) {
+    traceEditorEnterDebug(
+      "syncTrailingBodyPlaceholderLine: append placeholder after enter row",
+      { lastLineHtml: lastLine.outerHTML },
+    );
     editor.appendChild(createLineElement("<br>", "text"));
   }
 
@@ -6442,6 +6556,7 @@ export function syncLineEmptyState(editor: HTMLElement) {
   normalizeChecklistLines(editor);
   collapseSpuriousEmptyLineSplitBelow(editor);
   syncTrailingBodyPlaceholderLine(editor);
+  scheduleClearRecentEnterSplitMarks(editor);
 
   const lines = getLineElements(editor);
 

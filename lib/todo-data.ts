@@ -15,31 +15,37 @@ import { extractTaskDetailImageSrcs } from "@/lib/task-details-content";
  * longer unique across users — each user gets their own set of rows.
  */
 async function ensurePriorityTags(userId: string) {
-  await prisma.$transaction(async (tx) => {
-    for (const tag of PRIORITY_TAGS) {
-      const existing = await tx.tag.findFirst({
-        where: { userId, slug: tag.slug, category: PRIORITY_TAG_CATEGORY },
-        select: { id: true },
-      });
+  const prioritySlugs = PRIORITY_TAGS.map((tag) => tag.slug);
+  const existing = await prisma.tag.findMany({
+    where: {
+      userId,
+      category: PRIORITY_TAG_CATEGORY,
+      slug: { in: prioritySlugs },
+    },
+    select: { id: true, slug: true },
+  });
+  const existingIdBySlug = new Map(existing.map((row) => [row.slug, row.id]));
 
-      if (existing) {
-        await tx.tag.update({
-          where: { id: existing.id },
+  await Promise.all(
+    PRIORITY_TAGS.map((tag) => {
+      const existingId = existingIdBySlug.get(tag.slug);
+      if (existingId) {
+        return prisma.tag.update({
+          where: { id: existingId },
           data: { label: tag.label, level: tag.level },
         });
-      } else {
-        await tx.tag.create({
-          data: {
-            slug: tag.slug,
-            label: tag.label,
-            category: PRIORITY_TAG_CATEGORY,
-            level: tag.level,
-            userId,
-          },
-        });
       }
-    }
-  });
+      return prisma.tag.create({
+        data: {
+          slug: tag.slug,
+          label: tag.label,
+          category: PRIORITY_TAG_CATEGORY,
+          level: tag.level,
+          userId,
+        },
+      });
+    }),
+  );
 }
 
 /**
