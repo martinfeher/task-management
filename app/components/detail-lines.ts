@@ -372,13 +372,11 @@ export function splitBlockLinesOnBreaks(editor: HTMLElement) {
   return changed;
 }
 
-export function getActiveLineElement(editor: HTMLElement) {
-  const selection = window.getSelection();
-  if (!selection?.focusNode || !editor.contains(selection.focusNode)) {
-    return null;
-  }
-
-  let node: Node | null = selection.focusNode;
+function getDetailLineAncestor(
+  editor: HTMLElement,
+  start: Node | null,
+): HTMLElement | null {
+  let node: Node | null = start;
 
   while (node && node !== editor) {
     if (
@@ -388,6 +386,34 @@ export function getActiveLineElement(editor: HTMLElement) {
       return node;
     }
     node = node.parentNode;
+  }
+
+  return null;
+}
+
+export function getActiveLineElement(editor: HTMLElement) {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) {
+    return null;
+  }
+
+  const range = selection.getRangeAt(0);
+  const candidates = [
+    selection.focusNode,
+    selection.anchorNode,
+    range.startContainer,
+    range.endContainer,
+  ];
+
+  for (const candidate of candidates) {
+    if (!candidate || !editor.contains(candidate)) {
+      continue;
+    }
+
+    const line = getDetailLineAncestor(editor, candidate);
+    if (line) {
+      return line;
+    }
   }
 
   return null;
@@ -439,7 +465,46 @@ export function getDropIndex(
   clientY: number,
   lines: HTMLElement[],
   draggingIndex: number | null = null,
+  draggingEndIndex: number | null = null,
 ) {
+  const blockStart = draggingIndex;
+  const blockEnd = draggingEndIndex ?? draggingIndex;
+
+  if (
+    blockStart !== null &&
+    blockEnd !== null &&
+    blockEnd > blockStart
+  ) {
+    const blockLength = blockEnd - blockStart + 1;
+
+    for (let index = 0; index < lines.length; index += 1) {
+      if (index >= blockStart && index <= blockEnd) continue;
+
+      const rect = lines[index].getBoundingClientRect();
+      if (clientY >= rect.top && clientY <= rect.bottom) {
+        return index > blockEnd ? index - blockLength + 1 : index;
+      }
+    }
+
+    const filteredLines = lines.filter(
+      (_, index) => index < blockStart || index > blockEnd,
+    );
+
+    for (let index = 0; index < filteredLines.length; index += 1) {
+      const rect = filteredLines[index].getBoundingClientRect();
+      const midpoint = rect.top + rect.height / 2;
+      if (clientY < midpoint) {
+        const originalIndex = lines.indexOf(filteredLines[index]);
+        if (originalIndex === -1) continue;
+        return originalIndex > blockEnd
+          ? originalIndex - blockLength + 1
+          : originalIndex;
+      }
+    }
+
+    return lines.length;
+  }
+
   if (draggingIndex !== null) {
     for (let index = 0; index < lines.length; index += 1) {
       if (index === draggingIndex) continue;
@@ -498,6 +563,42 @@ export function reorderLine(
     editor.appendChild(moved);
   } else {
     remaining[targetIndex].before(moved);
+  }
+
+  return true;
+}
+
+export function reorderLineBlock(
+  editor: HTMLElement,
+  startIndex: number,
+  endIndex: number,
+  dropIndex: number,
+) {
+  if (startIndex < 1 || startIndex > endIndex) return false;
+
+  const lines = getLineElements(editor);
+  if (endIndex >= lines.length) return false;
+
+  let targetIndex = dropIndex;
+  const blockLength = endIndex - startIndex + 1;
+
+  if (targetIndex > startIndex) {
+    targetIndex -= blockLength;
+  }
+
+  if (targetIndex === startIndex) return false;
+  if (targetIndex < 1) targetIndex = 1;
+
+  const fragment = document.createDocumentFragment();
+  for (let index = startIndex; index <= endIndex; index += 1) {
+    fragment.appendChild(lines[index]);
+  }
+
+  const remaining = getLineElements(editor);
+  if (targetIndex >= remaining.length) {
+    editor.appendChild(fragment);
+  } else {
+    remaining[targetIndex].before(fragment);
   }
 
   return true;

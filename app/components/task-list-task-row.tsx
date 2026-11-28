@@ -552,10 +552,9 @@ export function TaskListTaskRow({
   /** Real widths of the hover action slots (icon + side margins), so previews clear them. */
   const taskRowImageMarginRightPx =
     (showSetDateOnHover ? 23 : 0) +
-    (showHoverLabelIcon ? 31 : 0) +
-    (showPriorityActionSlot ? 31 : 0) +
-    23 +
-    4;
+    (showHoverLabelIcon ? 29.5 : 0) +
+    (showPriorityActionSlot ? 29.5 : 0) +
+    27.5;
   const taskRowTrailingReservePx =
     showPriorityPillInActionColumn &&
     task.labels.length === 0 &&
@@ -1214,7 +1213,7 @@ export function TaskListTaskRow({
 
           {showHoverLabelIcon ? (
             <div
-              className={`group/add-label relative z-[1] ml-[2px] mr-1 flex w-[25px] shrink-0 items-center justify-center ${rowActionsPointerClass} ${rowActionHoverVisibilityClass}`}
+              className={`group/add-label relative z-[1] ml-[2px] mr-[2.5px] flex w-[25px] shrink-0 items-center justify-center ${rowActionsPointerClass} ${rowActionHoverVisibilityClass}`}
               onMouseEnter={keepLabelMenuPreviewOpen}
               onMouseLeave={() => onScheduleCloseLabelMenu?.()}
             >
@@ -1253,7 +1252,7 @@ export function TaskListTaskRow({
 
           {showHoverPriorityIcon ? (
             <div
-              className={`group/add-priority relative z-10 ml-[2px] mr-1 flex w-[25px] shrink-0 items-center justify-center ${rowActionsPointerClass} ${rowActionHoverVisibilityClass}`}
+              className={`group/add-priority relative z-10 ml-[2px] mr-[2.5px] flex w-[25px] shrink-0 items-center justify-center ${rowActionsPointerClass} ${rowActionHoverVisibilityClass}`}
               onMouseEnter={handlePriorityHoverEnter}
               onMouseLeave={() => onScheduleClosePriorityMenu?.()}
             >
@@ -1291,7 +1290,7 @@ export function TaskListTaskRow({
 
           {showPriorityPillInActionColumn ? (
             <div
-              className={`relative z-10 ml-[2px] mr-1 flex w-[25px] shrink-0 items-center justify-center ${priorityPillPointerClass}`}
+              className={`relative z-10 ml-[2px] mr-[2.5px] flex w-[25px] shrink-0 items-center justify-center ${priorityPillPointerClass}`}
               onMouseEnter={
                 hasPriorityActions ? handlePriorityHoverEnter : undefined
               }

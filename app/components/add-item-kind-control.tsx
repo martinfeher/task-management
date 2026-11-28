@@ -199,7 +199,7 @@ export function AddItemKindWordSwitch({
         onMouseLeave={handleTriggerMouseLeave}
         className={`inline-flex hover:text-slate-700 transition-300 cursor-pointer items-center gap-px border-0 bg-transparent p-0 text-[14px] leading-5 transition-colors ${
           hintEmphasis
-            ? "text-[#86868d] dark:text-[#5e5e65]"
+            ? "text-[##9b9bAA] dark:text-[#5e5e65]"
             : `ml-1 text-inherit ${
                 showHint
                   ? "border-b border-dashed border-zinc-400/70 opacity-100 dark:border-zinc-500/80"

@@ -140,6 +140,41 @@ export function applyLineBodyPlaceholderOffset(line: HTMLElement) {
   line.style.setProperty("--body-placeholder-offset-y", `${offset}px`);
 }
 
+export function getLineControlsPositionForLineBlock(
+  lines: HTMLElement[],
+  wrapper: HTMLElement,
+) {
+  if (lines.length === 0) return null;
+
+  const wrapperRect = wrapper.getBoundingClientRect();
+  let top = Number.POSITIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  let anchorLeft = lines[0].getBoundingClientRect().left;
+
+  for (const line of lines) {
+    const lineRect = line.getBoundingClientRect();
+    if (lineRect.height === 0) continue;
+    top = Math.min(top, lineRect.top);
+    bottom = Math.max(bottom, lineRect.bottom);
+    anchorLeft = Math.min(anchorLeft, lineRect.left);
+  }
+
+  if (!Number.isFinite(top) || !Number.isFinite(bottom)) return null;
+
+  const left = Math.max(
+    LINE_CONTROL_MIN_LEFT_PX,
+    anchorLeft -
+      wrapperRect.left -
+      LINE_CONTROL_TEXT_GAP_PX -
+      LINE_CONTROL_ICON_WIDTH_PX,
+  );
+
+  return {
+    top: (top + bottom) / 2 - wrapperRect.top,
+    left,
+  };
+}
+
 export function getLineControlsPositionForLine(
   line: HTMLElement,
   wrapper: HTMLElement,

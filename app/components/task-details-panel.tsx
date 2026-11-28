@@ -148,6 +148,7 @@ import {
   selectAllDetailEditorContent,
   removeImageWrapper,
   reorderLine,
+  reorderLineBlock,
   getEditorTitle,
   splitEditorContent,
   splitBlockLinesOnBreaks,
@@ -347,6 +348,7 @@ import {
 import {
   applyLineBodyPlaceholderOffset,
   getLineControlsPositionForLine,
+  getLineControlsPositionForLineBlock,
   InteractIcon,
   PlusIcon,
 } from "./line-control-icons";
@@ -656,6 +658,7 @@ type LineControlItem = {
   left: number;
   showPlus: boolean;
   showDrag: boolean;
+  dragLineCount: number;
 };
 
 type DropIndicatorState = {
@@ -2606,6 +2609,7 @@ const FORMAT_MENU_BELOW_TRANSFORM_OFFSET_PX = 8;
 const FORMAT_MENU_ESTIMATED_HEIGHT = 44;
 
 const TASK_DETAILS_SELECTION_HORIZONTAL_PAD_PX = 5.5;
+const TASK_DETAILS_SELECTION_TEXT_HORIZONTAL_INSET_PX = 3;
 const TASK_DETAILS_SELECTION_HEIGHT_RATIO = 0.92;
 /** Extra highlight height below the text, as a fraction of line height. */
 const TASK_DETAILS_SELECTION_UNDER_TEXT_EXTRA_LINE_HEIGHT_RATIO = 0.1;
@@ -2719,10 +2723,11 @@ function getEditorSelectionHighlightRects(
       lineHeightForUnderTextExtraPx *
       TASK_DETAILS_SELECTION_UNDER_TEXT_EXTRA_LINE_HEIGHT_RATIO;
 
+    const textHorizontalInset = TASK_DETAILS_SELECTION_TEXT_HORIZONTAL_INSET_PX;
     highlights.push({
-      left: left - pad,
+      left: left - pad + textHorizontalInset,
       top: highlightTop,
-      width: right - left + pad * 2,
+      width: right - left + pad * 2 - textHorizontalInset * 2,
       height: highlightHeight,
       borderRadius,
       backgroundColor: selectionBackgroundColor,
@@ -3596,6 +3601,7 @@ export function TaskDetailsPanel({
   slashCommandMenuStateRef.current = slashCommandMenu;
   const cancelSlashCommandRef = useRef<() => void>(() => {});
   const dateMenuRef = useRef<HTMLDivElement>(null);
+  const blockContextMenuHoverDismissTimerRef = useRef<number | null>(null);
   const dateMenuCloseTimerRef = useRef<number | null>(null);
   const dateMenuHoverDismissedRef = useRef(false);
   const isRecurrenceMenuOpenRef = useRef(false);
@@ -3695,7 +3701,9 @@ export function TaskDetailsPanel({
   const isRestoringEditorSelectionRef = useRef(false);
   const dragStateRef = useRef<{
     sourceIndex: number;
+    sourceEndIndex: number;
     sourceLine: HTMLElement;
+    sourceLines: HTMLElement[];
     dropIndex: number;
   } | null>(null);
   const previousTextRef = useRef("");
@@ -4691,6 +4699,7 @@ export function TaskDetailsPanel({
 
     const hasExtendedSelection = editorHasLiveExtendedTextSelection(editor);
     let selectionLine: HTMLElement | null = null;
+    let multiLineSelection: HTMLElement[] = [];
     if (hasExtendedSelection) {
       const selection = window.getSelection();
       if (selection?.rangeCount && selection.anchorNode) {
@@ -4698,8 +4707,16 @@ export function TaskDetailsPanel({
         selectionLine =
           getDetailLineFromNode(range.startContainer, editor) ??
           getDetailLineFromNode(selection.focusNode, editor);
+        multiLineSelection = getSelectedBlockLinesInRange(editor, range).filter(
+          (selectedLine) =>
+            !isTitleLine(editor, selectedLine) &&
+            !selectedLine.querySelector(".detail-image-wrapper") &&
+            !isCodeLine(selectedLine) &&
+            !isDetailLineEmpty(selectedLine),
+        );
       }
     }
+    const isMultiLineSelection = multiLineSelection.length >= 2;
 
     let line: HTMLElement | null = null;
     const hoveredLine =
@@ -4733,6 +4750,10 @@ export function TaskDetailsPanel({
         setLineControls([]);
         return;
       }
+    } else if (
+      isMultiLineSelection
+    ) {
+      line = multiLineSelection[0];
     } else if (
       hasExtendedSelection &&
       selectionLine &&
@@ -4776,7 +4797,9 @@ export function TaskDetailsPanel({
       return;
     }
 
-    const position = getLineControlsPositionForLine(line, wrapper);
+    const position = isMultiLineSelection
+      ? getLineControlsPositionForLineBlock(multiLineSelection, wrapper)
+      : getLineControlsPositionForLine(line, wrapper);
     if (!position) {
       activeLineControlsRef.current = null;
       setLineControls([]);
@@ -4794,7 +4817,8 @@ export function TaskDetailsPanel({
       keepSlashCommandMenuOpen ||
       focusedEmptyBodyLine === line ||
       (isMouseOverEditorRef.current && hoveredLine === line) ||
-      (hasExtendedSelection && line === selectionLine);
+      (hasExtendedSelection &&
+        (isMultiLineSelection || line === selectionLine));
 
     setLineControls([
       {
@@ -4803,6 +4827,7 @@ export function TaskDetailsPanel({
         left: position.left,
         showPlus: isEmpty && showControls,
         showDrag: !isEmpty && showControls,
+        dragLineCount: isMultiLineSelection ? multiLineSelection.length : 1,
       },
     ]);
 
@@ -6381,9 +6406,10 @@ export function TaskDetailsPanel({
     closeFormatDropdowns();
   }, [closeFormatDropdowns, closeFormatMenu, rememberFormatSelection, syncFormatMenuSelectionState, syncHeaderClearFormattingState]);
 
-  const scheduleFormatMenuReveal = useCallback(() => {
+  const cancelPendingFormatMenuReveal = useCallback(() => {
     if (formatMenuRevealFrameRef.current !== null) {
       window.cancelAnimationFrame(formatMenuRevealFrameRef.current);
+      formatMenuRevealFrameRef.current = null;
     }
     if (formatMenuRevealTimerRef.current !== null) {
       window.clearTimeout(formatMenuRevealTimerRef.current);
@@ -6393,6 +6419,14 @@ export function TaskDetailsPanel({
       window.clearTimeout(formatMenuTimerRef.current);
       formatMenuTimerRef.current = null;
     }
+  }, []);
+
+  const scheduleFormatMenuReveal = useCallback(() => {
+    if (dragStateRef.current) {
+      return;
+    }
+
+    cancelPendingFormatMenuReveal();
 
     let attempt = 0;
 
@@ -6432,7 +6466,12 @@ export function TaskDetailsPanel({
       formatMenuRevealFrameRef.current = null;
       runAttempt();
     });
-  }, [closeFormatMenu, rememberFormatSelection, updateFormatMenu]);
+  }, [
+    cancelPendingFormatMenuReveal,
+    closeFormatMenu,
+    rememberFormatSelection,
+    updateFormatMenu,
+  ]);
 
   useEffect(() => {
     function handleDocumentMouseMove(event: MouseEvent) {
@@ -7726,6 +7765,10 @@ export function TaskDetailsPanel({
         window.clearTimeout(dateMenuCloseTimerRef.current);
       }
 
+      if (blockContextMenuHoverDismissTimerRef.current !== null) {
+        window.clearTimeout(blockContextMenuHoverDismissTimerRef.current);
+      }
+
       document.removeEventListener("pointermove", handleDragMove);
       document.removeEventListener("pointerup", handleDragEnd);
       document.body.style.cursor = "";
@@ -7954,7 +7997,12 @@ export function TaskDetailsPanel({
         syncFormatMenuSelectionState();
       }
 
-      if (
+      if (dragStateRef.current) {
+        cancelPendingFormatMenuReveal();
+        if (formatMenuVisibleRef.current) {
+          closeFormatMenu({ clearSavedSelection: false });
+        }
+      } else if (
         !(
           formatMenuVisibleRef.current &&
           formatMenuAnchorPositionLockedRef.current
@@ -7994,6 +8042,7 @@ export function TaskDetailsPanel({
       document.removeEventListener("selectionchange", handleSelectionChange);
     };
   }, [
+    cancelPendingFormatMenuReveal,
     closeFormatMenu,
     rememberFormatSelection,
     requestSave,
@@ -8280,26 +8329,111 @@ export function TaskDetailsPanel({
     }));
   }
 
-  function openSlashCommandMenuForLine(line: HTMLElement) {
+  function clearBlockContextMenuHoverDismissTimer() {
+    if (blockContextMenuHoverDismissTimerRef.current !== null) {
+      window.clearTimeout(blockContextMenuHoverDismissTimerRef.current);
+      blockContextMenuHoverDismissTimerRef.current = null;
+    }
+  }
+
+  function scheduleBlockContextMenuHoverDismiss() {
+    clearBlockContextMenuHoverDismissTimer();
+    blockContextMenuHoverDismissTimerRef.current = window.setTimeout(() => {
+      blockContextMenuHoverDismissTimerRef.current = null;
+      setAddBlockMenu(null);
+      if (slashCommandMenuStateRef.current?.fromContextMenu) {
+        setSlashCommandMenu(null);
+      }
+      updateLineControls();
+    }, 140);
+  }
+
+  function openBlockContextMenuFromPlus(
+    line: HTMLElement,
+    anchor: DOMRect | { top: number; left: number },
+    options?: { focusLine?: boolean },
+  ) {
     const editor = editorRef.current;
     if (!editor) return;
 
     const lineId = line.dataset.lineId;
     if (!lineId) return;
 
+    clearBlockContextMenuHoverDismissTimer();
     activeLineControlsRef.current = line;
-    focusDetailLine(editor, line);
-    setAddBlockMenu(null);
 
-    const position = getSlashCommandMenuPosition(line);
-    setSlashCommandMenu({
+    const position =
+      anchor instanceof DOMRect
+        ? { top: anchor.bottom + 4, left: anchor.left }
+        : anchor;
+
+    const preferSlashMenu =
+      isBodyPlaceholderLine(line) || isEmptyEditableBodyLine(editor, line);
+
+    if (preferSlashMenu) {
+      setAddBlockMenu(null);
+      if (options?.focusLine) {
+        focusDetailLine(editor, line);
+      }
+      setSlashCommandMenu({
+        top: position.top,
+        left: position.left,
+        lineId,
+        query: "",
+        selectedIndex: 0,
+        fromContextMenu: true,
+      });
+      return;
+    }
+
+    if (slashCommandMenuStateRef.current) {
+      cancelSlashCommandRef.current();
+    } else {
+      setSlashCommandMenu(null);
+    }
+    if (options?.focusLine) {
+      requestAnimationFrame(() => {
+        editor.focus();
+      });
+    }
+    setAddBlockMenu({
       top: position.top,
       left: position.left,
-      lineId,
-      query: "",
       selectedIndex: 0,
-      fromContextMenu: true,
     });
+  }
+
+  function openSlashCommandMenuForLine(line: HTMLElement) {
+    openBlockContextMenuFromPlus(line, getSlashCommandMenuPosition(line), {
+      focusLine: true,
+    });
+  }
+
+  function handlePlusHover(
+    event: React.MouseEvent<HTMLButtonElement>,
+    lineId: string,
+  ) {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    const line = getLineById(editor, lineId);
+    if (!line) return;
+
+    const slashMenu = slashCommandMenuStateRef.current;
+    if (slashMenu?.fromContextMenu && slashMenu.lineId === lineId) {
+      clearBlockContextMenuHoverDismissTimer();
+      return;
+    }
+
+    openBlockContextMenuFromPlus(
+      line,
+      event.currentTarget.getBoundingClientRect(),
+    );
+    updateLineControls();
+  }
+
+  function handlePlusHoverLeave() {
+    scheduleBlockContextMenuHoverDismiss();
   }
 
   const cancelSlashCommand = useCallback(() => {
@@ -9301,37 +9435,35 @@ export function TaskDetailsPanel({
     const line = getLineById(editor, lineId);
     if (!line) return;
 
-    activeLineControlsRef.current = line;
+    clearBlockContextMenuHoverDismissTimer();
 
     if (isBodyPlaceholderLine(line) || isEmptyEditableBodyLine(editor, line)) {
-      if (slashCommandMenu?.lineId === lineId) {
+      if (
+        slashCommandMenu?.lineId === lineId &&
+        slashCommandMenu.fromContextMenu
+      ) {
         cancelSlashCommand();
       } else {
-        openSlashCommandMenuForLine(line);
+        openBlockContextMenuFromPlus(
+          line,
+          event.currentTarget.getBoundingClientRect(),
+          { focusLine: true },
+        );
       }
       updateLineControls();
       return;
     }
 
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (slashCommandMenuStateRef.current) {
-      cancelSlashCommandRef.current();
-    } else {
-      setSlashCommandMenu(null);
+    if (addBlockMenu) {
+      setAddBlockMenu(null);
+      return;
     }
-    setAddBlockMenu((current) => {
-      if (current) {
-        return null;
-      }
-      requestAnimationFrame(() => {
-        editor.focus();
-      });
-      return {
-        top: rect.bottom + 4,
-        left: rect.left,
-        selectedIndex: 0,
-      };
-    });
+
+    openBlockContextMenuFromPlus(
+      line,
+      event.currentTarget.getBoundingClientRect(),
+      { focusLine: true },
+    );
   }
 
   function handleInsertBlockType(type: LineBlockType) {
@@ -9360,9 +9492,15 @@ export function TaskDetailsPanel({
     if (!editor || !wrapper || !dragState) return;
 
     const lines = getLineElements(editor);
+    const isBlockDrag = dragState.sourceEndIndex > dragState.sourceIndex;
     const dropIndex = Math.max(
       1,
-      getDropIndex(event.clientY, lines, dragState.sourceIndex),
+      getDropIndex(
+        event.clientY,
+        lines,
+        dragState.sourceIndex,
+        isBlockDrag ? dragState.sourceEndIndex : dragState.sourceIndex,
+      ),
     );
     dragState.dropIndex = dropIndex;
 
@@ -9392,19 +9530,33 @@ export function TaskDetailsPanel({
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
 
-    dragState?.sourceLine.classList.remove("opacity-50");
+    dragState?.sourceLines.forEach((sourceLine) => {
+      sourceLine.classList.remove("opacity-50");
+    });
     setDropIndicator(null);
 
     if (editor && dragState) {
-      const changed = reorderLine(
-        editor,
-        dragState.sourceIndex,
-        dragState.dropIndex,
-      );
+      const isBlockDrag = dragState.sourceEndIndex > dragState.sourceIndex;
+      const changed = isBlockDrag
+        ? reorderLineBlock(
+            editor,
+            dragState.sourceIndex,
+            dragState.sourceEndIndex,
+            dragState.dropIndex,
+          )
+        : reorderLine(
+            editor,
+            dragState.sourceIndex,
+            dragState.dropIndex,
+          );
 
       if (changed) {
         syncEditorContent();
-        recordHistorySnapshot("Move line");
+        recordHistorySnapshot(
+          dragState.sourceEndIndex > dragState.sourceIndex
+            ? "Move lines"
+            : "Move line",
+        );
         scheduleAutoSave();
       }
 
@@ -9414,22 +9566,35 @@ export function TaskDetailsPanel({
     dragStateRef.current = null;
   }
 
-  function beginLineReorderDrag(line: HTMLElement) {
+  function beginLineReorderDrag(linesToMove: HTMLElement[]) {
     const editor = editorRef.current;
-    if (!editor) return;
+    if (!editor || linesToMove.length === 0) return;
 
     ensureBlockLines(editor);
 
-    const sourceIndex = getLineIndex(editor, line);
-    if (sourceIndex <= 0) return;
+    const sourceIndices = linesToMove
+      .map((line) => getLineIndex(editor, line))
+      .filter((index) => index > 0);
+    if (sourceIndices.length === 0) return;
+
+    const sourceIndex = Math.min(...sourceIndices);
+    const sourceEndIndex = Math.max(...sourceIndices);
+    const orderedSourceLines = getLineElements(editor).slice(
+      sourceIndex,
+      sourceEndIndex + 1,
+    );
 
     dragStateRef.current = {
-      sourceLine: line,
+      sourceLine: orderedSourceLines[0],
+      sourceLines: orderedSourceLines,
       sourceIndex,
+      sourceEndIndex,
       dropIndex: sourceIndex,
     };
 
-    line.classList.add("opacity-50");
+    orderedSourceLines.forEach((line) => {
+      line.classList.add("opacity-50");
+    });
 
     document.body.style.cursor = "grabbing";
     document.body.style.userSelect = "none";
@@ -9442,6 +9607,8 @@ export function TaskDetailsPanel({
     lineId: string,
   ) {
     event.preventDefault();
+    cancelPendingFormatMenuReveal();
+    closeFormatMenu({ clearSavedSelection: false });
 
     const editor = editorRef.current;
     if (!editor) return;
@@ -9450,7 +9617,34 @@ export function TaskDetailsPanel({
     if (!line) return;
 
     activeLineControlsRef.current = line;
-    beginLineReorderDrag(line);
+
+    const selection = window.getSelection();
+    let linesToMove = [line];
+    if (
+      selection &&
+      selection.rangeCount > 0 &&
+      !selection.isCollapsed &&
+      editor.contains(selection.anchorNode)
+    ) {
+      const selectedLines = getSelectedBlockLinesInRange(
+        editor,
+        selection.getRangeAt(0),
+      ).filter(
+        (selectedLine) =>
+          !isTitleLine(editor, selectedLine) &&
+          !selectedLine.querySelector(".detail-image-wrapper") &&
+          !isCodeLine(selectedLine) &&
+          !isDetailLineEmpty(selectedLine),
+      );
+      if (
+        selectedLines.length >= 2 &&
+        selectedLines.some((selectedLine) => selectedLine === line)
+      ) {
+        linesToMove = selectedLines;
+      }
+    }
+
+    beginLineReorderDrag(linesToMove);
   }
 
   function handleEditorKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -9790,6 +9984,26 @@ export function TaskDetailsPanel({
       });
 
       let activeLine = getActiveLineElement(editor);
+      if (!activeLine) {
+        const selection = window.getSelection();
+        if (selection?.rangeCount) {
+          const range = selection.getRangeAt(0);
+          activeLine =
+            getDetailLineFromNode(range.startContainer, editor) ??
+            getDetailLineFromNode(range.endContainer, editor);
+          if (activeLine) {
+            placeCaretInLine(activeLine);
+          }
+        }
+      }
+      if (
+        !activeLine &&
+        clickedLineRef.current &&
+        editor.contains(clickedLineRef.current)
+      ) {
+        activeLine = clickedLineRef.current;
+        placeCaretInLine(activeLine);
+      }
       if (!activeLine) {
         const lines = getLineElements(editor);
         const lastLine = lines[lines.length - 1];
@@ -12406,7 +12620,6 @@ export function TaskDetailsPanel({
                 </div>
               </div>
             )}
-
             {isDetailsBodyLoading ? (
               <div
                 className="pointer-events-none absolute top-[60px] right-3 left-[25px] z-10"
@@ -12485,7 +12698,8 @@ export function TaskDetailsPanel({
                 ref={lineControlsRef}
                 className="pointer-events-none absolute inset-0 z-10"
               >
-              {lineControls.map(({ lineId, top, left, showPlus, showDrag }) => (
+              {lineControls.map(
+                ({ lineId, top, left, showPlus, showDrag, dragLineCount }) => (
                   <div
                     key={lineId}
                     className="pointer-events-none absolute mt-[1px] flex h-[1.75em] -translate-y-1/2 items-center"
@@ -12502,18 +12716,26 @@ export function TaskDetailsPanel({
                           (slashCommandMenu?.lineId === lineId &&
                             slashCommandMenu.fromContextMenu)
                         }
-                        className="pointer-events-auto flex size-[19px] mb-px cursor-pointer items-center justify-center rounded rounded-lg px-[1px] py-[3px] text-[#d5d5d7] hover:bg-zinc-100 hover:text-[#787890] dark:hover:bg-zinc-800 dark:hover:text-[#787890]"
+                        className="pointer-events-auto flex cursor-pointer items-center justify-center rounded-[4.5px] px-[1px] py-[4px] mb-[3px] text-[#b2b2bd] hover:text-[#626284] hover:bg-zinc-100 dark:hover:bg-zinc-800 dark:hover:text-[#787890]"
                       onMouseDown={(event) => event.preventDefault()}
+                      onMouseEnter={(event) => handlePlusHover(event, lineId)}
+                      onMouseLeave={handlePlusHoverLeave}
                       onClick={(event) => handlePlusClick(event, lineId)}
                     >
-                        <PlusIcon className="size-[21px]" />
+                        <PlusIcon className="size-[15px]" />
                     </button>
                     ) : null}
                     {showDrag ? (
                     <button
                       type="button"
-                      aria-label="Drag line"
-                      title="Drag to reorder line"
+                      aria-label={
+                        dragLineCount > 1 ? "Drag lines" : "Drag line"
+                      }
+                      title={
+                        dragLineCount > 1
+                          ? "Drag to reorder lines"
+                          : "Drag to reorder line"
+                      }
                         className="pointer-events-auto flex  -translate-y-[2px] -translate-x-[1px] w-[20px] pr-[2px] h-[27px] items-center justify-center rounded-[7px] px-[1px] py-[4px] text-[#9f9fbd] hover:text-[#555567] cursor-move hover:bg-[#f5f5f7] active:cursor-grabbing dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                         // className="pointer-events-auto flex  -translate-y-[2px] w-[20px] pr-[2px] h-[26px] items-center justify-center rounded-[7px] px-[1px] py-[3px] mr-[2px] text-[#9f9fbd] cursor-move hover:bg-[#f5f5f7] hover:text-zinc-700 active:cursor-grabbing dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                       onPointerDown={(event) =>
@@ -12573,6 +12795,8 @@ export function TaskDetailsPanel({
             ref={addBlockMenuRef}
             className="fixed z-50"
             style={{ top: addBlockMenu.top, left: addBlockMenu.left }}
+            onMouseEnter={clearBlockContextMenuHoverDismissTimer}
+            onMouseLeave={scheduleBlockContextMenuHoverDismiss}
           >
             {previewType ? (
               <div
@@ -12658,6 +12882,8 @@ export function TaskDetailsPanel({
               top: slashCommandMenu.top,
               left: slashCommandMenu.left,
             }}
+            onMouseEnter={clearBlockContextMenuHoverDismissTimer}
+            onMouseLeave={scheduleBlockContextMenuHoverDismiss}
           >
             {previewType ? (
               <div
