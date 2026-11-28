@@ -29,6 +29,15 @@ import {
   restoreFreeImagePlacement,
 } from "./detail-image-canvas";
 import { applyLineBodyPlaceholderOffset } from "./line-control-icons";
+import { createDefaultDetailTable } from "@/lib/detail-table-model";
+import {
+  createDetailTableLineElement,
+  isTableLine,
+  normalizeDetailTableLines,
+} from "@/lib/detail-table-lines";
+import type { DetailTableModel } from "@/lib/detail-table-model";
+
+export { isTableLine };
 
 export const DETAIL_LINE_CLASS = "detail-line";
 export const MAX_LIST_INDENT_LEVEL = 16;
@@ -44,7 +53,8 @@ export type LineBlockType =
   | "numbered"
   | "checklist"
   | "image"
-  | "code";
+  | "code"
+  | "table";
 
 function generateLineId() {
   if (
@@ -322,6 +332,7 @@ export function ensureBlockLines(editor: HTMLElement) {
     flattenNestedDetailLines(editor);
     normalizePdfAttachmentPreviews(editor);
     normalizeImageLines(editor);
+    normalizeDetailTableLines(editor);
     return;
   }
 
@@ -345,7 +356,8 @@ export function splitBlockLinesOnBreaks(editor: HTMLElement) {
       line.querySelector(
         "a.detail-file-attachment img.detail-file-attachment-preview-image",
       ) ||
-      isCodeLine(line)
+      isCodeLine(line) ||
+      isTableLine(line)
     ) {
       continue;
     }
@@ -1048,6 +1060,35 @@ export function isCodeLine(line: HTMLElement | null) {
   return line?.dataset.lineType === "code";
 }
 
+export function insertDetailTableAtLine(
+  editor: HTMLElement,
+  line: HTMLElement,
+  model?: DetailTableModel,
+) {
+  ensureBlockLines(editor);
+  const tableModel = model ?? createDefaultDetailTable();
+  const tableLine = createDetailTableLineElement(tableModel);
+  tableLine.dataset.lineId = generateLineId();
+
+  const canReplace =
+    !isTitleLine(editor, line) &&
+    isLineEmpty(line) &&
+    !line.querySelector(".detail-image-wrapper") &&
+    !line.querySelector(".detail-file-attachment-wrapper") &&
+    !isCodeLine(line) &&
+    !isTableLine(line);
+
+  if (canReplace) {
+    line.replaceWith(tableLine);
+  } else {
+    insertLineAfterLine(line, tableLine);
+  }
+
+  const emptyLine = insertEmptyBodyLineBelow(editor, tableLine);
+  syncLineEmptyState(editor);
+  return { tableLine, emptyLine };
+}
+
 export function isChecklistLine(line: HTMLElement | null) {
   return line?.dataset.lineType === "checklist";
 }
@@ -1235,6 +1276,7 @@ function getLineElementForNode(
 function lineMatchesListSelection(line: HTMLElement, editor: HTMLElement) {
   if (isTitleLine(editor, line)) return false;
   if (isCodeLine(line)) return false;
+  if (isTableLine(line)) return false;
   if (line.querySelector(".detail-image-wrapper")) return false;
   return true;
 }
@@ -5341,6 +5383,10 @@ function normalizeImageLines(editor: HTMLElement) {
 }
 
 function isLineEmpty(line: HTMLElement) {
+  if (isTableLine(line) || line.querySelector(".detail-table-block")) {
+    return false;
+  }
+
   if (
     line.querySelector("img") ||
     line.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
@@ -6293,6 +6339,7 @@ function isRemovableTrailingEmptyBodyLine(line: HTMLElement) {
   return (
     isLineEmpty(line) &&
     !isCodeLine(line) &&
+    !isTableLine(line) &&
     !line.querySelector(".detail-image-wrapper") &&
     !line.querySelector(`.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`)
   );
@@ -6553,6 +6600,7 @@ export function syncLineEmptyState(editor: HTMLElement) {
   normalizePdfAttachmentPreviews(editor);
   normalizeImageLines(editor);
   normalizeCodeLines(editor);
+  normalizeDetailTableLines(editor);
   normalizeChecklistLines(editor);
   collapseSpuriousEmptyLineSplitBelow(editor);
   syncTrailingBodyPlaceholderLine(editor);

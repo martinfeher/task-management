@@ -58,6 +58,8 @@ export function blockTypeHistoryLabel(type: string): string {
       return "Quote";
     case "code":
       return "Code block";
+    case "table":
+      return "Table";
     default:
       return "Block type";
   }

@@ -14,7 +14,18 @@ import { createPortal } from "react-dom";
 import { BiLink, BiLeftArrowAlt, BiRedo, BiUndo } from "react-icons/bi";
 import { MdKeyboardArrowUp, MdOutlineKeyboardArrowDown } from "react-icons/md";
 import { GiConfirmed } from "react-icons/gi";
-import { LuCode, LuHeading1, LuHeading2, LuHeading3, LuHistory, LuPilcrow, LuRemoveFormatting, LuType, LuX } from "react-icons/lu";
+import {
+  LuCode,
+  LuHeading1,
+  LuHeading2,
+  LuHeading3,
+  LuHistory,
+  LuPilcrow,
+  LuRemoveFormatting,
+  LuTable,
+  LuType,
+  LuX,
+} from "react-icons/lu";
 import { RxEnterFullScreen, RxExitFullScreen } from "react-icons/rx";
 import { HiItalic, HiOutlineNumberedList } from "react-icons/hi2";
 import { VscChecklist } from "react-icons/vsc";
@@ -118,6 +129,8 @@ import {
   refreshAnimatedDetailImages,
   toggleDetailGifPlayback,
   insertTypedLineBelowLine,
+  insertDetailTableAtLine,
+  isTableLine,
   repairPastedEditorStructure,
   insertHtmlAtSelection,
   insertLineBeforeBodyPlaceholder,
@@ -274,6 +287,11 @@ import {
   clampPastePlainText,
   isDetailLinesClipboardHtml,
 } from "./detail-paste";
+import { parseDetailTableFromClipboard } from "@/lib/detail-table-paste";
+import {
+  DetailTableHost,
+  listDetailTableHosts,
+} from "./detail-table-block";
 import { DetailFontFamilyControl } from "./detail-font-family-control";
 import {
   DetailFormatHighlightColorDropdown,
@@ -988,6 +1006,7 @@ const ADD_BLOCK_OPTIONS: {
   { type: "numbered", label: "Numbered list", Icon: HiOutlineNumberedList },
   { type: "checklist", label: "Checklist", Icon: VscChecklist },
   { type: "code", label: "Code", Icon: LuCode },
+  { type: "table", label: "Table", Icon: LuTable },
 ];
 
 /** Row specs for `getSlashCommandPreviewTopOffset` when the add-block (+) menu is open. */
@@ -3463,6 +3482,8 @@ export function TaskDetailsPanel({
   const [addBlockMenu, setAddBlockMenu] = useState<AddBlockMenuState | null>(null);
   const [slashCommandMenu, setSlashCommandMenu] =
     useState<SlashCommandMenuState | null>(null);
+  const [detailTableMountKey, setDetailTableMountKey] = useState(0);
+  const detailTableHistoryTimerRef = useRef<number | null>(null);
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
   const [taskReminderOptionId, setTaskReminderOptionId] =
     useState<TaskReminderOptionId | null>(null);
@@ -4596,6 +4617,28 @@ export function TaskDetailsPanel({
     }, debounceMs);
   }, [markSavePending, rememberPendingLocalSave, runPendingAutoSave]);
 
+  const bumpDetailTableMounts = useCallback(() => {
+    setDetailTableMountKey((value) => value + 1);
+  }, []);
+
+  const handleDetailTableDirty = useCallback(() => {
+    syncEditorContent();
+    scheduleAutoSave();
+    if (detailTableHistoryTimerRef.current !== null) {
+      window.clearTimeout(detailTableHistoryTimerRef.current);
+    }
+    detailTableHistoryTimerRef.current = window.setTimeout(() => {
+      detailTableHistoryTimerRef.current = null;
+      recordHistorySnapshot("Table");
+    }, 400);
+    bumpDetailTableMounts();
+  }, [
+    bumpDetailTableMounts,
+    recordHistorySnapshot,
+    scheduleAutoSave,
+    syncEditorContent,
+  ]);
+
   useEffect(() => {
     function onAppFontChange() {
       setFormatMenuFontFamily(getAppFontFamilyId());
@@ -5072,6 +5115,32 @@ export function TaskDetailsPanel({
       });
     },
     [syncEditorHeight],
+  );
+
+  const insertDetailTableFromMenu = useCallback(
+    (
+      line: HTMLElement,
+      model?: import("@/lib/detail-table-model").DetailTableModel,
+    ) => {
+      const editor = editorRef.current;
+      if (!editor) return;
+
+      insertDetailTableAtLine(editor, line, model);
+      bumpDetailTableMounts();
+      syncEditorContent();
+      recordHistorySnapshot(blockTypeHistoryLabel("table"));
+      scheduleAutoSave();
+      updateLineControls();
+      scheduleEditorHeightSync();
+    },
+    [
+      bumpDetailTableMounts,
+      recordHistorySnapshot,
+      scheduleAutoSave,
+      scheduleEditorHeightSync,
+      syncEditorContent,
+      updateLineControls,
+    ],
   );
 
   const applyFocusNoteAtEndIfReady = useCallback(
@@ -7146,6 +7215,7 @@ export function TaskDetailsPanel({
       setSlashCommandMenu(null);
       scheduleAutoSave();
       scheduleEditorHeightSync();
+      bumpDetailTableMounts();
 
       requestAnimationFrame(() => {
         isApplyingHistoryRef.current = false;
@@ -7154,6 +7224,7 @@ export function TaskDetailsPanel({
     [
       closeFormatMenu,
       scheduleAutoSave,
+      bumpDetailTableMounts,
       scheduleEditorHeightSync,
       syncEditorContent,
       syncTitleToTaskList,
@@ -7333,6 +7404,7 @@ export function TaskDetailsPanel({
     hydratedTaskIdRef.current = task.id;
     editor.scrollTop = 0;
     resetHistory(readEditorContent());
+    bumpDetailTableMounts();
     if (modalCreateAction) {
       setModalCreateHasTitle(Boolean(getEditorTitle(editor)));
     }
@@ -7365,6 +7437,7 @@ export function TaskDetailsPanel({
     task?.id,
     task?.isNote,
     updateLineControls,
+    bumpDetailTableMounts,
   ]);
 
   useEffect(() => {
@@ -8504,6 +8577,16 @@ export function TaskDetailsPanel({
       : getActiveLineElement(editor);
     if (!line || isTitleLine(editor, line)) return;
 
+    if (type === "table") {
+      editor.focus();
+      if (lineHasSlashCommand(line)) {
+        clearSlashCommandText(line);
+      }
+      insertDetailTableFromMenu(line);
+      setSlashCommandMenu(null);
+      return;
+    }
+
     editor.focus();
 
     if (lineHasSlashCommand(line)) {
@@ -8797,6 +8880,33 @@ export function TaskDetailsPanel({
         restoreEditorSelectionRange(savedPasteRange);
       }
       document.execCommand("insertText", false, plainText);
+      requestAnimationFrame(() => {
+        finalizePasteEditorState();
+      });
+      return;
+    }
+
+    const pasteTarget = event.target;
+    if (
+      pasteTarget instanceof HTMLElement &&
+      pasteTarget.closest(".detail-table-block")
+    ) {
+      return;
+    }
+
+    const pastedTable = parseDetailTableFromClipboard(html, plainText);
+    if (
+      pastedTable &&
+      activeLine &&
+      !isTitleLine(editor, activeLine) &&
+      !isCodeLine(activeLine) &&
+      !isTableLine(activeLine)
+    ) {
+      event.preventDefault();
+      if (lineHasSlashCommand(activeLine)) {
+        clearSlashCommandText(activeLine);
+      }
+      insertDetailTableFromMenu(activeLine, pastedTable);
       requestAnimationFrame(() => {
         finalizePasteEditorState();
       });
@@ -9564,6 +9674,13 @@ export function TaskDetailsPanel({
     const line =
       activeLineControlsRef.current ?? getActiveLineElement(editor);
     if (!line) return;
+
+    if (type === "table") {
+      insertDetailTableFromMenu(line);
+      hoveredLineRef.current = line;
+      setAddBlockMenu(null);
+      return;
+    }
 
     insertTypedLineBelowLine(editor, line, type);
     hoveredLineRef.current = line;
@@ -12808,6 +12925,15 @@ export function TaskDetailsPanel({
                   : "task-details-editor--selection-layer z-[1] border-0! bg-transparent! shadow-none! min-h-[85vh] min-h-0 overflow-auto"
               }`}
             />
+            {editorRef.current
+              ? listDetailTableHosts(editorRef.current).map(({ key, host }) => (
+                  <DetailTableHost
+                    key={`${key}-${detailTableMountKey}`}
+                    host={host}
+                    onDirty={handleDetailTableDirty}
+                  />
+                ))
+              : null}
             </div>
 
             {dropIndicator && (

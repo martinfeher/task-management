@@ -44,7 +44,7 @@ export function UndoButton({
       type="button"
       onClick={onUndo}
       aria-label={ariaLabel ?? `Undo ${message.toLowerCase()}`}
-      className={`fixed z-[10060] flex max-w-[min(calc(100vw-1rem),360px)] cursor-pointer items-center gap-3 rounded-full bg-[#444456]/60 px-[14.5px] py-[8.5px] text-[13px] font-medium text-white shadow-[0_7px_17px_rgba(0,0,0,0.25)] ring-1 ring-zinc-700/60 backdrop-blur-[4px] transition-[background-color] hover:bg-[#444456]/70 dark:text-zinc-50 dark:ring-zinc-500 ${
+      className={`fixed z-[10060] flex max-w-[min(calc(100vw-1rem),360px)] cursor-pointer items-center gap-2.5 rounded-full bg-[#444456]/60 pl-[14.5px] pr-3.5 py-[8.5px] text-[13px] font-medium text-white shadow-[0_7px_17px_rgba(0,0,0,0.25)] ring-1 ring-zinc-700/60 backdrop-blur-[4px] transition-[background-color] hover:bg-[#444456]/70 dark:text-zinc-50 dark:ring-zinc-500 ${
         anchored
           ? ""
           : "bottom-3.5 left-2 lg:left-[var(--undo-after-sidebar-left)]"
@@ -57,9 +57,9 @@ export function UndoButton({
             } as React.CSSProperties)
       }
     >
-      <span className="min-w-0 truncate">{message}</span>
+      <span className="min-w-0 flex-1 truncate text-left">{message}</span>
       <LuUndo2
-        className="size-[17.5px] shrink-0 -translate-x-5 text-zinc-300"
+        className="size-[17.5px] shrink-0 text-zinc-300"
         aria-hidden
       />
     </button>

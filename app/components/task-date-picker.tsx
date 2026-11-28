@@ -92,10 +92,10 @@ const TASK_DATE_PICKER_SCALE = 0.85;
 const TASK_DATE_PICKER_LIST_PANEL_SCALE_FACTOR = 0.88;
 const TASK_DATE_PICKER_LIST_PANEL_SCALE =
   TASK_DATE_PICKER_SCALE * TASK_DATE_PICKER_LIST_PANEL_SCALE_FACTOR;
-const TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX = 17;
-const TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX = 17;
-/** On-screen radius for the task list panel picker (pre-zoom coords divide by list scale). */
-const TASK_DATE_PICKER_LIST_PANEL_SHELL_BORDER_RADIUS_PX = 17;
+/** On-screen corner radius; pre-zoom layout value divides by picker scale. */
+const TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX = 22;
+const TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX = 22;
+const TASK_DATE_PICKER_LIST_PANEL_SHELL_BORDER_RADIUS_PX = 22;
 /** Extra layout width for the task list panel date/time menu. */
 const TASK_DATE_PICKER_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX = 8;
 const TASK_DATE_PICKER_SHELL_BORDER_COLOR = "#efeff2";
@@ -1677,10 +1677,17 @@ export function TaskDatePicker({
         TASK_DATE_PICKER_LIST_PANEL_SHELL_BORDER_RADIUS_PX /
           TASK_DATE_PICKER_LIST_PANEL_SCALE,
       )
-    : TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX;
+    : Math.round(
+        TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX / TASK_DATE_PICKER_SCALE,
+      );
   const pickerShellBottomBorderRadiusPx = compactForTaskList
-    ? pickerShellBorderRadiusPx
-    : TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX;
+    ? Math.round(
+        TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX /
+          TASK_DATE_PICKER_LIST_PANEL_SCALE,
+      )
+    : Math.round(
+        TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX / TASK_DATE_PICKER_SCALE,
+      );
   const monthNavTooltipBaseId = useId();
   const today = useMemo(() => startOfDay(new Date()), []);
   const selectedDate = fromDateValue(dueDate);
