@@ -2613,7 +2613,9 @@ const FORMAT_MENU_ESTIMATED_HEIGHT = 44;
 const TASK_DETAILS_SELECTION_HORIZONTAL_PAD_PX = 5.5;
 const TASK_DETAILS_SELECTION_TEXT_HORIZONTAL_INSET_PX = 3;
 const TASK_DETAILS_SELECTION_HEIGHT_RATIO = 0.92;
-const TASK_DETAILS_IMAGE_SELECTION_HIGHLIGHT_BACKGROUND = "#D2D2DD";
+const TASK_DETAILS_IMAGE_SELECTION_HIGHLIGHT_BACKGROUND = "#d5d5de";
+const TASK_DETAILS_IMAGE_SELECTION_EXTRA_BOTTOM_PX = 5;
+const TASK_DETAILS_IMAGE_SELECTION_EXTRA_RIGHT_PX = 8;
 /** Extra highlight height below the text, as a fraction of line height. */
 const TASK_DETAILS_SELECTION_UNDER_TEXT_EXTRA_LINE_HEIGHT_RATIO = 0.1;
 
@@ -2801,8 +2803,8 @@ function getEditorSelectionHighlightRects(
     highlights.push({
       left: rect.left - pad,
       top: rect.top,
-      width: rect.width + pad * 2,
-      height: rect.height,
+      width: rect.width + pad + TASK_DETAILS_IMAGE_SELECTION_EXTRA_RIGHT_PX,
+      height: rect.height + TASK_DETAILS_IMAGE_SELECTION_EXTRA_BOTTOM_PX,
       borderRadius: 8,
       backgroundColor: selectionBackgroundColor,
     });
