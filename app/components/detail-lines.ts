@@ -32,6 +32,8 @@ import { applyLineBodyPlaceholderOffset } from "./line-control-icons";
 
 export const DETAIL_LINE_CLASS = "detail-line";
 export const MAX_LIST_INDENT_LEVEL = 16;
+export const MAX_TEXT_BLOCK_INDENT_LEVEL = 12;
+export const TEXT_BLOCK_INDENT_STEP_REM = 1.5;
 
 export type LineBlockType =
   | "text"
@@ -653,6 +655,152 @@ export function indentListLines(
   return changed;
 }
 
+function parseBlockIndentDataset(value: string | undefined) {
+  const parsed = Number.parseInt(value ?? "0", 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return 0;
+  }
+  return Math.min(MAX_TEXT_BLOCK_INDENT_LEVEL, parsed);
+}
+
+export function getTextBlockIndentStart(line: HTMLElement) {
+  return parseBlockIndentDataset(line.dataset.textIndent);
+}
+
+export function getTextBlockIndentEnd(line: HTMLElement) {
+  return parseBlockIndentDataset(line.dataset.textIndentEnd);
+}
+
+function syncTextBlockIndentStyle(line: HTMLElement) {
+  const start = getTextBlockIndentStart(line);
+  const end = getTextBlockIndentEnd(line);
+
+  if (start > 0) {
+    line.style.paddingInlineStart = `${start * TEXT_BLOCK_INDENT_STEP_REM}rem`;
+  } else {
+    line.style.removeProperty("padding-inline-start");
+  }
+
+  if (end > 0) {
+    line.style.paddingInlineEnd = `${end * TEXT_BLOCK_INDENT_STEP_REM}rem`;
+  } else {
+    line.style.removeProperty("padding-inline-end");
+  }
+}
+
+export function setTextBlockIndentStart(line: HTMLElement, level: number) {
+  const clamped = Math.max(0, Math.min(MAX_TEXT_BLOCK_INDENT_LEVEL, level));
+  if (clamped === 0) {
+    delete line.dataset.textIndent;
+  } else {
+    line.dataset.textIndent = String(clamped);
+  }
+  syncTextBlockIndentStyle(line);
+}
+
+export function setTextBlockIndentEnd(line: HTMLElement, level: number) {
+  const clamped = Math.max(0, Math.min(MAX_TEXT_BLOCK_INDENT_LEVEL, level));
+  if (clamped === 0) {
+    delete line.dataset.textIndentEnd;
+  } else {
+    line.dataset.textIndentEnd = String(clamped);
+  }
+  syncTextBlockIndentStyle(line);
+}
+
+export function clearTextBlockIndent(line: HTMLElement) {
+  delete line.dataset.textIndent;
+  delete line.dataset.textIndentEnd;
+  line.style.removeProperty("padding-inline-start");
+  line.style.removeProperty("padding-inline-end");
+}
+
+export function copyTextBlockIndent(fromLine: HTMLElement, toLine: HTMLElement) {
+  setTextBlockIndentStart(toLine, getTextBlockIndentStart(fromLine));
+  setTextBlockIndentEnd(toLine, getTextBlockIndentEnd(fromLine));
+}
+
+export function isBlockIndentableLine(
+  editor: HTMLElement,
+  line: HTMLElement,
+): boolean {
+  if (isTitleLine(editor, line) || isCodeLine(line) || isListBlockLine(line)) {
+    return false;
+  }
+  return getLineIndex(editor, line) > 0;
+}
+
+export function canAdjustTextBlockIndent(
+  line: HTMLElement,
+  side: "start" | "end",
+  delta: number,
+) {
+  const current =
+    side === "start"
+      ? getTextBlockIndentStart(line)
+      : getTextBlockIndentEnd(line);
+  const next = current + delta;
+  return next >= 0 && next <= MAX_TEXT_BLOCK_INDENT_LEVEL;
+}
+
+export function getSelectedBlockIndentableLines(
+  editor: HTMLElement,
+  range?: Range | null,
+) {
+  const selection = window.getSelection();
+  const activeRange =
+    range ?? (selection?.rangeCount ? selection.getRangeAt(0) : null);
+  if (!activeRange) {
+    return [];
+  }
+
+  return getSelectedBlockLinesInRange(editor, activeRange).filter((line) =>
+    isBlockIndentableLine(editor, line),
+  );
+}
+
+export function indentTextBlockLines(
+  editor: HTMLElement,
+  lines: HTMLElement[],
+  side: "start" | "end",
+  delta: number,
+) {
+  if (lines.length === 0 || delta === 0) {
+    return false;
+  }
+
+  const ordered = [...lines].sort(
+    (left, right) => getLineIndex(editor, left) - getLineIndex(editor, right),
+  );
+
+  let changed = false;
+  const setter =
+    side === "start" ? setTextBlockIndentStart : setTextBlockIndentEnd;
+  const getter =
+    side === "start" ? getTextBlockIndentStart : getTextBlockIndentEnd;
+
+  if (delta > 0) {
+    for (const line of ordered) {
+      if (!isBlockIndentableLine(editor, line)) continue;
+      const current = getter(line);
+      if (!canAdjustTextBlockIndent(line, side, delta)) continue;
+      setter(line, current + delta);
+      changed = true;
+    }
+    return changed;
+  }
+
+  for (const line of [...ordered].reverse()) {
+    if (!isBlockIndentableLine(editor, line)) continue;
+    const current = getter(line);
+    if (current <= 0) continue;
+    setter(line, current + delta);
+    changed = true;
+  }
+
+  return changed;
+}
+
 export function getSelectedListBlockLines(
   editor: HTMLElement,
   range?: Range | null,
@@ -707,6 +855,10 @@ function applyBlockTypeToLine(
   if (type === "text") {
     clearLineBlockType(line);
     return;
+  }
+
+  if (isListBlockType(type) || type === "code") {
+    clearTextBlockIndent(line);
   }
 
   line.dataset.lineType = type;
@@ -1133,6 +1285,8 @@ function createLineFromSplit(
 
   if (preserveBlockType && isListBlockLine(sourceLine)) {
     copyListIndent(sourceLine, line);
+  } else if (preserveBlockType && !isCodeLine(sourceLine)) {
+    copyTextBlockIndent(sourceLine, line);
   }
 
   return line;
@@ -2444,11 +2598,11 @@ function createPdfOpenInNewTabButton() {
   button.type = "button";
   button.className =
     "detail-pdf-open-tab detail-image-crop task-detail-image-control-surface";
-  button.setAttribute("aria-label", "Open PDF in new tab");
+  button.setAttribute("aria-label", "Open PDF preview");
   button.contentEditable = "false";
   button.innerHTML =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></svg>';
-  appendDetailImageControlTooltip(button, "pdf-open-tab", "Open in new tab");
+  appendDetailImageControlTooltip(button, "pdf-open-tab", "Open preview");
   return button;
 }
 
@@ -5630,6 +5784,14 @@ function cloneLineMetadataForClipboard(source: HTMLElement, target: HTMLElement)
     target.dataset.listIndent = source.dataset.listIndent;
   }
 
+  if (source.dataset.textIndent) {
+    target.dataset.textIndent = source.dataset.textIndent;
+  }
+
+  if (source.dataset.textIndentEnd) {
+    target.dataset.textIndentEnd = source.dataset.textIndentEnd;
+  }
+
   if (source.dataset.listNumber) {
     target.dataset.listNumber = source.dataset.listNumber;
   }
@@ -6116,6 +6278,10 @@ export function syncLineEmptyState(editor: HTMLElement) {
     }
 
     delete line.dataset.bodyPlaceholder;
+
+    if (line.dataset.textIndent || line.dataset.textIndentEnd) {
+      syncTextBlockIndentStyle(line);
+    }
   });
 }
 

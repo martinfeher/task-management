@@ -31,6 +31,14 @@ On load, merge with `buildEditorHtmlFromTask(name, details)`.
 | `checklist` | Checkbox list (`data-checked="true|false"`) |
 | `code` | Code block |
 
+### Block indent (non-list body lines)
+
+| Attribute | Meaning |
+|-----------|---------|
+| `data-list-indent` | Nested list level (1–16) for bullet / numbered / checklist |
+| `data-text-indent` | Left block indent for text / heading body lines |
+| `data-text-indent-end` | Right block indent (padding) for the same lines |
+
 ### Images
 
 Embedded in HTML as:

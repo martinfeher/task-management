@@ -258,6 +258,7 @@ export function TaskDetailPdfPreviewModal({
   const pageSlotElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
   const pageCanvasElementsRef = useRef<Map<number, HTMLCanvasElement>>(new Map());
   const pageRenderGenerationRef = useRef(0);
+  const pageRenderCancelRef = useRef<Map<number, () => void>>(new Map());
   const scrollSyncFrameRef = useRef<number | null>(null);
   const selectedPageRef = useRef(1);
   const dialogUserAdjustedRef = useRef(false);
@@ -699,7 +700,7 @@ export function TaskDetailPdfPreviewModal({
     [visiblePages],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!pdfDocument || renderScale <= 0) return;
     if (!visiblePageList) return;
 
@@ -712,6 +713,14 @@ export function TaskDetailPdfPreviewModal({
     const generation = pageRenderGenerationRef.current + 1;
     pageRenderGenerationRef.current = generation;
     let cancelled = false;
+    const activePdf = pdfDocument;
+
+    for (const [pageNumber, cancel] of pageRenderCancelRef.current) {
+      if (!pagesToRender.includes(pageNumber)) {
+        cancel();
+        pageRenderCancelRef.current.delete(pageNumber);
+      }
+    }
 
     async function renderVisiblePages() {
       for (const pageNumber of pagesToRender) {
@@ -720,18 +729,30 @@ export function TaskDetailPdfPreviewModal({
         const canvas = pageCanvasElementsRef.current.get(pageNumber);
         if (!canvas) continue;
 
+        const cancelPrevious = pageRenderCancelRef.current.get(pageNumber);
         try {
           await renderPdfPageToCanvas(
-            pdfDocument,
+            activePdf,
             pageNumber,
             renderScale,
             canvas,
+            {
+              cancelPrevious,
+              onTask: (cancel) => {
+                pageRenderCancelRef.current.set(pageNumber, cancel);
+              },
+            },
           );
-        } catch {
-          if (!cancelled && generation === pageRenderGenerationRef.current) {
-            setLoadError("Could not render this page.");
+          if (generation === pageRenderGenerationRef.current) {
+            pageRenderCancelRef.current.delete(pageNumber);
           }
-          return;
+        } catch {
+          if (
+            !cancelled &&
+            generation === pageRenderGenerationRef.current
+          ) {
+            pageRenderCancelRef.current.delete(pageNumber);
+          }
         }
       }
     }
@@ -739,8 +760,12 @@ export function TaskDetailPdfPreviewModal({
     void renderVisiblePages();
     return () => {
       cancelled = true;
+      for (const cancel of pageRenderCancelRef.current.values()) {
+        cancel();
+      }
+      pageRenderCancelRef.current.clear();
     };
-  }, [pdfDocument, renderScale, visiblePageList]);
+  }, [pdfDocument, renderScale, visiblePageList, pageSlots]);
 
   useLayoutEffect(() => {
     const mainView = mainViewRef.current;
@@ -1093,9 +1118,7 @@ export function TaskDetailPdfPreviewModal({
                             pageCanvasElementsRef.current.delete(slot.pageNumber);
                           }
                         }}
-                        width={slot.width}
-                        height={slot.height}
-                        className="block rounded-md bg-white shadow-sm ring-1 ring-zinc-200/80 dark:ring-zinc-700/80"
+                        className="block max-w-none rounded-md bg-white shadow-sm ring-1 ring-zinc-200/80 dark:ring-zinc-700/80"
                         draggable={false}
                         style={{
                           width: slot.width,

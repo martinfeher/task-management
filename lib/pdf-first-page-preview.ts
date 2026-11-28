@@ -153,11 +153,17 @@ export async function renderPdfPageToCanvas(
   pageNumber: number,
   scale: number,
   canvas: HTMLCanvasElement,
+  options?: {
+    cancelPrevious?: () => void;
+    onTask?: (cancel: () => void) => void;
+  },
 ) {
   const page = await pdf.getPage(pageNumber);
   const viewport = page.getViewport({ scale });
   const width = Math.max(1, Math.floor(viewport.width));
   const height = Math.max(1, Math.floor(viewport.height));
+
+  options?.cancelPrevious?.();
 
   canvas.width = width;
   canvas.height = height;
@@ -165,7 +171,23 @@ export async function renderPdfPageToCanvas(
   const context = canvas.getContext("2d");
   if (!context) return null;
 
-  await page.render({ canvasContext: context, viewport }).promise;
+  const task = page.render({ canvasContext: context, viewport });
+  options?.onTask?.(() => {
+    task.cancel();
+  });
+
+  try {
+    await task.promise;
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.name === "RenderingCancelledException"
+    ) {
+      return null;
+    }
+    throw error;
+  }
+
   return { width, height };
 }
 

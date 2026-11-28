@@ -109,6 +109,10 @@ import {
   getSelectedListBlockLines,
   getSelectedBlockLinesInRange,
   indentListLines,
+  indentTextBlockLines,
+  getSelectedBlockIndentableLines,
+  isBlockIndentableLine,
+  canAdjustTextBlockIndent,
   handleClickBelowLastLine,
   insertImagesIntoEditor,
   refreshAnimatedDetailImages,
@@ -343,6 +347,10 @@ import {
 import {
   applyLineBodyPlaceholderOffset,
   getLineControlsPositionForLine,
+  BlockIndentDecreaseIcon,
+  BlockIndentIncreaseIcon,
+  BlockMarginEndDecreaseIcon,
+  BlockMarginEndIncreaseIcon,
   InteractIcon,
   PlusIcon,
 } from "./line-control-icons";
@@ -646,12 +654,15 @@ type SlashCommandMenuState = {
   fromContextMenu?: boolean;
 };
 
+const LINE_CONTROL_BLOCK_INDENT_GUTTER_PX = 76;
+
 type LineControlItem = {
   lineId: string;
   top: number;
   left: number;
   showPlus: boolean;
   showDrag: boolean;
+  showBlockIndent: boolean;
 };
 
 type DropIndicatorState = {
@@ -4769,7 +4780,13 @@ export function TaskDetailsPanel({
       return;
     }
 
-    const position = getLineControlsPositionForLine(line, wrapper);
+    const showBlockIndentControls =
+      isBlockIndentableLine(editor, line) && !isDetailLineEmpty(line);
+    const position = getLineControlsPositionForLine(
+      line,
+      wrapper,
+      showBlockIndentControls ? LINE_CONTROL_BLOCK_INDENT_GUTTER_PX : 0,
+    );
     if (!position) {
       activeLineControlsRef.current = null;
       setLineControls([]);
@@ -4796,6 +4813,7 @@ export function TaskDetailsPanel({
         left: position.left,
         showPlus: isEmpty && showControls,
         showDrag: !isEmpty && showControls,
+        showBlockIndent: showBlockIndentControls && showControls,
       },
     ]);
 
@@ -9282,6 +9300,68 @@ export function TaskDetailsPanel({
     });
   }
 
+  function applyBlockIndent(
+    lineIds: string[],
+    side: "start" | "end",
+    delta: number,
+  ) {
+    const editor = editorRef.current;
+    if (!editor || delta === 0) return;
+
+    const lines = lineIds
+      .map((lineId) => getLineById(editor, lineId))
+      .filter((line): line is HTMLElement => line instanceof HTMLElement);
+    if (lines.length === 0) return;
+
+    if (!indentTextBlockLines(editor, lines, side, delta)) return;
+
+    syncEditorLineEmptyState(editor);
+    syncEditorContent();
+    recordHistorySnapshot(
+      side === "start" ? "Paragraph indent" : "Paragraph right indent",
+    );
+    scheduleAutoSave();
+    updateLineControls();
+    scheduleEditorHeightSync();
+  }
+
+  function handleLineBlockIndentClick(
+    event: React.MouseEvent<HTMLButtonElement>,
+    lineId: string,
+    side: "start" | "end",
+    delta: number,
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    const selection = window.getSelection();
+    const range =
+      selection && selection.rangeCount > 0
+        ? selection.getRangeAt(0)
+        : null;
+    const blockLines = range
+      ? getSelectedBlockIndentableLines(editor, range)
+      : [];
+    const clickedLine = getLineById(editor, lineId);
+    const targets =
+      clickedLine &&
+      blockLines.some((line) => line.dataset.lineId === lineId)
+        ? blockLines
+        : clickedLine
+          ? [clickedLine]
+          : [];
+
+    const lineIds = targets
+      .map((line) => line.dataset.lineId)
+      .filter((id): id is string => Boolean(id));
+
+    applyBlockIndent(lineIds, side, delta);
+    editor.focus();
+  }
+
   function handlePlusClick(
     event: React.MouseEvent<HTMLButtonElement>,
     lineId: string,
@@ -9620,10 +9700,10 @@ export function TaskDetailsPanel({
       if (!selection?.rangeCount) return;
 
       const range = selection.getRangeAt(0);
+      const delta = event.shiftKey ? -1 : 1;
       const listLines = getSelectedListBlockLines(editor, range);
       if (listLines.length > 0) {
         event.preventDefault();
-        const delta = event.shiftKey ? -1 : 1;
         if (!indentListLines(editor, listLines, delta)) return;
 
         renumberNumberedLines(editor);
@@ -9636,31 +9716,60 @@ export function TaskDetailsPanel({
         return;
       }
 
-      event.preventDefault();
+      const activeLine =
+        getActiveLineElement(editor) ??
+        getDetailLineFromNode(range.startContainer, editor);
+      if (activeLine && isCodeLine(activeLine)) {
+        event.preventDefault();
+        if (event.shiftKey) {
+          return;
+        }
 
-      if (event.shiftKey) {
+        editor.focus();
+        const inserted = document.execCommand("insertText", false, "\t");
+        if (!inserted) {
+          const tabNode = document.createTextNode("\t");
+          range.deleteContents();
+          range.insertNode(tabNode);
+          const afterTab = document.createRange();
+          afterTab.setStartAfter(tabNode);
+          afterTab.collapse(true);
+          selection.removeAllRanges();
+          selection.addRange(afterTab);
+        }
+
+        syncEditorLineEmptyState(editor);
+        syncEditorContent();
+        recordHistorySnapshot("Insert tab");
+        scheduleAutoSave();
+        updateLineControls();
+        scheduleEditorHeightSync();
         return;
       }
 
-      editor.focus();
-      const inserted = document.execCommand("insertText", false, "\t");
-      if (!inserted) {
-        const tabNode = document.createTextNode("\t");
-        range.deleteContents();
-        range.insertNode(tabNode);
-        const afterTab = document.createRange();
-        afterTab.setStartAfter(tabNode);
-        afterTab.collapse(true);
-        selection.removeAllRanges();
-        selection.addRange(afterTab);
+      let blockLines = getSelectedBlockIndentableLines(editor, range);
+      if (blockLines.length === 0 && activeLine) {
+        if (isBlockIndentableLine(editor, activeLine)) {
+          blockLines = [activeLine];
+        }
       }
 
-      syncEditorLineEmptyState(editor);
-      syncEditorContent();
-      recordHistorySnapshot("Insert tab");
-      scheduleAutoSave();
-      updateLineControls();
-      scheduleEditorHeightSync();
+      if (blockLines.length > 0) {
+        event.preventDefault();
+        if (!indentTextBlockLines(editor, blockLines, "start", delta)) return;
+
+        syncEditorLineEmptyState(editor);
+        syncEditorContent();
+        recordHistorySnapshot("Paragraph indent");
+        scheduleAutoSave();
+        updateLineControls();
+        scheduleEditorHeightSync();
+        return;
+      }
+
+      if (!event.shiftKey) {
+        event.preventDefault();
+      }
       return;
     }
 
@@ -10658,10 +10767,7 @@ export function TaskDetailsPanel({
       );
       if (!(pdfWrapper instanceof HTMLElement)) return;
 
-      const attachment = getPdfAttachmentFromWrapper(pdfWrapper);
-      if (attachment) {
-        window.open(attachment.url, "_blank", "noopener,noreferrer");
-      }
+      openDetailPdfPreviewFromWrapper(pdfWrapper);
       return;
     }
 
@@ -12449,12 +12555,86 @@ export function TaskDetailsPanel({
                 ref={lineControlsRef}
                 className="pointer-events-none absolute inset-0 z-10"
               >
-              {lineControls.map(({ lineId, top, left, showPlus, showDrag }) => (
+              {lineControls.map(
+                ({ lineId, top, left, showPlus, showDrag, showBlockIndent }) => {
+                  const editor = editorRef.current;
+                  const controlLine =
+                    editor && lineId ? getLineById(editor, lineId) : null;
+                  const canDecreaseStart =
+                    controlLine &&
+                    canAdjustTextBlockIndent(controlLine, "start", -1);
+                  const canIncreaseStart =
+                    controlLine &&
+                    canAdjustTextBlockIndent(controlLine, "start", 1);
+                  const canDecreaseEnd =
+                    controlLine &&
+                    canAdjustTextBlockIndent(controlLine, "end", -1);
+                  const canIncreaseEnd =
+                    controlLine &&
+                    canAdjustTextBlockIndent(controlLine, "end", 1);
+
+                  return (
                   <div
                     key={lineId}
-                    className="pointer-events-none absolute mt-[1px] flex h-[1.75em] -translate-y-1/2 items-center"
+                    className="pointer-events-none absolute mt-[1px] flex h-[1.75em] -translate-y-1/2 items-center gap-px"
                     style={{ top, left }}
                   >
+                    {showBlockIndent ? (
+                      <div className="pointer-events-auto flex items-center gap-px opacity-90">
+                        <button
+                          type="button"
+                          title="Decrease left indent (Shift+Tab)"
+                          aria-label="Decrease left indent"
+                          disabled={!canDecreaseStart}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={(event) =>
+                            handleLineBlockIndentClick(event, lineId, "start", -1)
+                          }
+                          className="flex size-[17px] cursor-pointer items-center justify-center rounded-md text-[#b4b4c6] transition-colors hover:bg-zinc-100 hover:text-[#787890] disabled:cursor-default disabled:opacity-35 dark:hover:bg-zinc-800"
+                        >
+                          <BlockIndentDecreaseIcon className="size-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Increase left indent (Tab)"
+                          aria-label="Increase left indent"
+                          disabled={!canIncreaseStart}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={(event) =>
+                            handleLineBlockIndentClick(event, lineId, "start", 1)
+                          }
+                          className="flex size-[17px] cursor-pointer items-center justify-center rounded-md text-[#b4b4c6] transition-colors hover:bg-zinc-100 hover:text-[#787890] disabled:cursor-default disabled:opacity-35 dark:hover:bg-zinc-800"
+                        >
+                          <BlockIndentIncreaseIcon className="size-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Decrease right indent"
+                          aria-label="Decrease right indent"
+                          disabled={!canDecreaseEnd}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={(event) =>
+                            handleLineBlockIndentClick(event, lineId, "end", -1)
+                          }
+                          className="flex size-[17px] cursor-pointer items-center justify-center rounded-md text-[#c8c8d4] transition-colors hover:bg-zinc-100 hover:text-[#787890] disabled:cursor-default disabled:opacity-30 dark:hover:bg-zinc-800"
+                        >
+                          <BlockMarginEndDecreaseIcon className="size-3" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Increase right indent"
+                          aria-label="Increase right indent"
+                          disabled={!canIncreaseEnd}
+                          onMouseDown={(event) => event.preventDefault()}
+                          onClick={(event) =>
+                            handleLineBlockIndentClick(event, lineId, "end", 1)
+                          }
+                          className="flex size-[17px] cursor-pointer items-center justify-center rounded-md text-[#c8c8d4] transition-colors hover:bg-zinc-100 hover:text-[#787890] disabled:cursor-default disabled:opacity-30 dark:hover:bg-zinc-800"
+                        >
+                          <BlockMarginEndIncreaseIcon className="size-3" />
+                        </button>
+                      </div>
+                    ) : null}
                     {showPlus ? (
                     <button
                       type="button"
@@ -12487,7 +12667,9 @@ export function TaskDetailsPanel({
                     </button>
                     ) : null}
                   </div>
-                ))}
+                  );
+                },
+              )}
               </div>
           </div>
 
