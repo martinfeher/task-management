@@ -58,7 +58,10 @@ export function UndoButton({
       }
     >
       <span className="min-w-0 truncate">{message}</span>
-      <LuUndo2 className="size-[17.5px] shrink-0 text-zinc-300" aria-hidden />
+      <LuUndo2
+        className="size-[17.5px] shrink-0 -translate-x-5 text-zinc-300"
+        aria-hidden
+      />
     </button>
   );
 }

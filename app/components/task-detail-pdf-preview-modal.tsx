@@ -16,7 +16,6 @@ import {
   getDefaultPdfPreviewModalSize,
   loadPdfDocumentFromUrl,
   PDF_PREVIEW_MODAL_MIN_WIDTH,
-  readPdfFirstPageDimensions,
   renderPdfPageThumbnailDataUrl,
   renderPdfPageToCanvas,
   type PdfJsDocument,
@@ -86,13 +85,70 @@ type DialogMoveDrag = {
   startRect: DialogRect;
 };
 
+const PDF_PAGE_GAP_PX = 16;
+const PDF_PAGE_VISIBLE_ROOT_MARGIN_PX = 240;
+
 type PdfContentPanDrag = {
   pointerId: number;
   startX: number;
   startY: number;
   startScrollLeft: number;
   startScrollTop: number;
+  scrollableX: boolean;
+  scrollableY: boolean;
 };
+
+function readPdfElementScrollTop(
+  scrollContainer: HTMLDivElement,
+  element: HTMLElement,
+) {
+  const containerRect = scrollContainer.getBoundingClientRect();
+  const elementRect = element.getBoundingClientRect();
+  return scrollContainer.scrollTop + (elementRect.top - containerRect.top);
+}
+
+function resolvePdfPageFromScrollPosition(
+  mainView: HTMLDivElement,
+  slotElements: Iterable<HTMLElement>,
+): number | null {
+  const viewMid =
+    mainView.getBoundingClientRect().top + mainView.clientHeight * 0.35;
+  let bestPage: number | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+
+  for (const element of slotElements) {
+    const page = Number(element.dataset.page);
+    if (!Number.isFinite(page) || page < 1) continue;
+
+    const rect = element.getBoundingClientRect();
+    if (viewMid < rect.top || viewMid > rect.bottom) continue;
+
+    const distance = Math.abs(viewMid - (rect.top + rect.height / 2));
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestPage = page;
+    }
+  }
+
+  if (bestPage !== null) return bestPage;
+
+  for (const element of slotElements) {
+    const page = Number(element.dataset.page);
+    if (!Number.isFinite(page) || page < 1) continue;
+    if (element.getBoundingClientRect().top <= viewMid) {
+      bestPage = page;
+    }
+  }
+
+  return bestPage;
+}
+
+function readMainViewAxisOverflow(mainView: HTMLDivElement) {
+  return {
+    x: mainView.scrollWidth > mainView.clientWidth + 1,
+    y: mainView.scrollHeight > mainView.clientHeight + 1,
+  };
+}
 
 function clampPdfPreviewDialogRect(rect: DialogRect): DialogRect {
   if (typeof window === "undefined") return rect;
@@ -193,10 +249,17 @@ export function TaskDetailPdfPreviewModal({
   );
   const [viewportTick, setViewportTick] = useState(0);
   const [zoom, setZoom] = useState(1);
-  const [fitScale, setFitScale] = useState(1);
+  const [pageLayouts, setPageLayouts] = useState<PdfPageDimensions[]>([]);
+  const [visiblePages, setVisiblePages] = useState<Set<number>>(
+    () => new Set(),
+  );
   const [mainViewSize, setMainViewSize] = useState({ width: 0, height: 0 });
   const mainViewRef = useRef<HTMLDivElement>(null);
-  const mainCanvasRef = useRef<HTMLCanvasElement>(null);
+  const pageSlotElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
+  const pageCanvasElementsRef = useRef<Map<number, HTMLCanvasElement>>(new Map());
+  const pageRenderGenerationRef = useRef(0);
+  const scrollSyncFrameRef = useRef<number | null>(null);
+  const selectedPageRef = useRef(1);
   const dialogUserAdjustedRef = useRef(false);
   const [dialogRect, setDialogRect] = useState<DialogRect>(() =>
     centeredPdfDialogRect(900, 640),
@@ -214,7 +277,37 @@ export function TaskDetailPdfPreviewModal({
     setZoom((current) => clampPdfPreviewZoom(current + delta));
   }, []);
 
+  const fitScale = useMemo(() => {
+    if (pageLayouts.length === 0 || mainViewSize.width <= 0) return 1;
+    const maxPageWidth = Math.max(
+      ...pageLayouts.map((layout) => layout.width),
+      1,
+    );
+    return mainViewSize.width / maxPageWidth;
+  }, [mainViewSize.width, pageLayouts]);
+
   const displayZoomPercent = Math.round(fitScale * zoom * 100);
+  const renderScale = Math.min(
+    PDF_PREVIEW_MAX_RENDER_SCALE,
+    fitScale * zoom,
+  );
+
+  const pageSlots = useMemo(() => {
+    if (pageLayouts.length === 0) return [];
+
+    return pageLayouts.map((layout, index) => {
+      const pageNumber = index + 1;
+      return {
+        pageNumber,
+        width: Math.max(1, Math.round(layout.width * fitScale * zoom)),
+        height: Math.max(1, Math.round(layout.height * fitScale * zoom)),
+      };
+    });
+  }, [fitScale, pageLayouts, zoom]);
+
+  useEffect(() => {
+    selectedPageRef.current = selectedPage;
+  }, [selectedPage]);
 
   const modalSize = useMemo(() => {
     void viewportTick;
@@ -292,29 +385,103 @@ export function TaskDetailPdfPreviewModal({
   const syncPdfMainViewScrollability = useCallback(() => {
     const mainView = mainViewRef.current;
     if (!mainView) return;
-    const overflows =
-      mainView.scrollHeight > mainView.clientHeight + 1 ||
-      mainView.scrollWidth > mainView.clientWidth + 1;
-    setCanPanPdfContent(overflows);
+    const { x, y } = readMainViewAxisOverflow(mainView);
+    setCanPanPdfContent(x || y);
   }, []);
+
+  const pageCount = pdfDocument?.numPages ?? 0;
+
+  const scrollToPdfPage = useCallback(
+    (pageNumber: number, behavior: ScrollBehavior = "smooth") => {
+      const mainView = mainViewRef.current;
+      const slot = pageSlotElementsRef.current.get(pageNumber);
+      if (!mainView || !slot) return;
+
+      const targetTop = Math.max(
+        0,
+        readPdfElementScrollTop(mainView, slot) - PDF_MAIN_VIEW_PADDING_PX,
+      );
+      mainView.scrollTo({ top: targetTop, behavior });
+    },
+    [],
+  );
+
+  const syncSelectedPageFromScroll = useCallback(() => {
+    const mainView = mainViewRef.current;
+    if (!mainView || pageSlotElementsRef.current.size === 0) return;
+
+    const resolved = resolvePdfPageFromScrollPosition(
+      mainView,
+      pageSlotElementsRef.current.values(),
+    );
+    if (!resolved || resolved === selectedPageRef.current) return;
+
+    selectedPageRef.current = resolved;
+    setSelectedPage(resolved);
+  }, []);
+
+  const queueSelectedPageSync = useCallback(() => {
+    if (scrollSyncFrameRef.current !== null) return;
+    scrollSyncFrameRef.current = window.requestAnimationFrame(() => {
+      scrollSyncFrameRef.current = null;
+      syncSelectedPageFromScroll();
+    });
+  }, [syncSelectedPageFromScroll]);
+
+  const jumpToPdfPage = useCallback(
+    (pageNumber: number) => {
+      const nextPage = Math.max(1, Math.min(pageCount, pageNumber));
+      selectedPageRef.current = nextPage;
+      setSelectedPage(nextPage);
+      scrollToPdfPage(nextPage);
+    },
+    [pageCount, scrollToPdfPage],
+  );
 
   useEffect(() => {
     if (!pdfContentPanDrag) return;
 
-    const { pointerId, startX, startY, startScrollLeft, startScrollTop } =
-      pdfContentPanDrag;
     const mainView = mainViewRef.current;
+    const {
+      pointerId,
+      startX,
+      startY,
+      startScrollLeft,
+      startScrollTop,
+      scrollableX,
+      scrollableY,
+    } = pdfContentPanDrag;
 
     function onPointerMove(event: PointerEvent) {
       if (event.pointerId !== pointerId || !mainView) return;
-      mainView.scrollLeft = startScrollLeft - (event.clientX - startX);
-      mainView.scrollTop = startScrollTop - (event.clientY - startY);
+
+      const deltaX = event.clientX - startX;
+      const deltaY = event.clientY - startY;
+
+      if (scrollableX) {
+        const maxScrollLeft = mainView.scrollWidth - mainView.clientWidth;
+        mainView.scrollLeft = Math.min(
+          maxScrollLeft,
+          Math.max(0, startScrollLeft - deltaX),
+        );
+      }
+
+      if (scrollableY) {
+        const maxScrollTop = mainView.scrollHeight - mainView.clientHeight;
+        mainView.scrollTop = Math.min(
+          maxScrollTop,
+          Math.max(0, startScrollTop - deltaY),
+        );
+      }
+
+      queueSelectedPageSync();
     }
 
     function endPan(event: PointerEvent) {
       if (event.pointerId !== pointerId) return;
       mainView?.releasePointerCapture(pointerId);
       setPdfContentPanDrag(null);
+      queueSelectedPageSync();
     }
 
     window.addEventListener("pointermove", onPointerMove);
@@ -325,28 +492,30 @@ export function TaskDetailPdfPreviewModal({
       window.removeEventListener("pointerup", endPan);
       window.removeEventListener("pointercancel", endPan);
     };
-  }, [pdfContentPanDrag]);
+  }, [pdfContentPanDrag, queueSelectedPageSync]);
 
   function startPdfContentPan(event: React.PointerEvent<HTMLElement>) {
-    if (pdfContentPanDrag || event.button !== 0) return;
+    if (pdfContentPanDrag || event.button !== 0 || !pdfDocument) return;
     const mainView = mainViewRef.current;
     if (!mainView) return;
 
     syncPdfMainViewScrollability();
-    const overflows =
-      mainView.scrollHeight > mainView.clientHeight + 1 ||
-      mainView.scrollWidth > mainView.clientWidth + 1;
-    if (!overflows) return;
+    const { x: scrollableX, y: scrollableY } = readMainViewAxisOverflow(mainView);
+
+    if (!scrollableX && !scrollableY) return;
 
     event.preventDefault();
     event.stopPropagation();
     mainView.setPointerCapture(event.pointerId);
+
     setPdfContentPanDrag({
       pointerId: event.pointerId,
       startX: event.clientX,
       startY: event.clientY,
       startScrollLeft: mainView.scrollLeft,
       startScrollTop: mainView.scrollTop,
+      scrollableX,
+      scrollableY,
     });
   }
 
@@ -395,10 +564,14 @@ export function TaskDetailPdfPreviewModal({
     setPdfDocument(null);
     setLoadError(null);
     setSelectedPage(1);
+    selectedPageRef.current = 1;
     setZoom(1);
-    setFitScale(1);
     setThumbnails({});
     setPageDimensions(null);
+    setPageLayouts([]);
+    setVisiblePages(new Set());
+    pageSlotElementsRef.current.clear();
+    pageCanvasElementsRef.current.clear();
 
     async function loadPdf() {
       const pdf = await loadPdfDocumentFromUrl(url);
@@ -411,19 +584,28 @@ export function TaskDetailPdfPreviewModal({
 
       setPdfDocument(pdf);
 
+      const layouts: PdfPageDimensions[] = [];
       try {
-        const response = await fetch(url, { credentials: "include" });
-        if (response.ok) {
-          const dimensions = await readPdfFirstPageDimensions(
-            await response.arrayBuffer(),
-          );
-          if (!cancelled && dimensions) {
-            setPageDimensions(dimensions);
-          }
+        for (let page = 1; page <= pdf.numPages; page++) {
+          if (cancelled) return;
+          const pdfPage = await pdf.getPage(page);
+          const viewport = pdfPage.getViewport({ scale: 1 });
+          layouts.push({
+            width: Math.max(1, viewport.width),
+            height: Math.max(1, viewport.height),
+          });
         }
       } catch {
-        // Modal still opens; sizing falls back to defaults.
+        if (!cancelled) {
+          setLoadError("Could not read this PDF.");
+        }
+        return;
       }
+
+      if (cancelled) return;
+      setPageLayouts(layouts);
+      setPageDimensions(layouts[0] ?? null);
+      setVisiblePages(new Set(layouts.length > 0 ? [1] : []));
     }
 
     void loadPdf();
@@ -477,46 +659,91 @@ export function TaskDetailPdfPreviewModal({
     return () => observer.disconnect();
   }, [dialogRect.height, dialogRect.width]);
 
-  useEffect(() => {
-    if (!pdfDocument || !mainCanvasRef.current) return;
-    if (mainViewSize.width <= 0 || mainViewSize.height <= 0) return;
+  useLayoutEffect(() => {
+    const mainView = mainViewRef.current;
+    if (!mainView || pageCount === 0) return;
 
+    const observer = new IntersectionObserver(
+      (entries) => {
+        setVisiblePages((current) => {
+          const next = new Set(current);
+          for (const entry of entries) {
+            const page = Number((entry.target as HTMLElement).dataset.page);
+            if (!Number.isFinite(page) || page < 1) continue;
+            if (entry.isIntersecting) {
+              next.add(page);
+            } else {
+              next.delete(page);
+            }
+          }
+          return next;
+        });
+      },
+      {
+        root: mainView,
+        rootMargin: `${PDF_PAGE_VISIBLE_ROOT_MARGIN_PX}px 0px`,
+        threshold: 0.01,
+      },
+    );
+
+    for (const element of pageSlotElementsRef.current.values()) {
+      observer.observe(element);
+    }
+
+    return () => observer.disconnect();
+  }, [pageCount, pageSlots]);
+
+  const visiblePageList = useMemo(
+    () =>
+      [...visiblePages].sort((a, b) => a - b).join(","),
+    [visiblePages],
+  );
+
+  useEffect(() => {
+    if (!pdfDocument || renderScale <= 0) return;
+    if (!visiblePageList) return;
+
+    const pagesToRender = visiblePageList
+      .split(",")
+      .map((value) => Number(value))
+      .filter((page) => Number.isFinite(page) && page > 0);
+    if (pagesToRender.length === 0) return;
+
+    const generation = pageRenderGenerationRef.current + 1;
+    pageRenderGenerationRef.current = generation;
     let cancelled = false;
 
-    async function renderMainPage() {
-      const canvas = mainCanvasRef.current;
-      if (!canvas || !pdfDocument) return;
+    async function renderVisiblePages() {
+      for (const pageNumber of pagesToRender) {
+        if (cancelled || generation !== pageRenderGenerationRef.current) return;
 
-      try {
-        const page = await pdfDocument.getPage(selectedPage);
-        const baseViewport = page.getViewport({ scale: 1 });
-        const nextFitScale = Math.min(
-          mainViewSize.width / Math.max(baseViewport.width, 1),
-          mainViewSize.height / Math.max(baseViewport.height, 1),
-        );
-        const renderScale = Math.min(
-          PDF_PREVIEW_MAX_RENDER_SCALE,
-          nextFitScale * zoom,
-        );
-        if (cancelled) return;
-        setFitScale(nextFitScale);
-        await renderPdfPageToCanvas(pdfDocument, selectedPage, renderScale, canvas);
-      } catch {
-        if (!cancelled) {
-          setLoadError("Could not render this page.");
+        const canvas = pageCanvasElementsRef.current.get(pageNumber);
+        if (!canvas) continue;
+
+        try {
+          await renderPdfPageToCanvas(
+            pdfDocument,
+            pageNumber,
+            renderScale,
+            canvas,
+          );
+        } catch {
+          if (!cancelled && generation === pageRenderGenerationRef.current) {
+            setLoadError("Could not render this page.");
+          }
+          return;
         }
       }
     }
 
-    void renderMainPage();
+    void renderVisiblePages();
     return () => {
       cancelled = true;
     };
-  }, [mainViewSize.height, mainViewSize.width, pdfDocument, selectedPage, zoom]);
+  }, [pdfDocument, renderScale, visiblePageList]);
 
   useLayoutEffect(() => {
     const mainView = mainViewRef.current;
-    const canvas = mainCanvasRef.current;
     if (!mainView) return;
 
     syncPdfMainViewScrollability();
@@ -525,11 +752,11 @@ export function TaskDetailPdfPreviewModal({
       syncPdfMainViewScrollability();
     });
     observer.observe(mainView);
-    if (canvas) observer.observe(canvas);
 
     return () => observer.disconnect();
   }, [
-    selectedPage,
+    pageCount,
+    pageSlots,
     syncPdfMainViewScrollability,
     zoom,
     mainViewSize.height,
@@ -540,10 +767,28 @@ export function TaskDetailPdfPreviewModal({
   useEffect(() => {
     const mainView = mainViewRef.current;
     if (!mainView) return;
-    mainView.scrollTop = 0;
-    mainView.scrollLeft = 0;
     syncPdfMainViewScrollability();
-  }, [selectedPage, zoom, syncPdfMainViewScrollability]);
+  }, [pageSlots, syncPdfMainViewScrollability]);
+
+  useEffect(() => {
+    const mainView = mainViewRef.current;
+    if (!mainView) return;
+
+    function onScroll() {
+      queueSelectedPageSync();
+    }
+
+    mainView.addEventListener("scroll", onScroll, { passive: true });
+    return () => mainView.removeEventListener("scroll", onScroll);
+  }, [queueSelectedPageSync]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollSyncFrameRef.current !== null) {
+        window.cancelAnimationFrame(scrollSyncFrameRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     function handleResize() {
@@ -595,10 +840,10 @@ export function TaskDetailPdfPreviewModal({
 
       if (event.key === "ArrowDown" || event.key === "PageDown") {
         event.preventDefault();
-        setSelectedPage((current) => Math.min(pdfDocument.numPages, current + 1));
+        jumpToPdfPage(selectedPageRef.current + 1);
       } else if (event.key === "ArrowUp" || event.key === "PageUp") {
         event.preventDefault();
-        setSelectedPage((current) => Math.max(1, current - 1));
+        jumpToPdfPage(selectedPageRef.current - 1);
       }
     }
 
@@ -606,10 +851,11 @@ export function TaskDetailPdfPreviewModal({
     return () => {
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [changeZoom, isTopmost, pdfDocument, requestClose]);
+  }, [changeZoom, isTopmost, jumpToPdfPage, pdfDocument, requestClose]);
 
   const displayTitle = title.trim() || "PDF";
-  const pageCount = pdfDocument?.numPages ?? 0;
+  const canGrabPdfMainView =
+    canPanPdfContent || pageCount > 1 || pageLayouts.length > 1;
 
   return createPortal(
     <div
@@ -745,7 +991,7 @@ export function TaskDetailPdfPreviewModal({
                         <li key={pageNumber}>
                           <button
                             type="button"
-                            onClick={() => setSelectedPage(pageNumber)}
+                            onClick={() => jumpToPdfPage(pageNumber)}
                             aria-current={isActive ? "page" : undefined}
                             className={`flex w-full flex-col gap-1 rounded-xl border px-2 py-2 text-left transition-colors ${
                               isActive
@@ -786,7 +1032,7 @@ export function TaskDetailPdfPreviewModal({
               className={`task-detail-pdf-preview-main-view min-h-0 flex-1 overflow-auto bg-[#f4f5f7] dark:bg-zinc-900 ${
                 pdfContentPanDrag
                   ? "cursor-grabbing select-none"
-                  : canPanPdfContent
+                  : canGrabPdfMainView
                     ? "cursor-grab"
                     : ""
               }`}
@@ -807,16 +1053,58 @@ export function TaskDetailPdfPreviewModal({
                     Open PDF in a new tab
                   </a>
                 </div>
+              ) : pdfDocument && pageSlots.length === 0 ? (
+                <div className="flex h-full min-h-[200px] items-center justify-center text-sm text-zinc-500">
+                  Preparing pages…
+                </div>
               ) : (
                 <div
-                  className="box-border flex min-h-full min-w-full items-start justify-center"
-                  style={{ padding: PDF_MAIN_VIEW_PADDING_PX }}
+                  className="flex w-max min-w-full flex-col items-center"
+                  style={{
+                    padding: PDF_MAIN_VIEW_PADDING_PX,
+                    gap: PDF_PAGE_GAP_PX,
+                  }}
                 >
-                  <canvas
-                    ref={mainCanvasRef}
-                    className="block shrink-0 rounded-md bg-white shadow-sm ring-1 ring-zinc-200/80 dark:ring-zinc-700/80"
-                    draggable={false}
-                  />
+                  {pageSlots.map((slot) => (
+                    <div
+                      key={slot.pageNumber}
+                      ref={(element) => {
+                        if (element) {
+                          pageSlotElementsRef.current.set(slot.pageNumber, element);
+                        } else {
+                          pageSlotElementsRef.current.delete(slot.pageNumber);
+                        }
+                      }}
+                      data-page={slot.pageNumber}
+                      className="shrink-0"
+                      style={{
+                        width: slot.width,
+                        minHeight: slot.height,
+                      }}
+                    >
+                      <canvas
+                        ref={(element) => {
+                          if (element) {
+                            pageCanvasElementsRef.current.set(
+                              slot.pageNumber,
+                              element,
+                            );
+                          } else {
+                            pageCanvasElementsRef.current.delete(slot.pageNumber);
+                          }
+                        }}
+                        width={slot.width}
+                        height={slot.height}
+                        className="block rounded-md bg-white shadow-sm ring-1 ring-zinc-200/80 dark:ring-zinc-700/80"
+                        draggable={false}
+                        style={{
+                          width: slot.width,
+                          height: slot.height,
+                        }}
+                        aria-label={`Page ${slot.pageNumber}`}
+                      />
+                    </div>
+                  ))}
                 </div>
               )}
             </section>

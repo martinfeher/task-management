@@ -54,6 +54,11 @@ import {
 } from "@/lib/task-list-metadata-popover-shadow";
 import { TaskPriorityFlagIcon } from "./task-priority-icon";
 import {
+  AddItemKindGlyphSwitch,
+  AddItemKindWordSwitch,
+  type AddItemKind,
+} from "./add-item-kind-control";
+import {
   TaskListEntityFilter,
   TaskListEntityFilterActiveChip,
   taskMatchesEntityScope,
@@ -773,6 +778,11 @@ export function TaskListPanel({
 
     return createAsNote ? "note" : "task";
   }, [defaultCreateAsNote, listId, lists, title]);
+  const [addItemKind, setAddItemKind] = useState<AddItemKind>("task");
+
+  useEffect(() => {
+    setAddItemKind(defaultAddItemKind);
+  }, [defaultAddItemKind]);
 
   const newTaskParsed = useMemo(() => {
     if (!newTaskName.trim()) return null;
@@ -904,6 +914,7 @@ export function TaskListPanel({
   const addTaskDatePickerRef = useRef<HTMLDivElement>(null);
   const addTaskLabelMenuRef = useRef<HTMLDivElement>(null);
   const addTaskPriorityMenuRef = useRef<HTMLDivElement>(null);
+  const addTaskKindMenuRef = useRef<HTMLDivElement>(null);
   const addTaskDateMenuCloseTimerRef = useRef<number | null>(null);
   const addTaskLabelMenuCloseTimerRef = useRef<number | null>(null);
   const addTaskPriorityMenuCloseTimerRef = useRef<number | null>(null);
@@ -1150,8 +1161,10 @@ export function TaskListPanel({
     tasksById,
   ]);
 
-  const hasScheduledTasks = useMemo(
-    () => orderedTasks.some((task) => task.dueDate),
+  const hasListCalendarItems = useMemo(
+    () =>
+      orderedTasks.some((task) => task.dueDate) ||
+      orderedTasks.some((task) => task.isNote),
     [orderedTasks],
   );
 
@@ -1916,6 +1929,7 @@ export function TaskListPanel({
     if (addTaskDatePickerRef.current?.contains(activeElement)) return true;
     if (addTaskLabelMenuRef.current?.contains(activeElement)) return true;
     if (addTaskPriorityMenuRef.current?.contains(activeElement)) return true;
+    if (addTaskKindMenuRef.current?.contains(activeElement)) return true;
 
     return false;
   }
@@ -1968,7 +1982,7 @@ export function TaskListPanel({
 
     const addOptions: AddTaskOptions = {
       keepFormOpen: true,
-      ...(defaultAddItemKind === "note" ? { isNote: true } : {}),
+      ...(addItemKind === "note" ? { isNote: true } : {}),
       ...(manualDueDate !== null || parsed.dueDate
         ? { dueDate: manualDueDate ?? parsed.dueDate }
         : {}),
@@ -3704,7 +3718,7 @@ export function TaskListPanel({
                 <h1 className="min-w-0 ml-[2px] mr-1 truncate text-[19px] font-semibold ptxt-task-list-title">
                   {title}
                 </h1>
-                {showListCalendarButton && hasScheduledTasks ? (
+                {showListCalendarButton && hasListCalendarItems ? (
                   <div className="list-calendar-button ml-1 shrink-0 rounded-lg">
                     <button
                       ref={listCalendarButtonRef}
@@ -3948,7 +3962,11 @@ export function TaskListPanel({
             </header>
           )}
 
-          <div className="relative z-20 flex flex-col overflow-visible pl-[8px] pr-[10px] pt-2 pb-[5px] min-h-[50px]">
+          <div
+            className={`relative z-20 flex flex-col overflow-visible pl-[8px] pr-[10px] pt-2 pb-[5px] min-h-[50px] ${
+              hasTaskListVerticalScrollbar ? "mr-[5.5px]" : ""
+            }`}
+          >
             {showAddTask ? (
               <div className="min-w-0 w-full flex-1 overflow-visible">
                 <form
@@ -3959,57 +3977,96 @@ export function TaskListPanel({
                     setIsAddTaskFormResetting(false);
                   }}
                   className={`add-task-form add-task-form-enter flex min-w-0 w-full items-center rounded-[9px] border border-[#dfe3ea] bg-[#f8f9fb] py-[3px] pl-3 dark:border-zinc-600 dark:bg-zinc-900 ${
-                    hasTaskListVerticalScrollbar ? "pr-3" : "pr-1.5"
+                    hasTaskListVerticalScrollbar ? "pr-1" : "pr-0.5"
                   } ${
                     isAddTaskFormResetting ? "add-task-form-reset" : ""
                   }`}
                 >
-                  <input
-                    ref={newTaskInputRef}
-                    type="text"
-                    value={newTaskName}
-                    onChange={(event) => setNewTaskName(event.target.value)}
-                    placeholder={
-                      title
-                        ? `New ${defaultAddItemKind} in "${title}"`
-                        : `New ${defaultAddItemKind} — @label p1`
-                    }
-                    aria-label={
-                      defaultAddItemKind === "note" ? "Note title" : "Task name"
-                    }
-                    aria-describedby={
-                      newTaskParsePreview ? "add-task-nl-preview" : undefined
-                    }
-                    title="Natural language dates, @labels, p1–p3, and times work here (Ctrl+Enter / Cmd+Enter)"
-                    className="add-task-input min-w-0 flex-1 bg-transparent py-1.5 text-sm ptxt-700 outline-none dark:ptxt-50 placeholder:text-[14px]"
-               
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        event.preventDefault();
-                        if (isAddTaskDatePickerOpenRef.current) {
-                          setIsAddTaskDatePickerOpen(false);
-                          return;
-                        }
-                        if (isAddTaskLabelMenuOpen) {
-                          setIsAddTaskLabelMenuOpen(false);
-                          return;
-                        }
-                        if (isAddTaskPriorityMenuOpen) {
-                          setIsAddTaskPriorityMenuOpen(false);
-                          return;
-                        }
-                        cancelAddTask();
+                  <div className="relative flex min-w-0 flex-1 items-center gap-1.5">
+                    {newTaskName ? (
+                      <AddItemKindGlyphSwitch
+                        kind={addItemKind}
+                        onKindChange={setAddItemKind}
+                      />
+                    ) : null}
+                    <input
+                      ref={newTaskInputRef}
+                      type="text"
+                      value={newTaskName}
+                      onChange={(event) => setNewTaskName(event.target.value)}
+                      placeholder=""
+                      aria-label={
+                        addItemKind === "note" ? "Note title" : "Task name"
                       }
-                    }}
-                    onBlur={() => {
-                      window.setTimeout(() => {
-                        if (keepAddTaskOpenRef.current) return;
-                        if (isFocusWithinAddTaskForm()) return;
+                      aria-describedby={
+                        newTaskParsePreview ? "add-task-nl-preview" : undefined
+                      }
+                      title="Natural language dates, @labels, p1–p3, and times work here (Ctrl+Enter / Cmd+Enter)"
+                      className="add-task-input min-w-0 flex-1 bg-transparent py-1.5 text-sm ptxt-700 outline-none dark:ptxt-50 placeholder:text-[14px]"
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape") {
+                          event.preventDefault();
+                          if (isAddTaskDatePickerOpenRef.current) {
+                            setIsAddTaskDatePickerOpen(false);
+                            return;
+                          }
+                          if (isAddTaskLabelMenuOpen) {
+                            setIsAddTaskLabelMenuOpen(false);
+                            return;
+                          }
+                          if (isAddTaskPriorityMenuOpen) {
+                            setIsAddTaskPriorityMenuOpen(false);
+                            return;
+                          }
+                          cancelAddTask();
+                        }
+                      }}
+                      onBlur={() => {
+                        window.setTimeout(() => {
+                          if (keepAddTaskOpenRef.current) return;
+                          if (isFocusWithinAddTaskForm()) return;
 
-                        cancelAddTask();
-                      }, 0);
-                    }}
-                  />
+                          cancelAddTask();
+                        }, 0);
+                      }}
+                    />
+                    {!newTaskName ? (
+                      <span
+                        className="add-task-input-hint pointer-events-none absolute inset-y-0 left-0 right-0 z-[1] flex min-w-0 items-center overflow-visible text-[14px] leading-5"
+                        aria-hidden="true"
+                      >
+                        <span className="shrink-0 mr-1">Add </span>
+                        <span className="pointer-events-auto relative z-[2] shrink-0 ">
+                          <AddItemKindWordSwitch
+                            kind={addItemKind}
+                            onKindChange={setAddItemKind}
+                            hintEmphasis
+                            menuRef={addTaskKindMenuRef}
+                            inputRef={newTaskInputRef}
+                            onMenuOpenChange={(open) => {
+                              keepAddTaskOpenRef.current = open;
+                            }}
+                            onAfterKindSelect={() => {
+                              keepAddTaskOpenRef.current = false;
+                              newTaskInputRef.current?.focus();
+                            }}
+                            onTypeWhileMenuOpen={(key) => {
+                              setNewTaskName((current) => current + key);
+                            }}
+                          />
+                        </span>
+                        {title ? (
+                          <span className="flex min-w-0 items-center overflow-hidden">
+                            <span className="shrink-0"> in "</span>
+                            <span className="min-w-0 truncate">{title}</span>
+                            <span className="shrink-0">"</span>
+                          </span>
+                        ) : (
+                          <span className="shrink-0"> — @label p1</span>
+                        )}
+                      </span>
+                    ) : null}
+                  </div>
 
                   <div
                     className="group/date-picker relative shrink-0"

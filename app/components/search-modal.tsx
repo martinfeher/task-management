@@ -22,6 +22,7 @@ import {
   LuX,
 } from "react-icons/lu";
 import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
+import { IoMdPricetag } from "react-icons/io";
 import { PiNoteLight } from "react-icons/pi";
 import { fetchTaskById } from "@/lib/task-details-api";
 import { buildTodoPath } from "@/lib/todo-routes";
@@ -32,7 +33,8 @@ import {
 } from "@/lib/task-details-content";
 import { fetchSearchCorpus } from "@/lib/search-api";
 import {
-  fetchLastSearchQuery,
+  fetchSearchSettings,
+  mergeRecentSearchQuery,
   saveLastSearchQuery,
 } from "@/lib/search-settings-api";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
@@ -44,12 +46,13 @@ import {
 } from "@/lib/highlight-search-match";
 import {
   getLabelColor,
+  getLabelDotColor,
   getLabelPillClassName,
   getLabelPillStyle,
 } from "@/lib/label-colors";
 import { getListColor } from "@/lib/list-colors";
 import { runSearchToDetailHandoff } from "@/lib/search-to-detail-handoff";
-import type { SearchTask, TaskLabel } from "./todo-app";
+import type { SearchTask, TaskLabel, TodoList } from "./todo-app";
 import {
   SearchModalPreviewContentSkeleton,
   SearchModalResultsSkeleton,
@@ -59,12 +62,27 @@ type SearchModalProps = {
   open: boolean;
   revealOrigin?: { x: number; y: number } | null;
   tasks: SearchTask[];
+  lists?: TodoList[];
+  labels?: TaskLabel[];
   completingTaskIds?: Set<string>;
   checkAnimatingTaskIds?: Set<string>;
   onClose: () => void;
   onSelectTask: (taskId: string, listId: string) => void;
+  onSelectList?: (listId: string) => void;
+  onSelectLabel?: (labelId: string) => void;
   onToggleTask: (taskId: string) => void;
 };
+
+type SearchModalResult =
+  | { kind: "task"; task: IndexedSearchTask }
+  | { kind: "label"; label: TaskLabel }
+  | { kind: "list"; list: TodoList };
+
+function getSearchResultKey(result: SearchModalResult) {
+  if (result.kind === "task") return `task-${result.task.id}`;
+  if (result.kind === "label") return `label-${result.label.id}`;
+  return `list-${result.list.id}`;
+}
 
 function getDefaultSearchRevealOrigin() {
   if (typeof window === "undefined") {
@@ -367,7 +385,7 @@ function taskMatchesMatchScope(
   if (matchScope === "content") return contentMatch;
   if (matchScope === "labels") return labelMatch;
   if (matchScope === "lists") return listMatch;
-  return nameMatch || contentMatch || labelMatch || listMatch;
+  return nameMatch || contentMatch;
 }
 
 function taskMatchesScope(
@@ -545,6 +563,108 @@ function filterTasks(
   return [...openMatches, ...completedMatches].slice(0, SEARCH_RESULT_LIMIT);
 }
 
+function compareMetadataNameResults(
+  leftName: string,
+  rightName: string,
+  query: string,
+) {
+  const trimmed = query.trim().toLowerCase();
+  const scoreDelta =
+    getNameMatchRelevance(rightName.toLowerCase(), trimmed) -
+    getNameMatchRelevance(leftName.toLowerCase(), trimmed);
+  if (scoreDelta !== 0) return scoreDelta;
+  return leftName.localeCompare(rightName, undefined, { sensitivity: "base" });
+}
+
+function filterMatchingLabels(labels: TaskLabel[], query: string) {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return [];
+
+  return labels
+    .filter((item) => item.label.toLowerCase().includes(trimmed))
+    .sort((left, right) =>
+      compareMetadataNameResults(left.label, right.label, trimmed),
+    );
+}
+
+function filterMatchingLists(lists: TodoList[], query: string) {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return [];
+
+  return lists
+    .filter((item) => item.name.toLowerCase().includes(trimmed))
+    .sort((left, right) =>
+      compareMetadataNameResults(left.name, right.name, trimmed),
+    );
+}
+
+function filterSearchResults(
+  index: IndexedSearchTask[],
+  labels: TaskLabel[],
+  lists: TodoList[],
+  query: string,
+  matchScope: MatchScope,
+  entityFilter: EntityFilter = "all",
+): SearchModalResult[] {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+
+  if (matchScope === "labels") {
+    return filterMatchingLabels(labels, trimmed)
+      .slice(0, SEARCH_RESULT_LIMIT)
+      .map((label) => ({ kind: "label", label }));
+  }
+
+  if (matchScope === "lists") {
+    return filterMatchingLists(lists, trimmed)
+      .slice(0, SEARCH_RESULT_LIMIT)
+      .map((list) => ({ kind: "list", list }));
+  }
+
+  const taskResults: SearchModalResult[] = filterTasks(
+    index,
+    query,
+    matchScope,
+    entityFilter,
+  ).map((task) => ({ kind: "task", task }));
+
+  if (matchScope !== "all" || entityFilter !== "all") {
+    return taskResults;
+  }
+
+  const labelResults: SearchModalResult[] = filterMatchingLabels(
+    labels,
+    trimmed,
+  ).map((label) => ({ kind: "label", label }));
+  const listResults: SearchModalResult[] = filterMatchingLists(
+    lists,
+    trimmed,
+  ).map((list) => ({ kind: "list", list }));
+
+  return [...labelResults, ...listResults, ...taskResults].slice(
+    0,
+    SEARCH_RESULT_LIMIT,
+  );
+}
+
+function partitionTaskSearchResults(results: SearchModalResult[]) {
+  const tasks = results.filter(
+    (item): item is { kind: "task"; task: IndexedSearchTask } =>
+      item.kind === "task",
+  );
+  const partitioned = partitionSearchResults(tasks.map((item) => item.task));
+  const taskOrder = new Map(
+    partitioned.map((task, index) => [task.id, index] as const),
+  );
+  return results
+    .filter((item) => item.kind === "task")
+    .sort(
+      (left, right) =>
+        (taskOrder.get(left.task.id) ?? 0) -
+        (taskOrder.get(right.task.id) ?? 0),
+    );
+}
+
 function SearchModalEscapeCloseButton({ onClose }: { onClose: () => void }) {
   const closeButtonTransition =
     "duration-400 ease-[cubic-bezier(0,0,0.2,1)]";
@@ -554,7 +674,7 @@ function SearchModalEscapeCloseButton({ onClose }: { onClose: () => void }) {
       type="button"
       aria-label="Close search"
       onClick={onClose}
-      className={`group relative inline-flex size-[30px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] border border-[#d8d8df] bg-white text-[10px] leading-none tracking-normal text-[#6b6b75] shadow-[0_1px_0_#e8e8ed] transition-[border-radius,background-color,border-color,box-shadow,color] ${closeButtonTransition} hover:rounded-full hover:border-transparent hover:bg-zinc-200/30 hover:text-zinc-600 hover:shadow-none dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-[0_1px_0_#3f3f46] dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+      className={`group relative inline-flex h-[25px] w-[32px] shrink-0 cursor-pointer items-center justify-center rounded-[6px] border border-[#d8d8df] bg-white text-[10px] leading-none tracking-normal text-[#6b6b75] shadow-[0_1px_0_#e8e8ed] transition-[border-radius,background-color,border-color,box-shadow,color,height] ${closeButtonTransition} hover:h-[30px] hover:rounded-full hover:border-transparent hover:bg-zinc-200/30 hover:text-zinc-600 hover:shadow-none dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-400 dark:shadow-[0_1px_0_#3f3f46] dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
     >
       <span
         aria-hidden="true"
@@ -643,6 +763,77 @@ type SearchModalResultRowProps = {
   resultRef: (element: HTMLLIElement | null) => void;
 };
 
+const SEARCH_MODAL_LIST_LOCATION_PREFIX_CLASS =
+  "text-zinc-300 text-[11px] mr-[2px]";
+
+function SearchModalTaskTypeMetaIcon({
+  isNote,
+}: {
+  isNote: boolean;
+}) {
+  if (isNote) {
+    return (
+      <span className="inline-flex shrink-0 items-center text-zinc-400 dark:text-zinc-500">
+        <PiNoteLight
+          className="size-[12px]"
+          style={{ transform: "scaleX(0.785)" }}
+          strokeWidth={0.2}
+          aria-hidden="true"
+        />
+      </span>
+    );
+  }
+
+  return (
+    <span
+      className="inline-block size-[11px] shrink-0 rounded-[2.5px] border border-[#bcbcbc] dark:border-zinc-600"
+      aria-hidden="true"
+    />
+  );
+}
+
+function SearchModalTaskListLocationMeta({
+  task,
+  variant = "preview",
+}: {
+  task: Pick<IndexedSearchTask, "isNote" | "listName" | "dueDate">;
+  variant?: "row" | "preview";
+}) {
+  const dueDateLabel = task.isNote
+    ? null
+    : formatSearchResultDueDate(task.dueDate);
+
+  const listLocation = (
+    <>
+      {task.listName}
+      {dueDateLabel ? (
+        <>
+          <span className="mx-1">·</span>
+          {dueDateLabel}
+        </>
+      ) : null}
+    </>
+  );
+
+  if (variant === "row") {
+    return (
+      <span className="inline-flex min-w-0 max-w-full items-center gap-1">
+        <SearchModalTaskTypeMetaIcon isNote={task.isNote} />
+        <span className="min-w-0 truncate">{listLocation}</span>
+      </span>
+    );
+  }
+
+  return (
+    <>
+      <span className={SEARCH_MODAL_LIST_LOCATION_PREFIX_CLASS}>
+        {task.isNote ? "Note in " : "Task in "}
+      </span>
+      {listLocation}
+    </>
+  );
+}
+
 function SearchModalResultRow({
   task,
   index,
@@ -657,12 +848,6 @@ function SearchModalResultRow({
   onToggleTask,
   resultRef,
 }: SearchModalResultRowProps) {
-  const dueDateLabel = formatSearchResultDueDate(task.dueDate);
-  const metaLabel = task.isNote
-    ? `Note in ${task.listName}`
-    : dueDateLabel
-      ? `${task.listName} · ${dueDateLabel}`
-      : task.listName;
   const secondaryLine = getSearchResultSecondaryLine(
     task,
     highlightQuery,
@@ -746,7 +931,7 @@ function SearchModalResultRow({
         ) : null}
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate text-xs text-zinc-400 dark:text-zinc-500">
-            {metaLabel}
+            <SearchModalTaskListLocationMeta task={task} variant="row" />
           </span>
           <SearchResultLabels labels={task.labels} maxVisible={2} />
         </span>
@@ -760,6 +945,202 @@ function SearchModalResultRow({
         <span className="size-4 shrink-0" aria-hidden="true" />
       )}
     </li>
+  );
+}
+
+type SearchModalMetadataRowProps = {
+  resultKey: string;
+  index: number;
+  activeIndex: number;
+  highlightQuery: string;
+  onMouseEnter: () => void;
+  onSelect: (event: React.MouseEvent<HTMLLIElement>) => void;
+  resultRef: (element: HTMLLIElement | null) => void;
+};
+
+function SearchModalLabelResultRow({
+  label,
+  resultKey,
+  index,
+  activeIndex,
+  highlightQuery,
+  onMouseEnter,
+  onSelect,
+  resultRef,
+}: SearchModalMetadataRowProps & { label: TaskLabel }) {
+  return (
+    <li
+      id={`search-result-${resultKey}`}
+      data-search-result-index={index}
+      ref={resultRef}
+      role="option"
+      aria-selected={index === activeIndex}
+      onMouseEnter={onMouseEnter}
+      onClick={onSelect}
+      className={`group mx-2 flex min-h-8 cursor-pointer items-center gap-3 rounded-[5px] px-2 transition-[filter,background-color,border-radius] duration-150 ${
+        index === activeIndex
+          ? SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_CLASS
+          : SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_HOVER_CLASS
+      }`}
+    >
+      <span
+        className="flex size-6 shrink-0 items-center justify-center text-zinc-400 dark:text-zinc-500"
+        aria-hidden="true"
+      >
+        <IoMdPricetag className="size-[15px] text-[#d4d4ea]" />
+      </span>
+      <main className="min-w-0 flex-1 py-2 text-left">
+        <span className="flex min-w-0 items-center gap-2">
+          <span
+            className="size-[7px] shrink-0 rounded-full"
+            style={{ backgroundColor: getLabelDotColor(label) }}
+            aria-hidden="true"
+          />
+          <span className="min-w-0 truncate text-[14px] font-medium text-zinc-900 dark:text-zinc-50">
+            {highlightSearchMatch(
+              label.label,
+              highlightQuery,
+              SEARCH_MODAL_HIGHLIGHT_CLASS,
+            )}
+          </span>
+        </span>
+      </main>
+      {index === activeIndex ? (
+        <LuChevronRight
+          className="size-4 shrink-0 -translate-x-[15px] text-[#dedef3]"
+          aria-hidden="true"
+        />
+      ) : (
+        <span className="size-4 shrink-0" aria-hidden="true" />
+      )}
+    </li>
+  );
+}
+
+function SearchModalListResultRow({
+  list,
+  resultKey,
+  index,
+  activeIndex,
+  highlightQuery,
+  onMouseEnter,
+  onSelect,
+  resultRef,
+}: SearchModalMetadataRowProps & { list: TodoList }) {
+  const listColor = getListColor({ color: list.color ?? null });
+
+  return (
+    <li
+      id={`search-result-${resultKey}`}
+      data-search-result-index={index}
+      ref={resultRef}
+      role="option"
+      aria-selected={index === activeIndex}
+      onMouseEnter={onMouseEnter}
+      onClick={onSelect}
+      className={`group mx-2 flex min-h-8 cursor-pointer items-center gap-3 rounded-[5px] px-2 transition-[filter,background-color,border-radius] duration-150 ${
+        index === activeIndex
+          ? SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_CLASS
+          : SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_HOVER_CLASS
+      }`}
+    >
+      <span
+        className="flex size-6 shrink-0 items-center justify-center"
+        aria-hidden="true"
+      >
+        <LuList className="size-[15px]" style={{ color: listColor }} />
+      </span>
+      <span className="min-w-0 flex-1 truncate py-2 text-left text-[14px] font-medium text-zinc-900 dark:text-zinc-50">
+        {highlightSearchMatch(
+          list.name,
+          highlightQuery,
+          SEARCH_MODAL_HIGHLIGHT_CLASS,
+        )}
+      </span>
+      {index === activeIndex ? (
+        <LuChevronRight
+          className="size-4 shrink-0 -translate-x-[15px] text-[#dedef3]"
+          aria-hidden="true"
+        />
+      ) : (
+        <span className="size-4 shrink-0" aria-hidden="true" />
+      )}
+    </li>
+  );
+}
+
+type SearchModalMetaPreviewPanelProps = {
+  result: SearchModalResult | null;
+  highlightQuery: string;
+  onOpen?: () => void;
+};
+
+function SearchModalMetaPreviewPanel({
+  result,
+  highlightQuery,
+  onOpen,
+}: SearchModalMetaPreviewPanelProps) {
+  if (!result || result.kind === "task") {
+    return (
+      <div className="flex min-h-full items-center justify-center px-4 text-sm text-zinc-300 dark:text-zinc-500">
+        Select a result
+      </div>
+    );
+  }
+
+  if (result.kind === "label") {
+    return (
+      <div className="flex min-h-full flex-col items-start cursor-pointer px-6 py-8 text-left" onClick={onOpen}>
+        <div className="flex items-center gap-1.5">
+          <IoMdPricetag className="size-5 text-[#d4d4ea]" aria-hidden="true" />
+          <h3 className="text-[21px] font-medium text-zinc-900 dark:text-zinc-50">
+            {highlightSearchMatch(
+              result.label.label,
+              highlightQuery,
+              SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS,
+            )}
+          </h3>
+        </div>
+        
+        {onOpen ? (
+          <button
+            type="button"
+            className="mt-6 cursor-pointer rounded-lg bg-zinc-100 px-2.5 py-[8px] text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+          >
+            Open label
+          </button>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="flex min-h-full flex-col items-start cursor-pointer px-6 py-8 text-left"
+      onClick={onOpen}
+    >
+      <div className="flex items-center gap-1.5">
+        <LuList
+          className="size-5 text-[#d4d4ea]"
+          aria-hidden="true"
+        />
+        <h3 className="text-[21px] font-medium text-zinc-900 dark:text-zinc-50">
+          {highlightSearchMatch(
+            result.list.name,
+            highlightQuery,
+            SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS,
+          )}
+        </h3>
+      </div>
+      {onOpen ? (
+        <button
+          type="button"
+          className="mt-6 cursor-pointer rounded-lg bg-zinc-100 px-2.5 py-[8px] text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+        >
+          Open list
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -918,22 +1299,13 @@ function SearchTaskPreviewPanel({
           </h3>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1">
             <LuList
-              className="size-[14px] shrink-0 mt-[3.5px]"
-              style={{ color: getListColor({ color: task.listColor ?? null }) }}
-              aria-hidden="true"
+              className="size-[12px] shrink-0 mt-[4px]! ml-px text-[#dfdff0]!"
             />
-            <p className="mt-1 text-xs text-zinc-400 dark:text-zinc-500">
-            {task.isNote ? (
-              <>
-                <span className="text-zinc-300">Note in </span>
-                {task.listName}
-              </>
-            ) : (
-              task.listName
-            )}
-          </p>
+            <p className="mt-[2px] text-[13px] text-zinc-400 dark:text-zinc-500">
+              <SearchModalTaskListLocationMeta task={task} />
+            </p>
         </div>
       </button>
       <button
@@ -984,14 +1356,57 @@ function SearchTaskPreviewPanel({
   );
 }
 
+function SearchModalRecentPhrases({
+  phrases,
+  onSelect,
+}: {
+  phrases: string[];
+  onSelect: (phrase: string) => void;
+}) {
+  if (phrases.length === 0) return null;
+
+  return (
+    <div
+      className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5"
+      role="group"
+      aria-label="Recent searches"
+    >
+      {phrases.map((phrase, index) => (
+        <Fragment key={phrase}>
+          {index > 0 ? (
+            <span
+              className="select-none text-[10px] text-zinc-300 dark:text-zinc-700"
+              aria-hidden="true"
+            >
+              ·
+            </span>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => onSelect(phrase)}
+            title={phrase}
+            className="max-w-[8.5rem] truncate text-[11px] font-normal text-zinc-400/90 transition-colors hover:text-zinc-600 dark:text-zinc-500/90 dark:hover:text-zinc-300"
+          >
+            {phrase}
+          </button>
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
 export function SearchModal({
   open,
   revealOrigin = null,
   tasks,
+  lists = [],
+  labels = [],
   completingTaskIds,
   checkAnimatingTaskIds,
   onClose,
   onSelectTask,
+  onSelectList,
+  onSelectLabel,
   onToggleTask,
 }: SearchModalProps) {
   const [query, setQuery] = useState("");
@@ -1003,6 +1418,7 @@ export function SearchModal({
   const [detailsVersion, setDetailsVersion] = useState(0);
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [isHydratingQuery, setIsHydratingQuery] = useState(false);
+  const [recentSearchPhrases, setRecentSearchPhrases] = useState<string[]>([]);
   const [isMounted, setIsMounted] = useState(open);
   const [isEntered, setIsEntered] = useState(false);
   const deferredResultsQuery = useDeferredValue(resultsQuery);
@@ -1014,7 +1430,7 @@ export function SearchModal({
   const resultsQueryRef = useRef(resultsQuery);
   const previewHandoffRef = useRef<HTMLDivElement>(null);
   const prevOpenRef = useRef(false);
-  const activeTaskIdRef = useRef<string | null>(null);
+  const activeResultKeyRef = useRef<string | null>(null);
   const isFiltering = resultsQuery !== deferredResultsQuery;
 
   queryRef.current = query;
@@ -1051,23 +1467,41 @@ export function SearchModal({
     }
   }
 
+  function recordRecentSearchPhrase(query: string) {
+    setRecentSearchPhrases((current) => mergeRecentSearchQuery(current, query));
+  }
+
+  function persistSearchQuery(query: string) {
+    void saveLastSearchQuery(query).catch(() => {});
+    recordRecentSearchPhrase(query);
+  }
+
   const searchIndex = useMemo(
     () => (isMounted ? buildSearchIndex(tasks) : []),
     [isMounted, tasks, detailsVersion],
   );
 
   const results = useMemo(() => {
-    const filtered = filterTasks(
+    const filtered = filterSearchResults(
       searchIndex,
+      labels,
+      lists,
       deferredResultsQuery,
       matchScope,
       entityFilter,
     );
-    if (!shouldPartitionResultsByEntityType(entityFilter)) {
+    if (
+      !shouldPartitionResultsByEntityType(entityFilter) ||
+      matchScope === "labels" ||
+      matchScope === "lists"
+    ) {
       return filtered;
     }
-    return partitionSearchResults(filtered);
-  }, [deferredResultsQuery, searchIndex, matchScope, entityFilter]);
+
+    const metadata = filtered.filter((item) => item.kind !== "task");
+    const tasksOnly = partitionTaskSearchResults(filtered);
+    return [...metadata, ...tasksOnly];
+  }, [deferredResultsQuery, searchIndex, labels, lists, matchScope, entityFilter]);
 
   const matchScopeCounts = useMemo(() => {
     const trimmed = deferredResultsQuery.trim();
@@ -1075,44 +1509,53 @@ export function SearchModal({
 
     const counts = {} as Record<MatchScope, number>;
     for (const scope of MATCH_SCOPE_TABS) {
-      counts[scope.id] = filterTasks(
+      counts[scope.id] = filterSearchResults(
         searchIndex,
+        labels,
+        lists,
         deferredResultsQuery,
         scope.id,
         entityFilter,
       ).length;
     }
     return counts;
-  }, [deferredResultsQuery, searchIndex, entityFilter]);
+  }, [deferredResultsQuery, searchIndex, labels, lists, entityFilter]);
 
   const entityFilterCounts = useMemo(() => {
     const trimmed = deferredResultsQuery.trim();
     if (!trimmed) return null;
+    if (matchScope === "labels" || matchScope === "lists") {
+      return null;
+    }
 
     const counts = {} as Record<EntityFilter, number>;
     for (const tab of ENTITY_FILTER_TABS) {
-      counts[tab.id] = filterTasks(
+      counts[tab.id] = filterSearchResults(
         searchIndex,
+        labels,
+        lists,
         deferredResultsQuery,
         matchScope,
         tab.id,
       ).length;
     }
     return counts;
-  }, [deferredResultsQuery, searchIndex, matchScope]);
+  }, [deferredResultsQuery, searchIndex, labels, lists, matchScope]);
 
   useEffect(() => {
     resultRefs.current = [];
 
     if (results.length === 0) {
       setActiveIndex(-1);
-      activeTaskIdRef.current = null;
+      activeResultKeyRef.current = null;
       return;
     }
 
-    const preservedId = activeTaskIdRef.current;
-    if (preservedId) {
-      const preservedIndex = results.findIndex((task) => task.id === preservedId);
+    const preservedKey = activeResultKeyRef.current;
+    if (preservedKey) {
+      const preservedIndex = results.findIndex(
+        (item) => getSearchResultKey(item) === preservedKey,
+      );
       setActiveIndex(preservedIndex >= 0 ? preservedIndex : 0);
       return;
     }
@@ -1122,11 +1565,11 @@ export function SearchModal({
 
   useEffect(() => {
     if (activeIndex < 0 || activeIndex >= results.length) {
-      activeTaskIdRef.current = null;
+      activeResultKeyRef.current = null;
       return;
     }
 
-    activeTaskIdRef.current = results[activeIndex]?.id ?? null;
+    activeResultKeyRef.current = getSearchResultKey(results[activeIndex]!);
   }, [activeIndex, results]);
 
   useEffect(() => {
@@ -1177,11 +1620,12 @@ export function SearchModal({
     let cancelled = false;
     setIsHydratingQuery(true);
 
-    void fetchLastSearchQuery()
-      .then((savedQuery) => {
+    void fetchSearchSettings()
+      .then(({ query: savedQuery, recentQueries }) => {
         if (cancelled) return;
         setQuery(savedQuery);
         setResultsQuery(savedQuery);
+        setRecentSearchPhrases(recentQueries);
         requestAnimationFrame(() => {
           focusSearchInputSelectAll();
         });
@@ -1207,7 +1651,7 @@ export function SearchModal({
     if (!open) return;
 
     const timeout = window.setTimeout(() => {
-      void saveLastSearchQuery(resultsQueryRef.current).catch(() => {});
+      persistSearchQuery(resultsQueryRef.current);
     }, SEARCH_QUERY_SAVE_MS);
 
     return () => {
@@ -1217,7 +1661,7 @@ export function SearchModal({
 
   useEffect(() => {
     if (prevOpenRef.current && !open) {
-      void saveLastSearchQuery(resultsQueryRef.current).catch(() => {});
+      persistSearchQuery(resultsQueryRef.current);
     }
 
     prevOpenRef.current = open;
@@ -1331,7 +1775,7 @@ export function SearchModal({
 
       if (event.key === "Enter" && activeIndex >= 0) {
         event.preventDefault();
-        openActiveTask(event.metaKey || event.ctrlKey);
+        openActiveResult(event.metaKey || event.ctrlKey);
       }
     }
 
@@ -1397,16 +1841,36 @@ export function SearchModal({
     });
   }
 
-  function openActiveTask(inNewWindow: boolean) {
-    const task = activeIndex >= 0 ? results[activeIndex] : null;
-    if (!task) return;
+  function selectLabel(labelId: string) {
+    onSelectLabel?.(labelId);
+    onClose();
+  }
 
-    if (inNewWindow) {
-      openTaskInNewWindow(task);
+  function selectList(listId: string) {
+    onSelectList?.(listId);
+    onClose();
+  }
+
+  function openActiveResult(inNewWindow: boolean) {
+    const active = activeIndex >= 0 ? results[activeIndex] : null;
+    if (!active) return;
+
+    if (active.kind === "label") {
+      selectLabel(active.label.id);
       return;
     }
 
-    selectTask(task);
+    if (active.kind === "list") {
+      selectList(active.list.id);
+      return;
+    }
+
+    if (inNewWindow) {
+      openTaskInNewWindow(active.task);
+      return;
+    }
+
+    selectTask(active.task);
   }
 
   function handleMatchScopeChange(scope: MatchScope) {
@@ -1424,6 +1888,14 @@ export function SearchModal({
     setQuery("");
     requestAnimationFrame(() => {
       inputRef.current?.focus();
+    });
+  }
+
+  function handleRecentPhraseSelect(phrase: string) {
+    setQuery(phrase);
+    setResultsQuery(phrase);
+    requestAnimationFrame(() => {
+      focusSearchInputSelectAll();
     });
   }
 
@@ -1447,7 +1919,9 @@ export function SearchModal({
 
   const trimmedResultsQuery = deferredResultsQuery.trim();
   const highlightQuery = trimmedResultsQuery;
-  const previewTask = activeIndex >= 0 ? (results[activeIndex] ?? null) : null;
+  const activeResult = activeIndex >= 0 ? results[activeIndex] : null;
+  const previewTask =
+    activeResult?.kind === "task" ? activeResult.task : null;
   const unblurCompleted = Boolean(previewTask?.completed);
   const showSplitLayout = trimmedResultsQuery.length > 0 && results.length > 0;
   const emptyStateMessage =
@@ -1461,19 +1935,32 @@ export function SearchModal({
             ? "Start typing to search list names"
             : "Start typing to search names, content, labels, and lists";
   const noResultsMessage =
-    entityFilter === "notes"
-      ? "No notes found"
-      : entityFilter === "tasks"
-        ? "No tasks found"
-        : "No results found";
+    matchScope === "labels"
+      ? "No labels found"
+      : matchScope === "lists"
+        ? "No lists found"
+        : entityFilter === "notes"
+          ? "No notes found"
+          : entityFilter === "tasks"
+            ? "No tasks found"
+            : "No results found";
   const isSearchingContent = matchScope === "content" || matchScope === "all";
   const showResultsSkeleton =
     isHydratingQuery ||
     (isLoadingDetails && Boolean(trimmedResultsQuery) && isSearchingContent);
+  const taskOnlyResults = results
+    .filter((item): item is { kind: "task"; task: IndexedSearchTask } =>
+      item.kind === "task",
+    )
+    .map((item) => item.task);
+  const labelOnlyResults = results.filter((item) => item.kind === "label");
+  const listOnlyResults = results.filter((item) => item.kind === "list");
   const { tasks: taskSectionResults, notes: noteSectionResults } =
-    groupSearchResultsByEntityType(results);
+    groupSearchResultsByEntityType(taskOnlyResults);
   const showEntitySections =
     shouldPartitionResultsByEntityType(entityFilter) &&
+    matchScope !== "labels" &&
+    matchScope !== "lists" &&
     taskSectionResults.length > 0 &&
     noteSectionResults.length > 0;
   const notesOnlyResults =
@@ -1487,11 +1974,40 @@ export function SearchModal({
     (entityFilter === "tasks" || tasksOnlyResults) &&
     taskSectionResults.length > 0;
   const showEntityFilterBar =
-    Boolean(trimmedResultsQuery) && Boolean(entityFilterCounts);
+    Boolean(trimmedResultsQuery) &&
+    Boolean(entityFilterCounts) &&
+    matchScope !== "labels" &&
+    matchScope !== "lists";
   const origin = revealOrigin ?? getDefaultSearchRevealOrigin();
 
   function renderSearchResultSections() {
     const items: ReactNode[] = [];
+
+    const appendSectionHeader = (
+      sectionLabel: string,
+      count: number,
+      icon: ReactNode,
+    ) => {
+      items.push(
+        <li
+          key={`section-${sectionLabel}`}
+          role="presentation"
+          className="px-4 pb-1 pt-2 text-[10.5px] font-medium uppercase tracking-[0.04em] text-zinc-500 dark:text-zinc-500"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            {icon}
+            <span>
+              {sectionLabel} · {count}
+            </span>
+          </span>
+        </li>,
+      );
+    };
+
+    const findTaskResultIndex = (task: IndexedSearchTask) =>
+      results.findIndex(
+        (item) => item.kind === "task" && item.task.id === task.id,
+      );
 
     const appendResultGroup = (
       group: IndexedSearchTask[],
@@ -1500,41 +2016,32 @@ export function SearchModal({
       if (group.length === 0) return;
 
       if (sectionLabel) {
-        items.push(
-          <li
-            key={`section-${sectionLabel}`}
-            role="presentation"
-            className="px-4 pb-1 pt-2 text-[10.5px] font-medium uppercase tracking-[0.04em] text-zinc-500 dark:text-zinc-500"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              {sectionLabel === "Tasks" ? (
-                <BsListTask
-                  className="size-3 shrink-0"
-                  aria-hidden="true"
-                />
-              ) : sectionLabel === "Notes" ? (
-                <PiNoteLight
-                  className="size-3 shrink-0"
-                  style={{ transform: "scaleX(0.785)" }}
-                  strokeWidth={0.2}
-                  aria-hidden="true"
-                />
-              ) : null}
-              <span>
-                {sectionLabel} · {group.length}
-              </span>
-            </span>
-          </li>,
+        appendSectionHeader(
+          sectionLabel,
+          group.length,
+          sectionLabel === "Tasks" ? (
+            <BsListTask className="size-3 shrink-0" aria-hidden="true" />
+          ) : (
+            <PiNoteLight
+              className="size-3 shrink-0"
+              style={{ transform: "scaleX(0.785)" }}
+              strokeWidth={0.2}
+              aria-hidden="true"
+            />
+          ),
         );
       }
 
       group.forEach((task) => {
-        const index = results.indexOf(task);
+        const index = findTaskResultIndex(task);
         if (index < 0) return;
 
+        const prevResult = index > 0 ? results[index - 1] : null;
         const isFirstCompleted =
           task.completed &&
-          (index === 0 || !results[index - 1]?.completed);
+          (index === 0 ||
+            prevResult?.kind !== "task" ||
+            !prevResult.task.completed);
 
         if (isFirstCompleted) {
           items.push(
@@ -1573,8 +2080,63 @@ export function SearchModal({
       });
     };
 
+    if (labelOnlyResults.length > 0) {
+      appendSectionHeader(
+        "Labels",
+        labelOnlyResults.length,
+        <IoMdPricetag className="size-3 shrink-0 text-[#d4d4ea]" aria-hidden />,
+      );
+      labelOnlyResults.forEach((item) => {
+        const index = results.indexOf(item);
+        const resultKey = getSearchResultKey(item);
+        items.push(
+          <SearchModalLabelResultRow
+            key={resultKey}
+            label={item.label}
+            resultKey={resultKey}
+            index={index}
+            activeIndex={activeIndex}
+            highlightQuery={highlightQuery}
+            onMouseEnter={() => setActiveIndex(index)}
+            onSelect={() => selectLabel(item.label.id)}
+            resultRef={(element) => {
+              resultRefs.current[index] = element;
+            }}
+          />,
+        );
+      });
+    }
+
+    if (listOnlyResults.length > 0) {
+      appendSectionHeader(
+        "Lists",
+        listOnlyResults.length,
+        <LuList className="size-3 shrink-0" aria-hidden />,
+      );
+      listOnlyResults.forEach((item) => {
+        const index = results.indexOf(item);
+        const resultKey = getSearchResultKey(item);
+        items.push(
+          <SearchModalListResultRow
+            key={resultKey}
+            list={item.list}
+            resultKey={resultKey}
+            index={index}
+            activeIndex={activeIndex}
+            highlightQuery={highlightQuery}
+            onMouseEnter={() => setActiveIndex(index)}
+            onSelect={() => selectList(item.list.id)}
+            resultRef={(element) => {
+              resultRefs.current[index] = element;
+            }}
+          />,
+        );
+      });
+    }
+
     if (showEntitySections) {
-      const { openTasks, completedTasks } = splitSearchTaskSections(results);
+      const { openTasks, completedTasks } =
+        splitSearchTaskSections(taskOnlyResults);
 
       if (openTasks.length > 0) {
         appendResultGroup(openTasks, "Tasks");
@@ -1587,7 +2149,8 @@ export function SearchModal({
     }
 
     if (showTasksSectionHeader) {
-      const { openTasks, completedTasks } = splitSearchTaskSections(results);
+      const { openTasks, completedTasks } =
+        splitSearchTaskSections(taskOnlyResults);
       if (openTasks.length > 0) {
         appendResultGroup(openTasks, "Tasks");
       }
@@ -1598,11 +2161,14 @@ export function SearchModal({
     }
 
     if (showNotesSectionHeader) {
-      appendResultGroup(results, "Notes");
+      appendResultGroup(noteSectionResults, "Notes");
       return items;
     }
 
-    appendResultGroup(results, null);
+    if (taskOnlyResults.length > 0) {
+      appendResultGroup(taskOnlyResults, null);
+    }
+
     return items;
   }
   const revealStyle = {
@@ -1661,6 +2227,12 @@ export function SearchModal({
               <SearchModalEscapeCloseButton onClose={onClose} />
             </div>
           </div>
+          {!query.trim() && !isHydratingQuery && recentSearchPhrases.length > 0 ? (
+            <SearchModalRecentPhrases
+              phrases={recentSearchPhrases}
+              onSelect={handleRecentPhraseSelect}
+            />
+          ) : null}
           {showEntityFilterBar ? (
             <div
               className="mt-2 flex flex-wrap items-center gap-2"
@@ -1755,8 +2327,8 @@ export function SearchModal({
                   <ul
                     role="listbox"
                     aria-activedescendant={
-                      activeIndex >= 0
-                        ? `search-result-${results[activeIndex]?.id}`
+                      activeIndex >= 0 && results[activeIndex]
+                        ? `search-result-${getSearchResultKey(results[activeIndex]!)}`
                         : undefined
                     }
                     onMouseMove={handleResultListPointerMove}
@@ -1771,14 +2343,33 @@ export function SearchModal({
                 </div>
 
                 <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-[#fefeff] dark:bg-zinc-950/40">
-                  <SearchTaskPreviewPanel
-                    key={previewTask?.id ?? "search-preview-empty"}
-                    task={previewTask}
-                    highlightQuery={highlightQuery}
-                    handoffRef={previewHandoffRef}
-                    onOpenTask={(task) => selectTask(task)}
-                    onClose={onClose}
-                  />
+                  {previewTask ? (
+                    <SearchTaskPreviewPanel
+                      key={previewTask.id}
+                      task={previewTask}
+                      highlightQuery={highlightQuery}
+                      handoffRef={previewHandoffRef}
+                      onOpenTask={(task) => selectTask(task)}
+                      onClose={onClose}
+                    />
+                  ) : (
+                    <SearchModalMetaPreviewPanel
+                      key={
+                        activeResult
+                          ? getSearchResultKey(activeResult)
+                          : "search-preview-empty"
+                      }
+                      result={activeResult}
+                      highlightQuery={highlightQuery}
+                      onOpen={
+                        activeResult?.kind === "label"
+                          ? () => selectLabel(activeResult.label.id)
+                          : activeResult?.kind === "list"
+                            ? () => selectList(activeResult.list.id)
+                            : undefined
+                      }
+                    />
+                  )}
                 </div>
               </div>
             </>

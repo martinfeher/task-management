@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { MouseEvent } from "react";
 import { authClient, useSession } from "@/lib/auth-client";
 import { BiCheckboxChecked, BiChevronDown } from "react-icons/bi";
 import { BiSolidCheckboxChecked } from "react-icons/bi";
@@ -295,6 +296,33 @@ function isPointerInListRowTaskPreviewZone(
   );
 }
 
+function findSidebarNavRow(
+  scrollRoot: HTMLElement,
+  kind: "list" | "label",
+  id: string,
+): HTMLElement | null {
+  const escapedId =
+    typeof CSS !== "undefined" && typeof CSS.escape === "function"
+      ? CSS.escape(id)
+      : id.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+
+  if (kind === "label") {
+    return scrollRoot.querySelector<HTMLElement>(
+      `[data-label-id="${escapedId}"]`,
+    );
+  }
+
+  return (
+    scrollRoot.querySelector<HTMLElement>(
+      `[data-sidebar-list-id="${escapedId}"]`,
+    ) ??
+    scrollRoot.querySelector<HTMLElement>(`[data-list-id="${escapedId}"]`) ??
+    scrollRoot.querySelector<HTMLElement>(
+      `[data-sidebar-nested-list-id="${escapedId}"]`,
+    )
+  );
+}
+
 function getSidebarRowMenuButtonClass(menuOpen: boolean) {
   return `flex size-[22px] items-center justify-center rounded-full ptxt-500 text-[12px] transition-opacity hover:bg-zinc-200/80 hover:ptxt-900 dark:ptxt-400 dark:hover:bg-zinc-700 dark:hover:ptxt-50 cursor-pointer ${
     menuOpen ? "opacity-100" : "opacity-0 group-hover:opacity-100"
@@ -320,6 +348,44 @@ function getItemClassName(isSelected: boolean, baseClassName = itemClassName) {
       ? "bg-[#e9ebee] font-medium ptxt-950 dark:bg-zinc-800 dark:ptxt-50"
       : "ptxt-900 hover:bg-zinc-200/60 dark:ptxt-50 dark:hover:bg-zinc-800/60"
   }`;
+}
+
+function SidebarTruncatedText({
+  text,
+  className,
+  onDoubleClick,
+}: {
+  text: string;
+  className?: string;
+  onDoubleClick?: (event: MouseEvent<HTMLSpanElement>) => void;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [showTitleTooltip, setShowTitleTooltip] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+
+    function measureOverflow() {
+      setShowTitleTooltip(element.scrollWidth > element.clientWidth + 1);
+    }
+
+    measureOverflow();
+    const resizeObserver = new ResizeObserver(measureOverflow);
+    resizeObserver.observe(element);
+    return () => resizeObserver.disconnect();
+  }, [text]);
+
+  return (
+    <span
+      ref={ref}
+      className={className}
+      title={showTitleTooltip ? text : undefined}
+      onDoubleClick={onDoubleClick}
+    >
+      {text}
+    </span>
+  );
 }
 
 export function Sidebar({
@@ -471,6 +537,11 @@ export function Sidebar({
   const labelMenuRef = useRef<HTMLDivElement>(null);
   const listPanelScrollRef = useRef<HTMLElement>(null);
   const [hasVerticalScroll, setHasVerticalScroll] = useState(false);
+  const [sidebarNavScrollRequest, setSidebarNavScrollRequest] = useState(0);
+  const sidebarNavScrollTargetRef = useRef<{
+    kind: "list" | "label";
+    id: string;
+  } | null>(null);
   const listContainerRef = useRef<HTMLDivElement>(null);
   const labelContainerRef = useRef<HTMLDivElement>(null);
   const listNameInputRef = useRef<HTMLInputElement>(null);
@@ -569,6 +640,57 @@ export function Sidebar({
       return new Set([...current, selectedList.folderId!]);
     });
   }, [orderedLists, selectedListId]);
+
+  function requestSidebarNavScroll(kind: "list" | "label", id: string) {
+    if (kind === "label") {
+      setIsLabelsOpen(true);
+    }
+    sidebarNavScrollTargetRef.current = { kind, id };
+    setSidebarNavScrollRequest((current) => current + 1);
+  }
+
+  useEffect(() => {
+    if (!sidebarNavScrollRequest) return;
+
+    const target = sidebarNavScrollTargetRef.current;
+    if (!target) return;
+
+    const scrollRoot = listPanelScrollRef.current;
+    if (!scrollRoot) return;
+
+    let cancelled = false;
+    let attempt = 0;
+
+    const tryScroll = () => {
+      if (cancelled) return;
+
+      const row = findSidebarNavRow(scrollRoot, target.kind, target.id);
+      if (row) {
+        row.scrollIntoView({ block: "nearest", inline: "nearest" });
+        sidebarNavScrollTargetRef.current = null;
+        return;
+      }
+
+      attempt += 1;
+      if (attempt < 12) {
+        requestAnimationFrame(tryScroll);
+      }
+    };
+
+    requestAnimationFrame(tryScroll);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    sidebarNavScrollRequest,
+    isLabelsOpen,
+    expandedFolderIds,
+    selectedListId,
+    selectedLabelId,
+    orderedLists.length,
+    orderedLabels.length,
+  ]);
 
   useEffect(() => {
     if (!editingListId) return;
@@ -1707,6 +1829,7 @@ export function Sidebar({
       <div
         key={list.id}
         data-sidebar-list-row=""
+        data-sidebar-list-id={list.id}
         {...(allowReorder
           ? {
               "data-list-id": list.id,
@@ -1816,15 +1939,14 @@ export function Sidebar({
               className={`min-w-0 w-full bg-transparent text-sm ${listTitleTextClass} outline-none cursor-text`}
             />
           ) : (
-            <span
+            <SidebarTruncatedText
+              text={list.name}
               className={`block truncate hover:text-zinc-700 text-sm ${listTitleTextClass}`}
               onDoubleClick={(event) => {
                 event.stopPropagation();
                 startListNameEdit(list);
               }}
-            >
-              {list.name}
-            </span>
+            />
           )}
         </div>
         <span
@@ -2501,11 +2623,23 @@ export function Sidebar({
           open
           revealOrigin={searchRevealOrigin}
           tasks={searchTasks}
+          lists={lists}
+          labels={labels}
           completingTaskIds={completingTaskIds}
           checkAnimatingTaskIds={checkAnimatingTaskIds}
           onClose={() => setIsSearchOpen(false)}
           onSelectTask={(taskId, listId) => {
             onSelectSearchTask(taskId, listId);
+            closeDrawer();
+          }}
+          onSelectList={(listId) => {
+            onSelectList(listId);
+            requestSidebarNavScroll("list", listId);
+            closeDrawer();
+          }}
+          onSelectLabel={(labelId) => {
+            onSelectLabel(labelId);
+            requestSidebarNavScroll("label", labelId);
             closeDrawer();
           }}
           onToggleTask={onToggleTask}

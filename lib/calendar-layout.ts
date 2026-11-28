@@ -255,6 +255,9 @@ export function getCalendarShellClassName(
 }
 
 export const CALENDAR_VIEW_WRAPPER_CLASS = "flex min-h-0 flex-1 flex-col";
+export const CALENDAR_DAY_GRID_MAX_WIDTH_PX = 950;
+export const CALENDAR_DAY_GRID_CENTERED_CLASS =
+  "mx-auto w-full max-w-[950px]";
 export const CALENDAR_VIEW_SURFACE_CLASS =
   "flex min-h-0 flex-1 flex-col overflow-hidden bg-white dark:bg-zinc-950 ml-1";
 

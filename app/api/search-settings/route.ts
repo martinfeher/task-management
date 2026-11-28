@@ -1,6 +1,8 @@
 import { jsonWithCors, optionsWithCors } from "@/lib/api-cors";
 import {
   getLastSearchQuery,
+  getRecentSearchQueries,
+  pushRecentSearchQuery,
   setLastSearchQuery,
 } from "@/lib/search-settings";
 import { requireUser, UnauthorizedError } from "@/lib/require-user";
@@ -8,8 +10,11 @@ import { requireUser, UnauthorizedError } from "@/lib/require-user";
 export async function GET() {
   try {
     const { id: userId } = await requireUser();
-    const query = await getLastSearchQuery(userId);
-    return jsonWithCors({ query });
+    const [query, recentQueries] = await Promise.all([
+      getLastSearchQuery(userId),
+      getRecentSearchQueries(userId),
+    ]);
+    return jsonWithCors({ query, recentQueries });
   } catch (error) {
     if (error instanceof UnauthorizedError) {
       return jsonWithCors({ error: "Not signed in" }, { status: 401 });
@@ -44,6 +49,9 @@ export async function PUT(request: Request) {
   try {
     const { id: userId } = await requireUser();
     await setLastSearchQuery(userId, query);
+    if (query.trim()) {
+      await pushRecentSearchQuery(userId, query);
+    }
     return jsonWithCors({ ok: true });
   } catch (error) {
     if (error instanceof UnauthorizedError) {

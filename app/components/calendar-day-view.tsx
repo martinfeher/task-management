@@ -77,6 +77,7 @@ import {
   calendarAllDayTaskClassName,
   getCalendarTaskItemStyle,
   isCalendarTaskPast,
+  CALENDAR_DAY_GRID_CENTERED_CLASS,
   CALENDAR_VIEW_SURFACE_CLASS,
   CALENDAR_VIEW_WRAPPER_CLASS,
   getCalendarAllDayRowHeightPx,
@@ -704,7 +705,7 @@ export function CalendarDayView({
       <div className={getCalendarShellClassName()}>
         <div className={CALENDAR_VIEW_SURFACE_CLASS}>
           <div
-            className={`relative z-20 flex shrink-0 items-center justify-start overflow-visible pt-1 pb-2 ${
+            className={`relative z-20 flex shrink-0 items-center justify-start overflow-visible pt-1 pb-2 ${CALENDAR_DAY_GRID_CENTERED_CLASS} ${
               embeddedInCalendarModal ? "pl-1 pr-3" : "px-3"
             }`}
           >
@@ -719,6 +720,9 @@ export function CalendarDayView({
             />
           </div>
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div
+            className={`${CALENDAR_DAY_GRID_CENTERED_CLASS} flex min-h-0 flex-1 flex-col overflow-hidden`}
+          >
         <div
           className="grid w-full shrink-0"
           style={{ gridTemplateColumns: getCalendarSingleDayGridTemplateColumns() }}
@@ -1107,6 +1111,7 @@ export function CalendarDayView({
             ) : null}
           </div>
         </div>
+          </div>
           </div>
         </div>
       </div>

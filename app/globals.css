@@ -23,6 +23,8 @@
 @source inline("text-[11px]");
 @source inline("text-[13px]");
 @source inline("max-w-[730px]");
+@source inline("max-w-[800px]");
+@source inline("max-w-[950px]");
 @source inline("w-[11rem]");
 @source inline("text-[#7474bb]");
 @source inline("text-[#afafaf]");
@@ -867,7 +869,7 @@ body {
 
 .detail-line[data-line-type="h1"][data-empty="true"]::before {
   content: "Title";
-  color: #aeaeb3;
+  color: #a3a3a9;
   pointer-events: none;
   font-family: var(--font-app), ui-sans-serif, system-ui, sans-serif !important;
 }
@@ -1839,22 +1841,28 @@ body {
   caret-color: #b3b3c0;
 }
 
-.add-task-form .add-task-input::placeholder {
+.add-task-form .add-task-input::placeholder,
+.add-task-form .add-task-input-hint {
   color: #a1a1aa;
   transition: color 150ms ease;
 }
 
-.add-task-form:has(.add-task-submit-button:hover) .add-task-input::placeholder {
+.add-task-form:has(.add-task-submit-button:hover) .add-task-input::placeholder,
+.add-task-form:has(.add-task-submit-button:hover) .add-task-input-hint {
   color: #818188;
 }
 
-.dark .add-task-form .add-task-input::placeholder {
+.dark .add-task-form .add-task-input::placeholder,
+.dark .add-task-form .add-task-input-hint {
   color: #71717a;
 }
 
 .dark
   .add-task-form:has(.add-task-submit-button:hover)
-  .add-task-input::placeholder {
+  .add-task-input::placeholder,
+.dark
+  .add-task-form:has(.add-task-submit-button:hover)
+  .add-task-input-hint {
   color: #5a5a62;
 }
 
