@@ -65,6 +65,10 @@ import {
 import { getReorderTargetIndex } from "./task-reorder";
 import { ConfirmModal } from "./confirm-modal";
 import { MacCmdIcon } from "./mac-cmd-icon";
+import {
+  isSearchModalShortcutKeydown,
+} from "@/lib/keyboard-shortcuts-catalog";
+import { useKeyboardPlatformIsApple } from "@/lib/keyboard-platform-override-settings";
 import { EditListModal } from "./edit-list-modal";
 import { RenameListModal } from "./rename-list-modal";
 import { FiSettings } from "react-icons/fi";
@@ -385,6 +389,32 @@ function SidebarTruncatedText({
     >
       {text}
     </span>
+  );
+}
+
+function SearchShortcutHint() {
+  const isApple = useKeyboardPlatformIsApple();
+
+  return (
+    <div
+      className={`mr-[1px] ml-auto flex min-w-[37px] shrink-0 items-center justify-center border border-[#eee8ef] bg-[#EcEcEf] px-1 dark:border-zinc-700 dark:bg-zinc-800 ${
+        isApple ? "rounded-full h-[25px]" : "rounded-[10px] h-[24px]"
+      }`}
+      aria-hidden="true"
+    >
+      {isApple ? (
+        <div className="flex items-center gap-px text-zinc-400/80">
+          <MacCmdIcon className="size-[9px] shrink-0" />
+          <span className="text-[10px] font-bold leading-none text-zinc-400/80">
+            +K
+          </span>
+        </div>
+      ) : (
+        <span className="text-[9px] font-bold leading-none tracking-tight text-zinc-400/80">
+          Ctrl + K
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -761,9 +791,7 @@ export function Sidebar({
 
   useEffect(() => {
     function handleSearchShortcut(event: KeyboardEvent) {
-      if (!(event.metaKey || event.ctrlKey)) return;
-      if (event.key.toLowerCase() !== "k") return;
-      if (event.altKey || event.shiftKey) return;
+      if (!isSearchModalShortcutKeydown(event)) return;
 
       event.preventDefault();
       openSearchModal(lastMousePositionRef.current);
@@ -2144,17 +2172,7 @@ export function Sidebar({
                     aria-hidden="true"
                   />
                   {item.label}
-                  <div
-                    className="ml-auto flex h-[25px] w-[37px] shrink-0 items-center justify-center rounded-full border border-[#eee8ef] bg-[#EcEcEf] mr-[1px] dark:border-zinc-700 dark:bg-zinc-800"
-                    aria-hidden="true"
-                  >
-                    <div className="flex items-center gap-px text-zinc-400/80">
-                      <MacCmdIcon className="size-[9px] shrink-0" />
-                      <span className="text-[10px] font-bold leading-none text-zinc-400/80">
-                        +K
-                      </span>
-                    </div>
-                  </div>
+                  <SearchShortcutHint />
                 </button>
               </div>
             )

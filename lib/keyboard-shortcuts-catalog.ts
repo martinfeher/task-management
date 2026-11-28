@@ -1,3 +1,5 @@
+import { resolveIsAppleKeyboardPlatform } from "@/lib/keyboard-platform-override";
+
 export type KeyboardShortcutEntry = {
   description: string;
   keys: string[];
@@ -9,14 +11,22 @@ export type KeyboardShortcutGroup = {
 };
 
 export function isAppleKeyboardPlatform() {
-  return (
-    typeof navigator !== "undefined" &&
-    /Mac|iPhone|iPad/i.test(navigator.userAgent)
-  );
+  return resolveIsAppleKeyboardPlatform();
 }
 
 export function getModifierKeyLabel() {
   return isAppleKeyboardPlatform() ? "⌘" : "Ctrl";
+}
+
+/** Search modal: ⌘K on Apple platforms, Ctrl+K on Windows/Linux. */
+export function isSearchModalShortcutKeydown(event: KeyboardEvent) {
+  if (event.key.toLowerCase() !== "k" || event.altKey || event.shiftKey) {
+    return false;
+  }
+
+  return isAppleKeyboardPlatform()
+    ? event.metaKey && !event.ctrlKey
+    : event.ctrlKey && !event.metaKey;
 }
 
 export function getKeyboardShortcutCatalog(): KeyboardShortcutGroup[] {

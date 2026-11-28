@@ -100,6 +100,10 @@ function isLineFromRecentEnterSplit(line: HTMLElement) {
   return line.dataset.recentEnterSplit === "true";
 }
 
+function editorHasRecentEnterSplitLines(editor: HTMLElement) {
+  return getLineElements(editor).some(isLineFromRecentEnterSplit);
+}
+
 function clearRecentEnterSplitMarks(editor: HTMLElement) {
   for (const line of getLineElements(editor)) {
     delete line.dataset.recentEnterSplit;
@@ -110,10 +114,12 @@ let pendingClearRecentEnterSplitEditor: HTMLElement | null = null;
 
 function scheduleClearRecentEnterSplitMarks(editor: HTMLElement) {
   pendingClearRecentEnterSplitEditor = editor;
-  queueMicrotask(() => {
-    if (pendingClearRecentEnterSplitEditor !== editor) return;
-    clearRecentEnterSplitMarks(editor);
-    pendingClearRecentEnterSplitEditor = null;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      if (pendingClearRecentEnterSplitEditor !== editor) return;
+      clearRecentEnterSplitMarks(editor);
+      pendingClearRecentEnterSplitEditor = null;
+    });
   });
 }
 
@@ -2067,16 +2073,30 @@ export function splitLineAtCursor(editor: HTMLElement) {
   const selection = window.getSelection();
   if (!selection || selection.rangeCount === 0) return;
 
-  const activeLine = getActiveLineElement(editor);
-  if (!activeLine) return;
+  const range = selection.getRangeAt(0);
+  let activeLine = getActiveLineElement(editor);
+  if (!activeLine) {
+    activeLine =
+      getDetailLineFromNode(range.startContainer, editor) ??
+      getDetailLineFromNode(range.endContainer, editor);
+    if (!activeLine) return;
+  } else if (!activeLine.contains(range.startContainer)) {
+    const lineFromRange = getDetailLineFromNode(range.startContainer, editor);
+    if (
+      lineFromRange &&
+      editor.contains(lineFromRange) &&
+      lineFromRange.contains(range.startContainer)
+    ) {
+      activeLine = lineFromRange;
+    } else {
+      return;
+    }
+  }
 
   if (isTitleLine(editor, activeLine)) {
     enterFromTitleLine(editor);
     return;
   }
-
-  const range = selection.getRangeAt(0);
-  if (!activeLine.contains(range.startContainer)) return;
 
   const lineType = activeLine.dataset.lineType as LineBlockType | undefined;
   if (
@@ -6298,6 +6318,7 @@ export function flattenNestedDetailLines(editor: HTMLElement) {
       stripLineTransientState(nestedLine);
       if (
         isLineEmpty(nestedLine) &&
+        !isLineFromRecentEnterSplit(nestedLine) &&
         !nestedLine.querySelector(".detail-image-wrapper") &&
         !nestedLine.querySelector(`.${DETAIL_FILE_ATTACHMENT_WRAPPER_CLASS}`)
       ) {
@@ -6347,6 +6368,10 @@ function isRemovableTrailingEmptyBodyLine(line: HTMLElement) {
 
 /** Two empty text rows above real content — usually a `<br><br>` split after Backspace. */
 function collapseSpuriousEmptyLineSplitBelow(editor: HTMLElement) {
+  if (editorHasRecentEnterSplitLines(editor)) {
+    return;
+  }
+
   const lines = getLineElements(editor);
   for (let index = 1; index < lines.length - 1; index += 1) {
     const line = lines[index];
@@ -6378,6 +6403,10 @@ function collapseSpuriousEmptyLineSplitBelow(editor: HTMLElement) {
 function collapseRedundantEmptyLineBeforeTrailingPlaceholder(
   editor: HTMLElement,
 ) {
+  if (editorHasRecentEnterSplitLines(editor)) {
+    return;
+  }
+
   const trailing = getTrailingBodyPlaceholderLine(editor);
   if (!trailing) return;
 
@@ -6518,6 +6547,7 @@ function trimTrailingEmptyRowAfterEmptyListContinuation(editor: HTMLElement) {
     if (isListBlockLine(last) || isCodeLine(last)) return;
     if (last.querySelector(".detail-image-wrapper")) return;
     if (!isLineEmpty(last)) return;
+    if (isLineFromRecentEnterSplit(last)) return;
 
     traceEditorEnterDebug("trimTrailingEmptyRowAfterEmptyListContinuation: remove", {
       lastHtml: last.outerHTML,

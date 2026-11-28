@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { useKeyboardPlatformIsApple } from "@/lib/keyboard-platform-override-settings";
 import { LuX } from "react-icons/lu";
 import {
   getKeyboardShortcutCatalog,
@@ -59,7 +60,11 @@ export function KeyboardShortcutsModal({
   revealOrigin = null,
   onClose,
 }: KeyboardShortcutsModalProps) {
-  const groups = useMemo(() => getKeyboardShortcutCatalog(), []);
+  const isApple = useKeyboardPlatformIsApple();
+  const groups = useMemo(
+    () => getKeyboardShortcutCatalog(),
+    [isApple],
+  );
 
   useEffect(() => {
     if (!open) return;

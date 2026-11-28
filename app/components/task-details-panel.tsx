@@ -22,7 +22,6 @@ import {
   LuHistory,
   LuPilcrow,
   LuRemoveFormatting,
-  LuTable,
   LuType,
   LuX,
 } from "react-icons/lu";
@@ -1006,7 +1005,6 @@ const ADD_BLOCK_OPTIONS: {
   { type: "numbered", label: "Numbered list", Icon: HiOutlineNumberedList },
   { type: "checklist", label: "Checklist", Icon: VscChecklist },
   { type: "code", label: "Code", Icon: LuCode },
-  { type: "table", label: "Table", Icon: LuTable },
 ];
 
 /** Row specs for `getSlashCommandPreviewTopOffset` when the add-block (+) menu is open. */
@@ -3824,8 +3822,11 @@ export function TaskDetailsPanel({
     );
   }
 
-  function syncEditorLineEmptyState(editor: HTMLElement) {
-    if (shouldDeferEditorStructureSync(editor)) return;
+  function runEditorLineEmptyStateSync(
+    editor: HTMLElement,
+    options?: { force?: boolean },
+  ) {
+    if (!options?.force && shouldDeferEditorStructureSync(editor)) return;
 
     const before = normalizeDetails(editor.innerHTML);
     syncLineEmptyState(editor);
@@ -3837,6 +3838,10 @@ export function TaskDetailsPanel({
     if (before !== after) {
       detailsRef.current = after;
     }
+  }
+
+  function syncEditorLineEmptyState(editor: HTMLElement) {
+    runEditorLineEmptyStateSync(editor);
   }
 
   function setLineControlsPointerEventsEnabled(enabled: boolean) {
@@ -8577,16 +8582,6 @@ export function TaskDetailsPanel({
       : getActiveLineElement(editor);
     if (!line || isTitleLine(editor, line)) return;
 
-    if (type === "table") {
-      editor.focus();
-      if (lineHasSlashCommand(line)) {
-        clearSlashCommandText(line);
-      }
-      insertDetailTableFromMenu(line);
-      setSlashCommandMenu(null);
-      return;
-    }
-
     editor.focus();
 
     if (lineHasSlashCommand(line)) {
@@ -9675,13 +9670,6 @@ export function TaskDetailsPanel({
       activeLineControlsRef.current ?? getActiveLineElement(editor);
     if (!line) return;
 
-    if (type === "table") {
-      insertDetailTableFromMenu(line);
-      hoveredLineRef.current = line;
-      setAddBlockMenu(null);
-      return;
-    }
-
     insertTypedLineBelowLine(editor, line, type);
     hoveredLineRef.current = line;
     setAddBlockMenu(null);
@@ -10227,7 +10215,7 @@ export function TaskDetailsPanel({
         event.preventDefault();
         ensureBlockLines(editor);
         insertLineBelow(editor);
-        syncEditorLineEmptyState(editor);
+        runEditorLineEmptyStateSync(editor, { force: true });
         syncEditorContent();
         recordHistorySnapshot("New line");
         scheduleAutoSave();
@@ -10255,7 +10243,8 @@ export function TaskDetailsPanel({
       if (activeLine && isEmptyEditableBodyLine(editor, activeLine)) {
         hoveredLineRef.current = activeLine;
       }
-      syncEditorLineEmptyState(editor);
+      runEditorLineEmptyStateSync(editor, { force: true });
+      activeLine = getActiveLineElement(editor);
       if (activeLine && isEmptyEditableBodyLine(editor, activeLine)) {
         syncEditorBodyPlaceholderVisibility(editor, {
           hoveredLine: activeLine,

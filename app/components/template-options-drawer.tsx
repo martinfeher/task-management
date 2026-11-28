@@ -40,6 +40,7 @@ import { TemplateHexColorPicker } from "./template-hex-color-picker";
 import { TemplateStylesSection } from "./template-styles-section";
 import { TemplateDataBackupSection } from "./template-data-backup-section";
 import { TemplateBrowserNotificationSection } from "./template-browser-notification-section";
+import { TemplateKeyboardPlatformSection } from "./template-keyboard-platform-section";
 import {
   areTemplateSettingsSnapshotsEqual,
   cloneTemplateSettingsSnapshot,
@@ -879,6 +880,8 @@ export function TemplateOptionsDrawer() {
           </section>
 
           <TemplateBrowserNotificationSection />
+
+          <TemplateKeyboardPlatformSection />
 
           <TemplateDataBackupSection />
         </div>
