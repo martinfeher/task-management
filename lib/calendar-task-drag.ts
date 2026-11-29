@@ -44,6 +44,34 @@ export const CALENDAR_TASK_POST_DROP_HOVER_FONT_CLASS =
   "calendar-task-post-drop-hover-font";
 export const CALENDAR_TASK_DRAG_CURSOR = "move";
 
+/**
+ * Survives CalendarTimedTaskBlock remount after drag (source hide → drop remount).
+ * Keeps title/time at hover (+0.5px) until the pointer leaves the dropped task.
+ */
+export function useCalendarTaskPostDropHoverFont() {
+  const [postDropHoverFontTaskId, setPostDropHoverFontTaskId] = useState<
+    string | null
+  >(null);
+
+  const markPostDropHoverFont = useCallback((taskId: string) => {
+    setPostDropHoverFontTaskId(taskId);
+  }, []);
+
+  const clearPostDropHoverFont = useCallback((taskId?: string) => {
+    setPostDropHoverFontTaskId((current) => {
+      if (current == null) return null;
+      if (taskId != null && current !== taskId) return current;
+      return null;
+    });
+  }, []);
+
+  return {
+    postDropHoverFontTaskId,
+    markPostDropHoverFont,
+    clearPostDropHoverFont,
+  };
+}
+
 /** Drop callbacks still call this; masking was removed to avoid a post-drop flash. */
 export function useCalendarTaskDropRevealMask() {
   const markTaskJustDropped = useCallback((_taskId: string) => {}, []);

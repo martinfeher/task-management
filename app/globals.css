@@ -2843,7 +2843,8 @@ body {
 
 .calendar-timed-task-block.calendar-task-dragging,
 .calendar-timed-task-block.calendar-task-drag-typography,
-.calendar-timed-task-block.calendar-task-drop-font-hold {
+.calendar-timed-task-block.calendar-task-drop-font-hold,
+.calendar-timed-task-block.calendar-task-post-drop-hover-font {
   transition:
     box-shadow 150ms ease,
     border-radius 80ms ease,
@@ -3002,6 +3003,7 @@ body {
 .calendar-timed-task-block.calendar-task-dragging .calendar-task-time-text,
 .calendar-timed-task-block.calendar-task-drag-typography .calendar-task-time-text,
 .calendar-timed-task-block.calendar-task-drop-font-hold .calendar-task-time-text,
+.calendar-timed-task-block.calendar-task-post-drop-hover-font .calendar-task-time-text,
 .calendar-task-drop-preview .calendar-task-time-text,
 .calendar-task-drag-source-placeholder .calendar-task-time-text {
   transition: color 150ms ease;
@@ -3166,7 +3168,9 @@ body {
 
 [data-calendar-grid-view="day"] .calendar-timed-task-block:not(
     .calendar-task-dragging
-  ):not(.calendar-task-drag-typography):not(.calendar-task-drop-font-hold) {
+  ):not(.calendar-task-drag-typography):not(.calendar-task-drop-font-hold):not(
+    .calendar-task-post-drop-hover-font
+  ) {
   transition:
     box-shadow 150ms ease,
     border-radius 80ms ease,
@@ -3182,7 +3186,9 @@ body {
 [data-calendar-grid-view="day"]
   .calendar-timed-task-block.calendar-task-drag-typography,
 [data-calendar-grid-view="day"]
-  .calendar-timed-task-block.calendar-task-drop-font-hold {
+  .calendar-timed-task-block.calendar-task-drop-font-hold,
+[data-calendar-grid-view="day"]
+  .calendar-timed-task-block.calendar-task-post-drop-hover-font {
   transition:
     box-shadow 150ms ease,
     border-radius 80ms ease,

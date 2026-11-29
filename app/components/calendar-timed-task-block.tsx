@@ -2,7 +2,6 @@
 
 import {
   useCallback,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -13,7 +12,6 @@ import {
 import {
   bindCalendarTaskDrag,
   CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS,
-  CALENDAR_TASK_DROP_FONT_HOLD_CLASS,
   CALENDAR_TASK_POST_DROP_HOVER_FONT_CLASS,
   type CalendarTaskDragEndPayload,
   type CalendarTaskDragState,
@@ -1219,6 +1217,9 @@ type CalendarTimedTaskBlockProps = {
   /** Shorter task overlapping a longer one: render narrower so the longer block stays full width. */
   overlapNarrow?: boolean;
   isDragging?: boolean;
+  /** Parent-owned: keep +0.5px title/time after drop (survives remount). */
+  keepHoverFont?: boolean;
+  onClearKeepHoverFont?: () => void;
 };
 
 export function CalendarTimedTaskBlock({
@@ -1256,6 +1257,8 @@ export function CalendarTimedTaskBlock({
   showInlineDetailsPreview = false,
   overlapNarrow = false,
   isDragging = false,
+  keepHoverFont = false,
+  onClearKeepHoverFont,
 }: CalendarTimedTaskBlockProps) {
   const canResize = canInteract && Boolean(onSetTaskDueTime);
   const {
@@ -1283,28 +1286,9 @@ export function CalendarTimedTaskBlock({
   });
   const { beginTaskDrag, endDragPreview } = useCalendarTaskDragPreview();
   const recordCalendarTaskMove = useRecordCalendarTaskMove();
-  const [dropFontHold, setDropFontHold] = useState(false);
-  const [postDropHoverFont, setPostDropHoverFont] = useState(false);
-
-  useEffect(() => {
-    if (!dropFontHold || isDragging) return;
-
-    let innerFrame = 0;
-    const outerFrame = requestAnimationFrame(() => {
-      innerFrame = requestAnimationFrame(() => {
-        setDropFontHold(false);
-      });
-    });
-
-    return () => {
-      cancelAnimationFrame(outerFrame);
-      cancelAnimationFrame(innerFrame);
-    };
-  }, [dropFontHold, isDragging]);
 
   function handleBlockMouseLeave() {
-    setDropFontHold(false);
-    setPostDropHoverFont(false);
+    onClearKeepHoverFont?.();
     hoverHandlers.onMouseLeave?.();
   }
 
@@ -1318,7 +1302,7 @@ export function CalendarTimedTaskBlock({
           })}
       data-calendar-timed-task-block="true"
       {...{ [CALENDAR_TASK_ID_DATA_ATTR]: task.id }}
-      className={`calendar-timed-task-block absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 rounded-[10px] ${overlapNarrow ? "calendar-timed-task-block--overlap-narrow" : ""} ${isDragging ? CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS : ""} ${dropFontHold ? CALENDAR_TASK_DROP_FONT_HOLD_CLASS : ""} ${postDropHoverFont ? CALENDAR_TASK_POST_DROP_HOVER_FONT_CLASS : ""} ${calendarTaskItemClassName(selected)}`}
+      className={`calendar-timed-task-block absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 rounded-[10px] ${overlapNarrow ? "calendar-timed-task-block--overlap-narrow" : ""} ${isDragging ? CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS : ""} ${keepHoverFont ? CALENDAR_TASK_POST_DROP_HOVER_FONT_CLASS : ""} ${calendarTaskItemClassName(selected)}`}
       style={{
         ["--calendar-task-block-top" as string]: `${top}px`,
         ["--calendar-task-block-height" as string]: `${height}px`,
@@ -1396,17 +1380,13 @@ export function CalendarTimedTaskBlock({
                 setDropTargetSlot,
                 resizingTaskIdRef,
                 onDragStart: () => {
-                  setPostDropHoverFont(false);
+                  onClearKeepHoverFont?.();
                   onDragStart?.();
                   // Suppress the floating hover card while dragging — the
                   // in-grid drop preview is the only ghost, so it stays put.
                   beginTaskDrag?.();
                 },
                 onDragEnd: (didMove, payload) => {
-                  if (didMove) {
-                    setDropFontHold(true);
-                    setPostDropHoverFont(true);
-                  }
                   endDragPreview?.();
                   onDragComplete?.(didMove, payload);
                   if (didMove && payload) {

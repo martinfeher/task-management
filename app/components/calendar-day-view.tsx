@@ -68,6 +68,7 @@ import {
   shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag,
   shouldShowCalendarInternalDragSlotMarker,
   useCalendarTaskDropRevealMask,
+  useCalendarTaskPostDropHoverFont,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
 import { CalendarAllDayTaskPreview } from "./calendar-all-day-task-preview";
@@ -230,6 +231,11 @@ export function CalendarDayView({
     useState<CalendarTaskResizePreview | null>(null);
   const [resizingTaskId, setResizingTaskId] = useState<string | null>(null);
   const { markTaskJustDropped } = useCalendarTaskDropRevealMask();
+  const {
+    postDropHoverFontTaskId,
+    markPostDropHoverFont,
+    clearPostDropHoverFont,
+  } = useCalendarTaskPostDropHoverFont();
   const dragStateRef = useRef<CalendarTaskDragState | null>(null);
   const resizingTaskIdRef = useRef<string | null>(null);
   const suppressTaskClickRef = useRef(false);
@@ -493,6 +499,7 @@ export function CalendarDayView({
         endDragPreview?.();
         if (didMove) {
           markTaskJustDropped(task.id);
+          markPostDropHoverFont(task.id);
         }
       },
       onCalendarTaskMoved: recordCalendarTaskMove ?? undefined,
@@ -1040,7 +1047,17 @@ export function CalendarDayView({
                         })
                       }
                       onDropped={markTaskJustDropped}
+                      keepHoverFont={postDropHoverFontTaskId === task.id}
+                      onClearKeepHoverFont={() =>
+                        clearPostDropHoverFont(task.id)
+                      }
+                      onDragComplete={(didMove, payload) => {
+                        if (didMove && payload) {
+                          markPostDropHoverFont(payload.dragState.taskId);
+                        }
+                      }}
                       onDragStart={() => {
+                        clearPostDropHoverFont(task.id);
                         closeTaskModal();
                         setDraggingTaskPreview({
                           taskId: task.id,

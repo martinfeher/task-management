@@ -76,6 +76,7 @@ import {
   shouldShowCalendarInternalDragSlotMarker,
   useCalendarTaskDropRevealMask,
   useCalendarTaskDropSettle,
+  useCalendarTaskPostDropHoverFont,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
 import { CalendarAllDayTaskPreview } from "./calendar-all-day-task-preview";
@@ -353,6 +354,11 @@ export function CalendarMultiDayView({
   } | null>(null);
   const { markTaskJustDropped } = useCalendarTaskDropRevealMask();
   const { dropSettle, beginDropSettle } = useCalendarTaskDropSettle(tasks);
+  const {
+    postDropHoverFontTaskId,
+    markPostDropHoverFont,
+    clearPostDropHoverFont,
+  } = useCalendarTaskPostDropHoverFont();
   const dragStateRef = useRef<CalendarTaskDragState | null>(null);
   const resizingTaskIdRef = useRef<string | null>(null);
   const suppressTaskClickRef = useRef(false);
@@ -1444,8 +1450,13 @@ export function CalendarMultiDayView({
                             })
                           }
                           onDropped={markTaskJustDropped}
+                          keepHoverFont={postDropHoverFontTaskId === task.id}
+                          onClearKeepHoverFont={() =>
+                            clearPostDropHoverFont(task.id)
+                          }
                           onDragComplete={(didMove, payload) => {
                             if (didMove && payload) {
+                              markPostDropHoverFont(payload.dragState.taskId);
                               beginDropSettle({
                                 taskId: payload.dragState.taskId,
                                 sourceDateKey: payload.dragState.sourceDateKey,
@@ -1459,6 +1470,7 @@ export function CalendarMultiDayView({
                             setDraggingTaskPreview(null);
                           }}
                           onDragStart={() => {
+                            clearPostDropHoverFont(task.id);
                             closeTaskModal();
                             setDraggingTaskPreview({
                               taskId: task.id,
