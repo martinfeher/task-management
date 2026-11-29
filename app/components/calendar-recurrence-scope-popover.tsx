@@ -9,6 +9,12 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { TASK_MODAL_CONTEXT_SURFACE_CLASS } from "@/lib/task-modal-context-surface";
+import {
+  computeCalendarRecurrenceScopePopoverPosition,
+  findCalendarTaskCloseTarget,
+  resolveCalendarGridContentBounds,
+  type CalendarTaskModalAnchorRect,
+} from "@/lib/calendar-task-modal-position";
 
 const RECURRENCE_SCOPE_POPOVER_GAP_PX = 8;
 const RECURRENCE_SCOPE_POPOVER_VIEWPORT_PADDING_PX = 12;
@@ -50,6 +56,9 @@ type CalendarRecurrenceScopePopoverProps = {
   open: boolean;
   anchorRef?: RefObject<HTMLElement | null>;
   anchorRect?: Pick<DOMRect, "top" | "left" | "right" | "bottom" | "width" | "height"> | null;
+  /** When set, keeps the popover beside the task in the calendar grid. */
+  taskId?: string | null;
+  positionMode?: "viewport" | "calendar";
   preferSide?: "left" | "right";
   title: string;
   primaryLabel: string;
@@ -63,6 +72,8 @@ export function CalendarRecurrenceScopePopover({
   open,
   anchorRef,
   anchorRect = null,
+  taskId = null,
+  positionMode = "viewport",
   preferSide,
   title,
   primaryLabel,
@@ -85,8 +96,31 @@ export function CalendarRecurrenceScopePopover({
 
     let frameId = 0;
 
+    function resolveAnchorRect(): CalendarTaskModalAnchorRect | null {
+      if (positionMode === "calendar" && taskId) {
+        const liveTarget = findCalendarTaskCloseTarget(taskId);
+        if (liveTarget?.rect) {
+          return liveTarget.rect;
+        }
+      }
+
+      const anchorElementRect = anchorRef?.current?.getBoundingClientRect();
+      if (anchorElementRect) {
+        return {
+          top: anchorElementRect.top,
+          left: anchorElementRect.left,
+          right: anchorElementRect.right,
+          bottom: anchorElementRect.bottom,
+          width: anchorElementRect.width,
+          height: anchorElementRect.height,
+        };
+      }
+
+      return anchorRect;
+    }
+
     function updatePosition() {
-      const anchor = anchorRect ?? anchorRef?.current?.getBoundingClientRect();
+      const anchor = resolveAnchorRect();
       const menu = menuRef.current;
       if (!anchor || !menu) {
         frameId = window.requestAnimationFrame(updatePosition);
@@ -94,17 +128,23 @@ export function CalendarRecurrenceScopePopover({
       }
 
       const menuRect = menu.getBoundingClientRect();
-      const resolvedSide =
-        preferSide ??
-        (anchor.left + anchor.width / 2 < window.innerWidth / 2
-          ? "right"
-          : "left");
-      const next = computeSidePopoverPosition(
-        DOMRect.fromRect(anchor),
-        menuRect.width,
-        menuRect.height,
-        resolvedSide,
-      );
+      const next =
+        positionMode === "calendar"
+          ? computeCalendarRecurrenceScopePopoverPosition(
+              anchor,
+              menuRect.width,
+              menuRect.height,
+              resolveCalendarGridContentBounds(),
+            )
+          : computeSidePopoverPosition(
+              DOMRect.fromRect(anchor),
+              menuRect.width,
+              menuRect.height,
+              preferSide ??
+                (anchor.left + anchor.width / 2 < window.innerWidth / 2
+                  ? "right"
+                  : "left"),
+            );
       setPosition((current) =>
         current?.top === next.top && current.left === next.left
           ? current
@@ -121,7 +161,7 @@ export function CalendarRecurrenceScopePopover({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [anchorRect, open, preferSide, anchorRef]);
+  }, [anchorRect, open, positionMode, preferSide, anchorRef, taskId]);
 
   useLayoutEffect(() => {
     if (!open) return;

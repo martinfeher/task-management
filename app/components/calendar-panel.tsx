@@ -52,9 +52,14 @@ import {
   getCalendarSidebarVisibilityClass,
   getCalendarSidebarWidthClass,
   getInitialCalendarSidebarOpen,
-  shouldDefaultCalendarSidebarOpen,
   type CalendarSidebarSyncProps,
 } from "./calendar-view-sidebar-layout";
+import {
+  getSavedCalendarSidebarOpen,
+  measureCalendarGridWidthPx,
+  resolveCalendarSidebarOpenForView,
+  writeCalendarSidebarOpenForView,
+} from "@/lib/calendar-sidebar-open-session";
 import { useListCalendarOverlapLayout } from "./list-calendar-overlap-shell";
 import { CalendarWeekView } from "./calendar-week-view";
 import { CalendarMonthCellCurrentTimeLine } from "./calendar-current-time-line";
@@ -1378,6 +1383,8 @@ export function CalendarViewsPanel({
     sidebarMonthKey: toDateKey(sidebarMonthDate),
     daysRangeStartKey: null,
   });
+  const calendarPanelRootRef = useRef<HTMLDivElement>(null);
+  const lastSidebarResolvedViewRef = useRef<CalendarViewTab | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     getInitialCalendarSidebarOpen(
       view ??
@@ -1387,7 +1394,6 @@ export function CalendarViewsPanel({
     ),
   );
   const [searchQuery, setSearchQuery] = useState("");
-  const previousActiveViewRef = useRef<CalendarViewTab | null>(null);
 
   const handleActiveViewChange = useCallback(
     (nextView: CalendarViewTab) => {
@@ -1400,6 +1406,14 @@ export function CalendarViewsPanel({
     [onViewChange, view],
   );
 
+  const handleSidebarOpenChange = useCallback(
+    (open: boolean) => {
+      setSidebarOpen(open);
+      writeCalendarSidebarOpenForView(activeView, open);
+    },
+    [activeView],
+  );
+
   const sidebarMinViewportWidth =
     activeView === "week"
       ? 1950
@@ -1407,25 +1421,48 @@ export function CalendarViewsPanel({
         ? CALENDAR_MONTH_SIDEBAR_DEFAULT_MIN_VIEWPORT_PX
         : 1800;
 
-  useEffect(() => {
-    const previousView = previousActiveViewRef.current;
-    previousActiveViewRef.current = activeView;
-
-    if (previousView === null || previousView === activeView) {
+  useLayoutEffect(() => {
+    if (lastSidebarResolvedViewRef.current === activeView) {
       return;
     }
 
-    if (
-      activeView === "month" &&
-      !shouldDefaultCalendarSidebarOpen({
-        activeView: "month",
-        viewportWidth: window.innerWidth,
-        standaloneCalendar,
-      })
-    ) {
-      setSidebarOpen(false);
-    }
-  }, [activeView, standaloneCalendar]);
+    let cancelled = false;
+    let attempts = 0;
+
+    const tryResolve = () => {
+      if (cancelled) return;
+
+      const gridWidthPx = measureCalendarGridWidthPx(
+        calendarPanelRootRef.current,
+      );
+      const hasSavedPreference =
+        getSavedCalendarSidebarOpen(activeView) !== undefined;
+
+      // Wait for the grid to mount before applying the first-open width rule.
+      if (gridWidthPx == null && !hasSavedPreference && attempts < 12) {
+        attempts += 1;
+        window.requestAnimationFrame(tryResolve);
+        return;
+      }
+
+      setSidebarOpen((currentOpen) =>
+        resolveCalendarSidebarOpenForView(activeView, {
+          gridWidthPx,
+          currentOpen,
+        }),
+      );
+      lastSidebarResolvedViewRef.current = activeView;
+    };
+
+    const frame = window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(tryResolve);
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+    };
+  }, [activeView]);
 
   const handleRecurringScheduleChange = useCallback(
     (request: CalendarRecurringScheduleChangeRequest) => {
@@ -1843,6 +1880,7 @@ export function CalendarViewsPanel({
       onActiveAnchorDateKeyChange={handleActiveViewAnchorDateKeyChange}
     >
     <div
+      ref={calendarPanelRootRef}
       className={`calendar-panel flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden pt-0.5 pb-3 pl-2 z-50! ${
         fullWidth ? "pr-2" : ""
       } ${listCalendarOverlap?.isOverlapLayout ? "min-w-0" : ""}`}
@@ -1864,7 +1902,7 @@ export function CalendarViewsPanel({
         headerTrailingAction={headerTrailingAction}
         sidebarOpen={sidebarOpen}
         sidebarMinViewportWidth={sidebarMinViewportWidth}
-        onSidebarOpenChange={setSidebarOpen}
+        onSidebarOpenChange={handleSidebarOpenChange}
       />
       <div
         className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden ${
@@ -2075,6 +2113,8 @@ export function CalendarViewsPanel({
     <CalendarRecurrenceScopePopover
       open={Boolean(recurringScheduleChangeRequest)}
       anchorRect={recurringScheduleChangeRequest?.anchorRect ?? null}
+      taskId={recurringScheduleChangeRequest?.task.id ?? null}
+      positionMode="calendar"
       title="Edit repeating task"
       primaryLabel="This task"
       secondaryLabel="This and all following tasks"

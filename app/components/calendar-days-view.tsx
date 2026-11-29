@@ -68,6 +68,7 @@ import {
   getCalendarTaskDragPreviewDuration,
   isCalendarTaskAtDragSource,
   shouldHideCalendarAllDayTaskDuringInternalDrag,
+  shouldHideCalendarAllDayOccurrenceDuringDropSettle,
   shouldShowCalendarAllDayExternalDropPreview,
   shouldShowCalendarAllDayInternalDropPreview,
   shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag,
@@ -352,8 +353,15 @@ export function CalendarMultiDayView({
     dateKey: string;
     dueTimeMinutes: number;
   } | null>(null);
-  const { markTaskJustDropped } = useCalendarTaskDropRevealMask();
-  const { dropSettle, beginDropSettle } = useCalendarTaskDropSettle(tasks);
+  const {
+    maskedAllDayTaskId,
+    markTaskJustDropped,
+    clearAllDayDropRevealMask,
+  } = useCalendarTaskDropRevealMask();
+  const { dropSettle, beginDropSettle } = useCalendarTaskDropSettle(
+    tasks,
+    clearAllDayDropRevealMask,
+  );
   const {
     postDropHoverFontTaskId,
     markPostDropHoverFont,
@@ -1047,6 +1055,7 @@ export function CalendarMultiDayView({
                         dateKey,
                         draggingTask,
                         activeDragPreview,
+                        dropSettle,
                       );
                     const showAllDayExternalDropPreview =
                       shouldShowCalendarAllDayExternalDropPreview(
@@ -1061,6 +1070,7 @@ export function CalendarMultiDayView({
                       <div
                         key={`allday-${dateKey}`}
                         data-calendar-day={dateKey}
+                        data-calendar-all-day="true"
                         onClick={(event) => handleAllDayClick(event, day)}
                         className={`${calendarAllDayCellClassName(
                           `transition-colors ${getSelectedDayColumnDividerClass(dayIndex, visibleDays, isSelectedDay)} ${
@@ -1083,6 +1093,12 @@ export function CalendarMultiDayView({
                                 dateKey,
                                 activeDragPreview,
                                 activeDropSlot,
+                              ) ||
+                              shouldHideCalendarAllDayOccurrenceDuringDropSettle(
+                                task,
+                                dateKey,
+                                dropSettle,
+                                maskedAllDayTaskId,
                               );
                             const showSourcePlaceholder =
                               shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag(
@@ -1090,6 +1106,7 @@ export function CalendarMultiDayView({
                                 dateKey,
                                 activeDragPreview,
                                 activeDropSlot,
+                                dropSettle,
                               );
 
                             if (hideDuringDrag && showSourcePlaceholder) {
@@ -1318,6 +1335,7 @@ export function CalendarMultiDayView({
                         timedTasks,
                         (timedTask) => getTaskTiming(timedTask, resizePreview),
                         getCalendarTaskKey,
+                        "multiDay",
                       );
 
                     return timedTasks.map((task) => {
@@ -1417,9 +1435,8 @@ export function CalendarMultiDayView({
                           startMinutes={timing.dueTimeMinutes}
                           durationMinutes={timing.dueDurationMinutes}
                           hideImageThumbs={timing.dueDurationMinutes === 120}
-                          overlapNarrow={
+                          overlapLayout={
                             timedTaskOverlapLayout.get(getCalendarTaskKey(task))
-                              ?.isNarrow ?? false
                           }
                           hourStart={GRID_HOUR_START}
                           hourHeightPx={hourHeightPx}

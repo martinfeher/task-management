@@ -45,6 +45,7 @@ import {
   computeCalendarRecurringTaskPopupStyle,
   findCalendarTaskCloseTarget,
   peekCalendarTaskOpenOrigin,
+  resolveCalendarGridContentBounds,
   type CalendarTaskModalAnchorRect,
 } from "@/lib/calendar-task-modal-position";
 import {
@@ -185,14 +186,6 @@ export function CalendarTaskModal({
       ),
     [modalTask?.recurrenceRule, taskSnapshot?.recurrenceRule],
   );
-  const [recurringSideAnchorRect, setRecurringSideAnchorRect] =
-    useState<CalendarTaskModalAnchorRect | null>(null);
-  const isRecurringSidePopup = Boolean(
-    hasRecurrenceRule &&
-      !isHoverPreview &&
-      !isNewTaskDraft &&
-      recurringSideAnchorRect,
-  );
   const isRecurringCalendarModal = useMemo(
     () =>
       Boolean(hasRecurrenceRule && !isHoverPreview && !isNewTaskDraft),
@@ -228,6 +221,32 @@ export function CalendarTaskModal({
   const [recurrenceOccurrenceDateKey, setRecurrenceOccurrenceDateKey] = useState<
     string | null
   >(null);
+  const recurringSideAnchorRect = useMemo(() => {
+    if (isHoverPreview || isNewTaskDraft || !hasRecurrenceRule) {
+      return null;
+    }
+
+    const session = peekCalendarTaskEditorSession(displayedTaskId);
+    const occurrenceKey =
+      session?.occurrenceDateKey ?? recurrenceOccurrenceDateKey;
+    const liveTarget = findCalendarTaskCloseTarget(
+      displayedTaskId,
+      occurrenceKey,
+    );
+    return liveTarget?.rect ?? session?.anchorRect ?? null;
+  }, [
+    displayedTaskId,
+    hasRecurrenceRule,
+    isHoverPreview,
+    isNewTaskDraft,
+    recurrenceOccurrenceDateKey,
+  ]);
+  const isRecurringSidePopup = Boolean(
+    hasRecurrenceRule &&
+      !isHoverPreview &&
+      !isNewTaskDraft &&
+      recurringSideAnchorRect,
+  );
   const showPinnedModalBackdrop = showBackdrop && !isRecurringSidePopup;
   const navPreviewClearTimerRef = useRef<number | null>(null);
   const [navigationPreview, setNavigationPreview] = useState<{
@@ -679,18 +698,6 @@ export function CalendarTaskModal({
   }, [displayedTaskId, isHoverPreview]);
 
   useLayoutEffect(() => {
-    if (isHoverPreview || isNewTaskDraft || !hasRecurrenceRule) {
-      setRecurringSideAnchorRect(null);
-      return;
-    }
-
-    const session = peekCalendarTaskEditorSession(displayedTaskId);
-    const liveTarget = findCalendarTaskCloseTarget(displayedTaskId);
-    const anchorRect = liveTarget?.rect ?? session?.anchorRect ?? null;
-    setRecurringSideAnchorRect(anchorRect);
-  }, [displayedTaskId, hasRecurrenceRule, isHoverPreview, isNewTaskDraft]);
-
-  useLayoutEffect(() => {
     if (!isRecurringSidePopup || !recurringSideAnchorRect) {
       setRecurringPopupStyle(null);
       return;
@@ -699,28 +706,41 @@ export function CalendarTaskModal({
     const fallbackAnchorRect = recurringSideAnchorRect;
 
     function resolveCalendarBounds(): { left: number; right: number } | undefined {
-      const calendarPanel = document.querySelector<HTMLElement>(".calendar-panel");
-      if (!calendarPanel) return undefined;
-
-      const panelRect = calendarPanel.getBoundingClientRect();
-      let left = panelRect.left;
-      let right = panelRect.right;
+      const gridBounds = resolveCalendarGridContentBounds();
+      let left = gridBounds?.left;
+      let right = gridBounds?.right;
 
       const sidebar = sidebarBackdropClip?.sidebarRef.current;
       if (sidebarBackdropClip?.enabled && sidebar) {
         const sidebarRect = sidebar.getBoundingClientRect();
         if (sidebarBackdropClip.sidebarPosition === "right") {
-          right = Math.min(right, sidebarRect.left);
+          right =
+            right === undefined
+              ? sidebarRect.left
+              : Math.min(right, sidebarRect.left);
         } else {
-          left = Math.max(left, sidebarRect.right);
+          left =
+            left === undefined
+              ? sidebarRect.right
+              : Math.max(left, sidebarRect.right);
         }
+      }
+
+      if (left === undefined || right === undefined) {
+        return gridBounds;
       }
 
       return { left, right };
     }
 
     function resolveAnchorRect(): CalendarTaskModalAnchorRect {
-      const liveTarget = findCalendarTaskCloseTarget(displayedTaskId);
+      const session = peekCalendarTaskEditorSession(displayedTaskId);
+      const occurrenceKey =
+        session?.occurrenceDateKey ?? recurrenceOccurrenceDateKey;
+      const liveTarget = findCalendarTaskCloseTarget(
+        displayedTaskId,
+        occurrenceKey,
+      );
       return liveTarget?.rect ?? fallbackAnchorRect;
     }
 
@@ -744,6 +764,7 @@ export function CalendarTaskModal({
     displayedTaskId,
     isRecurringSidePopup,
     recurringSideAnchorRect,
+    recurrenceOccurrenceDateKey,
     sidebarBackdropClip?.enabled,
     sidebarBackdropClip?.sidebarPosition,
     sidebarBackdropClip?.sidebarRef,

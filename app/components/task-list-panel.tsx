@@ -25,6 +25,7 @@ import {
 } from "react-icons/lu";
 import { MdOutlineKeyboardDoubleArrowRight } from "react-icons/md";
 import { createLabel, getLabels } from "@/app/actions/todo";
+import { taskListTitleGradientTextStyle } from "@/lib/task-list-title-gradient";
 import {
   TaskListTitleIcon,
   type TaskListTitleIconKind,
@@ -3715,7 +3716,10 @@ export function TaskListPanel({
                     />
                   )
                 ) : null}
-                <h1 className="min-w-0 ml-[2px] mr-1 truncate text-[19px] font-semibold ptxt-task-list-title">
+                <h1
+                  className="min-w-0 ml-[2px] mr-1 truncate text-[19px] font-semibold ptxt-task-list-title"
+                  style={taskListTitleGradientTextStyle}
+                >
                   {title}
                 </h1>
                 {showListCalendarButton && hasListCalendarItems ? (

@@ -58,8 +58,11 @@ import { markTaskRestoredForFade } from "@/lib/task-restore-fade";
 import type { TaskRecurrenceRule } from "@/lib/task-recurrence";
 import {
   addExcludedRecurrenceDateKey,
+  copyRecurrenceSeriesCadence,
+  excludeRecurringOccurrencesFromDateKey,
   getRecurrenceUndoMessage,
   parseRecurrenceRule,
+  serializeRecurrenceRule,
   setRecurrenceOccurrenceOverride,
 } from "@/lib/task-recurrence";
 import {
@@ -3700,16 +3703,102 @@ export function TodoApp({
     await skipRecurringOccurrence(taskId, occurrenceDateKey);
   }
 
+  async function appendSplitRecurringTaskToList(
+    duplicated: Awaited<ReturnType<typeof duplicateTaskInDb>>,
+    targetDateKey: string,
+    nextDueTime: TaskDueTime | null,
+  ) {
+    const newTask: Task = {
+      id: duplicated.id,
+      name: duplicated.name,
+      completed: duplicated.completed,
+      details: duplicated.details,
+      hasDetails: taskDetailsHasContent(duplicated.details),
+      dueDate: new Date(`${targetDateKey}T00:00:00`).toISOString(),
+      dueTimeMinutes: nextDueTime?.dueTimeMinutes ?? duplicated.dueTimeMinutes,
+      dueDurationMinutes:
+        nextDueTime?.dueDurationMinutes ?? duplicated.dueDurationMinutes,
+      dueTimeZone: nextDueTime?.dueTimeZone ?? duplicated.dueTimeZone,
+      calendarColor: duplicated.calendarColor,
+      recurrenceRule: duplicated.recurrenceRule,
+      priority: duplicated.priority,
+      pinned: duplicated.pinned,
+      important: duplicated.important,
+      isNote: duplicated.isNote,
+      parentId: duplicated.parentId,
+      kanbanColumnId: duplicated.kanbanColumnId ?? null,
+      labels: duplicated.labels,
+    };
+
+    setTasksByList((current) => ({
+      ...current,
+      [duplicated.listId]: [newTask, ...(current[duplicated.listId] ?? [])],
+    }));
+  }
+
   async function applyRecurringScheduleChangeFollowing(
     request: import("@/lib/calendar-recurring-schedule-change").CalendarRecurringScheduleChangeRequest,
   ) {
-    const { task, targetSlot, nextDueTime } = request;
-    if (nextDueTime) {
-      await setTaskDueDateAndTime(task.id, targetSlot.dateKey, nextDueTime);
+    const { task, sourceDateKey, targetSlot, nextDueTime } = request;
+    const rule = parseRecurrenceRule(task.recurrenceRule);
+    const anchorDateKey = task.dueDate?.slice(0, 10) ?? sourceDateKey;
+
+    if (!rule) {
+      if (nextDueTime) {
+        await setTaskDueDateAndTime(task.id, targetSlot.dateKey, nextDueTime);
+      } else {
+        await setTaskDueDate(task.id, targetSlot.dateKey);
+      }
       return;
     }
 
-    await setTaskDueDate(task.id, targetSlot.dateKey);
+    const editStartsBeforeOrAtAnchor = sourceDateKey <= anchorDateKey;
+
+    if (editStartsBeforeOrAtAnchor) {
+      if (nextDueTime) {
+        if (targetSlot.dateKey === anchorDateKey) {
+          await setTaskDueTime(task.id, nextDueTime);
+        } else {
+          await setTaskDueDateAndTime(task.id, targetSlot.dateKey, nextDueTime);
+        }
+      } else {
+        await setTaskDueDate(task.id, targetSlot.dateKey);
+      }
+      return;
+    }
+
+    const truncatedRule = excludeRecurringOccurrencesFromDateKey(
+      anchorDateKey,
+      rule,
+      sourceDateKey,
+    );
+    await setTaskRecurrence(task.id, truncatedRule);
+
+    const duplicated = await duplicateTaskInDb(task.id);
+    const nextSeriesRule = copyRecurrenceSeriesCadence(rule);
+    await updateTaskRecurrenceInDb(duplicated.id, nextSeriesRule);
+    if (nextDueTime) {
+      await updateTaskDueDateAndTimeInDb(
+        duplicated.id,
+        targetSlot.dateKey,
+        nextDueTime,
+      );
+    } else {
+      await updateTaskDueDateInDb(duplicated.id, targetSlot.dateKey);
+    }
+
+    duplicated.recurrenceRule =
+      serializeRecurrenceRule(nextSeriesRule) ?? duplicated.recurrenceRule;
+
+    await appendSplitRecurringTaskToList(
+      duplicated,
+      targetSlot.dateKey,
+      nextDueTime,
+    );
+    handleRecurrenceUpdated(
+      task.id,
+      serializeRecurrenceRule(truncatedRule),
+    );
   }
 
   async function applyRecurringScheduleChangeThisOnly(
@@ -5396,6 +5485,12 @@ export function TodoApp({
                       calendarExternalDropTarget?.taskName ?? null
                     }
                     onExpandCalendarTaskToPanel={expandCalendarTaskFromModal}
+                    onApplyRecurringScheduleChangeThisOnly={
+                      applyRecurringScheduleChangeThisOnly
+                    }
+                    onApplyRecurringScheduleChangeFollowing={
+                      applyRecurringScheduleChangeFollowing
+                    }
                     onAppNavigationCalendarStateChange={
                       handleListCalendarAppNavigationStateChange
                     }
@@ -5603,6 +5698,12 @@ export function TodoApp({
                       calendarExternalDropTarget?.taskName ?? null
                     }
                     onExpandCalendarTaskToPanel={expandCalendarTaskFromModal}
+                    onApplyRecurringScheduleChangeThisOnly={
+                      applyRecurringScheduleChangeThisOnly
+                    }
+                    onApplyRecurringScheduleChangeFollowing={
+                      applyRecurringScheduleChangeFollowing
+                    }
                     onAppNavigationCalendarStateChange={
                       handleListCalendarAppNavigationStateChange
                     }

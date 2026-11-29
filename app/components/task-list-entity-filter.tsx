@@ -8,13 +8,43 @@ import {
 } from "react";
 import { HiOutlineSquare3Stack3D } from "react-icons/hi2";
 import { LuX } from "react-icons/lu";
-import { MdOutlineStickyNote2 } from "react-icons/md";
+import { PiNoteLight } from "react-icons/pi";
 import { VscTasklist } from "react-icons/vsc";
 import type { IconType } from "react-icons";
 
 export type TaskListEntityScope = "all" | "notes" | "tasks";
 
 const ENTITY_FILTER_INDICATOR_HEIGHT_TRIM_PX = 1.5;
+/** Horizontal squeeze; width-only Tailwind does not narrow react-icons stroke paths. */
+const ENTITY_FILTER_NOTE_ICON_WIDTH_SCALE = 0.88;
+
+function TaskListEntityFilterNoteIcon({
+  heightPx,
+  strokeWidth = 0.5,
+}: {
+  heightPx: number;
+  strokeWidth?: number;
+}) {
+  const layoutWidthPx = heightPx * ENTITY_FILTER_NOTE_ICON_WIDTH_SCALE;
+
+  return (
+    <span
+      className="inline-flex shrink-0 items-center justify-center"
+      style={{ width: layoutWidthPx, height: heightPx }}
+      aria-hidden="true"
+    >
+      <PiNoteLight
+        style={{
+          height: heightPx,
+          width: heightPx,
+          transform: `scaleX(${ENTITY_FILTER_NOTE_ICON_WIDTH_SCALE})`,
+          transformOrigin: "center",
+        }}
+        strokeWidth={strokeWidth}
+      />
+    </span>
+  );
+}
 
 const ENTITY_SCOPE_TABS: {
   id: TaskListEntityScope;
@@ -22,7 +52,7 @@ const ENTITY_SCOPE_TABS: {
   Icon: IconType;
 }[] = [
   { id: "all", label: "All", Icon: HiOutlineSquare3Stack3D },
-  { id: "notes", label: "Notes", Icon: MdOutlineStickyNote2 },
+  { id: "notes", label: "Notes", Icon: PiNoteLight },
   { id: "tasks", label: "Tasks", Icon: VscTasklist },
 ];
 
@@ -60,7 +90,11 @@ export function TaskListEntityFilterActiveChip({
         className="inline-flex max-w-full items-center gap-1 rounded-full border border-[#d8e4f8] bg-[#e8f0fe] py-[1px] pl-2 pr-0.5 text-[9px] font-medium leading-none text-[#4873c7] dark:border-[#2a4a7a] dark:bg-[#1e3a5f] dark:text-[#7da2ff]"
         role="status"
       >
-        <Icon className="size-3 shrink-0" aria-hidden="true" />
+        {scope === "notes" ? (
+          <TaskListEntityFilterNoteIcon heightPx={12} strokeWidth={0.4} />
+        ) : (
+          <Icon className="size-3 shrink-0" aria-hidden="true" />
+        )}
         <span className="truncate">{label}</span>
         <button
           type="button"
@@ -179,7 +213,11 @@ export function TaskListEntityFilter({
                     : "text-[9px] font-normal text-[#8b8f98] hover:bg-zinc-100 hover:text-[#5c616b] dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
                 }`}
               >
-                <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                {tab.id === "notes" ? (
+                  <TaskListEntityFilterNoteIcon heightPx={18.5} strokeWidth={0.5} />
+                ) : (
+                  <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+                )}
                 <span className="whitespace-nowrap">{tab.label}</span>
               </button>
             </div>

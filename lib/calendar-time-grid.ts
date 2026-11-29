@@ -401,6 +401,12 @@ export function resolveCalendarSlotFromPoint(
   if (!dateKey) return null;
 
   if (!dayCell.hasAttribute("data-calendar-time-grid")) {
+    // Explicit all-day row cells must stay all-day — do not project onto the
+    // timed grid for the same date (that killed all-day drop preview/save).
+    if (dayCell.hasAttribute("data-calendar-all-day")) {
+      return { dateKey, dueTimeMinutes: null };
+    }
+
     const timedGrid = dayCell.ownerDocument.querySelector<HTMLElement>(
       `[data-calendar-day="${CSS.escape(dateKey)}"][data-calendar-time-grid]`,
     );

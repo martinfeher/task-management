@@ -1,4 +1,5 @@
 import type { TaskListItem } from "@/app/components/todo-app";
+import { getCalendarTaskDisplayDateKey } from "@/lib/calendar-task-drag";
 import type { CalendarDropSlot } from "@/lib/calendar-time-grid";
 import {
   getCalendarTaskClickAnchorRect,
@@ -60,16 +61,18 @@ export function tryPromptRecurringDueTimeChange(options: {
 
   if (!onRecurringScheduleChange) return false;
 
+  const resolvedSourceDateKey =
+    getCalendarTaskDisplayDateKey(task) ?? sourceDateKey;
   const sourceTimeMinutes = normalizeDueTimeMinutes(task.dueTimeMinutes);
   const targetSlot: CalendarDropSlot = {
-    dateKey: sourceDateKey,
+    dateKey: resolvedSourceDateKey,
     dueTimeMinutes: nextDueTime.dueTimeMinutes,
   };
 
   if (
     !shouldPromptRecurringScheduleChange(
       task,
-      sourceDateKey,
+      resolvedSourceDateKey,
       sourceTimeMinutes,
       targetSlot,
       nextDueTime,
@@ -80,7 +83,7 @@ export function tryPromptRecurringDueTimeChange(options: {
 
   return onRecurringScheduleChange({
     task,
-    sourceDateKey,
+    sourceDateKey: resolvedSourceDateKey,
     sourceTimeMinutes,
     targetSlot,
     nextDueTime,

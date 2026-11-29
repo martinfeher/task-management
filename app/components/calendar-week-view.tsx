@@ -103,6 +103,7 @@ import {
   getCalendarTaskDragPreviewDuration,
   isCalendarTaskAtDragSource,
   shouldHideCalendarAllDayTaskDuringInternalDrag,
+  shouldHideCalendarAllDayOccurrenceDuringDropSettle,
   shouldShowCalendarAllDayExternalDropPreview,
   shouldShowCalendarAllDayInternalDropPreview,
   shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag,
@@ -337,8 +338,15 @@ export function CalendarWeekView({
   const [resizePreview, setResizePreview] =
     useState<CalendarTaskResizePreview | null>(null);
   const [resizingTaskId, setResizingTaskId] = useState<string | null>(null);
-  const { markTaskJustDropped } = useCalendarTaskDropRevealMask();
-  const { dropSettle, beginDropSettle } = useCalendarTaskDropSettle(tasks);
+  const {
+    maskedAllDayTaskId,
+    markTaskJustDropped,
+    clearAllDayDropRevealMask,
+  } = useCalendarTaskDropRevealMask();
+  const { dropSettle, beginDropSettle } = useCalendarTaskDropSettle(
+    tasks,
+    clearAllDayDropRevealMask,
+  );
   const {
     postDropHoverFontTaskId,
     markPostDropHoverFont,
@@ -872,6 +880,7 @@ export function CalendarWeekView({
                               dateKey,
                               draggingTask,
                               draggingTaskPreview,
+                              dropSettle,
                             );
                           const showAllDayExternalDropPreview =
                             shouldShowCalendarAllDayExternalDropPreview(
@@ -886,6 +895,7 @@ export function CalendarWeekView({
                             <div
                               key={`allday-${dateKey}`}
                               data-calendar-day={dateKey}
+                              data-calendar-all-day="true"
                               onClick={(event) => handleAllDayClick(event, day)}
                               className={calendarAllDayCellClassName(
                                 `transition-colors ${getWeekDayColumnDividerClass(dayIndex, weekDays, isSelectedWeekDay)} ${
@@ -903,6 +913,12 @@ export function CalendarWeekView({
                                     dateKey,
                                     draggingTaskPreview,
                                     activeDropSlot,
+                                  ) ||
+                                  shouldHideCalendarAllDayOccurrenceDuringDropSettle(
+                                    task,
+                                    dateKey,
+                                    dropSettle,
+                                    maskedAllDayTaskId,
                                   );
                                 const showSourcePlaceholder =
                                   shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag(
@@ -910,6 +926,7 @@ export function CalendarWeekView({
                                     dateKey,
                                     draggingTaskPreview,
                                     activeDropSlot,
+                                    dropSettle,
                                   );
 
                                 if (hideDuringDrag && showSourcePlaceholder) {
@@ -1136,6 +1153,7 @@ export function CalendarWeekView({
                         timedTasks,
                         (timedTask) => getTaskTiming(timedTask, resizePreview),
                         getCalendarTaskKey,
+                        "multiDay",
                       );
 
                     return timedTasks.map((task) => {
@@ -1242,9 +1260,8 @@ export function CalendarWeekView({
                           isDragging={isDraggingTask}
                           startMinutes={timing.dueTimeMinutes}
                           durationMinutes={timing.dueDurationMinutes}
-                          overlapNarrow={
+                          overlapLayout={
                             timedTaskOverlapLayout.get(getCalendarTaskKey(task))
-                              ?.isNarrow ?? false
                           }
                           hourStart={gridHourStart}
                           hourHeightPx={hourHeightPx}

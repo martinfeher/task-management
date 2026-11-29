@@ -120,6 +120,34 @@ export function addExcludedRecurrenceDateKey(
   return { ...rule, excludedDateKeys: [...excluded].sort() };
 }
 
+/** Copies repeat cadence only (no per-occurrence state) for a split series. */
+export function copyRecurrenceSeriesCadence(
+  rule: TaskRecurrenceRule,
+): TaskRecurrenceRule {
+  return {
+    frequency: rule.frequency,
+    interval: Math.max(1, Math.floor(rule.interval)),
+  };
+}
+
+/** Excludes occurrence date keys from `fromDateKey` through `horizonYears` ahead. */
+export function excludeRecurringOccurrencesFromDateKey(
+  anchorDateKey: string,
+  rule: TaskRecurrenceRule,
+  fromDateKey: string,
+  horizonYears = 12,
+): TaskRecurrenceRule {
+  const from = startOfLocalDay(new Date(`${fromDateKey}T12:00:00`));
+  const end = startOfLocalDay(new Date(from));
+  end.setFullYear(end.getFullYear() + horizonYears);
+  const keys = getRecurringOccurrenceDateKeys(anchorDateKey, rule, from, end);
+  let next = rule;
+  for (const key of keys) {
+    next = addExcludedRecurrenceDateKey(next, key);
+  }
+  return next;
+}
+
 export function setRecurrenceOccurrenceOverride(
   rule: TaskRecurrenceRule,
   dateKey: string,

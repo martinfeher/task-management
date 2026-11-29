@@ -744,6 +744,7 @@ export function CalendarDayView({
           </div>
           <div
             data-calendar-day={dateKey}
+            data-calendar-all-day="true"
             onClick={handleAllDayClick}
             className={calendarAllDayCellClassName(
               "shrink-0 border-b border-zinc-200 bg-white transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-900/60",
@@ -906,6 +907,7 @@ export function CalendarDayView({
                     dayTasks.timed,
                     (timedTask) => getTaskTiming(timedTask, resizePreview),
                     getCalendarTaskKey,
+                    "day",
                   );
 
                 return dayTasks.timed.map((task) => {
@@ -1014,9 +1016,8 @@ export function CalendarDayView({
                       isDragging={isDraggingTask}
                       startMinutes={timing.dueTimeMinutes}
                       durationMinutes={timing.dueDurationMinutes}
-                      overlapNarrow={
+                      overlapLayout={
                         timedTaskOverlapLayout.get(getCalendarTaskKey(task))
-                          ?.isNarrow ?? false
                       }
                       hourStart={HOUR_START}
                       hourHeightPx={HOUR_HEIGHT_PX}

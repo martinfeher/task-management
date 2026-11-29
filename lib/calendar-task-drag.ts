@@ -72,11 +72,29 @@ export function useCalendarTaskPostDropHoverFont() {
   };
 }
 
-/** Drop callbacks still call this; masking was removed to avoid a post-drop flash. */
+/** Hides the dropped task in the all-day row while cross-date timed drop settles. */
 export function useCalendarTaskDropRevealMask() {
-  const markTaskJustDropped = useCallback((_taskId: string) => {}, []);
+  const [maskedAllDayTaskId, setMaskedAllDayTaskId] = useState<string | null>(
+    null,
+  );
 
-  return { markTaskJustDropped };
+  const markTaskJustDropped = useCallback((taskId: string) => {
+    setMaskedAllDayTaskId(taskId);
+  }, []);
+
+  const clearAllDayDropRevealMask = useCallback((taskId?: string) => {
+    setMaskedAllDayTaskId((current) => {
+      if (current == null) return null;
+      if (taskId != null && current !== taskId) return current;
+      return null;
+    });
+  }, []);
+
+  return {
+    maskedAllDayTaskId,
+    markTaskJustDropped,
+    clearAllDayDropRevealMask,
+  };
 }
 
 export function getCalendarTaskDragPreviewDuration(
@@ -152,7 +170,10 @@ export function getCalendarDropSlotForRender(
   };
 }
 
-export function useCalendarTaskDropSettle(tasks: TaskListItem[]) {
+export function useCalendarTaskDropSettle(
+  tasks: TaskListItem[],
+  onSettled?: (taskId: string) => void,
+) {
   const [dropSettle, setDropSettle] = useState<CalendarTaskDropSettleState | null>(
     null,
   );
@@ -171,6 +192,7 @@ export function useCalendarTaskDropSettle(tasks: TaskListItem[]) {
     const task = tasks.find((item) => item.id === dropSettle.taskId);
     if (!task) {
       setDropSettle(null);
+      onSettled?.(dropSettle.taskId);
       return;
     }
 
@@ -181,9 +203,11 @@ export function useCalendarTaskDropSettle(tasks: TaskListItem[]) {
       taskDateKey === dropSettle.targetDateKey &&
       taskTimeMinutes === dropSettle.targetTimeMinutes
     ) {
+      const settledTaskId = dropSettle.taskId;
       setDropSettle(null);
+      onSettled?.(settledTaskId);
     }
-  }, [dropSettle, tasks]);
+  }, [dropSettle, onSettled, tasks]);
 
   return { dropSettle, beginDropSettle, clearDropSettle };
 }
@@ -198,7 +222,8 @@ export function getTaskDueDateKey(dueDate: string | null | undefined) {
 }
 
 export function getCalendarTaskDisplayDateKey(
-  task: Pick<TaskListItem, "dueDate"> & {
+  task: {
+    dueDate?: string | null;
     calendarOccurrenceDateKey?: string;
   },
 ) {
@@ -209,7 +234,7 @@ export function getCalendarTaskDisplayDateKey(
     return task.calendarOccurrenceDateKey;
   }
 
-  return getTaskDueDateKey(task.dueDate);
+  return getTaskDueDateKey(task.dueDate ?? null);
 }
 
 export function isCalendarTaskAtDragSource(
@@ -260,11 +285,72 @@ export function shouldShowCalendarAllDayInternalDropPreview(
   dateKey: string,
   draggingTask: Pick<TaskListItem, "id"> | null,
   draggingTaskPreview: CalendarTaskDragPreviewState | null,
+  dropSettle: CalendarTaskDropSettleState | null = null,
 ): boolean {
+  if (
+    dropSettle &&
+    dropSettle.sourceTimeMinutes !== null &&
+    dropSettle.targetTimeMinutes !== null &&
+    dropSettle.sourceDateKey !== dropSettle.targetDateKey
+  ) {
+    return false;
+  }
+
   if (!draggingTask || !draggingTaskPreview || !activeDropSlot) return false;
   if (!isCalendarAllDayDropSlot(activeDropSlot, dateKey)) return false;
 
   return isCalendarDragOverDifferentSlot(activeDropSlot, draggingTaskPreview);
+}
+
+function isCrossDateTimedDropSettle(
+  dropSettle: CalendarTaskDropSettleState | null,
+  taskId: string,
+): dropSettle is CalendarTaskDropSettleState {
+  return (
+    dropSettle != null &&
+    dropSettle.taskId === taskId &&
+    dropSettle.sourceTimeMinutes !== null &&
+    dropSettle.targetTimeMinutes !== null &&
+    dropSettle.sourceDateKey !== dropSettle.targetDateKey
+  );
+}
+
+/** Hides timed tasks that briefly land in the all-day bucket after a cross-date drop. */
+export function shouldHideCalendarAllDayOccurrenceDuringDropSettle(
+  task: Pick<TaskListItem, "id" | "dueTimeMinutes"> & {
+    calendarOccurrenceDateKey?: string;
+    dueDate?: string | null;
+  },
+  dayDateKey: string,
+  dropSettle: CalendarTaskDropSettleState | null,
+  maskedAllDayTaskId: string | null = null,
+): boolean {
+  if (maskedAllDayTaskId === task.id) {
+    const taskDateKey = getCalendarTaskDisplayDateKey(task);
+    if (taskDateKey === dayDateKey && isCrossDateTimedDropSettle(dropSettle, task.id)) {
+      return (
+        dayDateKey === dropSettle.targetDateKey ||
+        dayDateKey === dropSettle.sourceDateKey
+      );
+    }
+    if (
+      dropSettle == null &&
+      taskDateKey === dayDateKey &&
+      normalizeDueTimeMinutes(task.dueTimeMinutes) === null
+    ) {
+      return true;
+    }
+  }
+
+  if (!isCrossDateTimedDropSettle(dropSettle, task.id)) return false;
+
+  const taskDateKey = getCalendarTaskDisplayDateKey(task);
+  if (taskDateKey !== dayDateKey) return false;
+
+  return (
+    dayDateKey === dropSettle.targetDateKey ||
+    dayDateKey === dropSettle.sourceDateKey
+  );
 }
 
 export function shouldShowCalendarAllDayExternalDropPreview(
@@ -307,7 +393,12 @@ export function shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag(
   dayDateKey: string,
   draggingTaskPreview: CalendarTaskDragPreviewState | null,
   activeDropSlot: CalendarDropSlot | null,
+  dropSettle: CalendarTaskDropSettleState | null = null,
 ): boolean {
+  if (isCrossDateTimedDropSettle(dropSettle, task.id)) {
+    return false;
+  }
+
   if (!draggingTaskPreview || draggingTaskPreview.taskId !== task.id) {
     return false;
   }
@@ -327,7 +418,11 @@ export function shouldShowCalendarAllDaySourcePlaceholderDuringInternalDrag(
   return isCalendarDragOverDifferentSlot(activeDropSlot, draggingTaskPreview);
 }
 
-/** Keep the last resolved timed slot when hit-testing misses the grid (column gaps, headers). */
+/**
+ * Keep the last resolved timed slot when hit-testing misses the grid
+ * (column gaps, headers). Real all-day slots (`dueTimeMinutes: null`) are
+ * kept as-is so timed → all-day previews and drops work.
+ */
 export function stabilizeCalendarTimedDropSlot(
   slot: CalendarDropSlot | null,
   lastTimedSlot: CalendarDropSlot | null,
@@ -338,16 +433,6 @@ export function stabilizeCalendarTimedDropSlot(
 
   if (slot.dueTimeMinutes !== null) {
     return { slot, lastTimedSlot: slot };
-  }
-
-  if (lastTimedSlot?.dueTimeMinutes != null) {
-    return {
-      slot: {
-        dateKey: slot.dateKey,
-        dueTimeMinutes: lastTimedSlot.dueTimeMinutes,
-      },
-      lastTimedSlot,
-    };
   }
 
   return { slot, lastTimedSlot };
@@ -592,6 +677,12 @@ export function bindCalendarTaskDrag(
         targetSlot.dueTimeMinutes !== dragState.sourceTimeMinutes;
 
       if (movedToDifferentSlot) {
+        const dragEndPayload: CalendarTaskDragEndPayload = {
+          targetSlot,
+          dragState,
+        };
+        onDragEnd?.(true, dragEndPayload);
+
         const moveSnapshot = buildCalendarTaskMoveSnapshot(
           dragState,
           targetSlot,
@@ -617,12 +708,9 @@ export function bindCalendarTaskDrag(
     if (dragStarted) {
       suppressTaskClickRef.current = true;
     }
-    onDragEnd?.(
-      movedToDifferentSlot,
-      movedToDifferentSlot && targetSlot && dragState
-        ? { targetSlot, dragState }
-        : null,
-    );
+    if (!movedToDifferentSlot) {
+      onDragEnd?.(false, null);
+    }
     dragSurface.classList.remove(CALENDAR_TASK_DRAGGING_CLASS);
     lastTimedDropSlot = null;
     setDropTargetSlot(null);

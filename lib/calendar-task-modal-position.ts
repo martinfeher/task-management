@@ -49,7 +49,9 @@ export const CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX = Math.round(
   CALENDAR_TASK_MODAL_WIDTH_PX * 0.6,
 );
 /** Fixed height of the recurring task popup shown beside a calendar event. */
-export const CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX = 300;
+export const CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX = 312;
+/** Horizontal gap between a calendar task block and the recurring task popup. */
+export const CALENDAR_RECURRING_TASK_POPUP_GAP_PX = 2;
 /** Extra editor height so the note area fills the modal body (calendar view). */
 export const CALENDAR_TASK_MODAL_EDITOR_MIN_HEIGHT_EXTRA_PX = 47;
 /** Bottom action row height in the calendar task modal (icons vertically centered). */
@@ -162,14 +164,25 @@ export type CalendarTaskCloseTarget = {
  */
 export function findCalendarTaskCloseTarget(
   taskId: string,
+  occurrenceDateKey?: string | null,
 ): CalendarTaskCloseTarget | null {
   if (typeof document === "undefined") return null;
 
-  const candidates = Array.from(
+  let candidates = Array.from(
     document.querySelectorAll<HTMLElement>(
       `[${CALENDAR_TASK_ID_ATTR}="${CSS.escape(taskId)}"]`,
     ),
   );
+
+  if (occurrenceDateKey) {
+    const scoped = candidates.filter((candidate) => {
+      const dayColumn = candidate.closest<HTMLElement>("[data-calendar-day]");
+      return dayColumn?.getAttribute("data-calendar-day") === occurrenceDateKey;
+    });
+    if (scoped.length > 0) {
+      candidates = scoped;
+    }
+  }
 
   for (const candidate of candidates) {
     const item = candidate.matches(".calendar-task-item")
@@ -228,19 +241,77 @@ export function getCalendarTaskModalWidth(
   return getCalendarTaskModalWidthPx(viewportHeight, viewportWidth);
 }
 
-export function computeCalendarRecurringTaskPopupStyle(
+export function resolveCalendarGridContentBounds():
+  | { left: number; right: number }
+  | undefined {
+  if (typeof document === "undefined") return undefined;
+
+  const gridView = document.querySelector<HTMLElement>(
+    "[data-calendar-grid-view]",
+  );
+  if (!gridView) return undefined;
+
+  const rect = gridView.getBoundingClientRect();
+  if (rect.width <= 0) return undefined;
+
+  return { left: rect.left, right: rect.right };
+}
+
+export function computeCalendarRecurrenceScopePopoverPosition(
   anchorRect: CalendarTaskModalAnchorRect,
+  menuWidth: number,
+  menuHeight: number,
   calendarBounds?: { left: number; right: number },
-): CSSProperties {
+): { left: number; top: number } {
   const gap = CALENDAR_TASK_MODAL_GAP_PX;
   const padding = CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX;
-  const width = CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX;
-  const height = CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX;
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
   const boundsLeft = Math.max(calendarBounds?.left ?? 0, padding);
   const boundsRight = Math.min(
     calendarBounds?.right ?? viewportWidth,
+    viewportWidth - padding,
+  );
+
+  const spaceRight = Math.max(0, boundsRight - (anchorRect.right + gap));
+  const spaceLeft = Math.max(0, anchorRect.left - gap - boundsLeft);
+
+  let placeOnRight: boolean;
+  if (spaceRight >= menuWidth && spaceLeft >= menuWidth) {
+    placeOnRight = spaceRight >= spaceLeft;
+  } else if (spaceRight >= menuWidth) {
+    placeOnRight = true;
+  } else if (spaceLeft >= menuWidth) {
+    placeOnRight = false;
+  } else {
+    placeOnRight = spaceRight >= spaceLeft;
+  }
+
+  let left = placeOnRight
+    ? anchorRect.right + gap
+    : anchorRect.left - gap - menuWidth;
+  left = Math.max(boundsLeft, Math.min(left, boundsRight - menuWidth));
+
+  let top = anchorRect.top;
+  top = Math.max(padding, Math.min(top, viewportHeight - menuHeight - padding));
+
+  return { left, top };
+}
+
+export function computeCalendarRecurringTaskPopupStyle(
+  anchorRect: CalendarTaskModalAnchorRect,
+  calendarBounds?: { left: number; right: number },
+): CSSProperties {
+  const gap = CALENDAR_RECURRING_TASK_POPUP_GAP_PX;
+  const padding = CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX;
+  const width = CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX;
+  const height = CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX;
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const gridBounds = calendarBounds ?? resolveCalendarGridContentBounds();
+  const boundsLeft = Math.max(gridBounds?.left ?? 0, padding);
+  const boundsRight = Math.min(
+    gridBounds?.right ?? viewportWidth,
     viewportWidth - padding,
   );
 

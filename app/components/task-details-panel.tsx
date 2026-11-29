@@ -11219,9 +11219,7 @@ export function TaskDetailsPanel({
   function handleDateMenuMouseLeave(event: React.MouseEvent) {
     if (isMovingWithinDateMenuSurface(event.relatedTarget)) return;
 
-    if (!isModalLayout) {
-      dateMenuHoverDismissedRef.current = false;
-    }
+    dateMenuHoverDismissedRef.current = false;
     scheduleDateMenuClose(event.clientX, event.clientY);
   }
 
@@ -11239,15 +11237,12 @@ export function TaskDetailsPanel({
     if (!task) return;
 
     clearDateMenuCloseTimer();
-    if (isModalLayout) {
-      dateMenuHoverDismissedRef.current = false;
-      setIsDateMenuOpen((open) => !open);
-      return;
-    }
-
     setIsDateMenuOpen((open) => {
       if (open) {
+        // Prevent an immediate reopen while the pointer is still over the button.
         dateMenuHoverDismissedRef.current = true;
+      } else {
+        dateMenuHoverDismissedRef.current = false;
       }
       return !open;
     });
@@ -11449,6 +11444,11 @@ export function TaskDetailsPanel({
         timeFormatPreference,
       )
     : null;
+  const recurringModalDateTimeButton =
+    isModalLayout &&
+    isRecurringCalendarModal &&
+    Boolean(dueDateLabel) &&
+    Boolean(dueTimeLabel);
   const showModalMarkComplete =
     isModalLayout &&
     !modalCreateAction &&
@@ -12295,9 +12295,7 @@ export function TaskDetailsPanel({
                 <>
                   <div
                     className="relative"
-                    onMouseEnter={
-                      isModalLayout ? undefined : handleDateMenuMouseEnter
-                    }
+                    onMouseEnter={handleDateMenuMouseEnter}
                     onMouseLeave={handleDateMenuMouseLeave}
                   >
                     <button
@@ -12315,7 +12313,9 @@ export function TaskDetailsPanel({
                       className={`flex cursor-pointer shadow-[0_1px_4px_rgba(0,0,0,0.06)] gap-[2px] rounded-full bg-[#ebf1f7] pl-3.5 pr-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-600 transition-colors hover:bg-[#e0e2e5] dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 ${
                         isModalLayout
                           ? dueDateLabel && dueTimeLabel
-                            ? "min-h-[40px] items-start py-1.5"
+                            ? recurringModalDateTimeButton
+                              ? "min-h-[37px] items-center py-0"
+                              : "min-h-[40px] items-start py-1.5"
                             : "h-[33px] items-center"
                           : dueDateLabel && dueTimeLabel
                             ? "items-start py-[7px]"
@@ -12332,7 +12332,9 @@ export function TaskDetailsPanel({
                               } ${
                                 isModalLayout
                                   ? dueTimeLabel
-                                    ? "pt-px leading-[12px]"
+                                    ? recurringModalDateTimeButton
+                                      ? "leading-[12px]"
+                                      : "pt-px leading-[12px]"
                                     : "leading-none"
                                   : "leading-[13px]"
                               }`

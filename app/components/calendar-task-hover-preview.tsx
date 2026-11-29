@@ -51,7 +51,7 @@ const PREVIEW_ESTIMATED_HEIGHT = 252;
 const PREVIEW_TITLE_CLASS =
   "line-clamp-2 text-[15px] font-semibold leading-5 text-[#111111]";
 const PREVIEW_TIME_CLASS =
-  "shrink-0 pt-px text-[11px] font-medium tabular-nums leading-5 text-[#737382]";
+  "shrink-0 pt-px text-[11px] font-medium tabular-nums leading-5 text-[#9e9eae]";
 const PREVIEW_SUBTITLE_CLASS =
   "text-[13.5px] leading-[16px] text-[#78789f] dark:text-[#78789f]";
 /** Horizontal space between task block edge and hover preview. */

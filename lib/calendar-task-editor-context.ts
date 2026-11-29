@@ -7,7 +7,7 @@ export type CalendarTaskEditorSession = {
   capturedAt: number;
 };
 
-const CALENDAR_TASK_EDITOR_SESSION_MAX_AGE_MS = 1000;
+const CALENDAR_TASK_EDITOR_SESSION_MAX_AGE_MS = 30_000;
 
 let lastCalendarTaskEditorSession: CalendarTaskEditorSession | null = null;
 

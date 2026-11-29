@@ -13,6 +13,7 @@ import {
   bindCalendarTaskDrag,
   CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS,
   CALENDAR_TASK_POST_DROP_HOVER_FONT_CLASS,
+  getCalendarTaskDisplayDateKey,
   type CalendarTaskDragEndPayload,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
@@ -28,6 +29,7 @@ import {
   getMinutesFromCalendarGridY,
   getTopForCalendarMinutes,
 } from "@/lib/calendar-time-grid";
+import type { CalendarTimedTaskOverlapLayoutEntry } from "@/lib/calendar-timed-task-overlap-layout";
 import {
   normalizeDueTimeMinutes,
   normalizeDueTimeZone,
@@ -1214,8 +1216,9 @@ type CalendarTimedTaskBlockProps = {
   toDateKey: (date: Date) => string;
   hideImageThumbs?: boolean;
   showInlineDetailsPreview?: boolean;
-  /** Shorter task overlapping a longer one: render narrower so the longer block stays full width. */
+  /** Shorter task overlapping a longer one (day view legacy narrow band). */
   overlapNarrow?: boolean;
+  overlapLayout?: CalendarTimedTaskOverlapLayoutEntry;
   isDragging?: boolean;
   /** Parent-owned: keep +0.5px title/time after drop (survives remount). */
   keepHoverFont?: boolean;
@@ -1256,11 +1259,13 @@ export function CalendarTimedTaskBlock({
   hideImageThumbs = false,
   showInlineDetailsPreview = false,
   overlapNarrow = false,
+  overlapLayout,
   isDragging = false,
   keepHoverFont = false,
   onClearKeepHoverFont,
 }: CalendarTimedTaskBlockProps) {
   const canResize = canInteract && Boolean(onSetTaskDueTime);
+  const occurrenceDateKey = getCalendarTaskDisplayDateKey(task) ?? toDateKey(day);
   const {
     contentPaddingTop,
     contentPaddingBottom,
@@ -1292,6 +1297,22 @@ export function CalendarTimedTaskBlock({
     hoverHandlers.onMouseLeave?.();
   }
 
+  const resolvedOverlapLayout =
+    overlapLayout ??
+    (overlapNarrow
+      ? ({ variant: "narrow" } satisfies CalendarTimedTaskOverlapLayoutEntry)
+      : ({ variant: "default" } satisfies CalendarTimedTaskOverlapLayoutEntry));
+  const overlapLayoutClassName =
+    resolvedOverlapLayout.variant === "narrow"
+      ? "calendar-timed-task-block--overlap-narrow"
+      : resolvedOverlapLayout.variant === "sideColumn"
+        ? "calendar-timed-task-block--overlap-column"
+        : resolvedOverlapLayout.variant === "stackedShort"
+          ? "calendar-timed-task-block--overlap-stacked"
+          : resolvedOverlapLayout.variant === "stackedLong"
+            ? "calendar-timed-task-block--overlap-longer"
+            : "";
+
   return (
     <div
       {...(showInlineDetailsPreview
@@ -1302,10 +1323,22 @@ export function CalendarTimedTaskBlock({
           })}
       data-calendar-timed-task-block="true"
       {...{ [CALENDAR_TASK_ID_DATA_ATTR]: task.id }}
-      className={`calendar-timed-task-block absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 rounded-[10px] ${overlapNarrow ? "calendar-timed-task-block--overlap-narrow" : ""} ${isDragging ? CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS : ""} ${keepHoverFont ? CALENDAR_TASK_POST_DROP_HOVER_FONT_CLASS : ""} ${calendarTaskItemClassName(selected)}`}
+      className={`calendar-timed-task-block absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 rounded-[10px] ${overlapLayoutClassName} ${isDragging ? CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS : ""} ${keepHoverFont ? CALENDAR_TASK_POST_DROP_HOVER_FONT_CLASS : ""} ${calendarTaskItemClassName(selected)}`}
       style={{
         ["--calendar-task-block-top" as string]: `${top}px`,
         ["--calendar-task-block-height" as string]: `${height}px`,
+        ...(resolvedOverlapLayout.variant === "sideColumn" &&
+        resolvedOverlapLayout.columnCount != null &&
+        resolvedOverlapLayout.columnIndex != null
+          ? {
+              ["--overlap-column-index" as string]: String(
+                resolvedOverlapLayout.columnIndex,
+              ),
+              ["--overlap-column-count" as string]: String(
+                resolvedOverlapLayout.columnCount,
+              ),
+            }
+          : null),
         ...getCalendarTaskItemStyle(
           task.priority,
           task.calendarColor,
@@ -1324,7 +1357,7 @@ export function CalendarTimedTaskBlock({
           onPointerDown={(event) =>
             bindCalendarTaskResizeTop(event, {
               task,
-              sourceDateKey: toDateKey(day),
+              sourceDateKey: occurrenceDateKey,
               onSetTaskDueTime,
               onRecurringScheduleChange,
               setResizePreview,
@@ -1368,7 +1401,7 @@ export function CalendarTimedTaskBlock({
               event as unknown as ReactPointerEvent<HTMLElement>,
               {
                 task,
-                sourceDateKey: toDateKey(day),
+                sourceDateKey: occurrenceDateKey,
                 hourStart,
                 hourHeightPx,
                 onSetTaskDueDate,
@@ -1388,10 +1421,10 @@ export function CalendarTimedTaskBlock({
                 },
                 onDragEnd: (didMove, payload) => {
                   endDragPreview?.();
-                  onDragComplete?.(didMove, payload);
                   if (didMove && payload) {
                     onDropped?.(payload.dragState.taskId);
                   }
+                  onDragComplete?.(didMove, payload);
                 },
                 onCalendarTaskMoved: recordCalendarTaskMove ?? undefined,
               },
@@ -1435,7 +1468,7 @@ export function CalendarTimedTaskBlock({
           onPointerDown={(event) =>
             bindCalendarTaskResizeBottom(event, {
               task,
-              sourceDateKey: toDateKey(day),
+              sourceDateKey: occurrenceDateKey,
               onSetTaskDueTime,
               onRecurringScheduleChange,
               setResizePreview,

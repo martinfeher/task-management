@@ -273,13 +273,27 @@ export function CalendarMiniMonth({
   );
   const tooltipBaseId = useId();
   const todayWeekdayIndex = getMondayFirstWeekdayIndex(today);
+  const isViewingCurrentMonth =
+    monthDate.getFullYear() === today.getFullYear() &&
+    monthDate.getMonth() === today.getMonth();
 
   return (
     <div className="border-b border-zinc-100 px-2 pb-1 dark:border-zinc-800">
       <div className="mb-1.5 flex items-center justify-between gap-1.5 pt-[2px]">
-        <h4 className="min-w-0 truncate text-[17.5px] font-semibold text-[#3f3f3f] pt-[2px] dark:text-zinc-50">
-          {formatMonthYear(monthDate)}
-        </h4>
+        <div className="flex min-w-0 items-end gap-1.5">
+          <h4 className="min-w-0 truncate text-[17.5px] font-semibold leading-none text-[#3f3f3f] pt-[2px] dark:text-zinc-50">
+            {formatMonthYear(monthDate)}
+          </h4>
+          {!isViewingCurrentMonth ? (
+            <button
+              type="button"
+              onClick={onGoToToday}
+              className="mb-[1px] shrink-0 cursor-pointer text-[9px] leading-none text-[#bebecd] transition-colors hover:text-[#a9a9b6] dark:text-[#bebecd] dark:hover:text-zinc-500"
+            >
+              today
+            </button>
+          ) : null}
+        </div>
         <div className="flex shrink-0 items-center gap-0.5">
           <MiniMonthNavButton
             direction="previous"
