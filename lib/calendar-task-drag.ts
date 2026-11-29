@@ -36,6 +36,12 @@ export const CALENDAR_TASK_DRAGGING_CLASS = "calendar-task-dragging";
 /** Keeps +0.5px drag title/time through drop settle (after pointer-up). */
 export const CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS =
   "calendar-task-drag-typography";
+/** After drop: lock title/time size (no font transition) until hold ends. */
+export const CALENDAR_TASK_DROP_FONT_HOLD_CLASS =
+  "calendar-task-drop-font-hold";
+/** Keeps +0.5px title/time after drop until the pointer leaves the task. */
+export const CALENDAR_TASK_POST_DROP_HOVER_FONT_CLASS =
+  "calendar-task-post-drop-hover-font";
 export const CALENDAR_TASK_DRAG_CURSOR = "move";
 
 /** Drop callbacks still call this; masking was removed to avoid a post-drop flash. */
