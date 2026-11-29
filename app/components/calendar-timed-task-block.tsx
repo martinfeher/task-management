@@ -1158,14 +1158,8 @@ export function CalendarTimedTaskBlock({
       {...{ [CALENDAR_TASK_ID_DATA_ATTR]: task.id }}
       className={`calendar-timed-task-block absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 rounded-[10px] ${overlapNarrow ? "calendar-timed-task-block--overlap-narrow" : ""} ${calendarTaskItemClassName(selected)}`}
       style={{
-        top,
-        height,
-        ...(showInlineDetailsPreview
-          ? {
-              ["--calendar-task-block-top" as string]: `${top}px`,
-              ["--calendar-task-block-height" as string]: `${height}px`,
-            }
-          : null),
+        ["--calendar-task-block-top" as string]: `${top}px`,
+        ["--calendar-task-block-height" as string]: `${height}px`,
         ...getCalendarTaskItemStyle(
           task.priority,
           task.calendarColor,

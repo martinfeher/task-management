@@ -343,7 +343,7 @@ export function CalendarTaskHoverPreviewCard({ task }: { task: TaskListItem }) {
       {showListAndImagesRow ? (
         <div
           className={`flex min-w-0 items-center gap-2 ${
-            descriptionLines.length === 0 ? "-mt-1" : ""
+            descriptionLines.length === 0 ? "-mt-[7px]" : ""
           }`}
         >
           {task.listName ? (
