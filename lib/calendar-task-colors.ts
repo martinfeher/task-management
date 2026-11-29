@@ -5,7 +5,9 @@ import {
   normalizeHexColor,
 } from "@/lib/sidebar-background-types";
 import {
-  DEFAULT_CALENDAR_TASK_TIME_COLOR,
+  CALENDAR_TASK_TIME_COLOR_LIGHTNESS_THRESHOLD,
+  CALENDAR_TASK_TIME_COLOR_ON_DARK_BACKGROUND,
+  CALENDAR_TASK_TIME_COLOR_ON_LIGHT_BACKGROUND,
   DEFAULT_CALENDAR_TASK_TITLE_COLOR,
 } from "@/lib/calendar-task-background-types";
 
@@ -188,13 +190,30 @@ export function getCalendarTaskTitleColorFromBackground(
   return rgbToHex(red, green, blue);
 }
 
-function getContrastTextColor(hex: string) {
+function getRelativeLuminance(hex: string): number | null {
   const rgb = hexToRgb(hex);
-  if (!rgb) return "#2a2832";
+  if (!rgb) return null;
 
   const [red, green, blue] = rgb.map((channel) => channel / 255);
-  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  return luminance > 0.62 ? "#2a2832" : "#ffffff";
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+export function isLightCalendarTaskBackground(hex: string) {
+  const luminance = getRelativeLuminance(hex);
+  return (
+    luminance === null ||
+    luminance > CALENDAR_TASK_TIME_COLOR_LIGHTNESS_THRESHOLD
+  );
+}
+
+export function getCalendarTaskTimeColorFromBackground(backgroundHex: string) {
+  return isLightCalendarTaskBackground(backgroundHex)
+    ? CALENDAR_TASK_TIME_COLOR_ON_LIGHT_BACKGROUND
+    : CALENDAR_TASK_TIME_COLOR_ON_DARK_BACKGROUND;
+}
+
+function getContrastTextColor(hex: string) {
+  return isLightCalendarTaskBackground(hex) ? "#2a2832" : "#ffffff";
 }
 
 export function normalizeCalendarTaskColor(
@@ -232,7 +251,8 @@ export function getCalendarTaskColorItemStyle(
       backgroundColor: surface.background,
       ["--calendar-task-item-background" as string]: surface.background,
       ["--calendar-task-title-source-color" as string]: surface.background,
-      ["--calendar-task-time-color" as string]: DEFAULT_CALENDAR_TASK_TIME_COLOR,
+      ["--calendar-task-time-color" as string]:
+        getCalendarTaskTimeColorFromBackground(surface.background),
     },
     surface.background,
   );

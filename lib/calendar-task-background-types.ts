@@ -31,7 +31,12 @@ export type CalendarTaskBackgroundPresentation = {
 export const DEFAULT_CALENDAR_TASK_BASE_COLOR = "#bbd8fe";
 export const DEFAULT_CALENDAR_TASK_END_COLOR = "#ffffff";
 export const DEFAULT_CALENDAR_TASK_TITLE_COLOR = "#1f1f1f";
-export const DEFAULT_CALENDAR_TASK_TIME_COLOR = "#898994";
+export const CALENDAR_TASK_TIME_COLOR_ON_LIGHT_BACKGROUND = "#898994";
+export const CALENDAR_TASK_TIME_COLOR_ON_DARK_BACKGROUND = "#f5f5f8";
+/** Relative luminance (0–1): above → light time color; at or below → dark time color. */
+export const CALENDAR_TASK_TIME_COLOR_LIGHTNESS_THRESHOLD = 0.8;
+export const DEFAULT_CALENDAR_TASK_TIME_COLOR =
+  CALENDAR_TASK_TIME_COLOR_ON_LIGHT_BACKGROUND;
 export const DEFAULT_CALENDAR_TASK_BACKGROUND_ID: CalendarTaskBackgroundId =
   "solid";
 

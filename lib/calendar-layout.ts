@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import {
   appendCalendarTaskTitleColorVars,
   getCalendarTaskColorItemStyle,
+  getCalendarTaskTimeColorFromBackground,
 } from "@/lib/calendar-task-colors";
 import { getCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color";
 import { formatHourLabelForDisplay } from "@/lib/display-time-format";
@@ -234,6 +235,8 @@ export function getCalendarTaskItemStyle(
       backgroundColor: nextBackground,
       ["--calendar-task-item-background" as string]: nextBackground,
       ["--calendar-task-title-source-color" as string]: nextBackground,
+      ["--calendar-task-time-color" as string]:
+        getCalendarTaskTimeColorFromBackground(nextBackground),
     },
     nextBackground,
   );

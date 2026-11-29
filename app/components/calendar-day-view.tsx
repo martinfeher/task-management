@@ -964,6 +964,8 @@ export function CalendarDayView({
                     calendarColor={task.calendarColor}
                     completed={task.completed}
                     taskId={task.id}
+                    imageSrcs={task.imageSrcs}
+                    showInlineDetailsPreview
                   />
                 ) : null;
 
@@ -1002,6 +1004,7 @@ export function CalendarDayView({
                       day={selectedDay}
                       top={top}
                       height={height}
+                      isDragging={isDraggingTask}
                       startMinutes={timing.dueTimeMinutes}
                       durationMinutes={timing.dueDurationMinutes}
                       overlapNarrow={
@@ -1075,6 +1078,8 @@ export function CalendarDayView({
                       calendarColor={draggingTask.calendarColor}
                       completed={draggingTask.completed}
                       taskId={draggingTask.id}
+                      imageSrcs={draggingTask.imageSrcs}
+                      showInlineDetailsPreview
                     />
                   ) : showDragSlotMarker &&
                     externalDraggingTaskId &&
@@ -1094,6 +1099,8 @@ export function CalendarDayView({
                       calendarColor={externalDraggingTask?.calendarColor ?? null}
                       completed={externalDraggingTask?.completed ?? false}
                       taskId={externalDraggingTaskId}
+                      imageSrcs={externalDraggingTask?.imageSrcs ?? null}
+                      showInlineDetailsPreview
                     />
                   ) : null}
                 </>

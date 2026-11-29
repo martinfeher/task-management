@@ -30,7 +30,7 @@ import {
   type CalendarTaskMoveSnapshot,
 } from "@/lib/calendar-task-move-undo";
 
-export const CALENDAR_TASK_DRAG_THRESHOLD_PX = 3;
+export const CALENDAR_TASK_DRAG_THRESHOLD_PX = 2;
 export const CALENDAR_ALL_DAY_TO_TIMED_DEFAULT_DURATION_MINUTES = 60;
 export const CALENDAR_TASK_DRAGGING_CLASS = "calendar-task-dragging";
 export const CALENDAR_TASK_DRAG_CURSOR = "move";

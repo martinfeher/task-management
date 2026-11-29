@@ -1370,6 +1370,7 @@ export function CalendarMultiDayView({
                           calendarColor={task.calendarColor}
                           completed={task.completed}
                           taskId={task.id}
+                          imageSrcs={task.imageSrcs}
                         />
                       ) : null;
 
@@ -1406,6 +1407,7 @@ export function CalendarMultiDayView({
                           day={day}
                           top={top}
                           height={height}
+                          isDragging={isDraggingTask}
                           startMinutes={timing.dueTimeMinutes}
                           durationMinutes={timing.dueDurationMinutes}
                           hideImageThumbs={timing.dueDurationMinutes === 120}
@@ -1493,6 +1495,7 @@ export function CalendarMultiDayView({
                           calendarColor={draggingTask.calendarColor}
                           completed={draggingTask.completed}
                           taskId={draggingTask.id}
+                          imageSrcs={draggingTask.imageSrcs}
                         />
                       ) : showDragSlotMarker &&
                         externalDraggingTaskId &&
@@ -1513,6 +1516,7 @@ export function CalendarMultiDayView({
                           calendarColor={externalDraggingTask?.calendarColor ?? null}
                           completed={externalDraggingTask?.completed ?? false}
                           taskId={externalDraggingTaskId}
+                          imageSrcs={externalDraggingTask?.imageSrcs ?? null}
                         />
                       ) : null}
                     </>
