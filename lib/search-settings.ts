@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 export const LAST_SEARCH_QUERY_KEY = "search.lastQuery";
 export const RECENT_SEARCH_QUERIES_KEY = "search.recentQueries";
 const MAX_RECENT_SEARCH_QUERIES = 4;
+/** Short phrase history — do not record single-character queries. */
+export const MIN_RECENT_SEARCH_QUERY_LENGTH = 2;
 
 export async function getLastSearchQuery(userId: string) {
   const setting = await prisma.appSetting.findUnique({
@@ -49,7 +51,7 @@ export async function getRecentSearchQueries(userId: string) {
 
 export async function pushRecentSearchQuery(userId: string, query: string) {
   const trimmed = query.trim();
-  if (!trimmed) return;
+  if (trimmed.length < MIN_RECENT_SEARCH_QUERY_LENGTH) return;
 
   const recent = await getRecentSearchQueries(userId);
   const next = [

@@ -371,7 +371,12 @@ function SidebarTruncatedText({
     if (!element) return;
 
     function measureOverflow() {
-      setShowTitleTooltip(element.scrollWidth > element.clientWidth + 1);
+      const el = ref.current;
+      if (!el) {
+        setShowTitleTooltip(false);
+        return;
+      }
+      setShowTitleTooltip(el.scrollWidth > el.clientWidth + 1);
     }
 
     measureOverflow();
@@ -736,7 +741,7 @@ export function Sidebar({
   }, [editingListId]);
 
   useEffect(() => {
-    function trackMousePosition(event: MouseEvent) {
+    function trackMousePosition(event: globalThis.MouseEvent) {
       lastMousePositionRef.current = {
         x: event.clientX,
         y: event.clientY,
@@ -818,7 +823,7 @@ export function Sidebar({
   }, []);
 
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
+    function handleClickOutside(event: globalThis.MouseEvent) {
       if (
         isProfileMenuOpen &&
         profileMenuRef.current &&

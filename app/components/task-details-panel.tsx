@@ -128,8 +128,9 @@ import {
   refreshAnimatedDetailImages,
   toggleDetailGifPlayback,
   insertTypedLineBelowLine,
-  insertDetailTableAtLine,
-  isTableLine,
+  prepareEditorHtmlForPersistence,
+  stripDetailTableLines,
+  stripDetailTableLinesFromHtml,
   repairPastedEditorStructure,
   insertHtmlAtSelection,
   insertLineBeforeBodyPlaceholder,
@@ -286,11 +287,6 @@ import {
   clampPastePlainText,
   isDetailLinesClipboardHtml,
 } from "./detail-paste";
-import { parseDetailTableFromClipboard } from "@/lib/detail-table-paste";
-import {
-  DetailTableHost,
-  listDetailTableHosts,
-} from "./detail-table-block";
 import { DetailFontFamilyControl } from "./detail-font-family-control";
 import {
   DetailFormatHighlightColorDropdown,
@@ -3480,8 +3476,6 @@ export function TaskDetailsPanel({
   const [addBlockMenu, setAddBlockMenu] = useState<AddBlockMenuState | null>(null);
   const [slashCommandMenu, setSlashCommandMenu] =
     useState<SlashCommandMenuState | null>(null);
-  const [detailTableMountKey, setDetailTableMountKey] = useState(0);
-  const detailTableHistoryTimerRef = useRef<number | null>(null);
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
   const [taskReminderOptionId, setTaskReminderOptionId] =
     useState<TaskReminderOptionId | null>(null);
@@ -3828,13 +3822,17 @@ export function TaskDetailsPanel({
   ) {
     if (!options?.force && shouldDeferEditorStructureSync(editor)) return;
 
-    const before = normalizeDetails(editor.innerHTML);
+    const beforeClone = editor.cloneNode(true) as HTMLElement;
+    prepareEditorHtmlForPersistence(beforeClone);
+    const before = normalizeDetails(beforeClone.innerHTML);
     syncLineEmptyState(editor);
     syncEditorAttachmentCanvasLineBounds(editor);
     syncEditorBodyPlaceholderVisibility(editor, {
       hoveredLine: hoveredLineRef.current,
     });
-    const after = normalizeDetails(editor.innerHTML);
+    const afterClone = editor.cloneNode(true) as HTMLElement;
+    prepareEditorHtmlForPersistence(afterClone);
+    const after = normalizeDetails(afterClone.innerHTML);
     if (before !== after) {
       detailsRef.current = after;
     }
@@ -3855,7 +3853,9 @@ export function TaskDetailsPanel({
 
   const readEditorContent = useCallback(() => {
     if (editorRef.current) {
-      return normalizeDetails(editorRef.current.innerHTML);
+      const clone = editorRef.current.cloneNode(true) as HTMLElement;
+      prepareEditorHtmlForPersistence(clone);
+      return normalizeDetails(clone.innerHTML);
     }
 
     return normalizeDetails(detailsRef.current);
@@ -3898,7 +3898,7 @@ export function TaskDetailsPanel({
 
     titleLine.textContent = savedName;
     syncEditorLineEmptyState(editor);
-    detailsRef.current = normalizeDetails(editor.innerHTML);
+    detailsRef.current = readEditorContent();
     syncedTitleRef.current = savedName;
 
     setTask((current) =>
@@ -3911,7 +3911,7 @@ export function TaskDetailsPanel({
     }
 
     return true;
-  }, [onTaskRenamed]);
+  }, [onTaskRenamed, readEditorContent]);
 
   const rememberPendingLocalSave = useCallback(() => {
     const currentTaskId = taskIdRef.current;
@@ -3945,7 +3945,7 @@ export function TaskDetailsPanel({
     revertEmptyTitleToSavedBaseline();
 
     if (editorRef.current) {
-      detailsRef.current = normalizeDetails(editorRef.current.innerHTML);
+      detailsRef.current = readEditorContent();
     }
 
     const editorHtml = detailsRef.current;
@@ -3968,6 +3968,7 @@ export function TaskDetailsPanel({
 
     return { title: resolvedTitle, details: resolvedDetails };
   }, [
+    readEditorContent,
     resolveDetailsForPersistence,
     resolveEditableTitle,
     revertEmptyTitleToSavedBaseline,
@@ -4124,9 +4125,9 @@ export function TaskDetailsPanel({
       syncEditorLineEmptyState(editor);
       syncedTitleRef.current = name;
       setTask((current) => (current ? { ...current, name } : current));
-      detailsRef.current = editor.innerHTML;
+      detailsRef.current = readEditorContent();
     },
-    [],
+    [readEditorContent],
   );
 
   const markSavePending = useCallback(() => {
@@ -4622,28 +4623,6 @@ export function TaskDetailsPanel({
     }, debounceMs);
   }, [markSavePending, rememberPendingLocalSave, runPendingAutoSave]);
 
-  const bumpDetailTableMounts = useCallback(() => {
-    setDetailTableMountKey((value) => value + 1);
-  }, []);
-
-  const handleDetailTableDirty = useCallback(() => {
-    syncEditorContent();
-    scheduleAutoSave();
-    if (detailTableHistoryTimerRef.current !== null) {
-      window.clearTimeout(detailTableHistoryTimerRef.current);
-    }
-    detailTableHistoryTimerRef.current = window.setTimeout(() => {
-      detailTableHistoryTimerRef.current = null;
-      recordHistorySnapshot("Table");
-    }, 400);
-    bumpDetailTableMounts();
-  }, [
-    bumpDetailTableMounts,
-    recordHistorySnapshot,
-    scheduleAutoSave,
-    syncEditorContent,
-  ]);
-
   useEffect(() => {
     function onAppFontChange() {
       setFormatMenuFontFamily(getAppFontFamilyId());
@@ -5120,32 +5099,6 @@ export function TaskDetailsPanel({
       });
     },
     [syncEditorHeight],
-  );
-
-  const insertDetailTableFromMenu = useCallback(
-    (
-      line: HTMLElement,
-      model?: import("@/lib/detail-table-model").DetailTableModel,
-    ) => {
-      const editor = editorRef.current;
-      if (!editor) return;
-
-      insertDetailTableAtLine(editor, line, model);
-      bumpDetailTableMounts();
-      syncEditorContent();
-      recordHistorySnapshot(blockTypeHistoryLabel("table"));
-      scheduleAutoSave();
-      updateLineControls();
-      scheduleEditorHeightSync();
-    },
-    [
-      bumpDetailTableMounts,
-      recordHistorySnapshot,
-      scheduleAutoSave,
-      scheduleEditorHeightSync,
-      syncEditorContent,
-      updateLineControls,
-    ],
   );
 
   const applyFocusNoteAtEndIfReady = useCallback(
@@ -7205,9 +7158,11 @@ export function TaskDetailsPanel({
       if (!editor || entry === undefined) return;
 
       isApplyingHistoryRef.current = true;
-      editor.innerHTML = entry.html;
+      const restoredHtml = stripDetailTableLinesFromHtml(entry.html);
+      editor.innerHTML = restoredHtml;
       ensureBlockLines(editor);
       ensureTitleLine(editor);
+      stripDetailTableLines(editor);
       syncEditorLineEmptyState(editor);
       historyIndexRef.current = index;
       previousTextRef.current = editor.textContent ?? "";
@@ -7220,7 +7175,6 @@ export function TaskDetailsPanel({
       setSlashCommandMenu(null);
       scheduleAutoSave();
       scheduleEditorHeightSync();
-      bumpDetailTableMounts();
 
       requestAnimationFrame(() => {
         isApplyingHistoryRef.current = false;
@@ -7229,7 +7183,6 @@ export function TaskDetailsPanel({
     [
       closeFormatMenu,
       scheduleAutoSave,
-      bumpDetailTableMounts,
       scheduleEditorHeightSync,
       syncEditorContent,
       syncTitleToTaskList,
@@ -7335,9 +7288,10 @@ export function TaskDetailsPanel({
         editor.innerHTML = editorHtml;
         ensureBlockLines(editor);
         ensureTitleLine(editor);
+        stripDetailTableLines(editor);
         syncEditorLineEmptyState(editor);
         refreshAnimatedDetailImages(editor);
-        detailsRef.current = normalizeDetails(editor.innerHTML);
+        detailsRef.current = readEditorContent();
         previousTextRef.current = editor.textContent ?? "";
         hydratedTaskIdRef.current = currentTaskId;
         resetHistory(readEditorContent());
@@ -7390,7 +7344,7 @@ export function TaskDetailsPanel({
     if (shouldDeferEditorStructureSync(editor)) return;
 
     const targetHtml = detailsRef.current;
-    const editorHtml = normalizeDetails(editor.innerHTML);
+    const editorHtml = readEditorContent();
     const normalizedTargetHtml = normalizeDetails(targetHtml);
     if (
       hydratedTaskIdRef.current === task.id &&
@@ -7402,14 +7356,14 @@ export function TaskDetailsPanel({
     editor.innerHTML = targetHtml;
     ensureBlockLines(editor);
     ensureTitleLine(editor);
+    stripDetailTableLines(editor);
     syncEditorLineEmptyState(editor);
     refreshAnimatedDetailImages(editor);
-    detailsRef.current = normalizeDetails(editor.innerHTML);
+    detailsRef.current = readEditorContent();
     previousTextRef.current = editor.textContent ?? "";
     hydratedTaskIdRef.current = task.id;
     editor.scrollTop = 0;
     resetHistory(readEditorContent());
-    bumpDetailTableMounts();
     if (modalCreateAction) {
       setModalCreateHasTitle(Boolean(getEditorTitle(editor)));
     }
@@ -7442,7 +7396,6 @@ export function TaskDetailsPanel({
     task?.id,
     task?.isNote,
     updateLineControls,
-    bumpDetailTableMounts,
   ]);
 
   useEffect(() => {
@@ -8680,7 +8633,7 @@ export function TaskDetailsPanel({
     }
     if (editorRef.current && isReadyRef.current) {
       detailsUserModifiedRef.current = true;
-      detailsRef.current = normalizeDetails(editorRef.current.innerHTML);
+      detailsRef.current = readEditorContent();
       rememberPendingLocalSave();
     }
 
@@ -8875,33 +8828,6 @@ export function TaskDetailsPanel({
         restoreEditorSelectionRange(savedPasteRange);
       }
       document.execCommand("insertText", false, plainText);
-      requestAnimationFrame(() => {
-        finalizePasteEditorState();
-      });
-      return;
-    }
-
-    const pasteTarget = event.target;
-    if (
-      pasteTarget instanceof HTMLElement &&
-      pasteTarget.closest(".detail-table-block")
-    ) {
-      return;
-    }
-
-    const pastedTable = parseDetailTableFromClipboard(html, plainText);
-    if (
-      pastedTable &&
-      activeLine &&
-      !isTitleLine(editor, activeLine) &&
-      !isCodeLine(activeLine) &&
-      !isTableLine(activeLine)
-    ) {
-      event.preventDefault();
-      if (lineHasSlashCommand(activeLine)) {
-        clearSlashCommandText(activeLine);
-      }
-      insertDetailTableFromMenu(activeLine, pastedTable);
       requestAnimationFrame(() => {
         finalizePasteEditorState();
       });
@@ -12914,15 +12840,6 @@ export function TaskDetailsPanel({
                   : "task-details-editor--selection-layer z-[1] border-0! bg-transparent! shadow-none! min-h-[85vh] min-h-0 overflow-auto"
               }`}
             />
-            {editorRef.current
-              ? listDetailTableHosts(editorRef.current).map(({ key, host }) => (
-                  <DetailTableHost
-                    key={`${key}-${detailTableMountKey}`}
-                    host={host}
-                    onDirty={handleDetailTableDirty}
-                  />
-                ))
-              : null}
             </div>
 
             {dropIndicator && (

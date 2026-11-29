@@ -12,6 +12,8 @@ export function taskDetailsToPlainText(details: string) {
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/div>/gi, "\n")
     .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&#160;|&#x0*a0;/gi, " ")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
@@ -77,6 +79,8 @@ export function taskDetailsHasContent(details: string) {
   const text = trimmed
     .replace(/<br\s*\/?>/gi, " ")
     .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&#160;|&#x0*a0;/gi, " ")
     .replace(/\u00a0|\u200B/g, " ")
     .trim();
 

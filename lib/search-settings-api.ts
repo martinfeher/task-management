@@ -1,4 +1,5 @@
 const MAX_RECENT_SEARCH_QUERIES = 4;
+export const MIN_RECENT_SEARCH_QUERY_LENGTH = 2;
 
 function parseRecentQueries(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
@@ -55,7 +56,7 @@ export function mergeRecentSearchQuery(
   query: string,
 ): string[] {
   const trimmed = query.trim();
-  if (!trimmed) return recentQueries;
+  if (trimmed.length < MIN_RECENT_SEARCH_QUERY_LENGTH) return recentQueries;
 
   return [trimmed, ...recentQueries.filter((item) => item !== trimmed)].slice(
     0,

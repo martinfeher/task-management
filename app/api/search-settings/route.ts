@@ -49,9 +49,7 @@ export async function PUT(request: Request) {
   try {
     const { id: userId } = await requireUser();
     await setLastSearchQuery(userId, query);
-    if (query.trim()) {
-      await pushRecentSearchQuery(userId, query);
-    }
+    await pushRecentSearchQuery(userId, query);
     return jsonWithCors({ ok: true });
   } catch (error) {
     if (error instanceof UnauthorizedError) {

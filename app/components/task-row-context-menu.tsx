@@ -20,7 +20,10 @@ import { TaskLabelSelector } from "./task-label-selector";
 import { TaskPrioritySelector } from "./task-priority-selector";
 import type { TaskListItem, TodoList } from "./todo-app";
 import { TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS } from "@/lib/task-detail-context-popover-shadow";
-import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
+import {
+  TASK_LIST_CONTEXT_MENU_SURFACE_CLASS,
+  getTaskListContextMenuSurfacePresentationStyle,
+} from "@/lib/task-list-context-menu-surface";
 import {
   TASK_CONTEXT_MENU_COLORS,
   TASK_CONTEXT_MENU_ITEM_TEXT_COLOR,
@@ -75,7 +78,7 @@ type TaskRowContextMenuProps = {
   moveSubmenuPlacement?: MoveSubmenuSide | "auto";
 };
 
-const menuClassName = `overflow-visible rounded-[23px] p-[5px] ${FROSTED_POPOVER_SURFACE_CLASS} ${TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS}`;
+const menuClassName = `overflow-visible rounded-[23px] p-[5px] ${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS} ${TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS}`;
 
 const MOVE_FLYOUT_WIDTH_PX = 240;
 const MOVE_FLYOUT_GAP_PX = 4;
@@ -214,7 +217,11 @@ function MainMenuItems({
   ) : null;
 
   return (
-    <div role="menu" className={`${menuWidthClass} ${menuClassName}`}>
+    <div
+      role="menu"
+      className={`${menuWidthClass} ${menuClassName}`}
+      style={getTaskListContextMenuSurfacePresentationStyle()}
+    >
      
       {hasDueDateActions ? (
         <TaskContextMenuDateShortcuts
@@ -733,6 +740,8 @@ export function TaskRowContextMenu({
   if (fixedPosition) {
     return (
       <TaskRowMenuTransition
+        solid
+        stable
         className="fixed z-[100]"
         style={{
           left: fixedPosition.x + fixedLeftOffset,

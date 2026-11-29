@@ -36,6 +36,7 @@ import { fetchSearchCorpus } from "@/lib/search-api";
 import {
   fetchSearchSettings,
   mergeRecentSearchQuery,
+  MIN_RECENT_SEARCH_QUERY_LENGTH,
   saveLastSearchQuery,
 } from "@/lib/search-settings-api";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
@@ -97,6 +98,7 @@ function getDefaultSearchRevealOrigin() {
 }
 
 const SEARCH_RESULT_LIMIT = 50;
+const META_PREVIEW_RELATED_TASK_LIMIT = 40;
 const SEARCH_QUERY_SAVE_MS = 400;
 const CONTENT_SNIPPET_RADIUS = 28;
 /** Cached HTML bodies for the preview pane only. */
@@ -165,9 +167,9 @@ const SEARCH_LABEL_PILL_MAX_WIDTH_PX = 80;
 const SEARCH_RESULT_LABEL_BG_FILTER = "brightness(1.2) saturate(0.8)";
 
 const SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_CLASS =
-  "rounded-[20px] bg-[#f4f4f9] dark:bg-zinc-800";
+  "rounded-[20px] bg-[#f4f6f9]/75 dark:bg-zinc-800/35";
 const SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_HOVER_CLASS =
-  "hover:rounded-[20px] hover:bg-[#f4f4f9] dark:hover:bg-zinc-800/50";
+  "hover:rounded-[20px] hover:bg-[#f4f6f9]/45 dark:hover:bg-zinc-800/25";
 
 /** Small read-only label pills shown next to a search result. */
 function SearchResultLabels({
@@ -648,6 +650,21 @@ function filterSearchResults(
   );
 }
 
+function getIndexedTasksForLabel(
+  index: IndexedSearchTask[],
+  labelId: string,
+) {
+  return partitionSearchResults(
+    index.filter((task) => task.labels.some((label) => label.id === labelId)),
+  );
+}
+
+function getIndexedTasksForList(index: IndexedSearchTask[], listId: string) {
+  return partitionSearchResults(
+    index.filter((task) => task.listId === listId),
+  );
+}
+
 function partitionTaskSearchResults(results: SearchModalResult[]) {
   const tasks = results.filter(
     (item): item is { kind: "task"; task: IndexedSearchTask } =>
@@ -767,32 +784,6 @@ type SearchModalResultRowProps = {
 const SEARCH_MODAL_LIST_LOCATION_PREFIX_CLASS =
   "text-zinc-300 text-[11px] mr-[2px]";
 
-function SearchModalTaskTypeMetaIcon({
-  isNote,
-}: {
-  isNote: boolean;
-}) {
-  if (isNote) {
-    return (
-      <span className="inline-flex shrink-0 items-center text-zinc-400 dark:text-zinc-500">
-        <PiNoteLight
-          className="size-[12px]"
-          style={{ transform: "scaleX(0.785)" }}
-          strokeWidth={0.2}
-          aria-hidden="true"
-        />
-      </span>
-    );
-  }
-
-  return (
-    <span
-      className="inline-block size-[11px] shrink-0 rounded-[2.5px] border border-[#bcbcbc] dark:border-zinc-600"
-      aria-hidden="true"
-    />
-  );
-}
-
 function SearchModalTaskListLocationMeta({
   task,
   variant = "preview",
@@ -819,7 +810,10 @@ function SearchModalTaskListLocationMeta({
   if (variant === "row") {
     return (
       <span className="inline-flex min-w-0 max-w-full items-center gap-1">
-        <SearchModalTaskTypeMetaIcon isNote={task.isNote} />
+        <LuList
+          className="size-[12px] shrink-0 text-zinc-400 dark:text-zinc-500"
+          aria-hidden="true"
+        />
         <span className="min-w-0 truncate">{listLocation}</span>
       </span>
     );
@@ -927,6 +921,7 @@ function SearchModalResultRow({
           <TaskListImageThumbs
             srcs={task.imageSrcs}
             active={index === activeIndex}
+            searchModalPreview
             className="mt-1.5"
           />
         ) : null}
@@ -1070,16 +1065,99 @@ function SearchModalListResultRow({
   );
 }
 
+type SearchModalMetaPreviewRelatedTaskRowProps = {
+  task: IndexedSearchTask;
+  highlightQuery: string;
+  showListLocation: boolean;
+  onOpenTask?: (task: SearchTask) => void;
+};
+
+function SearchModalMetaPreviewRelatedTaskRow({
+  task,
+  highlightQuery,
+  showListLocation,
+  onOpenTask,
+}: SearchModalMetaPreviewRelatedTaskRowProps) {
+  const dueDateLabel = task.isNote
+    ? null
+    : formatSearchResultDueDate(task.dueDate);
+
+  return (
+    <button
+      type="button"
+      className={`flex w-full cursor-pointer items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-zinc-100/90 dark:hover:bg-zinc-800/50 ${
+        task.completed ? "opacity-80" : ""
+      }`}
+      onClick={() => onOpenTask?.(task)}
+    >
+      <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center">
+        {task.isNote ? (
+          <PiNoteLight
+            className="size-4 text-zinc-400 dark:text-zinc-500"
+            style={{ transform: "scaleX(0.785)" }}
+            strokeWidth={0.2}
+            aria-hidden="true"
+          />
+        ) : (
+          <span
+            className={`size-3.5 rounded border ${
+              task.completed
+                ? "border-zinc-300 bg-zinc-200 dark:border-zinc-600 dark:bg-zinc-700"
+                : "border-zinc-300 dark:border-zinc-600"
+            }`}
+            aria-hidden="true"
+          />
+        )}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          className={`block truncate text-[13px] font-medium ${
+            task.completed
+              ? "text-zinc-400 line-through dark:text-zinc-500"
+              : "text-zinc-900 dark:text-zinc-50"
+          }`}
+        >
+          {highlightSearchMatch(
+            task.name,
+            highlightQuery,
+            SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS,
+          )}
+        </span>
+        {showListLocation || dueDateLabel ? (
+          <span className="mt-0.5 block truncate text-[11px] text-zinc-400 dark:text-zinc-500">
+            {showListLocation ? (
+              <>
+                {task.isNote ? "Note in " : "Task in "}
+                {task.listName}
+              </>
+            ) : null}
+            {showListLocation && dueDateLabel ? (
+              <span className="mx-1">·</span>
+            ) : null}
+            {dueDateLabel}
+          </span>
+        ) : null}
+      </span>
+    </button>
+  );
+}
+
 type SearchModalMetaPreviewPanelProps = {
   result: SearchModalResult | null;
   highlightQuery: string;
+  relatedTasks: IndexedSearchTask[];
+  relatedTasksTotal: number;
   onOpen?: () => void;
+  onOpenTask?: (task: SearchTask) => void;
 };
 
 function SearchModalMetaPreviewPanel({
   result,
   highlightQuery,
+  relatedTasks,
+  relatedTasksTotal,
   onOpen,
+  onOpenTask,
 }: SearchModalMetaPreviewPanelProps) {
   if (!result || result.kind === "task") {
     return (
@@ -1089,58 +1167,79 @@ function SearchModalMetaPreviewPanel({
     );
   }
 
-  if (result.kind === "label") {
-    return (
-      <div className="flex min-h-full flex-col items-start cursor-pointer px-6 py-8 text-left" onClick={onOpen}>
-        <div className="flex items-center gap-1.5">
-          <IoMdPricetag className="size-5 text-[#d4d4ea]" aria-hidden="true" />
-          <h3 className="text-[21px] font-medium text-zinc-900 dark:text-zinc-50">
-            {highlightSearchMatch(
-              result.label.label,
-              highlightQuery,
-              SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS,
-            )}
-          </h3>
-        </div>
-        
-        {onOpen ? (
-          <button
-            type="button"
-            className="mt-6 cursor-pointer rounded-lg bg-zinc-100 px-2.5 py-[8px] text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
-          >
-            Open label
-          </button>
-        ) : null}
-      </div>
-    );
-  }
+  const isLabel = result.kind === "label";
+  const title = isLabel ? result.label.label : result.list.name;
+  const openLabel = isLabel ? "Open label" : "Open list";
+  const countLabel =
+    relatedTasksTotal === 1
+      ? "1 item"
+      : `${relatedTasksTotal} items`;
+  const showListLocation = isLabel;
 
   return (
-    <div
-      className="flex min-h-full flex-col items-start cursor-pointer px-6 py-8 text-left"
-      onClick={onOpen}
-    >
-      <div className="flex items-center gap-1.5">
-        <LuList
-          className="size-5 text-[#d4d4ea]"
-          aria-hidden="true"
-        />
-        <h3 className="text-[21px] font-medium text-zinc-900 dark:text-zinc-50">
-          {highlightSearchMatch(
-            result.list.name,
-            highlightQuery,
-            SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS,
-          )}
-        </h3>
+    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#fcfcfe] dark:bg-zinc-950/40">
+      <div className="shrink-0 border-b border-zinc-100 px-5 py-4 dark:border-zinc-800">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {isLabel ? (
+              <IoMdPricetag
+                className="size-5 shrink-0 text-[#d4d4ea]"
+                aria-hidden="true"
+              />
+            ) : (
+              <LuList
+                className="size-5 shrink-0 text-[#d4d4ea]"
+                aria-hidden="true"
+              />
+            )}
+            <h3 className="truncate text-[19px] font-medium text-zinc-900 dark:text-zinc-50">
+              {highlightSearchMatch(
+                title,
+                highlightQuery,
+                SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS,
+              )}
+            </h3>
+          </div>
+          {onOpen ? (
+            <button
+              type="button"
+              className="shrink-0 cursor-pointer rounded-lg bg-zinc-100 px-2.5 py-[7px] text-[12px] font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
+              onClick={onOpen}
+            >
+              {openLabel}
+            </button>
+          ) : null}
+        </div>
+        <p className="mt-1.5 text-[11px] text-zinc-400 dark:text-zinc-500">
+          {countLabel}
+          {relatedTasksTotal > META_PREVIEW_RELATED_TASK_LIMIT
+            ? ` · showing ${META_PREVIEW_RELATED_TASK_LIMIT}`
+            : null}
+        </p>
       </div>
-      {onOpen ? (
-        <button
-          type="button"
-          className="mt-6 cursor-pointer rounded-lg bg-zinc-100 px-2.5 py-[8px] text-[13px] font-medium text-zinc-700 transition-colors hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
-        >
-          Open list
-        </button>
-      ) : null}
+
+      <div className="scrollbar-thin min-h-0 flex-1 overflow-y-auto px-2 py-2">
+        {relatedTasks.length === 0 ? (
+          <p className="px-3 py-8 text-center text-sm text-zinc-400 dark:text-zinc-500">
+            {isLabel
+              ? "No tasks use this label yet"
+              : "No tasks in this list yet"}
+          </p>
+        ) : (
+          <ul className="space-y-0.5" role="list">
+            {relatedTasks.map((task) => (
+              <li key={task.id}>
+                <SearchModalMetaPreviewRelatedTaskRow
+                  task={task}
+                  highlightQuery={highlightQuery}
+                  showListLocation={showListLocation}
+                  onOpenTask={onOpenTask}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </div>
   );
 }
@@ -1281,7 +1380,7 @@ function SearchTaskPreviewPanel({
       <button
         type="button"
         onClick={(event) => handleOpenTask(event)}
-        className="border-b border-zinc-100 bg-[#fefeff] px-3 py-2.5 text-left transition-colors hover:bg-zinc-100/80 dark:border-zinc-800 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/50 cursor-pointer"
+        className="border-b border-zinc-100 bg-[#fcfefe] px-3 py-2.5 text-left transition-colors hover:bg-zinc-100/80 dark:border-zinc-800 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/50 cursor-pointer"
       >
         <div className="flex min-w-0 items-start gap-2">
          
@@ -1301,9 +1400,19 @@ function SearchTaskPreviewPanel({
         </div>
 
         <div className="flex items-center gap-1">
-            <LuList
-              className="size-[12px] shrink-0 mt-[4px]! ml-px text-[#dfdff0]!"
-            />
+            {task.isNote ? (
+              <PiNoteLight
+                className="size-[12px] shrink-0 mt-[4px]! ml-px text-[#dfdff0]!"
+                style={{ transform: "scaleX(0.785)" }}
+                strokeWidth={0.2}
+                aria-hidden="true"
+              />
+            ) : (
+              <LuList
+                className="size-[12px] shrink-0 mt-[4px]! ml-px text-[#dfdff0]!"
+                aria-hidden="true"
+              />
+            )}
             <p className="mt-[2px] text-[13px] text-zinc-400 dark:text-zinc-500">
               <SearchModalTaskListLocationMeta task={task} />
             </p>
@@ -1313,7 +1422,7 @@ function SearchTaskPreviewPanel({
         type="button"
         data-search-preview-handoff-content
         onClick={(event) => handleOpenTask(event)}
-        className="min-h-0 flex-1 overflow-y-auto bg-[#fefeff] px-3.5 py-1.5 text-left transition-colors hover:bg-zinc-100/60 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/30 cursor-pointer"
+        className="min-h-0 flex-1 overflow-y-auto bg-[#ffffff] px-3.5 py-1.5 text-left transition-colors hover:bg-zinc-100/60 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/30 cursor-pointer"
         // className="min-h-0 flex-1 overflow-y-auto bg-[#fafafc] px-3.5 py-1.5 text-left transition-colors hover:bg-zinc-100/60 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/30 cursor-pointer"
       >
         {isLoading && !hasContent ? (
@@ -1368,7 +1477,7 @@ function SearchModalRecentPhrases({
 
   return (
     <div
-      className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1 gap-y-0.5"
+      className="search-modal-recent-phrases mt-1.5 flex min-w-0 flex-wrap items-center gap-x-0 gap-y-0.5 pl-7"
       role="group"
       aria-label="Recent searches"
     >
@@ -1376,7 +1485,7 @@ function SearchModalRecentPhrases({
         <Fragment key={phrase}>
           {index > 0 ? (
             <span
-              className="select-none text-[10px] text-zinc-300 dark:text-zinc-700"
+              className="search-modal-recent-phrases-sep select-none px-1 text-[10px] text-zinc-300 dark:text-zinc-700"
               aria-hidden="true"
             >
               ·
@@ -1386,7 +1495,7 @@ function SearchModalRecentPhrases({
             type="button"
             onClick={() => onSelect(phrase)}
             title={phrase}
-            className="max-w-[8.5rem] truncate text-[11px] font-normal text-zinc-400/90 transition-colors hover:text-zinc-600 dark:text-zinc-500/90 dark:hover:text-zinc-300"
+            className="max-w-[9.5rem] truncate text-[11px] font-normal leading-snug text-zinc-400/85 transition-colors hover:text-zinc-600 dark:text-zinc-500/85 dark:hover:text-zinc-300"
           >
             {phrase}
           </button>
@@ -1420,6 +1529,9 @@ export function SearchModal({
   const [isLoadingDetails, setIsLoadingDetails] = useState(false);
   const [isHydratingQuery, setIsHydratingQuery] = useState(false);
   const [recentSearchPhrases, setRecentSearchPhrases] = useState<string[]>([]);
+  /** Hide ghost row after last-query restore until the user clears the input. */
+  const [hideRecentPhrasesUntilClear, setHideRecentPhrasesUntilClear] =
+    useState(false);
   const [isMounted, setIsMounted] = useState(open);
   const [isEntered, setIsEntered] = useState(false);
   const deferredResultsQuery = useDeferredValue(resultsQuery);
@@ -1469,6 +1581,8 @@ export function SearchModal({
   }
 
   function recordRecentSearchPhrase(query: string) {
+    const trimmed = query.trim();
+    if (trimmed.length < MIN_RECENT_SEARCH_QUERY_LENGTH) return;
     setRecentSearchPhrases((current) => mergeRecentSearchQuery(current, query));
   }
 
@@ -1599,6 +1713,7 @@ export function SearchModal({
       setDetailsVersion(0);
       setIsLoadingDetails(false);
       setIsHydratingQuery(false);
+      setHideRecentPhrasesUntilClear(false);
     }
   }, [isMounted]);
 
@@ -1624,15 +1739,18 @@ export function SearchModal({
     void fetchSearchSettings()
       .then(({ query: savedQuery, recentQueries }) => {
         if (cancelled) return;
+        const restored = savedQuery.trim();
         setQuery(savedQuery);
         setResultsQuery(savedQuery);
         setRecentSearchPhrases(recentQueries);
+        setHideRecentPhrasesUntilClear(restored.length > 0);
         requestAnimationFrame(() => {
           focusSearchInputSelectAll();
         });
       })
       .catch(() => {
         if (cancelled) return;
+        setHideRecentPhrasesUntilClear(false);
         requestAnimationFrame(() => {
           focusSearchInputSelectAll();
         });
@@ -1887,6 +2005,7 @@ export function SearchModal({
 
   function handleClearSearch() {
     setQuery("");
+    setHideRecentPhrasesUntilClear(false);
     requestAnimationFrame(() => {
       inputRef.current?.focus();
     });
@@ -1915,6 +2034,28 @@ export function SearchModal({
         : "text-zinc-400 hover:bg-slate-150 hover:text-zinc-600 dark:text-zinc-500 dark:hover:bg-zinc-800 dark:hover:text-zinc-300"
     }`;
   }
+
+  const metaPreviewRelatedTasks = useMemo(() => {
+    const active = activeIndex >= 0 ? results[activeIndex] : null;
+    if (!active) {
+      return { tasks: [] as IndexedSearchTask[], total: 0 };
+    }
+    if (active.kind === "label") {
+      const all = getIndexedTasksForLabel(searchIndex, active.label.id);
+      return {
+        tasks: all.slice(0, META_PREVIEW_RELATED_TASK_LIMIT),
+        total: all.length,
+      };
+    }
+    if (active.kind === "list") {
+      const all = getIndexedTasksForList(searchIndex, active.list.id);
+      return {
+        tasks: all.slice(0, META_PREVIEW_RELATED_TASK_LIMIT),
+        total: all.length,
+      };
+    }
+    return { tasks: [] as IndexedSearchTask[], total: 0 };
+  }, [activeIndex, results, searchIndex]);
 
   if (!isMounted) return null;
 
@@ -1945,6 +2086,12 @@ export function SearchModal({
           : entityFilter === "tasks"
             ? "No tasks found"
             : "No results found";
+  const showRecentPhraseRow =
+    !query.trim() &&
+    !isHydratingQuery &&
+    !hideRecentPhrasesUntilClear &&
+    recentSearchPhrases.length > 0;
+
   const isSearchingContent = matchScope === "content" || matchScope === "all";
   const showResultsSkeleton =
     isHydratingQuery ||
@@ -2228,7 +2375,7 @@ export function SearchModal({
               <SearchModalEscapeCloseButton onClose={onClose} />
             </div>
           </div>
-          {!query.trim() && !isHydratingQuery && recentSearchPhrases.length > 0 ? (
+          {showRecentPhraseRow ? (
             <SearchModalRecentPhrases
               phrases={recentSearchPhrases}
               onSelect={handleRecentPhraseSelect}
@@ -2268,7 +2415,9 @@ export function SearchModal({
             </div>
           ) : null}
           <div
-            className={`${showEntityFilterBar ? "mt-2.5" : "mt-2"} flex flex-wrap items-center gap-1`}
+            className={`${
+              showEntityFilterBar ? "mt-2.5" : showRecentPhraseRow ? "mt-1.5" : "mt-2"
+            } flex flex-wrap items-center gap-1`}
             role="tablist"
             aria-label="Match in"
           >
@@ -2362,6 +2511,8 @@ export function SearchModal({
                       }
                       result={activeResult}
                       highlightQuery={highlightQuery}
+                      relatedTasks={metaPreviewRelatedTasks.tasks}
+                      relatedTasksTotal={metaPreviewRelatedTasks.total}
                       onOpen={
                         activeResult?.kind === "label"
                           ? () => selectLabel(activeResult.label.id)
@@ -2369,6 +2520,7 @@ export function SearchModal({
                             ? () => selectList(activeResult.list.id)
                             : undefined
                       }
+                      onOpenTask={(task) => selectTask(task)}
                     />
                   )}
                 </div>
