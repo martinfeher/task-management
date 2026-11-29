@@ -33,6 +33,9 @@ import {
 export const CALENDAR_TASK_DRAG_THRESHOLD_PX = 2;
 export const CALENDAR_ALL_DAY_TO_TIMED_DEFAULT_DURATION_MINUTES = 60;
 export const CALENDAR_TASK_DRAGGING_CLASS = "calendar-task-dragging";
+/** Keeps +0.5px drag title/time through drop settle (after pointer-up). */
+export const CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS =
+  "calendar-task-drag-typography";
 export const CALENDAR_TASK_DRAG_CURSOR = "move";
 
 /** Drop callbacks still call this; masking was removed to avoid a post-drop flash. */

@@ -426,6 +426,23 @@
   --calendar-task-resize-size-duration: 0ms;
   --calendar-task-resize-settle-duration: 60ms;
   --calendar-task-hover-font-increase: 0.5px;
+  --calendar-task-drag-font-increase: var(--calendar-task-hover-font-increase);
+  --calendar-task-title-font-size-rest: 12.5px;
+  --calendar-task-title-font-size-hover: calc(
+    var(--calendar-task-title-font-size-rest) + var(--calendar-task-hover-font-increase)
+  );
+  --calendar-task-title-font-size-drag: calc(
+    var(--calendar-task-title-font-size-rest) + var(--calendar-task-drag-font-increase)
+  );
+  --calendar-task-time-font-size-rest: calc(
+    var(--calendar-task-title-font-size-rest) * 0.88
+  );
+  --calendar-task-time-font-size-hover: calc(
+    var(--calendar-task-time-font-size-rest) + var(--calendar-task-hover-font-increase)
+  );
+  --calendar-task-time-font-size-drag: calc(
+    var(--calendar-task-time-font-size-rest) + var(--calendar-task-drag-font-increase)
+  );
   --calendar-task-hover-width-extra: 0.75px;
   /* --calendar-task-hover-width-extra: 1px; */
   --calendar-task-hover-growth: 0.75px;
@@ -2731,7 +2748,7 @@ body {
 }
 
 .calendar-task-item {
-  --calendar-task-base-font-size: 12.5px;
+  --calendar-task-base-font-size: var(--calendar-task-title-font-size-rest);
 }
 
 .calendar-task-font-size {
@@ -2739,9 +2756,7 @@ body {
 }
 
 .calendar-task-item:not(.calendar-timed-task-block) {
-  transition:
-    width 300ms ease,
-    --calendar-task-base-font-size 300ms ease;
+  transition: width 300ms ease;
 }
 
 .calendar-task-timed-column-inset {
@@ -2813,8 +2828,7 @@ body {
     left 300ms ease,
     right 300ms ease,
     top 300ms ease,
-    height 300ms ease,
-    --calendar-task-base-font-size 300ms ease;
+    height 300ms ease;
 }
 
 .calendar-timed-task-block.calendar-task-dragging {
@@ -2836,9 +2850,7 @@ body {
     left var(--calendar-task-resize-size-duration) linear,
     right var(--calendar-task-resize-size-duration) linear,
     top var(--calendar-task-resize-size-duration) linear,
-    height var(--calendar-task-resize-size-duration) linear,
-    --calendar-task-base-font-size var(--calendar-task-resize-size-duration)
-      linear;
+    height var(--calendar-task-resize-size-duration) linear;
 }
 
 .calendar-timed-task-block.calendar-task-resize-settling {
@@ -2968,11 +2980,9 @@ body {
 }
 
 .calendar-task-time-text {
-  font-size: 0.88em;
+  font-size: var(--calendar-task-time-font-size-rest);
   color: var(--calendar-task-time-color, #D3D3D3);
-  transition:
-    color 150ms ease,
-    font-size 300ms ease;
+  transition: color 150ms ease;
 }
 
 .calendar-timed-task-block.calendar-task-dragging .calendar-task-time-text,
@@ -2981,54 +2991,52 @@ body {
   transition: color 150ms ease;
 }
 
-/* Drag typography matches hover (+0.5px); drag ghosts also carry .calendar-task-item. */
-[data-calendar-grid-view]:has(.calendar-task-dragging) .calendar-task-drop-preview,
-[data-calendar-grid-view]:has(.calendar-task-dragging)
-  .calendar-task-drag-source-placeholder,
-.calendar-timed-task-block.calendar-task-dragging {
-  --calendar-task-base-font-size: calc(
-    12.5px + var(--calendar-task-hover-font-increase)
-  );
+/* Drag: title and time each +0.5px (drag ghosts also carry .calendar-task-item). */
+[data-calendar-grid-view] .calendar-task-drop-preview,
+[data-calendar-grid-view] .calendar-task-drag-source-placeholder,
+[data-calendar-grid-view] .calendar-timed-task-block.calendar-task-dragging,
+[data-calendar-grid-view]
+  .calendar-timed-task-block.calendar-task-drag-typography,
+[data-calendar-grid-view]
+  .calendar-task-item.calendar-task-dragging:not(.calendar-task-drop-preview):not(
+    .calendar-task-drag-source-placeholder
+  ) {
+  --calendar-task-base-font-size: var(--calendar-task-title-font-size-drag);
 }
 
-[data-calendar-grid-view="day"]:has(.calendar-task-dragging) .calendar-task-drop-preview,
-[data-calendar-grid-view="day"]:has(.calendar-task-dragging)
-  .calendar-task-drag-source-placeholder,
-[data-calendar-grid-view="day"] .calendar-timed-task-block.calendar-task-dragging {
-  --calendar-task-base-font-size: calc(
-    var(--calendar-task-day-title-font-size) + var(--calendar-task-hover-font-increase)
-  );
-}
-
-[data-calendar-grid-view]:has(.calendar-task-dragging)
-  .calendar-task-drop-preview
-  .calendar-task-time-text,
-[data-calendar-grid-view]:has(.calendar-task-dragging)
+[data-calendar-grid-view] .calendar-task-drop-preview .calendar-task-time-text,
+[data-calendar-grid-view]
   .calendar-task-drag-source-placeholder
   .calendar-task-time-text,
-.calendar-timed-task-block.calendar-task-dragging .calendar-task-time-text {
-  font-size: calc(
-    12.5px * 0.88 + var(--calendar-task-hover-font-increase)
-  );
-}
-
-[data-calendar-grid-view="day"]:has(.calendar-task-dragging)
-  .calendar-task-drop-preview
-  .calendar-task-time-text,
-[data-calendar-grid-view="day"]:has(.calendar-task-dragging)
-  .calendar-task-drag-source-placeholder
-  .calendar-task-time-text,
-[data-calendar-grid-view="day"]
+[data-calendar-grid-view]
   .calendar-timed-task-block.calendar-task-dragging
+  .calendar-task-time-text,
+[data-calendar-grid-view]
+  .calendar-timed-task-block.calendar-task-drag-typography
+  .calendar-task-time-text,
+[data-calendar-grid-view]
+  .calendar-task-item.calendar-task-dragging:not(.calendar-task-drop-preview):not(
+    .calendar-task-drag-source-placeholder
+  )
   .calendar-task-time-text {
-  font-size: calc(
-    var(--calendar-task-day-time-font-size) + var(--calendar-task-hover-font-increase)
-  );
+  font-size: var(--calendar-task-time-font-size-drag);
 }
 
 [data-calendar-grid-view="day"] {
   --calendar-task-day-title-font-size: calc(12.5px + 3px);
   --calendar-task-day-time-font-size: calc(12px * 0.88 + 1px);
+  --calendar-task-title-font-size-hover: calc(
+    var(--calendar-task-day-title-font-size) + var(--calendar-task-hover-font-increase)
+  );
+  --calendar-task-time-font-size-hover: calc(
+    var(--calendar-task-day-time-font-size) + var(--calendar-task-hover-font-increase)
+  );
+  --calendar-task-title-font-size-drag: calc(
+    var(--calendar-task-day-title-font-size) + var(--calendar-task-drag-font-increase)
+  );
+  --calendar-task-time-font-size-drag: calc(
+    var(--calendar-task-day-time-font-size) + var(--calendar-task-drag-font-increase)
+  );
   --calendar-task-day-hover-growth: var(--calendar-task-hover-growth);
   --calendar-task-day-hover-inset-shift: var(--calendar-task-hover-inset-shift);
   --calendar-task-item-border: #efeff5;
@@ -3051,9 +3059,7 @@ body {
 [data-calendar-grid-view="day"] .calendar-task-time-text {
   font-size: var(--calendar-task-day-time-font-size);
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.1);
-  transition:
-    color 150ms ease,
-    font-size 300ms ease;
+  transition: color 150ms ease;
 }
 
 [data-calendar-grid-view="day"] .calendar-timed-task-block {
@@ -3063,8 +3069,7 @@ body {
     left 300ms ease,
     right 300ms ease,
     top 300ms ease,
-    height 300ms ease,
-    --calendar-task-base-font-size 300ms ease;
+    height 300ms ease;
 }
 
 [data-calendar-grid-view="day"]
@@ -3076,23 +3081,22 @@ body {
     box-shadow 150ms ease,
     width 300ms ease,
     height 300ms ease,
-    margin 300ms ease,
-    --calendar-task-base-font-size 300ms ease;
+    margin 300ms ease;
 }
 
 [data-calendar-grid-view="day"]
   .calendar-timed-task-block:hover:not(.calendar-task-dragging),
 [data-calendar-grid-view="day"]
-  .calendar-task-item:not(.calendar-timed-task-block):hover:not(
+  .calendar-task-item:not(.calendar-timed-task-block):not(
+    .calendar-task-drop-preview
+  ):not(.calendar-task-drag-source-placeholder):hover:not(
     .calendar-task-dragging
   ),
 [data-calendar-grid-view="day"]
   .calendar-timed-task-block:has([data-calendar-resize-handle="bottom"]:hover),
 [data-calendar-grid-view="day"]
   .calendar-timed-task-block:has([data-calendar-resize-handle="bottom"]:active) {
-  --calendar-task-base-font-size: calc(
-    var(--calendar-task-day-title-font-size) + var(--calendar-task-hover-font-increase)
-  );
+  --calendar-task-base-font-size: var(--calendar-task-title-font-size-hover);
 }
 
 [data-calendar-grid-view="day"] .calendar-task-title::first-letter {
@@ -3195,17 +3199,13 @@ body {
 .calendar-timed-task-block:has([data-calendar-resize-handle="bottom"]:active) {
   z-index: 15;
   box-shadow: var(--calendar-task-item-hover-shadow);
-  --calendar-task-base-font-size: calc(
-    12.5px + var(--calendar-task-hover-font-increase)
-  );
+  --calendar-task-base-font-size: var(--calendar-task-title-font-size-hover);
 }
 
 .calendar-timed-task-block:hover:not(.calendar-task-dragging) {
   z-index: 12;
   box-shadow: var(--calendar-task-item-hover-shadow);
-  --calendar-task-base-font-size: calc(
-    12.5px + var(--calendar-task-hover-font-increase)
-  );
+  --calendar-task-base-font-size: var(--calendar-task-title-font-size-hover);
   left: calc(
     var(--calendar-task-column-left-inset) - var(--calendar-task-hover-inset-shift)
   );
@@ -3236,9 +3236,7 @@ body {
   ) {
   z-index: 12;
   box-shadow: var(--calendar-task-item-hover-shadow);
-  --calendar-task-base-font-size: calc(
-    12.5px + var(--calendar-task-hover-font-increase)
-  );
+  --calendar-task-base-font-size: var(--calendar-task-title-font-size-hover);
   width: calc(100% + var(--calendar-task-hover-width-extra));
 }
 
@@ -3255,12 +3253,7 @@ body {
   .calendar-task-time-text,
 [data-calendar-grid-view="day"]
   .calendar-timed-task-block:has([data-calendar-resize-handle="bottom"]:active)
-  .calendar-task-time-text {
-  font-size: calc(
-    var(--calendar-task-day-time-font-size) + var(--calendar-task-hover-font-increase)
-  );
-}
-
+  .calendar-task-time-text,
 [data-calendar-grid-view]:not([data-calendar-grid-view="day"])
   .calendar-task-item:not(.calendar-task-drop-preview):not(
     .calendar-task-drag-source-placeholder
@@ -3275,10 +3268,18 @@ body {
 [data-calendar-grid-view]:not([data-calendar-grid-view="day"])
   .calendar-timed-task-block:has([data-calendar-resize-handle="bottom"]:active)
   .calendar-task-time-text {
-  font-size: calc(
-    (var(--calendar-task-base-font-size) - var(--calendar-task-hover-font-increase)) *
-      0.88 + var(--calendar-task-hover-font-increase)
-  );
+  font-size: var(--calendar-task-time-font-size-hover);
+}
+
+[data-calendar-grid-view]:has(.calendar-task-dragging) .calendar-task-drop-preview,
+[data-calendar-grid-view]:has(.calendar-task-dragging)
+  .calendar-task-drag-source-placeholder {
+  transition:
+    left var(--calendar-task-drag-size-duration) ease,
+    right var(--calendar-task-drag-size-duration) ease,
+    top 120ms ease,
+    height var(--calendar-task-drag-size-duration) ease,
+    box-shadow 150ms ease;
 }
 
 .calendar-task-title {

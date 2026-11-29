@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   bindCalendarTaskDrag,
+  CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS,
   type CalendarTaskDragEndPayload,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
@@ -1285,7 +1286,7 @@ export function CalendarTimedTaskBlock({
       {...(showInlineDetailsPreview ? {} : hoverHandlers)}
       data-calendar-timed-task-block="true"
       {...{ [CALENDAR_TASK_ID_DATA_ATTR]: task.id }}
-      className={`calendar-timed-task-block absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 rounded-[10px] ${overlapNarrow ? "calendar-timed-task-block--overlap-narrow" : ""} ${calendarTaskItemClassName(selected)}`}
+      className={`calendar-timed-task-block absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 rounded-[10px] ${overlapNarrow ? "calendar-timed-task-block--overlap-narrow" : ""} ${isDragging ? CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS : ""} ${calendarTaskItemClassName(selected)}`}
       style={{
         ["--calendar-task-block-top" as string]: `${top}px`,
         ["--calendar-task-block-height" as string]: `${height}px`,
