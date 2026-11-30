@@ -2027,6 +2027,67 @@ function insertLineBreakAtRange(range: Range) {
   selection.addRange(next);
 }
 
+/**
+ * Enter with a multi-line selection: drop only the selected span, keep lines
+ * above/below untouched, then insert the continuation row at the caret.
+ */
+function deleteMultiLineSelectionAndInsertLine(
+  editor: HTMLElement,
+  range: Range,
+  selectedLines: HTMLElement[],
+) {
+  const ordered = [...selectedLines].sort(
+    (left, right) => getLineIndex(editor, left) - getLineIndex(editor, right),
+  );
+  const first = ordered[0];
+  const last = ordered[ordered.length - 1];
+  if (!first || !last) return;
+
+  const firstLineRange = document.createRange();
+  firstLineRange.selectNodeContents(first);
+  const beforeRange = document.createRange();
+  beforeRange.setStart(firstLineRange.startContainer, firstLineRange.startOffset);
+  if (first.contains(range.startContainer) || first === range.startContainer) {
+    beforeRange.setEnd(range.startContainer, range.startOffset);
+  } else {
+    beforeRange.collapse(true);
+  }
+  const beforeHtml = rangeFragmentHtml(beforeRange);
+
+  const lastLineRange = document.createRange();
+  lastLineRange.selectNodeContents(last);
+  const afterRange = document.createRange();
+  if (last.contains(range.endContainer) || last === range.endContainer) {
+    afterRange.setStart(range.endContainer, range.endOffset);
+  } else {
+    afterRange.setStart(lastLineRange.endContainer, lastLineRange.endOffset);
+  }
+  afterRange.setEnd(lastLineRange.endContainer, lastLineRange.endOffset);
+  const afterHtml = rangeFragmentHtml(afterRange);
+
+  first.innerHTML = isEmptySplitHtml(beforeHtml) ? "<br>" : beforeHtml;
+  if (isChecklistLine(first)) {
+    ensureChecklistTextWrapper(first);
+  }
+
+  for (const line of ordered.slice(1)) {
+    line.remove();
+  }
+
+  const newLine = createLineFromSplit(
+    isEmptySplitHtml(afterHtml) ? "<br>" : afterHtml,
+    first,
+    true,
+  );
+  markLineFromRecentEnterSplit(newLine);
+  if (isLineEmpty(first)) {
+    markLineFromRecentEnterSplit(first);
+  }
+  insertLineAfterLine(first, newLine);
+  placeCaretInLine(newLine);
+  renumberNumberedLines(editor);
+}
+
 export function splitLineAtCursor(editor: HTMLElement) {
   ensureBlockLines(editor);
 
@@ -2069,6 +2130,7 @@ export function splitLineAtCursor(editor: HTMLElement) {
         "splitLineAtCursor: empty line with content below -> insert below",
         editor,
       );
+      markLineFromRecentEnterSplit(activeLine);
       insertLineBelowLine(editor, activeLine);
       return;
     }
@@ -2090,26 +2152,56 @@ export function splitLineAtCursor(editor: HTMLElement) {
     return;
   }
 
-  const afterRange = range.cloneRange();
-  afterRange.selectNodeContents(activeLine);
-  afterRange.setStart(range.endContainer, range.endOffset);
+  // Keep the split strictly inside `activeLine` so Enter never deletes siblings.
+  if (!selection.isCollapsed) {
+    const selectedLines = getSelectedBlockLinesInRange(editor, range);
+    if (selectedLines.length > 1) {
+      logEditorEnterDebug(
+        "splitLineAtCursor: multi-line selection -> delete then insert",
+        editor,
+      );
+      deleteMultiLineSelectionAndInsertLine(editor, range, selectedLines);
+      return;
+    }
 
-  const afterContent = afterRange.cloneContents();
-  const afterWrapper = document.createElement("div");
-  afterWrapper.appendChild(afterContent);
-  const afterHtml = afterWrapper.innerHTML.trim() || "<br>";
-
-  afterRange.deleteContents();
-
-  if (!activeLine.innerHTML.trim()) {
-    activeLine.innerHTML = "<br>";
+    if (
+      activeLine.contains(range.startContainer) &&
+      activeLine.contains(range.endContainer)
+    ) {
+      range.deleteContents();
+    }
   }
 
-  const newLine = createLineElement(afterHtml);
+  const lineRange = document.createRange();
+  lineRange.selectNodeContents(activeLine);
 
-  if (lineType && lineType !== "text") {
-    applyBlockTypeToLine(newLine, lineType, getLineElements(editor));
+  const splitStartContainer = activeLine.contains(range.endContainer)
+    ? range.endContainer
+    : lineRange.endContainer;
+  const splitStartOffset = activeLine.contains(range.endContainer)
+    ? range.endOffset
+    : lineRange.endOffset;
+
+  const afterRange = document.createRange();
+  afterRange.setStart(splitStartContainer, splitStartOffset);
+  afterRange.setEnd(lineRange.endContainer, lineRange.endOffset);
+  const afterHtml = rangeFragmentHtml(afterRange);
+
+  const beforeRange = document.createRange();
+  beforeRange.setStart(lineRange.startContainer, lineRange.startOffset);
+  beforeRange.setEnd(splitStartContainer, splitStartOffset);
+  const beforeHtml = rangeFragmentHtml(beforeRange);
+
+  activeLine.innerHTML = isEmptySplitHtml(beforeHtml) ? "<br>" : beforeHtml;
+  if (isChecklistLine(activeLine)) {
+    ensureChecklistTextWrapper(activeLine);
   }
+
+  const newLine = createLineFromSplit(
+    isEmptySplitHtml(afterHtml) ? "<br>" : afterHtml,
+    activeLine,
+    true,
+  );
 
   if (lineType === "code") {
     normalizeCodeLine(activeLine);
@@ -2117,6 +2209,9 @@ export function splitLineAtCursor(editor: HTMLElement) {
   }
 
   markLineFromRecentEnterSplit(newLine);
+  if (isLineEmpty(activeLine)) {
+    markLineFromRecentEnterSplit(activeLine);
+  }
   insertLineAfterLine(activeLine, newLine);
   placeCaretInLine(newLine);
 }
@@ -6337,39 +6432,6 @@ function isRemovableTrailingEmptyBodyLine(line: HTMLElement) {
   );
 }
 
-/** Two empty text rows above real content — usually a `<br><br>` split after Backspace. */
-function collapseSpuriousEmptyLineSplitBelow(editor: HTMLElement) {
-  if (editorHasRecentEnterSplitLines(editor)) {
-    return;
-  }
-
-  const lines = getLineElements(editor);
-  for (let index = 1; index < lines.length - 1; index += 1) {
-    const line = lines[index];
-    const next = lines[index + 1];
-    const afterNext = lines[index + 2];
-    if (
-      !afterNext ||
-      !isBodyLineWithContent(afterNext) ||
-      !isLineEmpty(line) ||
-      !isLineEmpty(next) ||
-      isLineFromRecentEnterSplit(line) ||
-      isLineFromRecentEnterSplit(next) ||
-      isListBlockLine(line) ||
-      isListBlockLine(next) ||
-      isCodeLine(line) ||
-      isCodeLine(next) ||
-      line.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR) ||
-      next.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
-    ) {
-      continue;
-    }
-
-    next.remove();
-    break;
-  }
-}
-
 /** Backspace on the last character can leave two empty body rows in a row. */
 function collapseRedundantEmptyLineBeforeTrailingPlaceholder(
   editor: HTMLElement,
@@ -6603,7 +6665,8 @@ export function syncLineEmptyState(editor: HTMLElement) {
   normalizeCodeLines(editor);
   stripDetailTableLines(editor);
   normalizeChecklistLines(editor);
-  collapseSpuriousEmptyLineSplitBelow(editor);
+  // Do not collapse mid-document empty rows: Enter blanks between paragraphs
+  // must stay (a prior "double empty" cleanup undid them after Enter).
   syncTrailingBodyPlaceholderLine(editor);
   scheduleClearRecentEnterSplitMarks(editor);
 

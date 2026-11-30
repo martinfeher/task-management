@@ -122,6 +122,7 @@ import {
   indentListLines,
   indentTextBlockLines,
   getSelectedBlockIndentableLines,
+  getTextBlockIndentStart,
   isBlockIndentableLine,
   handleClickBelowLastLine,
   insertImagesIntoEditor,
@@ -2688,6 +2689,65 @@ function horizontalSelectionHighlightBounds(left: number, right: number) {
   };
 }
 
+function getDetailLineTextBlockStartX(line: HTMLElement) {
+  const rect = line.getBoundingClientRect();
+  const style = window.getComputedStyle(line);
+  const paddingStart =
+    Number.parseFloat(style.paddingInlineStart) ||
+    Number.parseFloat(style.paddingLeft) ||
+    0;
+  return rect.left + paddingStart;
+}
+
+/** Straighten the left edge when multiple indented lines are selected from block start. */
+function alignIndentedMultiLineSelectionHighlights(
+  editor: HTMLElement,
+  range: Range,
+  highlights: TaskDetailsSelectionHighlightRect[],
+  lineGroups: DOMRect[][],
+) {
+  if (highlights.length < 2 || highlights.length !== lineGroups.length) return;
+
+  const indentedSelectedLines = getSelectedBlockLinesInRange(editor, range).filter(
+    (line) => getTextBlockIndentStart(line) > 0,
+  );
+  if (indentedSelectedLines.length < 2) return;
+
+  const blockStartXs = indentedSelectedLines.map(getDetailLineTextBlockStartX);
+  const minBlockStart = Math.min(...blockStartXs);
+  const maxBlockStart = Math.max(...blockStartXs);
+  if (maxBlockStart - minBlockStart > 2) return;
+
+  const blockAlignedLeft = horizontalSelectionHighlightBounds(
+    minBlockStart,
+    minBlockStart,
+  ).left;
+  const alignableIndices: number[] = [];
+
+  for (let index = 0; index < lineGroups.length; index += 1) {
+    const { left: textLeft } = boundsFromClientRects(lineGroups[index]);
+    if (textLeft <= minBlockStart + 4) {
+      alignableIndices.push(index);
+    }
+  }
+
+  if (alignableIndices.length < 2) return;
+
+  const unifiedLeft = Math.min(
+    blockAlignedLeft,
+    ...alignableIndices.map((index) => highlights[index].left),
+  );
+
+  for (const index of alignableIndices) {
+    const highlight = highlights[index];
+    const expand = highlight.left - unifiedLeft;
+    if (expand > 0.5) {
+      highlight.width += expand;
+      highlight.left = unifiedLeft;
+    }
+  }
+}
+
 function computeSelectionHighlightBandForLine(
   top: number,
   bottom: number,
@@ -2778,8 +2838,9 @@ function getEditorSelectionHighlightRects(
         getSelectionTextBrightnessCoefficient(),
       );
   const highlights: TaskDetailsSelectionHighlightRect[] = [];
+  const lineGroups = groupSelectionClientRectsByLine(clientRects);
 
-  for (const lineRects of groupSelectionClientRectsByLine(clientRects)) {
+  for (const lineRects of lineGroups) {
     const { left, right, top, bottom } = boundsFromClientRects(lineRects);
     const { bestMetric, maxFontSizePx, maxLineHeightPx } =
       summarizeLineMetricsForRects(lineMetrics, lineRects);
@@ -2809,6 +2870,13 @@ function getEditorSelectionHighlightRects(
       backgroundColor: selectionBackgroundColor,
     });
   }
+
+  alignIndentedMultiLineSelectionHighlights(
+    editor,
+    range,
+    highlights,
+    lineGroups,
+  );
 
   for (const wrapper of selectedImageWrappers) {
     const rect = wrapper.getBoundingClientRect();
