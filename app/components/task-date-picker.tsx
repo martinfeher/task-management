@@ -82,6 +82,8 @@ type TaskDatePickerProps = {
   className?: string;
   /** Task list row / add-task popover — 12% smaller than the default picker scale. */
   compactForTaskList?: boolean;
+  /** Additional horizontal offset for the time submenu portal (task detail layout). */
+  timeMenuExtraRightOffsetPx?: number;
   /** Default false — hover-opened pickers should not grab focus (allows dismiss on mouse leave). */
   autoFocusDateInput?: boolean;
 };
@@ -137,6 +139,8 @@ const TASK_DATE_PICKER_LIST_PANEL_HEIGHT = Math.round(
 const TASK_TIME_MENU_OFFSET = 6;
 const TASK_TIME_MENU_RIGHT_SHIFT_PX = 172;
 const TASK_TIME_MENU_TOP_SHIFT_PX = 25;
+/** Gap between the date picker shell and the time menu in the task list panel. */
+const TASK_TIME_MENU_LIST_PANEL_BESIDE_GAP_PX = 30;
 const TASK_TIME_MENU_BORDER_RADIUS_PX = 26;
 const TASK_TIME_MENU_DESIGN_HEIGHT = 420;
 const TASK_TIME_MENU_HEIGHT = Math.round(
@@ -175,16 +179,59 @@ export function blurTaskDatePickerDateInput() {
   }
 }
 
+type TaskTimeMenuPositionOptions = {
+  extraRightOffsetPx?: number;
+  compactForTaskList?: boolean;
+  menuZoom?: number;
+};
+
 function computeTaskTimeMenuPosition(
   anchor: HTMLElement,
   menuHeight = TASK_TIME_MENU_HEIGHT,
+  options: TaskTimeMenuPositionOptions = {},
 ) {
-  const rect = anchor.getBoundingClientRect();
+  const {
+    extraRightOffsetPx = 0,
+    compactForTaskList = false,
+    menuZoom = TASK_DATE_PICKER_SCALE,
+  } = options;
   const viewportPadding = 8;
-  const gap = TASK_TIME_MENU_OFFSET;
-  const menuWidth = TASK_DATE_PICKER_WIDTH;
+  const menuWidth = TASK_DATE_PICKER_DESIGN_WIDTH * menuZoom;
 
-  let left = rect.right + gap + TASK_TIME_MENU_RIGHT_SHIFT_PX;
+  if (compactForTaskList) {
+    const pickerRoot = anchor.closest<HTMLElement>(
+      "[data-task-date-picker-root]",
+    );
+    const pickerRect =
+      pickerRoot?.getBoundingClientRect() ?? anchor.getBoundingClientRect();
+    const anchorRect = anchor.getBoundingClientRect();
+    const gap = TASK_TIME_MENU_LIST_PANEL_BESIDE_GAP_PX;
+
+    let left = pickerRect.right + gap;
+    let top = anchorRect.top + anchorRect.height / 2 - menuHeight / 2;
+
+    if (left + menuWidth > window.innerWidth - viewportPadding) {
+      left = pickerRect.left - menuWidth - gap;
+    }
+
+    left = Math.max(
+      viewportPadding,
+      Math.min(left, window.innerWidth - menuWidth - viewportPadding),
+    );
+
+    top = Math.max(
+      viewportPadding,
+      Math.min(top, window.innerHeight - menuHeight - viewportPadding),
+    );
+
+    return { top, left };
+  }
+
+  const rect = anchor.getBoundingClientRect();
+  const gap = TASK_TIME_MENU_OFFSET;
+
+  let left =
+    rect.right + gap + TASK_TIME_MENU_RIGHT_SHIFT_PX + extraRightOffsetPx;
   let top = rect.top + rect.height / 2 - menuHeight / 2;
 
   if (left + menuWidth > window.innerWidth - viewportPadding) {
@@ -1410,7 +1457,7 @@ function TaskTimeMenu({
   return (
     <div
       data-task-time-menu
-      className="space-y-3 border bg-white px-3 pt-3 pb-2 mt-[60px]"
+      className="space-y-3 border bg-white px-3 pt-3 pb-2"
       style={{
         borderColor: PICKER_BORDER,
         borderRadius: TASK_TIME_MENU_BORDER_RADIUS_PX,
@@ -1667,6 +1714,7 @@ export function TaskDatePicker({
   className,
   compactForTaskList = false,
   autoFocusDateInput = false,
+  timeMenuExtraRightOffsetPx = 0,
 }: TaskDatePickerProps) {
   const { timeFormatPreference } = useTimeFormatPreference();
   const pickerScale = compactForTaskList
@@ -1740,8 +1788,14 @@ export function TaskDatePicker({
     if (!anchor) return;
     const menuHeight =
       timeMenuPortalRef.current?.offsetHeight ?? TASK_TIME_MENU_HEIGHT;
-    setTimeMenuPosition(computeTaskTimeMenuPosition(anchor, menuHeight));
-  }, []);
+    setTimeMenuPosition(
+      computeTaskTimeMenuPosition(anchor, menuHeight, {
+        extraRightOffsetPx: timeMenuExtraRightOffsetPx,
+        compactForTaskList,
+        menuZoom: pickerScale,
+      }),
+    );
+  }, [compactForTaskList, pickerScale, timeMenuExtraRightOffsetPx]);
 
   function scrollCalendarToTodayRow() {
     const container = calendarScrollRef.current;
@@ -2073,7 +2127,7 @@ export function TaskDatePicker({
               left: timeMenuPosition?.left ?? 0,
               visibility: timeMenuPosition ? "visible" : "hidden",
               width: TASK_DATE_PICKER_DESIGN_WIDTH,
-              zoom: TASK_DATE_PICKER_SCALE,
+              zoom: pickerScale,
               borderRadius: TASK_TIME_MENU_BORDER_RADIUS_PX,
               boxShadow: PICKER_POPOVER_SHADOW,
             }}

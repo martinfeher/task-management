@@ -278,7 +278,7 @@ export function CalendarMiniMonth({
     monthDate.getMonth() === today.getMonth();
 
   return (
-    <div className="border-b border-zinc-100 px-2 pb-1 dark:border-zinc-800">
+    <div className="border-b border-zinc-100 pl-[9.5px] pr-[6px] pb-1 dark:border-zinc-800">
       <div className="mb-1.5 flex items-center justify-between gap-1.5 pt-[2px]">
         <div className="flex min-w-0 items-end gap-1.5">
           <h4 className="min-w-0 truncate text-[17.5px] font-semibold leading-none text-[#3f3f3f] pt-[2px] dark:text-zinc-50">

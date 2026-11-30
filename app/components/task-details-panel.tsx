@@ -728,8 +728,9 @@ const FORMAT_TOOLBAR_UTILITY_ICON_BUTTON_CLASS =
   `flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg ${FORMAT_TOOLBAR_UTILITY_ICON_COLOR} transition-colors ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
 const MAX_TASK_SCHEDULE_UNDO_STACK = 20;
-/** Above `calendar-task-modal` overlay (`z-[10050]`). */
-const TASK_DETAILS_MODAL_DATE_MENU_Z_CLASS = "z-[10060]";
+const DATE_MENU_MODAL_HOVER_OPEN_MS = 100;
+/** Above calendar task modal (`z-[10050]` / `z-[10080]` while image preview animates). */
+const TASK_DETAILS_MODAL_DATE_MENU_Z_CLASS = "z-[10085]";
 /** Above task modal and date menus; matches `.format-toolbar-popover--task-modal` in globals.css. */
 const TASK_DETAILS_MODAL_FORMAT_MENU_CLASS = "format-toolbar-popover--task-modal";
 
@@ -3649,7 +3650,9 @@ export function TaskDetailsPanel({
   const dateMenuRef = useRef<HTMLDivElement>(null);
   const blockContextMenuHoverDismissTimerRef = useRef<number | null>(null);
   const dateMenuCloseTimerRef = useRef<number | null>(null);
+  const dateMenuHoverOpenTimerRef = useRef<number | null>(null);
   const dateMenuHoverDismissedRef = useRef(false);
+  const dateMenuOpenFromClickRef = useRef(false);
   const isRecurrenceMenuOpenRef = useRef(false);
   const isReminderMenuOpenRef = useRef(false);
   const isTimeMenuOpenRef = useRef(false);
@@ -3680,6 +3683,7 @@ export function TaskDetailsPanel({
   useEffect(() => {
     if (!isDateMenuOpen) {
       setDateMenuPosition(null);
+      dateMenuOpenFromClickRef.current = false;
     }
   }, [isDateMenuOpen]);
 
@@ -7829,6 +7833,10 @@ export function TaskDetailsPanel({
         window.clearTimeout(dateMenuCloseTimerRef.current);
       }
 
+      if (dateMenuHoverOpenTimerRef.current !== null) {
+        window.clearTimeout(dateMenuHoverOpenTimerRef.current);
+      }
+
       if (blockContextMenuHoverDismissTimerRef.current !== null) {
         window.clearTimeout(blockContextMenuHoverDismissTimerRef.current);
       }
@@ -11151,6 +11159,13 @@ export function TaskDetailsPanel({
     }
   }
 
+  function clearDateMenuHoverOpenTimer() {
+    if (dateMenuHoverOpenTimerRef.current !== null) {
+      window.clearTimeout(dateMenuHoverOpenTimerRef.current);
+      dateMenuHoverOpenTimerRef.current = null;
+    }
+  }
+
   function clearDateMenuCloseTimer() {
     if (dateMenuCloseTimerRef.current !== null) {
       window.clearTimeout(dateMenuCloseTimerRef.current);
@@ -11162,7 +11177,14 @@ export function TaskDetailsPanel({
   function openDateMenu() {
     if (!task) return;
 
+    clearDateMenuHoverOpenTimer();
     clearDateMenuCloseTimer();
+    dateMenuOpenFromClickRef.current = false;
+    if (isModalLayout && dateButtonRef.current) {
+      setDateMenuPosition(
+        computeTaskDatePickerMenuPosition(dateButtonRef.current),
+      );
+    }
     setIsDateMenuOpen(true);
   }
 
@@ -11212,11 +11234,14 @@ export function TaskDetailsPanel({
       dateMenuRef.current?.contains(relatedTarget) === true ||
       dateButtonRef.current?.contains(relatedTarget) === true ||
       (relatedTarget instanceof Element &&
-        relatedTarget.closest("[data-task-time-menu]") !== null)
+        (relatedTarget.closest("[data-task-time-menu]") !== null ||
+          relatedTarget.closest("[data-task-date-picker-menu]") !== null ||
+          relatedTarget.closest("[data-task-date-picker-root]") !== null))
     );
   }
 
   function handleDateMenuMouseLeave(event: React.MouseEvent) {
+    clearDateMenuHoverOpenTimer();
     if (isMovingWithinDateMenuSurface(event.relatedTarget)) return;
 
     dateMenuHoverDismissedRef.current = false;
@@ -11229,8 +11254,26 @@ export function TaskDetailsPanel({
   }
 
   function handleDateMenuMouseEnter() {
+    if (isModalLayout) {
+      if (isDateMenuOpen) {
+        clearDateMenuCloseTimer();
+        return;
+      }
+
+      clearDateMenuHoverOpenTimer();
+      dateMenuHoverOpenTimerRef.current = window.setTimeout(() => {
+        dateMenuHoverOpenTimerRef.current = null;
+        openDateMenu();
+      }, DATE_MENU_MODAL_HOVER_OPEN_MS);
+      return;
+    }
+
     if (dateMenuHoverDismissedRef.current) return;
     openDateMenu();
+  }
+
+  function handleDateMenuPointerEnter() {
+    handleDateMenuMouseEnter();
   }
 
   function handleDateButtonClick() {
@@ -11240,9 +11283,13 @@ export function TaskDetailsPanel({
     setIsDateMenuOpen((open) => {
       if (open) {
         // Prevent an immediate reopen while the pointer is still over the button.
-        dateMenuHoverDismissedRef.current = true;
+        if (!isModalLayout) {
+          dateMenuHoverDismissedRef.current = true;
+        }
+        dateMenuOpenFromClickRef.current = false;
       } else {
         dateMenuHoverDismissedRef.current = false;
+        dateMenuOpenFromClickRef.current = true;
       }
       return !open;
     });
@@ -12129,7 +12176,10 @@ export function TaskDetailsPanel({
         onPointerDown={(event) => event.stopPropagation()}
       >
         <TaskDatePicker
-          autoFocusDateInput={isModalLayout}
+          timeMenuExtraRightOffsetPx={-9}
+          autoFocusDateInput={
+            isModalLayout && dateMenuOpenFromClickRef.current
+          }
           onDone={() => setIsDateMenuOpen(false)}
           dueDate={task.dueDate}
           dueTimeMinutes={task.dueTimeMinutes}
@@ -12297,6 +12347,7 @@ export function TaskDetailsPanel({
                     className="relative"
                     onMouseEnter={handleDateMenuMouseEnter}
                     onMouseLeave={handleDateMenuMouseLeave}
+                    onPointerEnter={handleDateMenuPointerEnter}
                   >
                     <button
                       ref={dateButtonRef}

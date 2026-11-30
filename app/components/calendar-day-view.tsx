@@ -719,6 +719,7 @@ export function CalendarDayView({
             <CalendarPeriodNavigation
               centerLabel={formatWeekdayLong(selectedDay)}
               isViewingToday={isToday}
+              todayDate={today}
               onToday={goToToday}
               onPrevious={goToPreviousDay}
               onNext={goToNextDay}
@@ -973,6 +974,7 @@ export function CalendarDayView({
                     calendarColor={task.calendarColor}
                     completed={task.completed}
                     taskId={task.id}
+                    isNote={task.isNote}
                     imageSrcs={task.imageSrcs}
                     showInlineDetailsPreview
                   />
@@ -1096,6 +1098,7 @@ export function CalendarDayView({
                       calendarColor={draggingTask.calendarColor}
                       completed={draggingTask.completed}
                       taskId={draggingTask.id}
+                      isNote={draggingTask.isNote}
                       imageSrcs={draggingTask.imageSrcs}
                       showInlineDetailsPreview
                     />
@@ -1117,6 +1120,7 @@ export function CalendarDayView({
                       calendarColor={externalDraggingTask?.calendarColor ?? null}
                       completed={externalDraggingTask?.completed ?? false}
                       taskId={externalDraggingTaskId}
+                      isNote={externalDraggingTask?.isNote ?? false}
                       imageSrcs={externalDraggingTask?.imageSrcs ?? null}
                       showInlineDetailsPreview
                     />

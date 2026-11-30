@@ -246,6 +246,11 @@ export function CalendarMultiWeekView({
     () => (rangeStart ? getMultiWeekDays(rangeStart, weekCount) : []),
     [rangeStart, weekCount],
   );
+
+  const isViewingToday = useMemo(() => {
+    if (!today) return true;
+    return visibleDays.some((day) => isSameDay(day, today));
+  }, [today, visibleDays]);
   const rowMinHeightPx = getRowMinHeightPx(weekCount);
 
   useEffect(() => {
@@ -486,6 +491,8 @@ export function CalendarMultiWeekView({
               onToday={goToToday}
               onPrevious={goToPreviousRange}
               onNext={goToNextRange}
+              isViewingToday={isViewingToday}
+              todayDate={today}
               enableArrowKeyNavigation
               previousLabel="Previous week"
               nextLabel="Next week"

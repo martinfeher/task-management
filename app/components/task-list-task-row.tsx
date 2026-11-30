@@ -576,7 +576,7 @@ export function TaskListTaskRow({
     dueDateLabel,
   );
   const showDueSchedule = Boolean(
-    !task.isNote && (task.dueDate || dueTimeLabel !== null),
+    (task.dueDate || dueTimeLabel !== null),
   );
   const showSubtaskCollapse =
     showSubtaskCollapseToggle &&

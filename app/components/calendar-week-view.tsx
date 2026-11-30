@@ -657,6 +657,11 @@ export function CalendarWeekView({
     closeTaskModal();
   }, [weekStart]);
 
+  const isViewingToday = useMemo(() => {
+    if (!today) return true;
+    return visibleDays.some((day) => isSameDay(day, today));
+  }, [today, visibleDays]);
+
   const showWeekNowLine =
     weekStart !== null &&
     today !== null &&
@@ -745,6 +750,8 @@ export function CalendarWeekView({
               onToday={goToToday}
               onPrevious={goToPreviousWeek}
               onNext={goToNextWeek}
+              isViewingToday={isViewingToday}
+              todayDate={today}
               previousLabel="Previous week"
               nextLabel="Next week"
             />
@@ -828,14 +835,14 @@ export function CalendarWeekView({
                                   : `${SELECTED_WEEK_DAY_ROW_BORDER_CLASS} bg-white dark:bg-zinc-950`
                               }`}
                             >
-                              <div className="text-[14px] font-medium uppercase tracking-wide text-[#393939] dark:text-zinc-200">
+                            <div className="text-[12.5px] font-medium uppercase tracking-wide text-[#393939] dark:text-zinc-200">
                                 {getCalendarWeekdayLabel(day)}
                               </div>
                               <div
-                                className={`mt-px inline-flex size-7 items-center justify-center rounded-full text-sm ${
+                                className={`mt-px inline-flex size-[31px] items-center justify-center rounded-full text-[17px] ${
                                   isToday
                                     ? CALENDAR_TODAY_DATE_CIRCLE_CLASS
-                                    : " text-[#999999] dark:text-zinc-400"
+                                    : " text-[#b4bac7] dark:text-zinc-400"
                                 }`}
                               >
                                 {day.getDate()}
@@ -1220,6 +1227,7 @@ export function CalendarWeekView({
                           calendarColor={task.calendarColor}
                           completed={task.completed}
                           taskId={task.id}
+                          isNote={task.isNote}
                           imageSrcs={task.imageSrcs}
                         />
                       ) : null;
@@ -1349,6 +1357,7 @@ export function CalendarWeekView({
                           calendarColor={draggingTask.calendarColor}
                           completed={draggingTask.completed}
                           taskId={draggingTask.id}
+                          isNote={draggingTask.isNote}
                           imageSrcs={draggingTask.imageSrcs}
                         />
                       ) : showDragSlotMarker &&
@@ -1370,6 +1379,7 @@ export function CalendarWeekView({
                           calendarColor={externalDraggingTask?.calendarColor ?? null}
                           completed={externalDraggingTask?.completed ?? false}
                           taskId={externalDraggingTaskId}
+                          isNote={externalDraggingTask?.isNote ?? false}
                           imageSrcs={externalDraggingTask?.imageSrcs ?? null}
                         />
                       ) : null}

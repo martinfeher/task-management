@@ -287,7 +287,7 @@ function CalendarSidebarDayTasks({
                             },
                           )}`}
                         >
-                          {onToggleTask ? (
+                          {onToggleTask && !task.isNote ? (
                             <div className="flex shrink-0 items-center">
                               <TaskCompletionCheckbox
                                 variant="box"
@@ -424,7 +424,7 @@ function CalendarSidebarSearchResults({
                       },
                     )}`}
                   >
-                    {onToggleTask ? (
+                    {onToggleTask && !task.isNote ? (
                       <div className="flex shrink-0 items-center">
                         <TaskCompletionCheckbox
                           variant="box"

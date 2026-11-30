@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BiChevronLeft, BiChevronRight } from "react-icons/bi";
+import { APP_HOVER_TOOLTIP_ABOVE_CENTER } from "@/lib/app-hover-tooltip-classes";
 
 function isTypingTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
@@ -20,11 +21,21 @@ type CalendarPeriodNavigationProps = {
   onToday?: () => void;
   centerLabel?: string;
   isViewingToday?: boolean;
+  todayDate?: Date | null;
   previousLabel?: string;
   nextLabel?: string;
   className?: string;
   enableArrowKeyNavigation?: boolean;
 };
+
+function formatMoveToTodayLabel(date: Date) {
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const year = String(date.getFullYear()).slice(-2);
+  return `move to ${day}.${month}.${year}`;
+}
+
+const CALENDAR_PERIOD_TODAY_TOOLTIP_CLASS = `add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_CENTER} pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-50 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium`;
 
 const CALENDAR_PERIOD_NAV_ARROW_BUTTON_CLASS =
   "flex size-6 mx-[1px] shrink-0 cursor-pointer items-center justify-center rounded-full text-gray-700 transition-colors hover:bg-zinc-150 hover:text-gray-800 dark:text-zinc-200 dark:hover:bg-zinc-700/80";
@@ -36,11 +47,14 @@ function CalendarPeriodNavigationCenter({
   centerLabel,
   isViewingToday = true,
   onToday,
+  todayDate = null,
 }: {
   centerLabel?: string;
   isViewingToday?: boolean;
   onToday?: () => void;
+  todayDate?: Date | null;
 }) {
+  const todayTooltipId = useId();
   const [showTodayPopover, setShowTodayPopover] = useState(false);
   const [popoverPosition, setPopoverPosition] = useState<{
     top: number;
@@ -48,7 +62,9 @@ function CalendarPeriodNavigationCenter({
   } | null>(null);
   const anchorRef = useRef<HTMLDivElement>(null);
   const hideTimeoutRef = useRef<number | null>(null);
-  const showTodayHint = Boolean(centerLabel && !isViewingToday && onToday);
+  const showTodayHint = Boolean(!isViewingToday && onToday && todayDate);
+  const moveToTodayLabel =
+    showTodayHint && todayDate ? formatMoveToTodayLabel(todayDate) : null;
 
   function clearHideTimeout() {
     if (hideTimeoutRef.current !== null) {
@@ -58,7 +74,7 @@ function CalendarPeriodNavigationCenter({
   }
 
   function openPopover() {
-    if (!showTodayHint) return;
+    if (!centerLabel || !showTodayHint) return;
     clearHideTimeout();
     setShowTodayPopover(true);
   }
@@ -111,7 +127,8 @@ function CalendarPeriodNavigationCenter({
             {centerLabel}
           </span>
         </div>
-        {showTodayHint &&
+        {centerLabel &&
+        showTodayHint &&
         showTodayPopover &&
         popoverPosition &&
         typeof document !== "undefined"
@@ -135,7 +152,7 @@ function CalendarPeriodNavigationCenter({
                     }}
                     className="cursor-pointer rounded-full px-2 py-[2px] text-[11px] text-[#797979] transition-colors hover:text-zinc-700 dark:hover:text-zinc-200"
                   >
-                    Go to today
+                    {moveToTodayLabel ?? "Go to today"}
                   </button>
                 </div>
               </div>,
@@ -147,13 +164,25 @@ function CalendarPeriodNavigationCenter({
   }
 
   return (
-    <button
-      type="button"
-      onClick={onToday}
-      className={CALENDAR_PERIOD_NAV_TODAY_BUTTON_CLASS}
-    >
-      Today
-    </button>
+    <div className="group/calendar-period-today relative">
+      <button
+        type="button"
+        onClick={onToday}
+        aria-describedby={showTodayHint ? todayTooltipId : undefined}
+        className={CALENDAR_PERIOD_NAV_TODAY_BUTTON_CLASS}
+      >
+        Today
+      </button>
+      {moveToTodayLabel ? (
+        <span
+          id={todayTooltipId}
+          role="tooltip"
+          className={CALENDAR_PERIOD_TODAY_TOOLTIP_CLASS}
+        >
+          {moveToTodayLabel}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -163,6 +192,7 @@ export function CalendarPeriodNavigation({
   onToday,
   centerLabel,
   isViewingToday,
+  todayDate = null,
   previousLabel = "Previous period",
   nextLabel = "Next period",
   className = "",
@@ -206,6 +236,7 @@ export function CalendarPeriodNavigation({
         centerLabel={centerLabel}
         isViewingToday={isViewingToday}
         onToday={onToday}
+        todayDate={todayDate}
       />
       <button
         type="button"

@@ -551,6 +551,11 @@ export function CalendarMultiDayView({
     [rangeStart, dayCount],
   );
 
+  const isViewingToday = useMemo(() => {
+    if (!today) return true;
+    return visibleDays.some((day) => isSameDay(day, today));
+  }, [today, visibleDays]);
+
   useEffect(() => {
     if (visibleDays.length === 0) return;
     onPeriodLabelChange?.(formatRangeHeading(visibleDays));
@@ -916,6 +921,8 @@ export function CalendarMultiDayView({
               onToday={goToToday}
               onPrevious={goToPreviousRange}
               onNext={goToNextRange}
+              isViewingToday={isViewingToday}
+              todayDate={today}
               enableArrowKeyNavigation
               previousLabel="Previous day"
               nextLabel="Next day"
@@ -944,11 +951,11 @@ export function CalendarMultiDayView({
                     }`;
                     const dayHeaderLabel = (
                       <>
-                        <div className="text-[14px] font-medium uppercase tracking-wide text-[#393939] dark:text-zinc-200">
+                        <div className="text-[12.5px] font-medium uppercase tracking-wide text-[#393939] dark:text-zinc-200">
                           {getCalendarWeekdayLabel(day)}
                         </div>
                         <div
-                          className={`mt-px inline-flex size-7 items-center justify-center rounded-full text-sm ${
+                          className={`mt-px inline-flex size-[31px] pt-px items-center justify-center rounded-full text-[17px] ${
                             isToday
                               ? CALENDAR_TODAY_DATE_CIRCLE_CLASS
                               : " text-[#b4bac7] dark:text-zinc-400"
@@ -1394,6 +1401,7 @@ export function CalendarMultiDayView({
                           calendarColor={task.calendarColor}
                           completed={task.completed}
                           taskId={task.id}
+                          isNote={task.isNote}
                           imageSrcs={task.imageSrcs}
                         />
                       ) : null;
@@ -1524,6 +1532,7 @@ export function CalendarMultiDayView({
                           calendarColor={draggingTask.calendarColor}
                           completed={draggingTask.completed}
                           taskId={draggingTask.id}
+                          isNote={draggingTask.isNote}
                           imageSrcs={draggingTask.imageSrcs}
                         />
                       ) : showDragSlotMarker &&
@@ -1545,6 +1554,7 @@ export function CalendarMultiDayView({
                           calendarColor={externalDraggingTask?.calendarColor ?? null}
                           completed={externalDraggingTask?.completed ?? false}
                           taskId={externalDraggingTaskId}
+                          isNote={externalDraggingTask?.isNote ?? false}
                           imageSrcs={externalDraggingTask?.imageSrcs ?? null}
                         />
                       ) : null}

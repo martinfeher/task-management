@@ -420,6 +420,7 @@ export function CalendarTaskDropPreview({
   variant = "drop",
   imageSrcs = null,
   showInlineDetailsPreview = false,
+  isNote = false,
 }: {
   top: number;
   height: number;
@@ -433,6 +434,7 @@ export function CalendarTaskDropPreview({
   variant?: "drop" | "source";
   imageSrcs?: string[] | null;
   showInlineDetailsPreview?: boolean;
+  isNote?: boolean;
 }) {
   const { defaultColor: calendarTaskDefaultColor } =
     useCalendarTaskDefaultColor();
@@ -543,20 +545,22 @@ export function CalendarTaskDropPreview({
               compactSingleLine={isSingleLineOnly}
               stabilizeTimeLayout
             />
-            <div className="pointer-events-none shrink-0" aria-hidden>
-              <TaskCompletionCheckbox
-                variant="box"
-                checkKey={taskId}
-                checked={completed}
-                className={
-                  isSingleLineOnly
-                    ? "calendar-task-checkbox"
-                    : "calendar-task-checkbox mt-px"
-                }
-                onChange={() => {}}
-                aria-label={`Mark ${taskName} complete`}
-              />
-            </div>
+            {!isNote ? (
+              <div className="pointer-events-none shrink-0" aria-hidden>
+                <TaskCompletionCheckbox
+                  variant="box"
+                  checkKey={taskId}
+                  checked={completed}
+                  className={
+                    isSingleLineOnly
+                      ? "calendar-task-checkbox"
+                      : "calendar-task-checkbox mt-px"
+                  }
+                  onChange={() => {}}
+                  aria-label={`Mark ${taskName} complete`}
+                />
+              </div>
+            ) : null}
           </div>
           {imageThumbLayout ? (
             <CalendarTaskImageThumbs
@@ -584,6 +588,7 @@ export function CalendarTaskDragSourcePlaceholder({
   taskId,
   imageSrcs = null,
   showInlineDetailsPreview = false,
+  isNote = false,
 }: {
   top: number;
   height: number;
@@ -596,6 +601,7 @@ export function CalendarTaskDragSourcePlaceholder({
   taskId?: string;
   imageSrcs?: string[] | null;
   showInlineDetailsPreview?: boolean;
+  isNote?: boolean;
 }) {
   return (
     <CalendarTaskDropPreview
@@ -611,6 +617,7 @@ export function CalendarTaskDragSourcePlaceholder({
       taskId={taskId}
       imageSrcs={imageSrcs}
       showInlineDetailsPreview={showInlineDetailsPreview}
+      isNote={isNote}
     />
   );
 }
@@ -630,7 +637,7 @@ export function CalendarTaskCompletionCheckbox({
 }) {
   const hideHoverPreview = useHideCalendarTaskHoverPreview();
 
-  if (!onToggleTask) return null;
+  if (!onToggleTask || task.isNote) return null;
 
   return (
     <div
