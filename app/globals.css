@@ -48,6 +48,8 @@
 @source inline("min-h-[38px]");
 @source inline("min-h-[43px]");
 @source inline("z-[10050]");
+@source inline("-bottom-[7.5px]");
+@source inline("pt-[9.5px]");
 
 @layer base {
   * {
@@ -890,7 +892,7 @@ body {
 }
 
 .task-details-editor > .detail-line:first-child[data-line-type="h1"] {
-  margin-left: 2px;
+  margin-left: -1px;
 }
 
 .task-details-editor .detail-line[data-line-type="h1"] + .detail-line {
@@ -3726,6 +3728,16 @@ body {
 .calendar-task-modal--recurring-popup,
 .calendar-task-modal--recurring {
   border-radius: 28px;
+}
+
+.calendar-task-modal--recurring-popup
+  .task-details-editor--calendar-modal
+  .detail-line[data-line-type="h1"],
+.calendar-task-modal--recurring
+  .task-details-editor--calendar-modal
+  .detail-line[data-line-type="h1"] {
+  font-size: 24.5px;
+  line-height: 34.5px;
 }
 
 .calendar-task-modal--recurring-popup {

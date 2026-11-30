@@ -1881,26 +1881,16 @@ function splitListLineAtCursor(
   range: Range,
 ) {
   if (isLineEmpty(activeLine)) {
-    const trailingPlaceholder = getTrailingBodyPlaceholderLine(editor);
-    logEditorEnterDebug("splitListLineAtCursor: empty line -> exit list", editor, {
+    const lines = getLineElements(editor);
+    const lineIndex = lines.indexOf(activeLine);
+    const hasContentBelow =
+      lineIndex >= 0 && hasNonPlaceholderBodyContentBelow(editor, lineIndex);
+    logEditorEnterDebug("splitListLineAtCursor: empty list item -> new item", editor, {
       lineType,
-      hasTrailingPlaceholder: trailingPlaceholder !== null,
-      placeholderIsNext: activeLine.nextElementSibling === trailingPlaceholder,
+      hasContentBelow,
     });
 
-    if (trailingPlaceholder && activeLine.nextElementSibling === trailingPlaceholder) {
-      activeLine.remove();
-      renumberNumberedLines(editor);
-      focusDetailLine(editor, trailingPlaceholder);
-      return;
-    }
-
-    clearLineBlockType(activeLine);
-    activeLine.innerHTML = "<br>";
-    if (trailingPlaceholder) {
-      trailingPlaceholder.remove();
-    }
-    placeCaretInLine(activeLine);
+    insertTypedLineBelowLine(editor, activeLine, lineType);
     renumberNumberedLines(editor);
     return;
   }
@@ -2066,6 +2056,22 @@ export function splitLineAtCursor(editor: HTMLElement) {
   if (isTitleLine(editor, activeLine)) {
     enterFromTitleLine(editor);
     return;
+  }
+
+  if (isLineEmpty(activeLine)) {
+    const lines = getLineElements(editor);
+    const lineIndex = lines.indexOf(activeLine);
+    if (
+      lineIndex >= 0 &&
+      hasNonPlaceholderBodyContentBelow(editor, lineIndex)
+    ) {
+      logEditorEnterDebug(
+        "splitLineAtCursor: empty line with content below -> insert below",
+        editor,
+      );
+      insertLineBelowLine(editor, activeLine);
+      return;
+    }
   }
 
   const lineType = activeLine.dataset.lineType as LineBlockType | undefined;

@@ -660,7 +660,7 @@ export function TemplateOptionsDrawer() {
         <div className="flex items-start justify-between border-b border-zinc-200 px-4 py-4 dark:border-zinc-800">
           <div>
             <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-              Template settings
+              Development settings
             </h2>
           </div>
         </div>

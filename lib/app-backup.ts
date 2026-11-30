@@ -7,6 +7,7 @@ import { finished } from "stream/promises";
 import { strFromU8, unzipSync } from "fflate";
 import type { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { repairBrokenTaskImageReferences } from "@/lib/task-image-storage";
 
 function createZipArchive(options?: { zlib?: { level?: number } }): Archiver {
   return new ZipArchive(options);
@@ -16,6 +17,8 @@ export const APP_BACKUP_FORMAT_VERSION = 2;
 export const APP_BACKUP_MANIFEST_NAME = "manifest.json";
 export const APP_BACKUP_DATABASE_NAME = "database.json";
 export const APP_BACKUP_UPLOADS_PREFIX = "uploads/";
+
+const UPLOAD_BUCKETS = new Set(["tasks", "task-audio", "task-files"]);
 
 /** Guard against decompression bombs in uploaded backup zips. */
 const MAX_BACKUP_UNCOMPRESSED_BYTES = 1024 * 1024 * 1024; // 1 GB
@@ -146,14 +149,6 @@ async function collectUploadFiles(
   }
 
   return entries;
-}
-
-async function getOwnedTaskIds(userId: string) {
-  const tasks = await prisma.task.findMany({
-    where: { userId },
-    select: { id: true },
-  });
-  return new Set(tasks.map((task) => task.id));
 }
 
 async function populateBackupArchive(archive: Archiver, userId: string) {
@@ -466,6 +461,14 @@ function findZipEntry(
   return entryKey ? entries[entryKey] : null;
 }
 
+function uploadTaskIdFromArchiveRelativePath(relativePath: string) {
+  const segments = relativePath.split("/").filter(Boolean);
+  if (segments.length < 3) return null;
+  const [bucket, taskId] = segments;
+  if (!bucket || !taskId || !UPLOAD_BUCKETS.has(bucket)) return null;
+  return taskId;
+}
+
 /**
  * Replaces this user's own uploaded files only. Other users' files under
  * `uploads/tasks/<taskId>/` and `uploads/task-audio/<taskId>/` are left
@@ -478,6 +481,7 @@ async function replaceOwnedUploadsFromZipEntries(
   for (const taskId of ownedTaskIds) {
     await rm(path.join(UPLOAD_TASKS_DIR, taskId), { recursive: true, force: true });
     await rm(path.join(UPLOAD_AUDIO_DIR, taskId), { recursive: true, force: true });
+    await rm(path.join(UPLOAD_FILES_DIR, taskId), { recursive: true, force: true });
   }
 
   for (const [entryPath, data] of Object.entries(entries)) {
@@ -487,7 +491,7 @@ async function replaceOwnedUploadsFromZipEntries(
 
     const safePath = assertSafeBackupEntryPath(normalized);
     const relative = safePath.slice(APP_BACKUP_UPLOADS_PREFIX.length);
-    const [, taskId] = relative.split("/");
+    const taskId = uploadTaskIdFromArchiveRelativePath(relative);
 
     // Only restore files under this user's own task ids.
     if (!taskId || !ownedTaskIds.has(taskId)) continue;
@@ -500,6 +504,48 @@ async function replaceOwnedUploadsFromZipEntries(
     const targetDir = path.dirname(targetPath);
     await mkdir(targetDir, { recursive: true });
     await writeFile(targetPath, Buffer.from(data));
+  }
+}
+
+async function repairStoredTaskImagesAfterRestore(userId: string) {
+  const tasks = await prisma.task.findMany({
+    where: { userId },
+    select: { id: true, details: true },
+  });
+
+  for (const task of tasks) {
+    if (!task.details?.includes("/api/task-images/")) continue;
+
+    const { details, changed } = await repairBrokenTaskImageReferences(
+      task.id,
+      task.details,
+    );
+    if (!changed) continue;
+
+    await prisma.task.update({
+      where: { id: task.id },
+      data: { details },
+    });
+  }
+
+  const versions = await prisma.taskVersion.findMany({
+    where: { task: { userId } },
+    select: { id: true, taskId: true, details: true },
+  });
+
+  for (const version of versions) {
+    if (!version.details?.includes("/api/task-images/")) continue;
+
+    const { details, changed } = await repairBrokenTaskImageReferences(
+      version.taskId,
+      version.details,
+    );
+    if (!changed) continue;
+
+    await prisma.taskVersion.update({
+      where: { id: version.id },
+      data: { details },
+    });
   }
 }
 
@@ -532,9 +578,11 @@ export async function restoreAppBackupFromZipBuffer(
 
   const database = parseBackupDatabaseJson(strFromU8(databaseBytes));
 
+  const restoredTaskIds = new Set(database.tasks.map((task) => task.id));
+
   await restoreDatabasePayloadForUser(database, userId);
-  const ownedTaskIds = await getOwnedTaskIds(userId);
-  await replaceOwnedUploadsFromZipEntries(entries, ownedTaskIds);
+  await replaceOwnedUploadsFromZipEntries(entries, restoredTaskIds);
+  await repairStoredTaskImagesAfterRestore(userId);
 }
 
 /** Write backup zip to disk (used by scripts/tests). */

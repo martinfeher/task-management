@@ -278,7 +278,7 @@ function PreviewMetaRow({
   children: ReactNode;
 }) {
   return (
-    <div className="-my-[3px] flex items-center gap-2.5 text-[11px] leading-5">
+    <div className="flex h-[26px] min-w-0 items-center gap-2.5 text-[11px] leading-none">
       <span className="flex size-[14px] shrink-0 items-center justify-center text-zinc-400 dark:text-zinc-500">
         {icon}
       </span>
@@ -342,12 +342,12 @@ export function CalendarTaskHoverPreviewCard({ task }: { task: TaskListItem }) {
 
       {showListAndImagesRow ? (
         <div
-          className={`flex min-w-0 items-center gap-2 ${
+          className={`flex min-h-[26px] min-w-0 items-center gap-2 ${
             descriptionLines.length === 0 ? "-mt-[7px]" : ""
           }`}
         >
           {task.listName ? (
-            <div className="min-w-0 flex-1 overflow-hidden">
+            <div className="flex min-w-0 flex-1 items-center overflow-hidden">
               <PreviewMetaRow icon={<LuList className="h-[14px] w-[14px]" />}>
                 {task.listName}
               </PreviewMetaRow>
@@ -356,12 +356,14 @@ export function CalendarTaskHoverPreviewCard({ task }: { task: TaskListItem }) {
             <span className="min-w-0 flex-1" aria-hidden />
           )}
           {hasImages && task.imageSrcs ? (
-            <CalendarTaskImageThumbs
-              srcs={task.imageSrcs}
-              thumbSizePx={26}
-              maxVisible={4}
-              gapPx={4}
-            />
+            <div className="flex shrink-0 items-center self-center">
+              <CalendarTaskImageThumbs
+                srcs={task.imageSrcs}
+                thumbSizePx={26}
+                maxVisible={4}
+                gapPx={4}
+              />
+            </div>
           ) : null}
         </div>
       ) : null}

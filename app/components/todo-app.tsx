@@ -4455,63 +4455,36 @@ export function TodoApp({
         calendarTasks.find((task) => task.id === taskId)?.listId ??
         (isListCalendarOpen || isListCalendarPreview ? selectedListId : null);
 
-      const openListCalendarTaskDetails = async () => {
-        if (!listId) return false;
+      const openingFromCalendar =
+        activeView === "calendar" ||
+        isListCalendarOpen ||
+        isListCalendarPreview;
 
+      if (openingFromCalendar && listId) {
         cancelListCalendarPreviewClose();
         setSidebarHoverPreview(null);
         setIsListCalendarPreview(false);
         setActiveView(null);
         setSelectedLabelId(null);
         setSelectedListId(listId);
-        setIsListCalendarOpen(true);
-        setListCalendarShowingDetails(true);
+        setIsListCalendarOpen(false);
+        setListCalendarShowingDetails(false);
         listCalendarReturnTaskIdRef.current = null;
 
-        if (activeView === "calendar") {
-          setListCalendarPanelView(calendarPanelView);
-          setListCalendarView(calendarPanelView);
-          setListCalendarMultiDayCount(calendarMultiDayCount);
-          setListCalendarMultiWeekCount(calendarMultiWeekCount);
-        } else if (!isListCalendarOpen) {
-          const listCalendarEntrySession = resolveCalendarSessionForEntry(
-            resolveCalendarViewSession(readCalendarViewSession()),
-          );
-          setListCalendarPanelView(listCalendarEntrySession.activeView);
-          setListCalendarView(listCalendarEntrySession.activeView);
-          setListCalendarMultiDayCount(listCalendarEntrySession.multiDayCount);
-          setListCalendarMultiWeekCount(
-            listCalendarEntrySession.multiWeekCount,
-          );
-        }
-
-        if (isNarrowDesktop && !hasResizedTaskList) {
+        if (activeView === "calendar" && isNarrowDesktop && !hasResizedTaskList) {
           setTaskListWidth(
             clampTaskListWidth(TASK_LIST_PANEL_NARROW_DEFAULT_WIDTH),
           );
         }
 
         await selectTask(taskId);
-        return true;
-      };
-
-      if (
-        isListCalendarOpen ||
-        isListCalendarPreview ||
-        activeView === "calendar"
-      ) {
-        if (await openListCalendarTaskDetails()) {
-          return;
-        }
+        return;
       }
 
       await selectTask(taskId);
     },
     [
       activeView,
-      calendarMultiDayCount,
-      calendarMultiWeekCount,
-      calendarPanelView,
       calendarTasks,
       cancelListCalendarPreviewClose,
       clampTaskListWidth,
@@ -4519,7 +4492,6 @@ export function TodoApp({
       isListCalendarOpen,
       isListCalendarPreview,
       isNarrowDesktop,
-      resolveCalendarSessionForEntry,
       selectTask,
       selectedListId,
       tasksByList,

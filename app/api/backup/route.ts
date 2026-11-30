@@ -1,6 +1,6 @@
 import { resolveCorsHeaders } from "@/lib/api-cors";
 import {
-  createBackupZipStream,
+  createBackupZipBuffer,
   getBackupDownloadFilename,
 } from "@/lib/app-backup";
 import { requireUser, UnauthorizedError } from "@/lib/require-user";
@@ -13,14 +13,15 @@ export async function GET() {
   try {
     const { id: userId } = await requireUser();
     const filename = getBackupDownloadFilename();
-    const body = createBackupZipStream(userId);
+    const buffer = await createBackupZipBuffer(userId);
 
-    return new Response(body, {
+    return new Response(buffer, {
       headers: {
         ...corsHeaders,
         "Content-Type": "application/zip",
         "Content-Disposition": `attachment; filename="${filename}"`,
         "Cache-Control": "no-store",
+        "Content-Length": String(buffer.byteLength),
       },
     });
   } catch (error) {

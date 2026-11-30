@@ -11801,7 +11801,7 @@ export function TaskDetailsPanel({
           type="button"
           aria-label="Bold"
           aria-pressed={formatMenuInlineFormats.bold}
-          className={`${HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS} text-[15px] font-bold ${
+          className={`${HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS} pt-[2px] text-[15px] font-bold ${
             formatMenuInlineFormats.bold
               ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS
               : ""
@@ -11823,7 +11823,7 @@ export function TaskDetailsPanel({
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => handleHeaderQuickFormatApply("italic")}
         >
-          <HiItalic className="size-4" aria-hidden="true" />
+          <HiItalic className="size-[15.5px]" aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -12260,7 +12260,7 @@ export function TaskDetailsPanel({
       >
         {renderModalHeaderActions()}
         <div
-          className={`relative flex shrink-0 h-[47px] items-center justify-between overflow-visible ml-[6px] px-2.5 pt-[8px] pb-[8px] ${
+          className={`relative flex shrink-0 h-[47px] items-center justify-between overflow-visible ml-[6px] px-2.5 pt-[7px] pb-[8px] ${
             isModalLayout
               ? isModalFormatToolbarOpen
                 ? "pr-[22rem]"
@@ -12310,17 +12310,19 @@ export function TaskDetailsPanel({
                       aria-haspopup="dialog"
                       aria-expanded={isDateMenuOpen}
                       onClick={handleDateButtonClick}
-                      className={`flex cursor-pointer shadow-[0_1px_4px_rgba(0,0,0,0.06)] gap-[2px] rounded-full bg-[#ebf1f7] pl-3.5 pr-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-600 transition-colors hover:bg-[#e0e2e5] dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 ${
+                      className={`flex cursor-pointer shadow-[0_2px_px_rgba(0,0,0,0.15)] h-[34px] gap-[2px] rounded-full bg-[#ebf1f7] pl-3.5 pr-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-600 transition-colors hover:bg-[#e0e2e5] dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 ${
                         isModalLayout
                           ? dueDateLabel && dueTimeLabel
                             ? recurringModalDateTimeButton
                               ? "min-h-[37px] items-center py-0"
-                              : "min-h-[40px] items-start py-1.5"
-                            : "h-[33px] items-center"
+                              : "min-h-[36px] items-start pt-[9.5px] pb-[4px]"
+                            : dueDateLabel
+                              ? "h-[34px] items-center"
+                              : "h-[33px] items-center"
                           : dueDateLabel && dueTimeLabel
                             ? "items-start py-[7px]"
                             : dueDateLabel
-                              ? "h-8 items-center"
+                              ? "h-[34px] items-center"
                               : "items-center py-[7px]"
                       }`}
                     >
@@ -12328,14 +12330,14 @@ export function TaskDetailsPanel({
                         className={
                           dueDateLabel
                             ? `shrink-0 text-[11.5px] ${
-                                dueTimeLabel && !isModalLayout ? "mb-[9px]" : ""
+                                dueTimeLabel && !isModalLayout ? "-mt-[0.5px] leading-[14px]" : ""
                               } ${
                                 isModalLayout
                                   ? dueTimeLabel
                                     ? recurringModalDateTimeButton
                                       ? "leading-[12px]"
                                       : "pt-px leading-[12px]"
-                                    : "leading-none"
+                                    : "mt-[2px] leading-none"
                                   : "leading-[13px]"
                               }`
                             : undefined
@@ -12373,7 +12375,7 @@ export function TaskDetailsPanel({
                               className={
                                 isModalLayout
                                   ? "block max-w-[min(128px,34vw)] truncate text-right font-normal text-[#9f9f9f] text-[8.5px] leading-[10px] whitespace-nowrap dark:text-zinc-400"
-                                  : "absolute -bottom-[6.5px] right-[2px] max-w-[96px] truncate font-normal whitespace-nowrap text-[#9f9f9f] text-[8px] leading-tight"
+                                  : "absolute -bottom-[7.5px] max-w-[96px] truncate font-normal whitespace-nowrap text-[#9f9f9f] text-[8px] leading-tight"
                               }
                               title={dueTimeLabel}
                             >

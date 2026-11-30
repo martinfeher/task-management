@@ -814,7 +814,7 @@ function SearchModalTaskListLocationMeta({
           className="size-[12px] shrink-0 text-zinc-400 dark:text-zinc-500"
           aria-hidden="true"
         />
-        <span className="min-w-0 truncate">{listLocation}</span>
+        <span className="min-w-0 truncate mt-[0.5px]">{listLocation}</span>
       </span>
     );
   }

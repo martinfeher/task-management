@@ -93,9 +93,9 @@ const TASK_DATE_PICKER_LIST_PANEL_SCALE_FACTOR = 0.88;
 const TASK_DATE_PICKER_LIST_PANEL_SCALE =
   TASK_DATE_PICKER_SCALE * TASK_DATE_PICKER_LIST_PANEL_SCALE_FACTOR;
 /** On-screen corner radius; pre-zoom layout value divides by picker scale. */
-const TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX = 22;
-const TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX = 22;
-const TASK_DATE_PICKER_LIST_PANEL_SHELL_BORDER_RADIUS_PX = 22;
+const TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX = 26;
+const TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX = 26;
+const TASK_DATE_PICKER_LIST_PANEL_SHELL_BORDER_RADIUS_PX = 26;
 /** Extra layout width for the task list panel date/time menu. */
 const TASK_DATE_PICKER_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX = 8;
 const TASK_DATE_PICKER_SHELL_BORDER_COLOR = "#efeff2";
@@ -106,6 +106,7 @@ const TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX = 12;
 const TASK_PICKER_REMINDER_MENU_FONT_SIZE_PX = 14.5;
 const TASK_PICKER_FOOTER_SUBMENU_VIEWPORT_PADDING_PX = 12;
 const TASK_PICKER_RECURRENCE_MENU_ESTIMATED_HEIGHT_PX = 320;
+const TASK_PICKER_REMINDER_MENU_ESTIMATED_HEIGHT_PX = 300;
 const TASK_PICKER_FOOTER_HOVER_CLOSE_DELAY_MS = 120;
 /** Today / Tomorrow / Weekend / Next week row — Lucide icons (16px + 6px). */
 const TASK_PICKER_QUICK_OPTION_ICON_SIZE_PX = 22;
@@ -764,6 +765,7 @@ function TaskReminderMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const submenuRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<number | null>(null);
   const activeMenuOptionId = getReminderMenuSelectionId(activeReminder);
   const triggerLabel = formatReminderLabel(activeReminder);
@@ -898,7 +900,8 @@ function TaskReminderMenu({
 
       {isOpen ? (
         <div
-          className="absolute bottom-full left-0 z-40 pb-1"
+          ref={submenuRef}
+          className="absolute left-0 top-full z-40 pt-1"
           style={{
             width: `calc(100% + ${TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX / TASK_DATE_PICKER_SCALE}px)`,
           }}
@@ -1118,8 +1121,8 @@ function TaskRecurrenceMenu({
             : { backgroundColor: PICKER_FOOTER_BUTTON_EMPTY_BG }),
         }}
       >
-        <Repeat className="size-[15px] shrink-0 text-zinc-700" strokeWidth={1.5} aria-hidden="true" />
-        <span className="flex-1 truncate text-left text-zinc-700">{triggerLabel}</span>
+        <Repeat className="size-[15px] shrink-0 text-zinc-650" strokeWidth={1.5} aria-hidden="true" />
+        <span className="flex-1 truncate text-left text-zinc-650">{triggerLabel}</span>
         <BiChevronDown
           className={`size-3.5 shrink-0 opacity-60 transition-transform ${
             isOpen ? "rotate-180" : ""
@@ -2199,7 +2202,7 @@ export function TaskDatePicker({
               key={option.key}
               type="button"
               onClick={() => selectDate(option.date)}
-              className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl px-1 py-2 transition-colors ${
+              className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl px-1 py-2 rounded-[9px] transition-colors ${
                 isSelected
                   ? "bg-[#eef3f9] text-zinc-800"
                   : "text-zinc-800 hover:bg-zinc-50 dark:text-zinc-100 dark:hover:bg-zinc-900"

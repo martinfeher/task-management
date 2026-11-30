@@ -81,10 +81,10 @@ export const FORMAT_TOOLBAR_ICON_COLOR = "text-zinc-600 dark:text-zinc-400";
 export const FORMAT_TOOLBAR_ICON_COLOR_MUTED = FORMAT_TOOLBAR_ICON_COLOR;
 /** Add link and remove-formatting icons in the floating format toolbar. */
 export const FORMAT_TOOLBAR_UTILITY_ICON_COLOR = "text-[#545457]";
-const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_SIZE_CLASS = "size-[13px]";
+const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_SIZE_CLASS = "size-[15.5px] mb-px";
 const FORMAT_TOOLBAR_LINE_HEIGHT_ICON_COLOR = FORMAT_TOOLBAR_ICON_COLOR;
 const FORMAT_TOOLBAR_LINE_HEIGHT_VALUE_CLASS =
-  "text-[11px] leading-none tabular-nums";
+  "text-[10.5px] text-[#787889] leading-none tabular-nums";
 const FORMAT_TOOLBAR_LINE_HEIGHT_VALUE_WRAP_CLASS =
   "inline-flex items-end gap-[2px]";
 export const FORMAT_TOOLBAR_CHEVRON_COLOR = FORMAT_TOOLBAR_ICON_COLOR;
