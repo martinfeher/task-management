@@ -105,6 +105,8 @@ const TASK_DATE_PICKER_SHELL_BORDER_COLOR = "#efeff2";
 const TASK_PICKER_FOOTER_SUBMENU_SCALE = 1.15;
 /** Reminder flyout is 12px wider than its trigger (layout px; picker uses zoom). */
 const TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX = 12;
+/** Flyout horizontal inset from the trigger’s left edge (layout px; picker uses zoom). */
+const TASK_PICKER_REMINDER_MENU_LEFT_OFFSET_LAYOUT_PX = 115;
 const TASK_PICKER_REMINDER_MENU_FONT_SIZE_PX = 14.5;
 const TASK_PICKER_FOOTER_SUBMENU_VIEWPORT_PADDING_PX = 12;
 const TASK_PICKER_RECURRENCE_MENU_ESTIMATED_HEIGHT_PX = 320;
@@ -948,8 +950,10 @@ function TaskReminderMenu({
       {isOpen ? (
         <div
           ref={submenuRef}
-          className="absolute left-0 top-full z-40 pt-1"
+          data-task-reminder-submenu
+          className="absolute top-full z-40 pt-1"
           style={{
+            left: "var(--task-picker-reminder-submenu-left)",
             width: `calc(100% + ${TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX / TASK_DATE_PICKER_SCALE}px)`,
           }}
           onPointerDown={(event) => {
@@ -2159,6 +2163,9 @@ export function TaskDatePicker({
       style={{
         width: pickerDesignWidth,
         zoom: pickerScale,
+        ["--task-picker-reminder-submenu-left" as string]: `${
+          TASK_PICKER_REMINDER_MENU_LEFT_OFFSET_LAYOUT_PX / pickerScale
+        }px`,
         borderRadius: `${pickerShellBorderRadiusPx}px ${pickerShellBorderRadiusPx}px ${pickerShellBottomBorderRadiusPx}px ${pickerShellBottomBorderRadiusPx}px`,
         borderColor: TASK_DATE_PICKER_SHELL_BORDER_COLOR,
         boxShadow: className ? undefined : PICKER_POPOVER_SHADOW,
@@ -2308,7 +2315,7 @@ export function TaskDatePicker({
         </div>
       </div>
 
-      <div className="grid grid-cols-7 px-3 pt-2 text-center text-[11px] font-medium text-zinc-500">
+      <div className="grid grid-cols-7 px-3 pt-2 text-center text-[13.5px] font-medium text-zinc-500">
         {WEEKDAY_LABELS.map((label, index) => (
           <span
             key={`${label}-${index}`}

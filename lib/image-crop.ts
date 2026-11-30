@@ -15,6 +15,46 @@ export function fullCrop(bounds: CropBounds): CropRect {
   return { x: 0, y: 0, w: bounds.w, h: bounds.h };
 }
 
+/** Build a crop rect from two drag points in natural image pixels. */
+export function cropFromDragPoints(
+  startX: number,
+  startY: number,
+  endX: number,
+  endY: number,
+  bounds: CropBounds,
+  options?: { minSize?: number; enforceMinSize?: boolean },
+): CropRect {
+  const minSize = Math.min(
+    options?.minSize ?? MIN_CROP_SIZE,
+    bounds.w,
+    bounds.h,
+  );
+  const enforceMinSize = options?.enforceMinSize ?? false;
+
+  let left = clamp(Math.min(startX, endX), 0, bounds.w);
+  let right = clamp(Math.max(startX, endX), 0, bounds.w);
+  let top = clamp(Math.min(startY, endY), 0, bounds.h);
+  let bottom = clamp(Math.max(startY, endY), 0, bounds.h);
+
+  let w = Math.max(1, right - left);
+  let h = Math.max(1, bottom - top);
+
+  if (enforceMinSize) {
+    if (w < minSize) {
+      const centerX = (left + right) / 2;
+      left = clamp(centerX - minSize / 2, 0, bounds.w - minSize);
+      w = Math.min(minSize, bounds.w - left);
+    }
+    if (h < minSize) {
+      const centerY = (top + bottom) / 2;
+      top = clamp(centerY - minSize / 2, 0, bounds.h - minSize);
+      h = Math.min(minSize, bounds.h - top);
+    }
+  }
+
+  return { x: left, y: top, w, h };
+}
+
 export function isFullCrop(crop: CropRect, bounds: CropBounds) {
   return (
     crop.x <= 0.5 &&

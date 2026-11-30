@@ -77,6 +77,7 @@ import {
   calendarAllDayLabelCellClassName,
   calendarAllDayTaskClassName,
   getCalendarTaskItemStyle,
+  getCalendarTaskPastStyleOptions,
   isCalendarTaskPast,
   CALENDAR_DAY_GRID_CENTERED_CLASS,
   CALENDAR_VIEW_SURFACE_CLASS,
@@ -804,11 +805,11 @@ export function CalendarDayView({
                       task.priority,
                       task.calendarColor,
                       calendarTaskDefaultColor,
-                      {
-                        past:
-                          now !== null &&
+                      getCalendarTaskPastStyleOptions(
+                        task,
+                        now !== null &&
                           isCalendarTaskPast(selectedDay, now, task),
-                      },
+                      ),
                     ),
                   }}
                 >

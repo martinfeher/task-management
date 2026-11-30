@@ -6,7 +6,7 @@ import {
 } from "@/lib/calendar-task-colors";
 import { getCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color";
 import { formatHourLabelForDisplay } from "@/lib/display-time-format";
-import { mixHexWithWhite } from "@/lib/sidebar-background-types";
+import { mixHexWithWhite, normalizeHexColor } from "@/lib/sidebar-background-types";
 import type { TimeFormatPreference } from "@/lib/time-format-preference";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
 import { parseRecurrenceRule } from "@/lib/task-recurrence";
@@ -122,6 +122,7 @@ export function calendarTaskItemClassName(selected = false) {
 }
 
 const CALENDAR_PAST_TASK_BACKGROUND_BRIGHTNESS_INCREASE = 0.18;
+export const CALENDAR_PAST_RECURRING_TASK_BACKGROUND_OPACITY = 0.7;
 const DEFAULT_CALENDAR_TASK_DURATION_MINUTES = 60;
 
 function startOfCalendarDay(date: Date): Date {
@@ -132,6 +133,31 @@ function startOfCalendarDay(date: Date): Date {
 
 function withPastCalendarTaskBackgroundBrightness(background: string): string {
   return mixHexWithWhite(background, CALENDAR_PAST_TASK_BACKGROUND_BRIGHTNESS_INCREASE);
+}
+
+function withHexBackgroundOpacity(background: string, opacity: number): string {
+  const normalized = normalizeHexColor(background);
+  if (!normalized) return background;
+
+  const alpha = Math.max(0, Math.min(1, opacity));
+  const red = Number.parseInt(normalized.slice(1, 3), 16);
+  const green = Number.parseInt(normalized.slice(3, 5), 16);
+  const blue = Number.parseInt(normalized.slice(5, 7), 16);
+
+  return `rgba(${red}, ${green}, ${blue}, ${alpha})`;
+}
+
+export function getCalendarTaskPastStyleOptions(
+  task: { recurrenceRule?: string | null },
+  past: boolean,
+): { past?: boolean; isRecurring?: boolean } {
+  if (!past) return {};
+
+  const isRecurring = Boolean(parseRecurrenceRule(task.recurrenceRule));
+  return {
+    past: true,
+    ...(isRecurring ? { isRecurring: true } : {}),
+  };
 }
 
 export function isCalendarTimedTaskPast(
@@ -186,16 +212,16 @@ export function getCalendarMonthTaskItemStyleOptions(
   day: Date,
   today: Date,
   now: Date | null,
-): { past?: boolean; brightenBy?: number } {
+): { past?: boolean; brightenBy?: number; isRecurring?: boolean } {
   const past = now !== null && isCalendarTaskPast(day, now, task);
   const isRecurring = Boolean(parseRecurrenceRule(task.recurrenceRule));
   const brightenBy =
-    isRecurring && !isCalendarDateInSameWeek(day, today)
+    isRecurring && !past && !isCalendarDateInSameWeek(day, today)
       ? CALENDAR_MONTH_OUT_OF_WEEK_RECURRING_BRIGHTEN
       : undefined;
 
   return {
-    ...(past ? { past: true } : {}),
+    ...(past ? { past: true, ...(isRecurring ? { isRecurring: true } : {}) } : {}),
     ...(brightenBy ? { brightenBy } : {}),
   };
 }
@@ -204,7 +230,7 @@ export function getCalendarTaskItemStyle(
   _priority: number | null | undefined,
   calendarColor?: string | null,
   defaultCalendarColor?: string | null,
-  options?: { past?: boolean; brightenBy?: number },
+  options?: { past?: boolean; brightenBy?: number; isRecurring?: boolean },
 ): CSSProperties | undefined {
   const style =
     getCalendarTaskColorItemStyle(calendarColor) ??
@@ -221,24 +247,32 @@ export function getCalendarTaskItemStyle(
       : undefined;
   if (!background) return style;
 
-  let nextBackground = background;
-  if (options.past) {
-    nextBackground = withPastCalendarTaskBackgroundBrightness(nextBackground);
+  let solidBackground = background;
+  if (options.past && !options.isRecurring) {
+    solidBackground = withPastCalendarTaskBackgroundBrightness(solidBackground);
   }
   if (options.brightenBy && options.brightenBy > 0) {
-    nextBackground = mixHexWithWhite(nextBackground, options.brightenBy);
+    solidBackground = mixHexWithWhite(solidBackground, options.brightenBy);
   }
+
+  const displayBackground =
+    options.past && options.isRecurring
+      ? withHexBackgroundOpacity(
+          solidBackground,
+          CALENDAR_PAST_RECURRING_TASK_BACKGROUND_OPACITY,
+        )
+      : solidBackground;
 
   return appendCalendarTaskTitleColorVars(
     {
       ...style,
-      backgroundColor: nextBackground,
-      ["--calendar-task-item-background" as string]: nextBackground,
-      ["--calendar-task-title-source-color" as string]: nextBackground,
+      backgroundColor: displayBackground,
+      ["--calendar-task-item-background" as string]: displayBackground,
+      ["--calendar-task-title-source-color" as string]: solidBackground,
       ["--calendar-task-time-color" as string]:
-        getCalendarTaskTimeColorFromBackground(nextBackground),
+        getCalendarTaskTimeColorFromBackground(solidBackground),
     },
-    nextBackground,
+    solidBackground,
   );
 }
 

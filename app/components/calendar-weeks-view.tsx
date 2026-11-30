@@ -21,6 +21,7 @@ import {
   getCalendarDayColumnDividerClass,
   calendarTaskItemClassName,
   getCalendarTaskItemStyle,
+  getCalendarTaskPastStyleOptions,
   isCalendarTaskPast,
   getCalendarMultiWeekRangeStart,
   getCalendarWeekStart,
@@ -580,11 +581,11 @@ export function CalendarMultiWeekView({
                           task.priority,
                           task.calendarColor,
                           calendarTaskDefaultColor,
-                          {
-                            past:
-                              now !== null &&
+                          getCalendarTaskPastStyleOptions(
+                            task,
+                            now !== null &&
                               isCalendarTaskPast(day, now, task),
-                          },
+                          ),
                         )}
                       >
                         <span className="flex min-w-0 items-center gap-0.5">

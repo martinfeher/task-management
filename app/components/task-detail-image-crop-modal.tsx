@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { LuCheck, LuCrop, LuRotateCcw, LuX } from "react-icons/lu";
+import { LuCheck, LuCrop, LuRotateCcw, LuScanText, LuX } from "react-icons/lu";
 import {
+  cropFromDragPoints,
   fitCropToRatio,
   fullCrop,
   getCropOutputMimeType,
   isFullCrop,
+  MIN_CROP_SIZE,
   moveCrop,
   renderCroppedImage,
   resizeCrop,
@@ -15,6 +17,7 @@ import {
   type CropRect,
   type RenderedCrop,
 } from "@/lib/image-crop";
+import { extractTextFromImageRegion } from "@/lib/image-ocr";
 import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
 import {
   DIALOG_RESIZE_HANDLES,
@@ -111,6 +114,13 @@ type DragState = {
   startCrop: CropRect;
 };
 
+/** Click-drag marquee while choosing an OCR region (extract-text mode). */
+type DrawDragState = {
+  pointerId: number;
+  startNaturalX: number;
+  startNaturalY: number;
+};
+
 type DialogMoveDrag = {
   pointerId: number;
   startX: number;
@@ -129,25 +139,38 @@ type DialogResizeDrag = {
 type TaskDetailImageCropModalProps = {
   src: string;
   onCancel: () => void;
+  /**
+   * `crop` replaces the image with the selected region.
+   * `extract-text` runs OCR on the selected region and returns editable text.
+   */
+  mode?: "crop" | "extract-text";
   /** Resolve once the cropped image has been stored; the parent then closes the modal. */
-  onApply: (result: RenderedCrop) => Promise<void>;
+  onApply?: (result: RenderedCrop) => Promise<void>;
+  /** Resolve once OCR text is ready; the parent inserts it and closes the modal. */
+  onExtractText?: (text: string) => Promise<void> | void;
 };
 
 export function TaskDetailImageCropModal({
   src,
   onCancel,
+  mode = "crop",
   onApply,
+  onExtractText,
 }: TaskDetailImageCropModalProps) {
+  const isExtractTextMode = mode === "extract-text";
   const dialogRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
+  const extractedTextRef = useRef<HTMLTextAreaElement>(null);
 
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
   const [crop, setCrop] = useState<CropRect | null>(null);
   const [aspect, setAspect] = useState<AspectId>("free");
   const [drag, setDrag] = useState<DragState | null>(null);
-  const isDragging = drag !== null;
+  const [drawDrag, setDrawDrag] = useState<DrawDragState | null>(null);
+  const isDragging = drag !== null || drawDrag !== null;
+  const imageFrameRef = useRef<HTMLDivElement>(null);
   const [isApplying, setIsApplying] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
@@ -159,6 +182,9 @@ export function TaskDetailImageCropModal({
   );
   const [dialogResizeDrag, setDialogResizeDrag] =
     useState<DialogResizeDrag | null>(null);
+  const [extractedText, setExtractedText] = useState<string | null>(null);
+  const [extractedTextSelectRequest, setExtractedTextSelectRequest] =
+    useState(0);
 
   const scale =
     natural && stageSize.w > 0 && stageSize.h > 0
@@ -177,9 +203,31 @@ export function TaskDetailImageCropModal({
   );
   const ratio = getRatio(aspect);
 
-  const canApply =
-    Boolean(natural && crop) &&
-    !isFullCrop(crop ?? { x: 0, y: 0, w: 0, h: 0 }, natural ?? { w: 0, h: 0 });
+  const hasNonEmptyCrop = Boolean(natural && crop && crop.w >= 1 && crop.h >= 1);
+  const hasPartialCrop =
+    hasNonEmptyCrop &&
+    !isFullCrop(
+      crop ?? { x: 0, y: 0, w: 0, h: 0 },
+      natural ?? { w: 0, h: 0 },
+    );
+  // Extract requires a drawn region; crop requires a reduced selection.
+  const isExtractTextReview = isExtractTextMode && extractedText !== null;
+  const canApply = isExtractTextMode
+    ? isExtractTextReview
+      ? extractedText.trim().length > 0
+      : Boolean(crop && crop.w >= MIN_CROP_SIZE && crop.h >= MIN_CROP_SIZE)
+    : hasPartialCrop;
+  const shouldConfirmDiscard = isExtractTextMode
+    ? Boolean(crop || extractedText)
+    : hasPartialCrop;
+
+  useLayoutEffect(() => {
+    if (!extractedTextSelectRequest) return;
+    const textarea = extractedTextRef.current;
+    if (!textarea) return;
+    textarea.focus();
+    textarea.select();
+  }, [extractedTextSelectRequest]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -303,14 +351,14 @@ export function TaskDetailImageCropModal({
   const attemptClose = useCallback(() => {
     if (isApplying) return;
 
-    if (canApply) {
+    if (shouldConfirmDiscard) {
       setShowDiscardConfirm(true);
       return;
     }
 
     setShowDiscardConfirm(false);
     onCancel();
-  }, [canApply, isApplying, onCancel]);
+  }, [isApplying, onCancel, shouldConfirmDiscard]);
 
   const handleApply = useCallback(async () => {
     const image = imageRef.current;
@@ -320,6 +368,28 @@ export function TaskDetailImageCropModal({
     setErrorMessage(null);
 
     try {
+      if (isExtractTextMode) {
+        if (isExtractTextReview) {
+          if (!onExtractText) {
+            throw new Error("Text extraction is not available.");
+          }
+          await onExtractText(extractedText.trim());
+          return;
+        }
+
+        if (!onExtractText) {
+          throw new Error("Text extraction is not available.");
+        }
+        const text = await extractTextFromImageRegion(image, crop);
+        setExtractedText(text);
+        setExtractedTextSelectRequest((count) => count + 1);
+        setIsApplying(false);
+        return;
+      }
+
+      if (!onApply) {
+        throw new Error("Cropping is not available.");
+      }
       const result = await renderCroppedImage(
         image,
         crop,
@@ -328,11 +398,26 @@ export function TaskDetailImageCropModal({
       await onApply(result);
     } catch (error) {
       setErrorMessage(
-        error instanceof Error ? error.message : "Could not crop this image.",
+        error instanceof Error
+          ? error.message
+          : isExtractTextMode
+            ? "Could not extract text from this image."
+            : "Could not crop this image.",
       );
       setIsApplying(false);
     }
-  }, [canApply, crop, isApplying, natural, onApply, src]);
+  }, [
+    canApply,
+    crop,
+    isApplying,
+    extractedText,
+    isExtractTextMode,
+    isExtractTextReview,
+    natural,
+    onApply,
+    onExtractText,
+    src,
+  ]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -350,7 +435,12 @@ export function TaskDetailImageCropModal({
       if (isApplying || showDiscardConfirm) return;
 
       if (event.key === "Enter") {
-        if (event.target instanceof HTMLButtonElement) return;
+        if (
+          event.target instanceof HTMLButtonElement ||
+          event.target instanceof HTMLTextAreaElement
+        ) {
+          return;
+        }
         event.preventDefault();
         event.stopPropagation();
         void handleApply();
@@ -398,7 +488,8 @@ export function TaskDetailImageCropModal({
 
     const bounds = { w: naturalWidth, h: naturalHeight };
     setNatural(bounds);
-    setCrop(fullCrop(bounds));
+    // Extract-text: wait for a drag-rectangle; crop starts with the full image.
+    setCrop(isExtractTextMode ? null : fullCrop(bounds));
   }
 
   function handleAspectChange(id: AspectId) {
@@ -414,8 +505,109 @@ export function TaskDetailImageCropModal({
   function handleReset() {
     if (!natural) return;
     setAspect("free");
-    setCrop(fullCrop(natural));
+    setDrawDrag(null);
+    setDrag(null);
+    setCrop(isExtractTextMode ? null : fullCrop(natural));
+    setExtractedText(null);
     setErrorMessage(null);
+  }
+
+  function clientPointToNatural(
+    clientX: number,
+    clientY: number,
+  ): { x: number; y: number } | null {
+    const frame = imageFrameRef.current;
+    if (!frame || !natural || scale <= 0) return null;
+    const rect = frame.getBoundingClientRect();
+    return {
+      x: (clientX - rect.left) / scale,
+      y: (clientY - rect.top) / scale,
+    };
+  }
+
+  function beginRectangleSelect(
+    event: React.PointerEvent<HTMLElement>,
+  ) {
+    if (
+      !isExtractTextMode ||
+      !natural ||
+      isApplying ||
+      extractedText !== null
+    ) {
+      return;
+    }
+    if (event.button !== 0) return;
+
+    const point = clientPointToNatural(event.clientX, event.clientY);
+    if (!point) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    // Capture on the image frame so the drag survives shade remounts while drawing.
+    imageFrameRef.current?.setPointerCapture(event.pointerId);
+
+    setDrag(null);
+    setDrawDrag({
+      pointerId: event.pointerId,
+      startNaturalX: point.x,
+      startNaturalY: point.y,
+    });
+    setCrop(
+      cropFromDragPoints(point.x, point.y, point.x, point.y, natural, {
+        enforceMinSize: false,
+      }),
+    );
+    setErrorMessage(null);
+  }
+
+  function updateRectangleSelect(event: React.PointerEvent<HTMLElement>) {
+    if (!drawDrag || drawDrag.pointerId !== event.pointerId || !natural) {
+      return;
+    }
+
+    const point = clientPointToNatural(event.clientX, event.clientY);
+    if (!point) return;
+
+    setCrop(
+      cropFromDragPoints(
+        drawDrag.startNaturalX,
+        drawDrag.startNaturalY,
+        point.x,
+        point.y,
+        natural,
+        { enforceMinSize: false },
+      ),
+    );
+  }
+
+  function finishRectangleSelect(event: React.PointerEvent<HTMLElement>) {
+    if (!drawDrag || drawDrag.pointerId !== event.pointerId || !natural) {
+      return;
+    }
+
+    const point = clientPointToNatural(event.clientX, event.clientY);
+    const endX = point?.x ?? drawDrag.startNaturalX;
+    const endY = point?.y ?? drawDrag.startNaturalY;
+    const next = cropFromDragPoints(
+      drawDrag.startNaturalX,
+      drawDrag.startNaturalY,
+      endX,
+      endY,
+      natural,
+      { enforceMinSize: true },
+    );
+
+    setDrawDrag(null);
+    // Tiny accidental clicks: clear so the user can drag again.
+    if (
+      Math.abs(endX - drawDrag.startNaturalX) < 3 &&
+      Math.abs(endY - drawDrag.startNaturalY) < 3
+    ) {
+      setCrop(null);
+      return;
+    }
+
+    setCrop(next);
   }
 
   function getDragProps(mode: DragState["mode"]) {
@@ -491,7 +683,7 @@ export function TaskDetailImageCropModal({
       className={`task-detail-image-crop-overlay fixed inset-0 ${TASK_DETAIL_IMAGE_CROP_Z_CLASS} flex items-center justify-center bg-zinc-950/55 px-4 py-[1.5vh] backdrop-blur-[3px]`}
       role="dialog"
       aria-modal="true"
-      aria-label="Crop image"
+      aria-label={isExtractTextMode ? "Extract text from image" : "Crop image"}
       onPointerDown={handleBackdropPointerDown}
       onMouseDown={stopReactPropagation}
       onClick={stopReactPropagation}
@@ -532,21 +724,32 @@ export function TaskDetailImageCropModal({
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-              <LuCrop className="size-4" aria-hidden="true" />
+              {isExtractTextMode ? (
+                <LuScanText className="size-4" aria-hidden="true" />
+              ) : (
+                <LuCrop className="size-4" aria-hidden="true" />
+              )}
             </span>
             <div className="min-w-0">
               <h2 className="text-[14px] font-semibold leading-tight text-zinc-900 dark:text-zinc-50">
-                Crop image
+                {isExtractTextMode ? "Extract text" : "Crop image"}
               </h2>
               <p className="truncate text-[11px] text-zinc-400 dark:text-zinc-400">
-                Drag the handles to choose what to keep. Arrow keys nudge the
-                selection.
+                {isExtractTextMode
+                  ? isExtractTextReview
+                    ? "Edit the extracted text below, then insert it into your task."
+                    : "Drag on the image to draw a rectangle around the text. Adjust with handles afterward."
+                  : "Drag the handles to choose what to keep. Arrow keys nudge the selection."}
               </p>
             </div>
           </div>
           <button
             type="button"
-            aria-label="Close crop dialog"
+            aria-label={
+              isExtractTextMode
+                ? "Close extract text dialog"
+                : "Close crop dialog"
+            }
             onClick={attemptClose}
             disabled={isApplying}
             className={`flex size-[29px] shrink-0 translate-x-[5px] cursor-pointer items-center justify-center rounded-full bg-zinc-200/30 text-zinc-500 transition-colors hover:text-zinc-600 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
@@ -556,12 +759,28 @@ export function TaskDetailImageCropModal({
         </div>
 
         <div
-          ref={stageRef}
-          className="relative flex min-h-0 flex-1 select-none items-center justify-center overflow-hidden bg-[#8f8f8a]"
-          style={{ padding: STAGE_PADDING_PX }}
+          className={`flex min-h-0 flex-1 flex-col overflow-hidden ${
+            isExtractTextReview ? "bg-white dark:bg-zinc-900" : ""
+          }`}
         >
           <div
-            className="group/crop relative shrink-0"
+            ref={stageRef}
+            className={`relative flex min-h-0 select-none items-center justify-center overflow-hidden bg-[#8f8f8a] ${
+              isExtractTextReview
+                ? "max-h-[48%] min-h-[160px] shrink-0 flex-[0_1_48%]"
+                : "flex-1"
+            }`}
+            style={{ padding: STAGE_PADDING_PX }}
+          >
+          <div
+            ref={imageFrameRef}
+            className={`group/crop relative shrink-0 ${
+              isExtractTextReview
+                ? "pointer-events-none"
+                : isExtractTextMode && !crop
+                  ? "cursor-crosshair"
+                  : ""
+            }`}
             style={{
               width: natural ? displayWidth : 1,
               height: natural ? displayHeight : 1,
@@ -571,6 +790,18 @@ export function TaskDetailImageCropModal({
                 "conic-gradient(#3a3a40 25%, transparent 0 50%, #3a3a40 0 75%, transparent 0)",
               backgroundSize: "16px 16px",
             }}
+            onPointerDown={
+              isExtractTextMode && !crop ? beginRectangleSelect : undefined
+            }
+            onPointerMove={
+              isExtractTextMode ? updateRectangleSelect : undefined
+            }
+            onPointerUp={
+              isExtractTextMode ? finishRectangleSelect : undefined
+            }
+            onPointerCancel={
+              isExtractTextMode ? finishRectangleSelect : undefined
+            }
           >
             {/* eslint-disable-next-line @next/next/no-img-element -- user-uploaded task detail URLs */}
             <img
@@ -583,41 +814,88 @@ export function TaskDetailImageCropModal({
               className="pointer-events-none absolute inset-0 h-full w-full"
             />
 
+            {isExtractTextMode && !box ? (
+              <div
+                className="pointer-events-none absolute inset-0 flex items-center justify-center bg-zinc-950/45"
+                aria-hidden="true"
+              >
+                <p className="rounded-full bg-zinc-950/70 px-3 py-1.5 text-[12px] font-medium text-white/90">
+                  Drag to select text area
+                </p>
+              </div>
+            ) : null}
+
             {box ? (
               <>
-                <div
-                  className="pointer-events-none absolute left-0 top-0 bg-zinc-950/65"
-                  style={{ width: displayWidth, height: box.top }}
-                />
-                <div
-                  className="pointer-events-none absolute left-0 bg-zinc-950/65"
-                  style={{
-                    top: box.top + box.height,
-                    width: displayWidth,
-                    height: Math.max(0, displayHeight - box.top - box.height),
-                  }}
-                />
-                <div
-                  className="pointer-events-none absolute left-0 bg-zinc-950/65"
-                  style={{ top: box.top, width: box.left, height: box.height }}
-                />
-                <div
-                  className="pointer-events-none absolute bg-zinc-950/65"
-                  style={{
-                    top: box.top,
-                    left: box.left + box.width,
-                    width: Math.max(0, displayWidth - box.left - box.width),
-                    height: box.height,
-                  }}
-                />
+                {(() => {
+                  const shadeInteractive =
+                    isExtractTextMode && !drawDrag
+                      ? {
+                          className:
+                            "absolute cursor-crosshair touch-none bg-zinc-950/65",
+                          onPointerDown: beginRectangleSelect,
+                        }
+                      : {
+                          className:
+                            "pointer-events-none absolute bg-zinc-950/65",
+                        };
+                  return (
+                    <>
+                      <div
+                        {...shadeInteractive}
+                        style={{
+                          left: 0,
+                          top: 0,
+                          width: displayWidth,
+                          height: box.top,
+                        }}
+                      />
+                      <div
+                        {...shadeInteractive}
+                        style={{
+                          left: 0,
+                          top: box.top + box.height,
+                          width: displayWidth,
+                          height: Math.max(
+                            0,
+                            displayHeight - box.top - box.height,
+                          ),
+                        }}
+                      />
+                      <div
+                        {...shadeInteractive}
+                        style={{
+                          left: 0,
+                          top: box.top,
+                          width: box.left,
+                          height: box.height,
+                        }}
+                      />
+                      <div
+                        {...shadeInteractive}
+                        style={{
+                          left: box.left + box.width,
+                          top: box.top,
+                          width: Math.max(
+                            0,
+                            displayWidth - box.left - box.width,
+                          ),
+                          height: box.height,
+                        }}
+                      />
+                    </>
+                  );
+                })()}
 
                 <div
-                  className="absolute shadow-[0_0_0_1px_rgba(0,0,0,0.35)] outline outline-[1.5px] outline-white/95"
+                  className="absolute z-[2] shadow-[0_0_0_1px_rgba(0,0,0,0.35)] outline outline-[1.5px] outline-white/95"
                   style={box}
                 >
                   <div
                     className={`pointer-events-none absolute inset-0 transition-opacity duration-150 ${
-                      isDragging ? "opacity-100" : "opacity-0 group-hover/crop:opacity-100"
+                      isDragging
+                        ? "opacity-100"
+                        : "opacity-0 group-hover/crop:opacity-100"
                     }`}
                     aria-hidden="true"
                   >
@@ -627,34 +905,38 @@ export function TaskDetailImageCropModal({
                     <span className="absolute inset-x-0 top-2/3 h-px bg-white/40" />
                   </div>
 
-                  <div
-                    className="absolute inset-0 cursor-move touch-none"
-                    {...getDragProps("move")}
-                  />
-
-                  {EDGE_HANDLES.map((handle) => (
-                    <div
-                      key={handle.id}
-                      className={`absolute touch-none ${handle.hitClassName}`}
-                      {...getDragProps(handle.id)}
-                    >
-                      <span
-                        className={`pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.3)] ${handle.barClassName}`}
+                  {!drawDrag ? (
+                    <>
+                      <div
+                        className="absolute inset-0 cursor-move touch-none"
+                        {...getDragProps("move")}
                       />
-                    </div>
-                  ))}
 
-                  {CORNER_HANDLES.map((handle) => (
-                    <div
-                      key={handle.id}
-                      className={`absolute size-7 touch-none ${handle.hitClassName}`}
-                      {...getDragProps(handle.id)}
-                    >
-                      <span
-                        className={`pointer-events-none absolute size-4 border-white drop-shadow-[0_0_1px_rgba(0,0,0,0.5)] ${handle.bracketClassName}`}
-                      />
-                    </div>
-                  ))}
+                      {EDGE_HANDLES.map((handle) => (
+                        <div
+                          key={handle.id}
+                          className={`absolute touch-none ${handle.hitClassName}`}
+                          {...getDragProps(handle.id)}
+                        >
+                          <span
+                            className={`pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_1px_rgba(0,0,0,0.3)] ${handle.barClassName}`}
+                          />
+                        </div>
+                      ))}
+
+                      {CORNER_HANDLES.map((handle) => (
+                        <div
+                          key={handle.id}
+                          className={`absolute size-7 touch-none ${handle.hitClassName}`}
+                          {...getDragProps(handle.id)}
+                        >
+                          <span
+                            className={`pointer-events-none absolute size-4 border-white drop-shadow-[0_0_1px_rgba(0,0,0,0.5)] ${handle.bracketClassName}`}
+                          />
+                        </div>
+                      ))}
+                    </>
+                  ) : null}
                 </div>
               </>
             ) : null}
@@ -663,30 +945,60 @@ export function TaskDetailImageCropModal({
           {!natural && !errorMessage ? (
             <p className="absolute text-sm text-zinc-400">Loading image…</p>
           ) : null}
+          </div>
+
+          {isExtractTextReview ? (
+            <div className="flex min-h-0 flex-1 flex-col border-t border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+              <label
+                htmlFor="task-detail-image-extracted-text"
+                className="shrink-0 px-5 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-400 dark:text-zinc-500"
+              >
+                Extracted text
+              </label>
+              <textarea
+                id="task-detail-image-extracted-text"
+                ref={extractedTextRef}
+                value={extractedText}
+                onChange={(event) => setExtractedText(event.target.value)}
+                className="min-h-0 w-full flex-1 resize-none border-0 bg-transparent px-5 pb-4 text-[13px] leading-relaxed text-zinc-800 outline-none dark:text-zinc-100"
+                spellCheck={false}
+              />
+            </div>
+          ) : null}
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-zinc-200 px-5 py-[10.5px] dark:border-zinc-800">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-400">
-              Aspect
+          {!isExtractTextMode ? (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-400">
+                Aspect
+              </span>
+              {ASPECT_OPTIONS.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={aspect === option.id}
+                  disabled={!natural || isApplying}
+                  onClick={() => handleAspectChange(option.id)}
+                  className={`cursor-pointer rounded-full px-2.5 py-[4px] text-[10.5px] font-medium leading-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                    aspect === option.id
+                      ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                      : "bg-zinc-200 text-zinc-600 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400">
+              {isExtractTextReview
+                ? "Text appears below the image — edit before inserting"
+                : crop
+                  ? "Only text inside the rectangle is extracted"
+                  : "Drag on the image to select text"}
             </span>
-            {ASPECT_OPTIONS.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={aspect === option.id}
-                disabled={!natural || isApplying}
-                onClick={() => handleAspectChange(option.id)}
-                className={`cursor-pointer rounded-full px-2.5 py-[4px] text-[10.5px] font-medium leading-none transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
-                  aspect === option.id
-                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                    : "bg-zinc-200 text-zinc-600 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700"
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+          )}
 
           <span className="min-w-0 flex-1 truncate text-[10.5px] tabular-nums text-zinc-500 dark:text-zinc-400">
             {crop && natural ? (
@@ -706,11 +1018,19 @@ export function TaskDetailImageCropModal({
             <button
               type="button"
               onClick={handleReset}
-              disabled={!natural || isApplying || !canApply}
+              disabled={
+                !natural ||
+                isApplying ||
+                (isExtractTextMode
+                  ? isExtractTextReview
+                    ? false
+                    : !crop
+                  : !canApply)
+              }
               className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-[5px] text-[10.5px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
               <LuRotateCcw className="size-3" aria-hidden="true" />
-              Reset
+              {isExtractTextMode ? "Clear" : "Reset"}
             </button>
             <button
               type="button"
@@ -726,8 +1046,20 @@ export function TaskDetailImageCropModal({
               disabled={!canApply || isApplying}
               className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-zinc-900 px-3.5 py-[6px] text-[11.5px] font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
             >
-              <LuCheck className="size-3" aria-hidden="true" />
-              {isApplying ? "Applying…" : "Apply crop"}
+              {isExtractTextMode && !isExtractTextReview ? (
+                <LuScanText className="size-3" aria-hidden="true" />
+              ) : (
+                <LuCheck className="size-3" aria-hidden="true" />
+              )}
+              {isApplying
+                ? isExtractTextMode
+                  ? "Recognizing…"
+                  : "Applying…"
+                : isExtractTextMode
+                  ? isExtractTextReview
+                    ? "Insert text"
+                    : "Extract text"
+                  : "Apply crop"}
             </button>
           </div>
         </div>
@@ -755,13 +1087,17 @@ export function TaskDetailImageCropModal({
                 id="task-detail-image-crop-discard-title"
                 className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-50"
               >
-                Discard crop?
+                {isExtractTextMode ? "Discard selection?" : "Discard crop?"}
               </h3>
               <p
                 id="task-detail-image-crop-discard-desc"
                 className="mt-1.5 text-[12px] leading-snug text-zinc-500 dark:text-zinc-400"
               >
-                Your crop selection has not been applied to the image.
+                {isExtractTextMode
+                  ? extractedText
+                    ? "Your extracted text has not been inserted yet."
+                    : "Your text selection has not been extracted yet."
+                  : "Your crop selection has not been applied to the image."}
               </p>
               <div className="mt-4 flex flex-wrap justify-end gap-2">
                 <button

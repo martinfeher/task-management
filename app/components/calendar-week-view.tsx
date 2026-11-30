@@ -32,6 +32,7 @@ import {
   calendarAllDayLabelCellClassName,
   calendarAllDayTaskClassName,
   getCalendarTaskItemStyle,
+  getCalendarTaskPastStyleOptions,
   isCalendarTaskPast,
   getCalendarAllDayRowHeightPx,
   getCalendarShellClassName,
@@ -978,11 +979,11 @@ export function CalendarWeekView({
                                         task.priority,
                                         task.calendarColor,
                                         calendarTaskDefaultColor,
-                                        {
-                                          past:
-                                            now !== null &&
+                                        getCalendarTaskPastStyleOptions(
+                                          task,
+                                          now !== null &&
                                             isCalendarTaskPast(day, now, task),
-                                        },
+                                        ),
                                       ),
                                     }}
                                   >

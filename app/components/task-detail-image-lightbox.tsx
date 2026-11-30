@@ -14,6 +14,7 @@ import {
   LuChevronLeft,
   LuChevronRight,
   LuCrop,
+  LuScanText,
   LuType,
   LuX,
 } from "react-icons/lu";
@@ -32,6 +33,7 @@ type TaskDetailImageLightboxProps = {
   onClose: () => void;
   onCrop?: () => void;
   onAnnotate?: () => void;
+  onExtractText?: () => void;
   imageIndex?: number;
   imageCount?: number;
   hasPrevious?: boolean;
@@ -104,6 +106,7 @@ export function TaskDetailImageLightbox({
   onClose,
   onCrop,
   onAnnotate,
+  onExtractText,
   imageIndex = 0,
   imageCount = 1,
   hasPrevious = false,
@@ -342,6 +345,19 @@ export function TaskDetailImageLightbox({
           }`}
           aria-hidden={controlsVisible ? undefined : true}
         >
+          {onExtractText ? (
+            <LightboxImageControlButton
+              tooltipId="task-detail-image-lightbox-extract-text-tooltip"
+              label="Extract text"
+              aria-label="Extract text from image"
+              onClick={(event) => {
+                event.stopPropagation();
+                onExtractText();
+              }}
+            >
+              <LuScanText className="size-[13px]" aria-hidden="true" />
+            </LightboxImageControlButton>
+          ) : null}
           {onAnnotate ? (
             <LightboxImageControlButton
               tooltipId="task-detail-image-lightbox-annotate-tooltip"

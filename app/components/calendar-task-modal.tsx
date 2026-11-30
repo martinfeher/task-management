@@ -166,11 +166,13 @@ export function CalendarTaskModal({
   const backdropRef = useRef<HTMLButtonElement>(null);
   const [isClosing, setIsClosing] = useState(false);
   const skipTaskContentSwitchAnimationRef = useRef(true);
+  const pendingContentSwitchTaskIdRef = useRef<string | null>(null);
+  const contentSwitchStartedAtRef = useRef(0);
   const modalActions = useCalendarTaskModalActions();
   const shouldAnimateTaskContentSwitch = !isHoverPreview && !isNewTaskDraft;
   const [displayedTaskId, setDisplayedTaskId] = useState(taskId);
   const [contentSwitchPhase, setContentSwitchPhase] = useState<
-    "idle" | "in"
+    "idle" | "out" | "in"
   >("idle");
   const modalTask = useCalendarTaskModalTask(displayedTaskId);
   const editorSession = useMemo(
@@ -478,10 +480,24 @@ export function CalendarTaskModal({
   const handleNavigateToTask = useCallback(
     async (targetTaskId: string) => {
       setNavigationPreview(null);
+      if (
+        shouldAnimateTaskContentSwitch &&
+        targetTaskId !== displayedTaskId &&
+        contentSwitchPhase === "idle"
+      ) {
+        pendingContentSwitchTaskIdRef.current = targetTaskId;
+        contentSwitchStartedAtRef.current = performance.now();
+        setContentSwitchPhase("out");
+      }
       await detailsSaveControllerRef.current?.flushSave();
       onNavigateTask?.(targetTaskId);
     },
-    [onNavigateTask],
+    [
+      contentSwitchPhase,
+      displayedTaskId,
+      onNavigateTask,
+      shouldAnimateTaskContentSwitch,
+    ],
   );
 
   const cancelNavigationPreviewClear = useCallback(() => {
@@ -667,30 +683,70 @@ export function CalendarTaskModal({
       skipTaskContentSwitchAnimationRef.current = false;
       setDisplayedTaskId(taskId);
       setContentSwitchPhase("idle");
+      pendingContentSwitchTaskIdRef.current = null;
       return;
     }
 
     if (!shouldAnimateTaskContentSwitch) {
       setDisplayedTaskId(taskId);
       setContentSwitchPhase("idle");
+      pendingContentSwitchTaskIdRef.current = null;
       return;
     }
 
     if (taskId === displayedTaskId) return;
 
-    setDisplayedTaskId(taskId);
-    setContentSwitchPhase("in");
-  }, [displayedTaskId, shouldAnimateTaskContentSwitch, taskId]);
+    if (contentSwitchPhase === "idle") {
+      pendingContentSwitchTaskIdRef.current = taskId;
+      contentSwitchStartedAtRef.current = performance.now();
+      setContentSwitchPhase("out");
+    }
+  }, [
+    contentSwitchPhase,
+    displayedTaskId,
+    shouldAnimateTaskContentSwitch,
+    taskId,
+  ]);
+
+  useEffect(() => {
+    if (contentSwitchPhase !== "out") return;
+
+    const pendingTaskId = pendingContentSwitchTaskIdRef.current;
+    if (!pendingTaskId || taskId !== pendingTaskId) return;
+
+    const elapsed = performance.now() - contentSwitchStartedAtRef.current;
+    const remaining = Math.max(
+      0,
+      CALENDAR_TASK_MODAL_CONTENT_SWITCH_MS - elapsed,
+    );
+
+    const timer = window.setTimeout(() => {
+      setDisplayedTaskId(taskId);
+      setContentSwitchPhase("in");
+    }, remaining);
+
+    return () => window.clearTimeout(timer);
+  }, [contentSwitchPhase, taskId]);
 
   useEffect(() => {
     if (contentSwitchPhase !== "in") return;
 
     const timer = window.setTimeout(() => {
       setContentSwitchPhase("idle");
+      pendingContentSwitchTaskIdRef.current = null;
     }, CALENDAR_TASK_MODAL_CONTENT_SWITCH_MS);
 
     return () => window.clearTimeout(timer);
   }, [contentSwitchPhase]);
+
+  useEffect(() => {
+    if (isHoverPreview || !isNewTaskDraft) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      setContentSwitchPhase("in");
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [isHoverPreview, isNewTaskDraft, taskId]);
 
   useEffect(() => {
     if (isHoverPreview) return;
@@ -1146,9 +1202,11 @@ export function CalendarTaskModal({
         <div
           inert={isMinimizedForImagePreview}
           className={`flex h-full min-h-0 flex-1 flex-col ${
-            contentSwitchPhase === "in"
-              ? "calendar-task-modal-content-transition--in"
-              : ""
+            contentSwitchPhase === "out"
+              ? "calendar-task-modal-content-transition--out"
+              : contentSwitchPhase === "in"
+                ? "calendar-task-modal-content-transition--in"
+                : ""
           }`}
         >
           <TaskDetailsPanel

@@ -103,7 +103,7 @@ export function isDetailLinesClipboardHtml(html: string) {
 }
 
 const DETAIL_CLIPBOARD_CHROME_SELECTOR =
-  ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-gif-toggle, .detail-image-gif-title, .detail-image-resize-handles, [data-resize], [data-pdf-preview-resize], .detail-pdf-preview-resize-handle";
+  ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-gif-title, .detail-image-resize-handles, [data-resize], [data-pdf-preview-resize], .detail-pdf-preview-resize-handle";
 
 /** Keeps editor structure (image wrappers, sizes) for in-app copy/paste. */
 export function prepareDetailLinesClipboardLineHtml(html: string) {

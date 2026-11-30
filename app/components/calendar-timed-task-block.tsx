@@ -35,8 +35,9 @@ import {
   normalizeDueTimeZone,
   type TaskDueTime,
 } from "@/lib/task-due-time";
-import { calendarTaskItemClassName, calendarTaskTimeRangeClassName, CALENDAR_TASK_FONT_CLASS, CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS, getCalendarTaskItemStyle } from "@/lib/calendar-layout";
+import { calendarTaskItemClassName, calendarTaskTimeRangeClassName, CALENDAR_TASK_FONT_CLASS, CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS, getCalendarTaskItemStyle, getCalendarTaskPastStyleOptions } from "@/lib/calendar-layout";
 import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-settings";
+import { parseRecurrenceRule } from "@/lib/task-recurrence";
 import {
   getTaskPreviewDescriptionLines,
   useCalendarTaskDragPreview,
@@ -299,8 +300,8 @@ function CalendarTaskTimedTitleSection({
   const [showInlineTime, setShowInlineTime] = useState(false);
   const hasDetails = detailsLines.length > 0;
   const pinTimeBelow = showTimeBelow || hasDetails;
-  const canTryInlineTime =
-    !compactSingleLine && !pinTimeBelow && timeLabel.length > 0;
+  const canTryInlineTime = !pinTimeBelow && timeLabel.length > 0;
+  const forceInlineTime = compactSingleLine && canTryInlineTime;
 
   const updateInlineTimeVisibility = useCallback(() => {
     if (stabilizeTimeLayout) {
@@ -336,8 +337,12 @@ function CalendarTaskTimedTitleSection({
     return () => observer.disconnect();
   }, [stabilizeTimeLayout, updateInlineTimeVisibility]);
 
-  const inlineTimeVisible = canTryInlineTime && showInlineTime;
-  const isSingleLineRow = !pinTimeBelow && titleMaxLines === 1;
+  const inlineTimeVisible =
+    forceInlineTime ||
+    (canTryInlineTime &&
+      (stabilizeTimeLayout && compactSingleLine ? true : showInlineTime));
+  const isSingleLineRow =
+    !pinTimeBelow && (titleMaxLines === 1 || compactSingleLine);
 
   return (
     <div
@@ -348,7 +353,7 @@ function CalendarTaskTimedTitleSection({
       <span
         ref={rowRef}
         className={`relative flex min-w-0 gap-0.5 ${
-          isSingleLineRow ? "items-center" : "items-start"
+          isSingleLineRow || inlineTimeVisible ? "items-center" : "items-start"
         }`}
       >
         <span
@@ -356,13 +361,13 @@ function CalendarTaskTimedTitleSection({
             titleMaxLines,
             inlineTimeVisible,
             compactSingleLine,
-          )}${titleMaxLines > 1 ? " min-w-0 flex-1" : compactSingleLine ? " min-w-0 flex-1" : ""}`}
+          )}${titleMaxLines > 1 || inlineTimeVisible ? " min-w-0 flex-1" : compactSingleLine ? " min-w-0 flex-1" : ""}`}
           style={getCalendarTaskTitleStyle(titleMaxLines)}
         >
           {title}
         </span>
         {inlineTimeVisible ? (
-          <span className={`ml-0.5 truncate ${timeClassName}`}>
+          <span className={`ml-1 max-w-[46%] text-[10.5px] truncate ${timeClassName}`}>
             {timeLabel}
           </span>
         ) : null}
@@ -453,10 +458,15 @@ export function CalendarTaskDropPreview({
   const availableHeight = height - contentPaddingTop - contentPaddingBottom;
   const { showTime, titleMaxLines } =
     getCalendarTaskContentLayout(availableHeight);
-  const showTimeRange =
-    startMinutes !== undefined &&
-    durationMinutes !== undefined &&
-    showTime;
+  const timeLabelForPreview =
+    startMinutes !== undefined && durationMinutes !== undefined
+      ? formatCalendarTaskTimeRange(
+          startMinutes,
+          durationMinutes,
+          timeFormatPreference,
+        )
+      : "";
+  const showTimeBelow = showTime && timeLabelForPreview.length > 0;
   const isSingleLineOnly = isCalendarTimedTaskCompactSingleLine(availableHeight);
   const imageThumbLayout =
     imageSrcs && imageSrcs.length > 0
@@ -529,18 +539,10 @@ export function CalendarTaskDropPreview({
           >
             <CalendarTaskTimedTitleSection
               title={taskName}
-              timeLabel={
-                startMinutes !== undefined && durationMinutes !== undefined
-                  ? formatCalendarTaskTimeRange(
-                      startMinutes,
-                      durationMinutes,
-                      timeFormatPreference,
-                    )
-                  : ""
-              }
+              timeLabel={timeLabelForPreview}
               timeClassName={calendarTaskTimeRangeClassName()}
               titleMaxLines={titleMaxLinesAdjusted}
-              showTimeBelow={Boolean(showTimeRange)}
+              showTimeBelow={showTimeBelow}
               priority={priority}
               compactSingleLine={isSingleLineOnly}
               stabilizeTimeLayout
@@ -708,7 +710,10 @@ export function CalendarTimedTaskContent({
     durationMinutes,
     timeFormatPreference,
   );
-  const timeClassName = calendarTaskTimeRangeClassName();
+  const isRecurring = Boolean(parseRecurrenceRule(task.recurrenceRule));
+  const timeClassName = calendarTaskTimeRangeClassName(
+    isRecurring ? "calendar-task-time-text--recurring" : "",
+  );
   const imageThumbLayout =
     !hideImageThumbs && task.imageSrcs && task.imageSrcs.length > 0
       ? getCalendarTimedTaskImageThumbLayout(availableHeight)
@@ -1350,7 +1355,7 @@ export function CalendarTimedTaskBlock({
           task.priority,
           task.calendarColor,
           calendarTaskDefaultColor,
-          { past: isPast },
+          getCalendarTaskPastStyleOptions(task, isPast),
         ),
       }}
       onContextMenu={colorMenuHandlers.onContextMenu}

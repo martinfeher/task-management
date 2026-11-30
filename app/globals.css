@@ -38,6 +38,7 @@
 @source inline("pt-[7px]");
 @source inline("pt-[12px]");
 @source inline("backdrop-blur-[4px]");
+@source inline("right-[250px]");
 @source inline("backdrop-blur-[5px]");
 @source inline("hover:bg-[#f1f1f4]");
 @source inline("bg-[#282830]");
@@ -2189,6 +2190,10 @@ body {
   background-color: rgb(255 255 255 / 0.88);
 }
 
+[data-task-date-picker-root] [data-task-reminder-submenu] {
+  left: var(--task-picker-reminder-submenu-left, 130px);
+}
+
 .dark [data-task-date-picker-root] {
   background-color: rgb(9 9 11 / 0.88);
 }
@@ -2320,6 +2325,7 @@ body {
 .detail-image-delete,
 .detail-image-crop,
 .detail-image-annotate,
+.detail-image-extract-text,
 .detail-image-gif-toggle {
   position: absolute;
   top: 0.5rem;
@@ -2370,6 +2376,10 @@ body {
   right: 3.75rem;
 }
 
+.detail-image-wrapper[data-image-row="true"] .detail-image-extract-text {
+  right: 5.375rem;
+}
+
 .detail-image-crop {
   right: 2.5rem;
 }
@@ -2378,21 +2388,29 @@ body {
   right: 4.5rem;
 }
 
+.detail-image-extract-text {
+  right: 6.5rem;
+}
+
 .detail-image-wrapper:hover .detail-image-delete,
 .detail-image-wrapper:hover .detail-image-crop,
 .detail-image-wrapper:hover .detail-image-annotate,
+.detail-image-wrapper:hover .detail-image-extract-text,
 .detail-image-wrapper:hover .detail-image-gif-toggle,
 .detail-image-wrapper[data-resizing="true"] .detail-image-delete,
 .detail-image-wrapper[data-resizing="true"] .detail-image-crop,
 .detail-image-wrapper[data-resizing="true"] .detail-image-annotate,
+.detail-image-wrapper[data-resizing="true"] .detail-image-extract-text,
 .detail-image-wrapper[data-resizing="true"] .detail-image-gif-toggle,
 .detail-file-attachment-wrapper:hover > .detail-image-delete,
 .detail-file-attachment-wrapper:hover > .detail-image-crop,
 .detail-file-attachment-wrapper:hover > .detail-image-annotate,
+.detail-file-attachment-wrapper:hover > .detail-image-extract-text,
 .detail-file-attachment-wrapper:hover > .detail-pdf-open-tab,
 .detail-image-delete:focus-visible,
 .detail-image-crop:focus-visible,
 .detail-image-annotate:focus-visible,
+.detail-image-extract-text:focus-visible,
 .detail-image-gif-toggle:focus-visible,
 .detail-file-attachment-wrapper > .detail-pdf-open-tab:focus-visible {
   opacity: 1;
@@ -2410,12 +2428,13 @@ body {
 .detail-image-delete svg,
 .detail-image-crop svg,
 .detail-image-annotate svg,
+.detail-image-extract-text svg,
 .detail-image-gif-toggle svg {
   width: 0.875rem;
   height: 0.875rem;
 }
 
-/* Animated GIFs / SVGs cannot be cropped or annotated without flattening them. */
+/* Animated GIFs / SVGs cannot be cropped, annotated, or OCR'd without flattening them. */
 .detail-image[src*=".gif"] ~ .detail-image-crop,
 .detail-image[src*="image/gif"] ~ .detail-image-crop,
 .detail-image[src*=".svg"] ~ .detail-image-crop,
@@ -2423,7 +2442,11 @@ body {
 .detail-image[src*=".gif"] ~ .detail-image-annotate,
 .detail-image[src*="image/gif"] ~ .detail-image-annotate,
 .detail-image[src*=".svg"] ~ .detail-image-annotate,
-.detail-image[src*="image/svg"] ~ .detail-image-annotate {
+.detail-image[src*="image/svg"] ~ .detail-image-annotate,
+.detail-image[src*=".gif"] ~ .detail-image-extract-text,
+.detail-image[src*="image/gif"] ~ .detail-image-extract-text,
+.detail-image[src*=".svg"] ~ .detail-image-extract-text,
+.detail-image[src*="image/svg"] ~ .detail-image-extract-text {
   display: none;
 }
 
@@ -2611,6 +2634,7 @@ body {
 .search-result-content-preview .detail-image-delete,
 .search-result-content-preview .detail-image-crop,
 .search-result-content-preview .detail-image-annotate,
+.search-result-content-preview .detail-image-extract-text,
 .search-result-content-preview .detail-image-resize-handles,
 .search-result-content-preview .detail-pdf-preview-resize-handle,
 .search-result-content-preview .detail-pdf-open-tab {
@@ -3065,6 +3089,17 @@ body {
   transition:
     color 150ms ease,
     font-size var(--calendar-task-hover-font-duration) ease;
+}
+
+.calendar-task-time-text--recurring {
+  opacity: 0.63;
+  font-size: 10px;
+  margin-top: 1px;
+  color: color-mix(
+    in srgb,
+    var(--calendar-task-time-color, #d3d3d3) 72%,
+    transparent
+  );
 }
 
 .calendar-timed-task-block.calendar-task-dragging .calendar-task-time-text,
@@ -3761,6 +3796,37 @@ body {
   height: auto !important;
 }
 
+.calendar-task-modal-editor-scroll-fade-top {
+  height: 26px;
+  opacity: 0;
+  transition: opacity 140ms ease;
+  background: transparent;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  mask-image: linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 0.92) 0%,
+    rgb(0 0 0 / 0.4) 58%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgb(0 0 0 / 0.92) 0%,
+    rgb(0 0 0 / 0.4) 58%,
+    transparent 100%
+  );
+}
+
+.calendar-task-modal-editor-scroll-fade-top.is-visible {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-task-modal-editor-scroll-fade-top {
+    transition: none;
+  }
+}
+
 .calendar-task-modal--recurring-popup footer {
   margin-top: auto;
   flex-shrink: 0;
@@ -3817,19 +3883,45 @@ body {
   background-color: rgb(113 113 122 / 0.95);
 }
 
-/* Task switch (header up/down arrows): very subtle fade-in only. */
-.calendar-task-modal-content-transition--in {
-  animation: calendar-task-modal-content-reveal
-    var(--calendar-task-modal-content-switch-ms, 125ms) ease-out both;
+/* Task switch (header up/down): brief disperse out, then settle in. */
+.calendar-task-modal-content-transition--out {
+  animation: calendar-task-modal-content-disperse-out
+    var(--calendar-task-modal-content-switch-ms, 125ms)
+    cubic-bezier(0.4, 0, 0.9, 0.35) both;
+  pointer-events: none;
 }
 
-@keyframes calendar-task-modal-content-reveal {
+.calendar-task-modal-content-transition--in {
+  animation: calendar-task-modal-content-settle-in
+    var(--calendar-task-modal-content-switch-ms, 125ms)
+    cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes calendar-task-modal-content-disperse-out {
   from {
-    opacity: 0.82;
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1) translateY(0);
+  }
+
+  to {
+    opacity: 0.58;
+    filter: blur(4px);
+    transform: scale(0.984) translateY(2px);
+  }
+}
+
+@keyframes calendar-task-modal-content-settle-in {
+  from {
+    opacity: 0.58;
+    filter: blur(4px);
+    transform: scale(0.984) translateY(2px);
   }
 
   to {
     opacity: 1;
+    filter: blur(0);
+    transform: scale(1) translateY(0);
   }
 }
 
@@ -3856,9 +3948,12 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .calendar-task-modal-content-transition--out,
   .calendar-task-modal-content-transition--in {
     animation: none !important;
     opacity: 1 !important;
+    filter: none !important;
+    transform: none !important;
   }
 }
 

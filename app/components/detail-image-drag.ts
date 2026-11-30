@@ -354,7 +354,7 @@ export function getImageDragTarget(element: EventTarget | null) {
   if (!(element instanceof HTMLElement)) return null;
   if (
     element.closest(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-pdf-open-tab, [data-resize], [data-pdf-preview-resize], .detail-pdf-preview-resize-handle",
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-pdf-open-tab, [data-resize], [data-pdf-preview-resize], .detail-pdf-preview-resize-handle",
     )
   ) {
     return null;

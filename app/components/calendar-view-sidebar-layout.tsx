@@ -46,6 +46,7 @@ import {
   resolveCalendarSidebarOpenForView,
   type ResolveCalendarSidebarOpenOptions,
 } from "@/lib/calendar-sidebar-open-session";
+import { PiNoteLight } from "react-icons/pi";
 import {
   CALENDAR_SIDEBAR_SEARCH_HIGHLIGHT_CLASS,
   highlightSearchMatch,
@@ -127,6 +128,58 @@ const CALENDAR_SIDEBAR_TASK_ROW_BUTTON_CLASS =
 
 const CALENDAR_SIDEBAR_TASK_TITLE_CLASS =
   "block truncate group-hover:font-medium";
+
+const CALENDAR_SIDEBAR_TASK_CHECKBOX_SLOT_CLASS =
+  "flex size-6 shrink-0 items-center justify-center";
+
+function CalendarSidebarTaskLeadingSlot({
+  task,
+  onToggleTask,
+  checkAnimatingTaskIds,
+}: {
+  task: Pick<TaskListItem, "id" | "name" | "completed" | "isNote">;
+  onToggleTask?: (taskId: string, options?: ToggleTaskOptions) => void;
+  checkAnimatingTaskIds?: Set<string>;
+}) {
+  if (task.isNote) {
+    return (
+      <span
+        className={CALENDAR_SIDEBAR_TASK_CHECKBOX_SLOT_CLASS}
+        aria-label="Note"
+      >
+        <CalendarSidebarNoteTitleIcon />
+      </span>
+    );
+  }
+
+  if (!onToggleTask) return null;
+
+  return (
+    <div className={CALENDAR_SIDEBAR_TASK_CHECKBOX_SLOT_CLASS}>
+      <TaskCompletionCheckbox
+        variant="box"
+        checkKey={task.id}
+        checked={task.completed}
+        onChange={() => onToggleTask(task.id)}
+        onClick={(event) => event.stopPropagation()}
+        animateCheck={checkAnimatingTaskIds?.has(task.id)}
+        className="calendar-sidebar-task-checkbox"
+        aria-label={`Mark ${task.name} complete`}
+      />
+    </div>
+  );
+}
+
+function CalendarSidebarNoteTitleIcon() {
+  return (
+    <PiNoteLight
+      aria-hidden
+      className="h-[17px] w-[17px] shrink-0"
+      style={{ color: "#c3c3d4", transform: "scaleX(0.85)" }}
+      strokeWidth={0.2}
+    />
+  );
+}
 
 export type CalendarSidebarSyncProps = {
   sidebarFocusDate?: Date;
@@ -236,7 +289,7 @@ function CalendarSidebarDayTasks({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 py-1">
+      <div className="min-h-0 flex-1 overflow-y-auto pl-[7px] pr-[9px] py-1">
         {taskGroups.length === 0 ? (
           <div className="px-1 py-[5px]">
             <h4 className="pl-[3px] pr-1 pt-px pb-[1px] text-[12px] font-medium text-zinc-400 dark:text-zinc-500">
@@ -287,20 +340,11 @@ function CalendarSidebarDayTasks({
                             },
                           )}`}
                         >
-                          {onToggleTask && !task.isNote ? (
-                            <div className="flex shrink-0 items-center">
-                              <TaskCompletionCheckbox
-                                variant="box"
-                                checkKey={task.id}
-                                checked={task.completed}
-                                onChange={() => onToggleTask(task.id)}
-                                onClick={(event) => event.stopPropagation()}
-                                animateCheck={checkAnimatingTaskIds?.has(task.id)}
-                                className="calendar-sidebar-task-checkbox"
-                                aria-label={`Mark ${task.name} complete`}
-                              />
-                            </div>
-                          ) : null}
+                          <CalendarSidebarTaskLeadingSlot
+                            task={task}
+                            onToggleTask={onToggleTask}
+                            checkAnimatingTaskIds={checkAnimatingTaskIds}
+                          />
                           <span className="min-w-0 flex-1">
                             <span
                               className={`${CALENDAR_SIDEBAR_TASK_TITLE_CLASS} text-[14px] leading-5 text-zinc-600 dark:text-zinc-100`}
@@ -424,20 +468,11 @@ function CalendarSidebarSearchResults({
                       },
                     )}`}
                   >
-                    {onToggleTask && !task.isNote ? (
-                      <div className="flex shrink-0 items-center">
-                        <TaskCompletionCheckbox
-                          variant="box"
-                          checkKey={task.id}
-                          checked={task.completed}
-                          onChange={() => onToggleTask(task.id)}
-                          onClick={(event) => event.stopPropagation()}
-                          animateCheck={checkAnimatingTaskIds?.has(task.id)}
-                          className="calendar-sidebar-task-checkbox"
-                          aria-label={`Mark ${task.name} complete`}
-                        />
-                      </div>
-                    ) : null}
+                    <CalendarSidebarTaskLeadingSlot
+                      task={task}
+                      onToggleTask={onToggleTask}
+                      checkAnimatingTaskIds={checkAnimatingTaskIds}
+                    />
                     <span className="min-w-0 flex-1">
                       <span
                         className={`${CALENDAR_SIDEBAR_TASK_TITLE_CLASS} text-sm leading-5 text-zinc-650 dark:text-zinc-100`}

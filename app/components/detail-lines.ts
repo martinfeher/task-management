@@ -2885,6 +2885,19 @@ function createImageAnnotateButton() {
   return button;
 }
 
+function createImageExtractTextButton() {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className =
+    "detail-image-extract-text task-detail-image-control-surface";
+  button.setAttribute("aria-label", "Extract text from image");
+  button.contentEditable = "false";
+  button.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><path d="M7 8h8" /><path d="M7 12h10" /><path d="M7 16h6" /></svg>';
+  appendDetailImageControlTooltip(button, "extract-text", "Extract text");
+  return button;
+}
+
 function createPdfOpenInNewTabButton() {
   const button = document.createElement("button");
   button.type = "button";
@@ -3073,7 +3086,7 @@ function imageControlsPaintAboveResizeHandles(wrapper: HTMLElement) {
 
   return Array.from(
     wrapper.querySelectorAll(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-gif-toggle, .detail-image-gif-title",
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-gif-title",
     ),
   ).every(
     (control) =>
@@ -3109,8 +3122,12 @@ function wrapImageWithControls(image: HTMLImageElement) {
     wrapper.appendChild(createImageAnnotateButton());
   }
 
+  if (!wrapper.querySelector(".detail-image-extract-text")) {
+    wrapper.appendChild(createImageExtractTextButton());
+  }
+
   const imageControls = wrapper.querySelectorAll(
-    ".detail-image-delete, .detail-image-crop, .detail-image-annotate",
+    ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text",
   );
   imageControls.forEach((control) => {
     control.classList.add("task-detail-image-control-surface");
@@ -3123,6 +3140,8 @@ function wrapImageWithControls(image: HTMLImageElement) {
       ensureDetailImageControlTooltip(control, "crop", "Crop");
     } else if (control.classList.contains("detail-image-annotate")) {
       ensureDetailImageControlTooltip(control, "annotate", "Annotate");
+    } else if (control.classList.contains("detail-image-extract-text")) {
+      ensureDetailImageControlTooltip(control, "extract-text", "Extract text");
     }
   });
 
@@ -3379,7 +3398,7 @@ function isPointerOnAttachmentControlTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
   return Boolean(
     target.closest(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-gif-toggle, .detail-pdf-open-tab, [data-resize], [data-pdf-preview-resize], .detail-pdf-preview-resize-handle",
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-pdf-open-tab, [data-resize], [data-pdf-preview-resize], .detail-pdf-preview-resize-handle",
     ),
   );
 }
@@ -5104,7 +5123,7 @@ function restorePdfPreviewImage(
 function stripNestedPdfPreviewChrome(preview: HTMLElement) {
   preview
     .querySelectorAll(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-gif-toggle, .detail-image-gif-title, .detail-image-resize-handles, .detail-pdf-preview-resize-handle",
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-gif-title, .detail-image-resize-handles, .detail-pdf-preview-resize-handle",
     )
     .forEach((node) => node.remove());
 }
@@ -5112,7 +5131,7 @@ function stripNestedPdfPreviewChrome(preview: HTMLElement) {
 function ensurePdfPreviewControls(wrapper: HTMLElement) {
   wrapper
     .querySelectorAll(
-      ":scope > .detail-image-crop:not(.detail-pdf-open-tab), :scope > .detail-image-annotate",
+      ":scope > .detail-image-crop:not(.detail-pdf-open-tab), :scope > .detail-image-annotate, :scope > .detail-image-extract-text",
     )
     .forEach((node) => node.remove());
 

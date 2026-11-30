@@ -41,6 +41,7 @@ import {
   calendarHourLabelClassName,
   shouldShowCalendarHourLabel,
   getCalendarTaskItemStyle,
+  getCalendarTaskPastStyleOptions,
   isCalendarTaskPast,
   getCalendarWeekdayLabel,
   CALENDAR_TODAY_DATE_CIRCLE_CLASS,
@@ -1158,11 +1159,11 @@ export function CalendarMultiDayView({
                                     task.priority,
                                     task.calendarColor,
                                     calendarTaskDefaultColor,
-                                    {
-                                      past:
-                                        now !== null &&
+                                    getCalendarTaskPastStyleOptions(
+                                      task,
+                                      now !== null &&
                                         isCalendarTaskPast(day, now, task),
-                                    },
+                                    ),
                                   ),
                                 }}
                               >

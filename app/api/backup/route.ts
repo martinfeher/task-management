@@ -15,7 +15,7 @@ export async function GET() {
     const filename = getBackupDownloadFilename();
     const buffer = await createBackupZipBuffer(userId);
 
-    return new Response(buffer, {
+    return new Response(new Uint8Array(buffer), {
       headers: {
         ...corsHeaders,
         "Content-Type": "application/zip",

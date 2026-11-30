@@ -10,7 +10,32 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { LuExternalLink, LuMinus, LuPlus, LuX } from "react-icons/lu";
+import {
+  LuCheck,
+  LuDownload,
+  LuExternalLink,
+  LuMinus,
+  LuPlus,
+  LuTrash2,
+  LuType,
+  LuX,
+} from "react-icons/lu";
+import {
+  ANNOTATION_COLORS,
+  ANNOTATION_FONT_FAMILY,
+  ANNOTATION_FONT_SIZES,
+  ANNOTATION_FONT_WEIGHT,
+  ANNOTATION_LINE_HEIGHT,
+  DEFAULT_ANNOTATION_FONT_SIZE,
+  annotationFontPx,
+} from "@/lib/image-annotate";
+import {
+  DEFAULT_PDF_ANNOTATION_COLOR,
+  renderAnnotatedPdf,
+  type PdfTextAnnotation,
+  type RenderedAnnotatedPdf,
+} from "@/lib/pdf-annotate";
+import { downloadFileFromUrl } from "@/lib/note-pdf-download";
 import {
   computePdfPreviewModalSize,
   getDefaultPdfPreviewModalSize,
@@ -37,7 +62,34 @@ type TaskDetailPdfPreviewModalProps = {
   stackLevel?: number;
   /** Only the topmost modal handles Escape and focus trap side effects. */
   isTopmost?: boolean;
+  /** When set, enables Add text annotate mode and persists the burned PDF. */
+  onApplyAnnotations?: (result: RenderedAnnotatedPdf) => Promise<void>;
 };
+
+type AnnotationDragState = {
+  id: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  startItemX: number;
+  startItemY: number;
+  pageNumber: number;
+  pageWidth: number;
+  pageHeight: number;
+  displayScale: number;
+};
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function isFormField(target: EventTarget | null) {
+  return (
+    target instanceof HTMLInputElement ||
+    target instanceof HTMLSelectElement ||
+    target instanceof HTMLTextAreaElement
+  );
+}
 
 /** Above calendar task modal (`z-[10050]`) and detail date menus (`z-[10060]`). */
 const TASK_DETAIL_PDF_PREVIEW_Z_BASE = 10070;
@@ -62,6 +114,8 @@ function unlockPdfPreviewModalBodyScroll() {
 
 const PDF_CONTROL_BUTTON_CLASS =
   "task-detail-image-control-surface flex size-[calc(1.75rem-1.5px)] cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
+const PDF_DOWNLOAD_BUTTON_CLASS =
+  "task-detail-image-control-surface flex size-[calc(1.375rem-1px)] cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
 
 const PDF_MODAL_SIDEBAR_WIDTH_PX = 188;
 const PDF_MAIN_VIEW_PADDING_PX = 20;
@@ -239,8 +293,10 @@ export function TaskDetailPdfPreviewModal({
   onClose,
   stackLevel = 0,
   isTopmost = true,
+  onApplyAnnotations,
 }: TaskDetailPdfPreviewModalProps) {
   const titleElementId = useId();
+  const canAnnotate = typeof onApplyAnnotations === "function";
   const [pdfDocument, setPdfDocument] = useState<PdfJsDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedPage, setSelectedPage] = useState(1);
@@ -263,6 +319,8 @@ export function TaskDetailPdfPreviewModal({
   const scrollSyncFrameRef = useRef<number | null>(null);
   const selectedPageRef = useRef(1);
   const dialogUserAdjustedRef = useRef(false);
+  const nextAnnotationIdRef = useRef(1);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [dialogRect, setDialogRect] = useState<DialogRect>(() =>
     centeredPdfDialogRect(900, PDF_PREVIEW_MODAL_MIN_HEIGHT_PX),
   );
@@ -275,9 +333,39 @@ export function TaskDetailPdfPreviewModal({
     useState<PdfContentPanDrag | null>(null);
   const [canPanPdfContent, setCanPanPdfContent] = useState(false);
 
+  const [isAnnotating, setIsAnnotating] = useState(false);
+  const [annotations, setAnnotations] = useState<PdfTextAnnotation[]>([]);
+  const [selectedAnnotationId, setSelectedAnnotationId] = useState<
+    string | null
+  >(null);
+  const [editingAnnotationId, setEditingAnnotationId] = useState<string | null>(
+    null,
+  );
+  const [annotationColor, setAnnotationColor] = useState<string>(
+    DEFAULT_PDF_ANNOTATION_COLOR,
+  );
+  const [annotationFontSize, setAnnotationFontSize] = useState<number>(
+    DEFAULT_ANNOTATION_FONT_SIZE,
+  );
+  const [annotationDrag, setAnnotationDrag] =
+    useState<AnnotationDragState | null>(null);
+  const [isApplyingAnnotations, setIsApplyingAnnotations] = useState(false);
+  const [annotateError, setAnnotateError] = useState<string | null>(null);
+  const [showAnnotateDiscardConfirm, setShowAnnotateDiscardConfirm] =
+    useState(false);
+
   const changeZoom = useCallback((delta: number) => {
     setZoom((current) => clampPdfPreviewZoom(current + delta));
   }, []);
+
+  const handleDownloadPdf = useCallback(async () => {
+    const fileName = title.trim() || "PDF";
+    try {
+      await downloadFileFromUrl(url, fileName);
+    } catch {
+      // Keep the modal open; open-in-tab remains available.
+    }
+  }, [url, title]);
 
   const fitScale = useMemo(() => {
     if (pageLayouts.length === 0 || mainViewSize.width <= 0) return 1;
@@ -289,9 +377,10 @@ export function TaskDetailPdfPreviewModal({
   }, [mainViewSize.width, pageLayouts]);
 
   const displayZoomPercent = Math.round(fitScale * zoom * 100);
+  const displayScale = fitScale * zoom;
   const renderScale = Math.min(
     PDF_PREVIEW_MAX_RENDER_SCALE,
-    fitScale * zoom,
+    displayScale,
   );
 
   const pageSlots = useMemo(() => {
@@ -301,11 +390,22 @@ export function TaskDetailPdfPreviewModal({
       const pageNumber = index + 1;
       return {
         pageNumber,
+        layoutWidth: layout.width,
+        layoutHeight: layout.height,
         width: Math.max(1, Math.round(layout.width * fitScale * zoom)),
         height: Math.max(1, Math.round(layout.height * fitScale * zoom)),
       };
     });
   }, [fitScale, pageLayouts, zoom]);
+
+  const filledAnnotations = annotations.filter(
+    (item) => item.text.trim() !== "",
+  );
+  const hasUnappliedAnnotations = filledAnnotations.length > 0;
+  const activeAnnotationId = editingAnnotationId ?? selectedAnnotationId;
+  const activeAnnotation = activeAnnotationId
+    ? (annotations.find((item) => item.id === activeAnnotationId) ?? null)
+    : null;
 
   useEffect(() => {
     selectedPageRef.current = selectedPage;
@@ -498,6 +598,8 @@ export function TaskDetailPdfPreviewModal({
 
   function startPdfContentPan(event: React.PointerEvent<HTMLElement>) {
     if (pdfContentPanDrag || event.button !== 0 || !pdfDocument) return;
+    // Annotate mode uses clicks to place text; pan still works from empty chrome.
+    if (isAnnotating && event.target !== event.currentTarget) return;
     const mainView = mainViewRef.current;
     if (!mainView) return;
 
@@ -520,6 +622,232 @@ export function TaskDetailPdfPreviewModal({
       scrollableY,
     });
   }
+
+  function resetAnnotationDraft() {
+    setAnnotations([]);
+    setSelectedAnnotationId(null);
+    setEditingAnnotationId(null);
+    setAnnotationDrag(null);
+    setAnnotateError(null);
+    setShowAnnotateDiscardConfirm(false);
+  }
+
+  function enterAnnotateMode() {
+    if (!canAnnotate || !pdfDocument || isApplyingAnnotations) return;
+    setIsAnnotating(true);
+    setAnnotateError(null);
+    setShowAnnotateDiscardConfirm(false);
+  }
+
+  function exitAnnotateMode() {
+    setIsAnnotating(false);
+    resetAnnotationDraft();
+  }
+
+  function updateSelectedAnnotation(
+    patch: Partial<Pick<PdfTextAnnotation, "color" | "fontSize" | "text">>,
+  ) {
+    if (!activeAnnotationId) return;
+    setAnnotations((prev) =>
+      prev.map((item) =>
+        item.id === activeAnnotationId ? { ...item, ...patch } : item,
+      ),
+    );
+  }
+
+  function deleteActiveAnnotation() {
+    if (!activeAnnotationId) return;
+    setAnnotations((prev) =>
+      prev.filter((item) => item.id !== activeAnnotationId),
+    );
+    setSelectedAnnotationId(null);
+    setEditingAnnotationId(null);
+  }
+
+  function stopEditingAnnotation() {
+    setEditingAnnotationId((current) => {
+      if (!current) return null;
+      setAnnotations((prev) => {
+        const item = prev.find((candidate) => candidate.id === current);
+        if (item && item.text.trim() === "") {
+          return prev.filter((candidate) => candidate.id !== current);
+        }
+        return prev;
+      });
+      return null;
+    });
+  }
+
+  function startEditingAnnotation(id: string) {
+    setSelectedAnnotationId(id);
+    setEditingAnnotationId(id);
+    window.setTimeout(() => {
+      const field = textareaRef.current;
+      if (!field) return;
+      field.focus();
+      field.select();
+    }, 0);
+  }
+
+  function handlePageOverlayPointerDown(
+    pageNumber: number,
+    pageWidth: number,
+    pageHeight: number,
+    event: React.PointerEvent<HTMLDivElement>,
+  ) {
+    if (!isAnnotating || isApplyingAnnotations || event.button !== 0) return;
+    if (event.target !== event.currentTarget) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (editingAnnotationId !== null) {
+      stopEditingAnnotation();
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const scale = displayScale > 0 ? displayScale : 1;
+    const fontPx = annotationFontPx(annotationFontSize, pageWidth);
+    const id = `pdf-annotation-${nextAnnotationIdRef.current++}`;
+    const item: PdfTextAnnotation = {
+      id,
+      pageNumber,
+      text: "",
+      x: clamp((event.clientX - rect.left) / scale, 0, pageWidth - 4),
+      y: clamp(
+        (event.clientY - rect.top) / scale -
+          (fontPx * ANNOTATION_LINE_HEIGHT) / 2,
+        0,
+        pageHeight - 4,
+      ),
+      fontSize: annotationFontSize,
+      color: annotationColor,
+    };
+
+    setAnnotations((prev) => [...prev, item]);
+    setSelectedAnnotationId(id);
+    startEditingAnnotation(id);
+  }
+
+  function getAnnotationDragProps(item: PdfTextAnnotation) {
+    const layout = pageLayouts[item.pageNumber - 1];
+    const pageWidth = layout?.width ?? 1;
+    const pageHeight = layout?.height ?? 1;
+
+    return {
+      onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+        if (!isAnnotating || isApplyingAnnotations || event.button !== 0) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (editingAnnotationId !== null && editingAnnotationId !== item.id) {
+          stopEditingAnnotation();
+        }
+
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setSelectedAnnotationId(item.id);
+        setAnnotationDrag({
+          id: item.id,
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          startItemX: item.x,
+          startItemY: item.y,
+          pageNumber: item.pageNumber,
+          pageWidth,
+          pageHeight,
+          displayScale: displayScale > 0 ? displayScale : 1,
+        });
+      },
+      onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
+        if (
+          !annotationDrag ||
+          annotationDrag.pointerId !== event.pointerId ||
+          annotationDrag.id !== item.id
+        ) {
+          return;
+        }
+
+        const dx =
+          (event.clientX - annotationDrag.startX) / annotationDrag.displayScale;
+        const dy =
+          (event.clientY - annotationDrag.startY) / annotationDrag.displayScale;
+
+        setAnnotations((prev) =>
+          prev.map((candidate) =>
+            candidate.id === annotationDrag.id
+              ? {
+                  ...candidate,
+                  x: clamp(
+                    annotationDrag.startItemX + dx,
+                    0,
+                    annotationDrag.pageWidth - 4,
+                  ),
+                  y: clamp(
+                    annotationDrag.startItemY + dy,
+                    0,
+                    annotationDrag.pageHeight - 4,
+                  ),
+                }
+              : candidate,
+          ),
+        );
+      },
+      onPointerUp: (event: React.PointerEvent<HTMLElement>) => {
+        if (annotationDrag?.pointerId !== event.pointerId) return;
+        setAnnotationDrag(null);
+      },
+      onPointerCancel: (event: React.PointerEvent<HTMLElement>) => {
+        if (annotationDrag?.pointerId !== event.pointerId) return;
+        setAnnotationDrag(null);
+      },
+    };
+  }
+
+  const handleApplyAnnotations = useCallback(async () => {
+    if (
+      !onApplyAnnotations ||
+      !hasUnappliedAnnotations ||
+      isApplyingAnnotations
+    ) {
+      return;
+    }
+
+    setIsApplyingAnnotations(true);
+    setAnnotateError(null);
+
+    try {
+      const result = await renderAnnotatedPdf(url, filledAnnotations, {
+        fileName: title,
+      });
+      await onApplyAnnotations(result);
+      setIsAnnotating(false);
+      setAnnotations([]);
+      setSelectedAnnotationId(null);
+      setEditingAnnotationId(null);
+      setAnnotationDrag(null);
+      setShowAnnotateDiscardConfirm(false);
+      setAnnotateError(null);
+      setIsApplyingAnnotations(false);
+    } catch (error) {
+      setAnnotateError(
+        error instanceof Error
+          ? error.message
+          : "Could not apply text to this PDF.",
+      );
+      setIsApplyingAnnotations(false);
+    }
+  }, [
+    filledAnnotations,
+    hasUnappliedAnnotations,
+    isApplyingAnnotations,
+    onApplyAnnotations,
+    title,
+    url,
+  ]);
 
   function startDialogMove(event: React.PointerEvent<HTMLElement>) {
     if (dialogResizeDrag) return;
@@ -558,8 +886,23 @@ export function TaskDetailPdfPreviewModal({
   }
 
   const requestClose = useCallback(() => {
+    if (isApplyingAnnotations) return;
+    if (isAnnotating && hasUnappliedAnnotations) {
+      setShowAnnotateDiscardConfirm(true);
+      return;
+    }
+    if (isAnnotating) {
+      setIsAnnotating(false);
+      setAnnotations([]);
+      setSelectedAnnotationId(null);
+      setEditingAnnotationId(null);
+      setAnnotationDrag(null);
+      setAnnotateError(null);
+      setShowAnnotateDiscardConfirm(false);
+      return;
+    }
     onClose();
-  }, [onClose]);
+  }, [hasUnappliedAnnotations, isAnnotating, isApplyingAnnotations, onClose]);
 
   useEffect(() => {
     let cancelled = false;
@@ -574,6 +917,14 @@ export function TaskDetailPdfPreviewModal({
     setVisiblePages(new Set());
     pageSlotElementsRef.current.clear();
     pageCanvasElementsRef.current.clear();
+    setIsAnnotating(false);
+    setAnnotations([]);
+    setSelectedAnnotationId(null);
+    setEditingAnnotationId(null);
+    setAnnotationDrag(null);
+    setAnnotateError(null);
+    setShowAnnotateDiscardConfirm(false);
+    setIsApplyingAnnotations(false);
 
     async function loadPdf() {
       const pdf = await loadPdfDocumentFromUrl(url);
@@ -841,11 +1192,88 @@ export function TaskDetailPdfPreviewModal({
         if (!isTopmost) return;
         event.preventDefault();
         event.stopPropagation();
+        if (showAnnotateDiscardConfirm) {
+          setShowAnnotateDiscardConfirm(false);
+          return;
+        }
         requestClose();
         return;
       }
 
-      if (!isTopmost || !pdfDocument) return;
+      if (!isTopmost || !pdfDocument || isApplyingAnnotations) return;
+
+      if (isAnnotating) {
+        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          event.stopPropagation();
+          void handleApplyAnnotations();
+          return;
+        }
+
+        if (editingAnnotationId !== null) {
+          if (event.key === "Enter" && !event.shiftKey) {
+            event.preventDefault();
+            event.stopPropagation();
+            stopEditingAnnotation();
+          }
+          return;
+        }
+
+        if (
+          selectedAnnotationId !== null &&
+          !isFormField(event.target) &&
+          (event.key === "Delete" || event.key === "Backspace")
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          deleteActiveAnnotation();
+          return;
+        }
+
+        if (
+          selectedAnnotationId !== null &&
+          !isFormField(event.target) &&
+          ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(
+            event.key,
+          )
+        ) {
+          const layout =
+            pageLayouts[
+              (annotations.find((item) => item.id === selectedAnnotationId)
+                ?.pageNumber ?? 1) - 1
+            ];
+          if (!layout) return;
+
+          event.preventDefault();
+          event.stopPropagation();
+          const step = (event.shiftKey ? 10 : 1) / Math.max(displayScale, 0.01);
+          const dx =
+            event.key === "ArrowLeft"
+              ? -step
+              : event.key === "ArrowRight"
+                ? step
+                : 0;
+          const dy =
+            event.key === "ArrowUp"
+              ? -step
+              : event.key === "ArrowDown"
+                ? step
+                : 0;
+
+          setAnnotations((prev) =>
+            prev.map((item) =>
+              item.id === selectedAnnotationId
+                ? {
+                    ...item,
+                    x: clamp(item.x + dx, 0, layout.width - 4),
+                    y: clamp(item.y + dy, 0, layout.height - 4),
+                  }
+                : item,
+            ),
+          );
+          return;
+        }
+      }
 
       const mod = event.metaKey || event.ctrlKey;
       if (mod && (event.key === "=" || event.key === "+")) {
@@ -864,6 +1292,8 @@ export function TaskDetailPdfPreviewModal({
         return;
       }
 
+      if (isAnnotating) return;
+
       if (event.key === "ArrowDown" || event.key === "PageDown") {
         event.preventDefault();
         jumpToPdfPage(selectedPageRef.current + 1);
@@ -877,11 +1307,42 @@ export function TaskDetailPdfPreviewModal({
     return () => {
       document.removeEventListener("keydown", handleKeyDown, true);
     };
-  }, [changeZoom, isTopmost, jumpToPdfPage, pdfDocument, requestClose]);
+  }, [
+    annotations,
+    changeZoom,
+    displayScale,
+    editingAnnotationId,
+    handleApplyAnnotations,
+    isAnnotating,
+    isApplyingAnnotations,
+    isTopmost,
+    jumpToPdfPage,
+    pageLayouts,
+    pdfDocument,
+    requestClose,
+    selectedAnnotationId,
+    showAnnotateDiscardConfirm,
+  ]);
 
   const displayTitle = title.trim() || "PDF";
   const canGrabPdfMainView =
-    canPanPdfContent || pageCount > 1 || pageLayouts.length > 1;
+    !isAnnotating &&
+    (canPanPdfContent || pageCount > 1 || pageLayouts.length > 1);
+
+  function getAnnotationTextStyle(item: PdfTextAnnotation): React.CSSProperties {
+    const layout = pageLayouts[item.pageNumber - 1];
+    const pageDisplayWidth = layout ? layout.width * displayScale : 0;
+    return {
+      fontSize: layout
+        ? annotationFontPx(item.fontSize, pageDisplayWidth)
+        : 0,
+      color: item.color,
+      lineHeight: ANNOTATION_LINE_HEIGHT,
+      fontWeight: ANNOTATION_FONT_WEIGHT,
+      fontFamily: ANNOTATION_FONT_FAMILY,
+      whiteSpace: "pre",
+    };
+  }
 
   return createPortal(
     <div
@@ -970,6 +1431,47 @@ export function TaskDetailPdfPreviewModal({
               </div>
             ) : null}
             <div className="flex shrink-0 items-center gap-1.5">
+              {canAnnotate && pdfDocument && !loadError ? (
+                <button
+                  type="button"
+                  className={`${PDF_CONTROL_BUTTON_CLASS} ${
+                    isAnnotating
+                      ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                      : ""
+                  }`}
+                  aria-label={isAnnotating ? "Exit add text" : "Add text"}
+                  aria-pressed={isAnnotating}
+                  title={isAnnotating ? "Exit add text" : "Add text"}
+                  disabled={isApplyingAnnotations}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (isAnnotating) {
+                      if (hasUnappliedAnnotations) {
+                        setShowAnnotateDiscardConfirm(true);
+                      } else {
+                        exitAnnotateMode();
+                      }
+                    } else {
+                      enterAnnotateMode();
+                    }
+                  }}
+                >
+                  <LuType className="size-[14px]" aria-hidden="true" />
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={PDF_DOWNLOAD_BUTTON_CLASS}
+                aria-label={`Download ${displayTitle}`}
+                title="Download PDF"
+                disabled={!pdfDocument || Boolean(loadError)}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void handleDownloadPdf();
+                }}
+              >
+                <LuDownload className="size-[11px]" aria-hidden="true" />
+              </button>
               <a
                 href={url}
                 target="_blank"
@@ -986,6 +1488,7 @@ export function TaskDetailPdfPreviewModal({
                 className={PDF_CONTROL_BUTTON_CLASS}
                 aria-label="Close PDF preview"
                 title="Close"
+                disabled={isApplyingAnnotations}
                 onClick={(event) => {
                   event.stopPropagation();
                   requestClose();
@@ -1056,11 +1559,13 @@ export function TaskDetailPdfPreviewModal({
             <section
               ref={mainViewRef}
               className={`task-detail-pdf-preview-main-view min-h-0 flex-1 overflow-auto bg-[#f4f5f7] dark:bg-zinc-900 ${
-                pdfContentPanDrag
-                  ? "cursor-grabbing select-none"
-                  : canGrabPdfMainView
-                    ? "cursor-grab"
-                    : ""
+                isAnnotating
+                  ? "cursor-default"
+                  : pdfContentPanDrag
+                    ? "cursor-grabbing select-none"
+                    : canGrabPdfMainView
+                      ? "cursor-grab"
+                      : ""
               }`}
               aria-label="PDF page content"
               onPointerDown={startPdfContentPan}
@@ -1091,48 +1596,340 @@ export function TaskDetailPdfPreviewModal({
                     gap: PDF_PAGE_GAP_PX,
                   }}
                 >
-                  {pageSlots.map((slot) => (
-                    <div
-                      key={slot.pageNumber}
-                      ref={(element) => {
-                        if (element) {
-                          pageSlotElementsRef.current.set(slot.pageNumber, element);
-                        } else {
-                          pageSlotElementsRef.current.delete(slot.pageNumber);
-                        }
-                      }}
-                      data-page={slot.pageNumber}
-                      className="shrink-0"
-                      style={{
-                        width: slot.width,
-                        minHeight: slot.height,
-                      }}
-                    >
-                      <canvas
+                  {pageSlots.map((slot) => {
+                    const pageAnnotations = annotations.filter(
+                      (item) => item.pageNumber === slot.pageNumber,
+                    );
+
+                    return (
+                      <div
+                        key={slot.pageNumber}
                         ref={(element) => {
                           if (element) {
-                            pageCanvasElementsRef.current.set(
+                            pageSlotElementsRef.current.set(
                               slot.pageNumber,
                               element,
                             );
                           } else {
-                            pageCanvasElementsRef.current.delete(slot.pageNumber);
+                            pageSlotElementsRef.current.delete(slot.pageNumber);
                           }
                         }}
-                        className="block max-w-none rounded-md bg-white shadow-sm ring-1 ring-zinc-200/80 dark:ring-zinc-700/80"
-                        draggable={false}
+                        data-page={slot.pageNumber}
+                        className="relative shrink-0"
                         style={{
                           width: slot.width,
-                          height: slot.height,
+                          minHeight: slot.height,
                         }}
-                        aria-label={`Page ${slot.pageNumber}`}
-                      />
-                    </div>
-                  ))}
+                      >
+                        <canvas
+                          ref={(element) => {
+                            if (element) {
+                              pageCanvasElementsRef.current.set(
+                                slot.pageNumber,
+                                element,
+                              );
+                            } else {
+                              pageCanvasElementsRef.current.delete(
+                                slot.pageNumber,
+                              );
+                            }
+                          }}
+                          className="block max-w-none rounded-md bg-white shadow-sm ring-1 ring-zinc-200/80 dark:ring-zinc-700/80"
+                          draggable={false}
+                          style={{
+                            width: slot.width,
+                            height: slot.height,
+                          }}
+                          aria-label={`Page ${slot.pageNumber}`}
+                        />
+                        {isAnnotating ? (
+                          <div
+                            className="absolute inset-0 z-[1] cursor-crosshair touch-none overflow-hidden rounded-md"
+                            onPointerDown={(event) =>
+                              handlePageOverlayPointerDown(
+                                slot.pageNumber,
+                                slot.layoutWidth,
+                                slot.layoutHeight,
+                                event,
+                              )
+                            }
+                          >
+                            {pageAnnotations.map((item) => {
+                              const isSelected =
+                                item.id === selectedAnnotationId;
+                              const positionStyle = {
+                                left: item.x * displayScale,
+                                top: item.y * displayScale,
+                              };
+
+                              if (item.id === editingAnnotationId) {
+                                return (
+                                  <div
+                                    key={item.id}
+                                    className="absolute inline-grid min-w-[1ch] outline outline-1 outline-offset-2 outline-sky-500/90"
+                                    style={{
+                                      ...positionStyle,
+                                      ...getAnnotationTextStyle(item),
+                                    }}
+                                    onPointerDown={(event) =>
+                                      event.stopPropagation()
+                                    }
+                                  >
+                                    <div
+                                      aria-hidden="true"
+                                      className="invisible col-start-1 row-start-1"
+                                      style={{ whiteSpace: "pre" }}
+                                    >
+                                      {`${item.text}\u200b`}
+                                    </div>
+                                    <textarea
+                                      ref={textareaRef}
+                                      value={item.text}
+                                      rows={1}
+                                      spellCheck={false}
+                                      aria-label="Annotation text"
+                                      placeholder="Type…"
+                                      onChange={(event) => {
+                                        const text = event.target.value;
+                                        setAnnotations((prev) =>
+                                          prev.map((candidate) =>
+                                            candidate.id === item.id
+                                              ? { ...candidate, text }
+                                              : candidate,
+                                          ),
+                                        );
+                                      }}
+                                      className="col-start-1 row-start-1 m-0 w-full resize-none overflow-hidden border-0 bg-transparent p-0 outline-none placeholder:text-zinc-400/70"
+                                      style={{
+                                        font: "inherit",
+                                        lineHeight: "inherit",
+                                        color: "inherit",
+                                        caretColor: item.color,
+                                        whiteSpace: "pre",
+                                      }}
+                                    />
+                                  </div>
+                                );
+                              }
+
+                              return (
+                                <div
+                                  key={item.id}
+                                  className={`absolute cursor-move touch-none ${
+                                    isSelected
+                                      ? "outline outline-1 outline-offset-2 outline-sky-500/90"
+                                      : "hover:outline hover:outline-1 hover:outline-offset-2 hover:outline-sky-400/50"
+                                  }`}
+                                  style={{
+                                    ...positionStyle,
+                                    ...getAnnotationTextStyle(item),
+                                  }}
+                                  onDoubleClick={() =>
+                                    startEditingAnnotation(item.id)
+                                  }
+                                  {...getAnnotationDragProps(item)}
+                                >
+                                  {item.text || " "}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </section>
           </div>
+
+          {isAnnotating ? (
+            <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-zinc-200 bg-white px-4 py-[10px] dark:border-zinc-800 dark:bg-zinc-950">
+              <div className="flex items-center gap-1.5">
+                <span className="mr-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-400">
+                  Color
+                </span>
+                {ANNOTATION_COLORS.map((swatch) => (
+                  <button
+                    key={swatch}
+                    type="button"
+                    aria-label={`Text color ${swatch}`}
+                    aria-pressed={annotationColor.toLowerCase() === swatch}
+                    disabled={isApplyingAnnotations}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setAnnotationColor(swatch);
+                      updateSelectedAnnotation({ color: swatch });
+                    }}
+                    className={`size-[21px] cursor-pointer rounded-full border border-zinc-300 transition-shadow disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600 ${
+                      annotationColor.toLowerCase() === swatch
+                        ? "ring-2 ring-zinc-900 ring-offset-1 dark:ring-zinc-100 dark:ring-offset-zinc-900"
+                        : "hover:ring-2 hover:ring-zinc-300 dark:hover:ring-zinc-600"
+                    }`}
+                    style={{ backgroundColor: swatch }}
+                  />
+                ))}
+                <label
+                  className="relative flex size-[21px] cursor-pointer items-center justify-center overflow-hidden rounded-full border border-zinc-300 dark:border-zinc-600"
+                  title="Custom color"
+                  style={{
+                    background:
+                      "conic-gradient(#ef4444, #facc15, #22c55e, #3b82f6, #a855f7, #ef4444)",
+                  }}
+                >
+                  <input
+                    type="color"
+                    aria-label="Custom text color"
+                    value={
+                      /^#[0-9a-f]{6}$/i.test(annotationColor)
+                        ? annotationColor
+                        : "#000000"
+                    }
+                    disabled={isApplyingAnnotations}
+                    onChange={(event) => {
+                      setAnnotationColor(event.target.value);
+                      updateSelectedAnnotation({
+                        color: event.target.value,
+                      });
+                    }}
+                    className="absolute inset-0 size-full cursor-pointer opacity-0"
+                  />
+                </label>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <label
+                  htmlFor="task-detail-pdf-annotate-size"
+                  className="mr-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-400"
+                >
+                  Size
+                </label>
+                <select
+                  id="task-detail-pdf-annotate-size"
+                  value={annotationFontSize}
+                  disabled={isApplyingAnnotations}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    setAnnotationFontSize(next);
+                    updateSelectedAnnotation({ fontSize: next });
+                  }}
+                  className="cursor-pointer rounded-full border border-zinc-200 bg-white px-2.5 py-[4px] text-[10.5px] font-medium leading-none text-zinc-700 outline-none transition-colors hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-400/60 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                >
+                  {ANNOTATION_FONT_SIZES.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <span className="min-w-0 flex-1 truncate text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                {filledAnnotations.length === 0
+                  ? "Click a page to add text"
+                  : `${filledAnnotations.length} text ${
+                      filledAnnotations.length === 1 ? "label" : "labels"
+                    }`}
+              </span>
+
+              <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    if (isApplyingAnnotations || !activeAnnotation) return;
+                    deleteActiveAnnotation();
+                  }}
+                  disabled={!activeAnnotation || isApplyingAnnotations}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-[5px] text-[10.5px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                >
+                  <LuTrash2 className="size-3" aria-hidden="true" />
+                  Delete
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (hasUnappliedAnnotations) {
+                      setShowAnnotateDiscardConfirm(true);
+                    } else {
+                      exitAnnotateMode();
+                    }
+                  }}
+                  disabled={isApplyingAnnotations}
+                  className="cursor-pointer rounded-full border border-zinc-200 bg-white px-3.5 py-[6px] text-[11.5px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleApplyAnnotations()}
+                  disabled={!hasUnappliedAnnotations || isApplyingAnnotations}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-zinc-900 px-3.5 py-[6px] text-[11.5px] font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+                >
+                  <LuCheck className="size-3" aria-hidden="true" />
+                  {isApplyingAnnotations ? "Applying…" : "Apply text"}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {annotateError ? (
+            <p
+              role="alert"
+              className="shrink-0 px-4 pb-2 text-xs text-red-600 dark:text-red-400"
+            >
+              {annotateError}
+            </p>
+          ) : null}
+
+          {showAnnotateDiscardConfirm ? (
+            <div
+              className="absolute inset-0 z-40 flex items-center justify-center bg-zinc-950/40 px-6 backdrop-blur-[2px]"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="task-detail-pdf-annotate-discard-title"
+              aria-describedby="task-detail-pdf-annotate-discard-desc"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              <div className="w-full max-w-[360px] rounded-[18px] border border-zinc-200 bg-white p-5 shadow-[0_16px_40px_rgba(15,23,42,0.22)] dark:border-zinc-700 dark:bg-zinc-900">
+                <h3
+                  id="task-detail-pdf-annotate-discard-title"
+                  className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-50"
+                >
+                  Discard text labels?
+                </h3>
+                <p
+                  id="task-detail-pdf-annotate-discard-desc"
+                  className="mt-1.5 text-[12px] leading-snug text-zinc-500 dark:text-zinc-400"
+                >
+                  {hasUnappliedAnnotations
+                    ? `You have ${filledAnnotations.length} text ${
+                        filledAnnotations.length === 1 ? "label" : "labels"
+                      } that have not been applied to the PDF.`
+                    : "Close without applying your changes?"}
+                </p>
+                <div className="mt-4 flex flex-wrap justify-end gap-2">
+                  <button
+                    type="button"
+                    autoFocus
+                    onClick={() => setShowAnnotateDiscardConfirm(false)}
+                    className="cursor-pointer rounded-full border border-zinc-200 bg-white px-3.5 py-[6px] text-[11.5px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  >
+                    Keep editing
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAnnotateDiscardConfirm(false);
+                      exitAnnotateMode();
+                    }}
+                    className="cursor-pointer rounded-full bg-red-600 px-3.5 py-[6px] text-[11.5px] font-medium text-white transition-colors hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-500"
+                  >
+                    Discard
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
       </div>
     </div>,
     document.body,

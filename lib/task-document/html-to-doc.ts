@@ -77,6 +77,7 @@ const UI_CHROME_CLASSES = [
   "detail-image-delete",
   "detail-image-crop",
   "detail-image-annotate",
+  "detail-image-extract-text",
   "detail-image-resize-handles",
   "detail-image-resize-handle",
   "detail-pdf-preview-resize-handle",

@@ -215,6 +215,7 @@ import {
   type EditorDropFileKind,
   deleteUploadedTaskFile,
   extractTaskFileFilename,
+  uploadPdfFile,
   uploadPdfFiles,
 } from "./detail-files";
 import {
@@ -247,6 +248,8 @@ import {
   isAnnotatableImageSrc,
   type RenderedAnnotation,
 } from "@/lib/image-annotate";
+import type { RenderedAnnotatedPdf } from "@/lib/pdf-annotate";
+import { isOcrExtractableImageSrc } from "@/lib/image-ocr";
 import {
   applyLinkToSelection,
   findDetailLinkFromTarget,
@@ -874,14 +877,28 @@ function getPdfAttachmentFromWrapper(wrapper: HTMLElement) {
   const displayName =
     link.getAttribute("data-detail-file-name")?.trim() || "document.pdf";
 
-  return { url, displayName };
+  return { url, displayName, link };
+}
+
+function findPdfAttachmentWrapperByUrl(
+  editor: HTMLElement,
+  url: string,
+): HTMLElement | null {
+  const wrappers = editor.querySelectorAll(".detail-file-attachment-wrapper");
+  for (const wrapper of wrappers) {
+    if (!(wrapper instanceof HTMLElement)) continue;
+    const attachment = getPdfAttachmentFromWrapper(wrapper);
+    if (!attachment) continue;
+    if (attachment.url === url) return wrapper;
+  }
+  return null;
 }
 
 function getPdfAttachmentWrapperFromTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return null;
   if (
     target.closest(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-pdf-open-tab",
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-pdf-open-tab",
     )
   ) {
     return null;
@@ -3464,6 +3481,8 @@ export function TaskDetailsPanel({
     null,
   );
   const [isDetailsBodyLoading, setIsDetailsBodyLoading] = useState(false);
+  const [showCalendarModalEditorScrollTopFade, setShowCalendarModalEditorScrollTopFade] =
+    useState(false);
   const [imageLightbox, setImageLightbox] = useState<{
     items: DetailImageLightboxItem[];
     index: number;
@@ -3517,6 +3536,10 @@ export function TaskDetailsPanel({
   }, [imageLightbox]);
 
   const [imageCrop, setImageCrop] = useState<{
+    wrapper: HTMLElement;
+    src: string;
+  } | null>(null);
+  const [imageExtractText, setImageExtractText] = useState<{
     wrapper: HTMLElement;
     src: string;
   } | null>(null);
@@ -5146,10 +5169,29 @@ export function TaskDetailsPanel({
     };
   }, [syncEditorSelectionHighlights]);
 
+  const syncCalendarModalEditorScrollTopFade = useCallback(() => {
+    if (!isModalLayout) return;
+
+    const editor = editorRef.current;
+    if (!editor) {
+      setShowCalendarModalEditorScrollTopFade(false);
+      return;
+    }
+
+    const hasOverflow = editor.scrollHeight > editor.clientHeight + 1;
+    const scrolledDown = editor.scrollTop > 2;
+    setShowCalendarModalEditorScrollTopFade(hasOverflow && scrolledDown);
+  }, [isModalLayout]);
+
   const handleEditorScroll = useCallback(() => {
     updateLineControls();
     syncEditorSelectionHighlights();
-  }, [syncEditorSelectionHighlights, updateLineControls]);
+    syncCalendarModalEditorScrollTopFade();
+  }, [
+    syncCalendarModalEditorScrollTopFade,
+    syncEditorSelectionHighlights,
+    updateLineControls,
+  ]);
 
   const scheduleEditorHeightSync = useCallback(
     (options?: { scrollActiveLineIntoView?: boolean }) => {
@@ -7571,6 +7613,30 @@ export function TaskDetailsPanel({
       pendingFocusNoteAtEndRequestRef.current = focusNoteAtEndRequest;
     }
   }, [applyFocusNoteAtEndIfReady, focusNoteAtEndRequest, task?.id]);
+
+  useEffect(() => {
+    if (!isModalLayout) {
+      setShowCalendarModalEditorScrollTopFade(false);
+      return;
+    }
+
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    syncCalendarModalEditorScrollTopFade();
+
+    const resizeObserver = new ResizeObserver(() => {
+      syncCalendarModalEditorScrollTopFade();
+    });
+    resizeObserver.observe(editor);
+
+    return () => resizeObserver.disconnect();
+  }, [
+    isDetailsBodyLoading,
+    isModalLayout,
+    syncCalendarModalEditorScrollTopFade,
+    task?.id,
+  ]);
 
   useEffect(() => {
     if (!taskId || !taskSnapshot || !isReadyRef.current) return;
@@ -10689,12 +10755,28 @@ export function TaskDetailsPanel({
     setImageAnnotate({ wrapper, src });
   }
 
+  function handleImageLightboxExtractText() {
+    const current = imageLightbox?.items[imageLightbox.index];
+    if (!current || !isOcrExtractableImageSrc(current.src)) return;
+
+    const { wrapper, src } = current;
+    const editor = editorRef.current;
+    if (!editor?.contains(wrapper)) {
+      setImageLightbox(null);
+      return;
+    }
+
+    setImageLightbox(null);
+    setImageExtractText({ wrapper, src });
+  }
+
   function handleEditorDoubleClick(event: React.MouseEvent<HTMLDivElement>) {
     const target = event.target as HTMLElement;
     if (
       target.closest(".detail-image-delete") ||
       target.closest(".detail-image-crop") ||
       target.closest(".detail-image-annotate") ||
+      target.closest(".detail-image-extract-text") ||
       target.closest(".detail-image-gif-toggle") ||
       target.closest("[data-resize]") ||
       target.closest("[data-pdf-preview-resize]")
@@ -10814,6 +10896,109 @@ export function TaskDetailsPanel({
     scheduleEditorHeightSync();
     updateLineControls();
     showImageEditToast("Image cropped");
+  }
+
+  async function handleImageExtractText(text: string) {
+    const extractTarget = imageExtractText;
+    const editor = editorRef.current;
+    if (!extractTarget || !editor) {
+      setImageExtractText(null);
+      return;
+    }
+
+    if (!editor.contains(extractTarget.wrapper)) {
+      setImageExtractText(null);
+      return;
+    }
+
+    placeCaretBelowWrapper(extractTarget.wrapper);
+    insertPlainTextAtSelection(editor, text);
+    setImageExtractText(null);
+    syncEditorContent();
+    recordHistorySnapshot("Extract text");
+    requestSave("flush");
+    scheduleEditorHeightSync();
+    updateLineControls();
+    showImageEditToast("Text extracted");
+  }
+
+  async function handlePdfAnnotateApply(
+    sessionId: string,
+    sourceUrl: string,
+    result: RenderedAnnotatedPdf,
+  ) {
+    const currentTaskId = taskIdRef.current;
+    const editor = editorRef.current;
+    if (!currentTaskId || !editor) {
+      throw new Error("Could not save the annotated PDF.");
+    }
+
+    const wrapper = findPdfAttachmentWrapperByUrl(editor, sourceUrl);
+    if (!wrapper) {
+      throw new Error("Could not find this PDF in the note.");
+    }
+
+    const attachment = getPdfAttachmentFromWrapper(wrapper);
+    if (!attachment) {
+      throw new Error("Could not find this PDF in the note.");
+    }
+
+    const file = new File([result.blob], result.fileName || "document.pdf", {
+      type: "application/pdf",
+    });
+    const uploaded = await uploadPdfFile(currentTaskId, file);
+
+    if (
+      taskIdRef.current !== currentTaskId ||
+      !editorRef.current ||
+      !editorRef.current.contains(wrapper)
+    ) {
+      throw new Error("The note changed while saving the PDF.");
+    }
+
+    const link = attachment.link;
+    if (!link.getAttribute("data-original-href")) {
+      const previousHref = link.getAttribute("href");
+      if (previousHref) {
+        link.setAttribute("data-original-href", previousHref);
+      }
+    }
+    link.setAttribute("href", uploaded.url);
+    if (uploaded.previewUrl) {
+      link.setAttribute("data-detail-file-preview", uploaded.previewUrl);
+      const previewImage = wrapper.querySelector(
+        "img.detail-file-attachment-preview-image",
+      );
+      if (previewImage instanceof HTMLImageElement) {
+        if (!previewImage.getAttribute("data-original-src")) {
+          const previousPreview = previewImage.getAttribute("src");
+          if (previousPreview) {
+            previewImage.setAttribute("data-original-src", previousPreview);
+          }
+        }
+        previewImage.removeAttribute("srcset");
+        previewImage.setAttribute("src", uploaded.previewUrl);
+      }
+    }
+
+    setPdfPreviewSessions((current) =>
+      current.map((session) =>
+        session.id === sessionId
+          ? {
+              ...session,
+              url: uploaded.url,
+              displayName: uploaded.displayName || session.displayName,
+            }
+          : session,
+      ),
+    );
+
+    syncEditorContent();
+    recordHistorySnapshot("Add text to PDF");
+    requestSave("flush");
+    scheduleEditorHeightSync();
+    updateLineControls();
+    showImageEditToast("PDF annotated");
   }
 
   async function handleImageAnnotateApply(result: RenderedAnnotation) {
@@ -11087,6 +11272,26 @@ export function TaskDetailsPanel({
       if (!imageSrc || !isAnnotatableImageSrc(imageSrc)) return;
 
       setImageAnnotate({ wrapper: imageWrapper, src: imageSrc });
+      return;
+    }
+
+    const extractTextButton = (event.target as HTMLElement).closest(
+      ".detail-image-extract-text",
+    );
+    if (extractTextButton) {
+      event.preventDefault();
+      event.stopPropagation();
+
+      const imageWrapper = imageControlHost(extractTextButton);
+      if (!imageWrapper) return;
+
+      const image = findControlledDetailImage(imageWrapper);
+      if (!image) return;
+
+      const imageSrc = image.currentSrc || image.getAttribute("src") || "";
+      if (!imageSrc || !isOcrExtractableImageSrc(imageSrc)) return;
+
+      setImageExtractText({ wrapper: imageWrapper, src: imageSrc });
       return;
     }
 
@@ -12429,7 +12634,7 @@ export function TaskDetailsPanel({
                       aria-haspopup="dialog"
                       aria-expanded={isDateMenuOpen}
                       onClick={handleDateButtonClick}
-                      className={`flex cursor-pointer shadow-[0_2px_px_rgba(0,0,0,0.15)] h-[34px] gap-[2px] rounded-full bg-[#ebf1f7] pl-3.5 pr-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-600 transition-colors hover:bg-[#e0e2e5] dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 ${
+                      className={`flex cursor-pointer shadow-[0_2px_px_rgba(0,0,0,0.15)] h-[34px] gap-[2px] rounded-full bg-[#ebf1f7] hover:bg-[#e3e8f0] pl-3.5 pr-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-600 transition-colors  dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 ${
                         isModalLayout
                           ? dueDateLabel && dueTimeLabel
                             ? recurringModalDateTimeButton
@@ -12885,6 +13090,14 @@ export function TaskDetailsPanel({
             onDrop={handleEditorDrop}
             onPointerDownCapture={handleEditorWrapperPointerDownCapture}
           >
+            {isModalLayout ? (
+              <div
+                aria-hidden
+                className={`calendar-task-modal-editor-scroll-fade-top pointer-events-none absolute inset-x-0 top-0 z-[15] ${
+                  showCalendarModalEditorScrollTopFade ? "is-visible" : ""
+                }`}
+              />
+            ) : null}
             {editorDropKind && (
               <div
                 className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-[30px] border-2 border-dashed border-blue-400 bg-blue-50/50 p-4 dark:border-blue-500 dark:bg-blue-950/30"
@@ -12957,7 +13170,7 @@ export function TaskDetailsPanel({
               onKeyUp={handleEditorKeyUp}
               onMouseMove={handleEditorWrapperMouseMove}
               onScroll={handleEditorScroll}
-              className={`task-details-editor relative w-full resize-none rounded-xl pt-[7px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[28px] [&_.detail-line:first-child[data-line-type=h1]]:font-bold [&_.detail-line[data-line-type=h1]]:leading-[38px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:font-semibold [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:font-semibold [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_strike]:line-through [&_u]:underline ${
+              className={`task-details-editor relative w-full resize-none rounded-xl pt-[7px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[28px] [&_.detail-line[data-line-type=h1]]:leading-[38px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_strike]:line-through [&_u]:underline ${
                 isModalLayout
                   ? "task-details-editor--calendar-modal z-[1] min-h-0 flex-1 border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! overflow-x-hidden overflow-y-auto"
                   : "task-details-editor--selection-layer z-[1] border-0! bg-transparent! shadow-none! min-h-[85vh] min-h-0 overflow-auto"
@@ -13582,6 +13795,9 @@ export function TaskDetailsPanel({
           stackLevel={index}
           isTopmost={index === pdfPreviewSessions.length - 1}
           onClose={() => closeDetailPdfPreviewSession(session.id)}
+          onApplyAnnotations={(result) =>
+            handlePdfAnnotateApply(session.id, session.url, result)
+          }
         />
       ))}
       {imageLightbox &&
@@ -13618,6 +13834,13 @@ export function TaskDetailsPanel({
               ? handleImageLightboxAnnotate
               : undefined
           }
+          onExtractText={
+            isOcrExtractableImageSrc(
+              imageLightbox.items[imageLightbox.index].src,
+            )
+              ? handleImageLightboxExtractText
+              : undefined
+          }
         />
       ) : null}
       {imageCrop ? (
@@ -13625,6 +13848,14 @@ export function TaskDetailsPanel({
           src={imageCrop.src}
           onCancel={() => setImageCrop(null)}
           onApply={handleImageCropApply}
+        />
+      ) : null}
+      {imageExtractText ? (
+        <TaskDetailImageCropModal
+          mode="extract-text"
+          src={imageExtractText.src}
+          onCancel={() => setImageExtractText(null)}
+          onExtractText={handleImageExtractText}
         />
       ) : null}
       {imageAnnotate ? (
