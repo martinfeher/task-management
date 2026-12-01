@@ -13953,7 +13953,7 @@ export function TaskDetailsPanel({
       />
       <ConfirmModal
         open={imageDeleteConfirm !== null}
-        panelClassName="rounded-[31px]"
+        panelClassName="rounded-[33px]"
         cancelButtonClassName="bg-zinc-50 dark:bg-zinc-800/80"
         title={(() => {
           if (!imageDeleteConfirm) return "Delete";

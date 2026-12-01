@@ -3166,7 +3166,23 @@ function wrapImageWithControls(image: HTMLImageElement) {
   // Paint above the resize overlay (resize handles use z-index 2). Re-parenting
   // on every editor sync (e.g. mousemove) drops hover and blinks tooltips.
   if (!imageControlsPaintAboveResizeHandles(wrapper)) {
-    imageControls.forEach((control) => wrapper.appendChild(control));
+    const toolbar = wrapper.querySelector(
+      ":scope > .detail-image-controls-toolbar",
+    );
+    if (toolbar instanceof HTMLElement) {
+      wrapper.appendChild(toolbar);
+    } else {
+      Array.from(wrapper.children)
+        .filter(
+          (node): node is HTMLButtonElement =>
+            node instanceof HTMLButtonElement &&
+            (node.classList.contains("detail-image-delete") ||
+              node.classList.contains("detail-image-crop") ||
+              node.classList.contains("detail-image-annotate") ||
+              node.classList.contains("detail-image-extract-text")),
+        )
+        .forEach((control) => wrapper.appendChild(control));
+    }
   }
 
   ensureAnimatedImageChrome(wrapper, image);

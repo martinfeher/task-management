@@ -23,17 +23,23 @@ const TOOLBAR_CONTROL_ORDER = [
 
 function sortToolbarControls(toolbar: HTMLElement) {
   const nodes = Array.from(toolbar.children);
-  nodes.sort((left, right) => {
+  const sorted = [...nodes].sort((left, right) => {
     const leftKind =
       left instanceof HTMLButtonElement ? controlKind(left) : "other";
     const rightKind =
       right instanceof HTMLButtonElement ? controlKind(right) : "other";
-  return (
+    return (
       TOOLBAR_CONTROL_ORDER.indexOf(leftKind) -
       TOOLBAR_CONTROL_ORDER.indexOf(rightKind)
     );
   });
-  nodes.forEach((node) => toolbar.appendChild(node));
+  if (
+    nodes.length === sorted.length &&
+    nodes.every((node, index) => node === sorted[index])
+  ) {
+    return;
+  }
+  sorted.forEach((node) => toolbar.appendChild(node));
 }
 
 export function ensureDetailImageControlsToolbar(
@@ -80,17 +86,47 @@ export function ensureDetailImageControlsToolbar(
   return toolbar;
 }
 
-export function syncDetailImageControlLayout(wrapper: HTMLElement) {
-  const toolbar = ensureDetailImageControlsToolbar(wrapper);
-  if (!toolbar) return;
-
-  delete wrapper.dataset.imageControlsOverflow;
-  delete wrapper.dataset.imageControlsExpanded;
-
+function removeDetailImageControlsMoreButton(toolbar: HTMLElement) {
   const more = toolbar.querySelector(`:scope > .${MORE_BUTTON_CLASS}`);
   if (more instanceof HTMLButtonElement) {
     more.remove();
   }
+}
+
+export function syncDetailImageControlLayout(wrapper: HTMLElement) {
+  if (wrapper.classList.contains("detail-file-attachment-wrapper")) {
+    return;
+  }
+
+  delete wrapper.dataset.imageControlsOverflow;
+  delete wrapper.dataset.imageControlsExpanded;
+
+  const existingToolbar = wrapper.querySelector(`:scope > .${TOOLBAR_CLASS}`);
+  if (existingToolbar instanceof HTMLElement) {
+    const hasOrphanControls = Boolean(
+      wrapper.querySelector(
+        ":scope > .detail-image-delete, :scope > .detail-image-crop, :scope > .detail-image-annotate, :scope > .detail-image-extract-text, :scope > .detail-image-gif-toggle",
+      ),
+    );
+    if (!hasOrphanControls) {
+      removeDetailImageControlsMoreButton(existingToolbar);
+      const handles = wrapper.querySelector(".detail-image-resize-handles");
+      if (
+        handles &&
+        (handles.compareDocumentPosition(existingToolbar) &
+          Node.DOCUMENT_POSITION_FOLLOWING) ===
+          0
+      ) {
+        wrapper.appendChild(existingToolbar);
+      }
+      return;
+    }
+  }
+
+  const toolbar = ensureDetailImageControlsToolbar(wrapper);
+  if (!toolbar) return;
+
+  removeDetailImageControlsMoreButton(toolbar);
 }
 
 export function syncAllDetailImageControlLayouts(root: ParentNode) {
