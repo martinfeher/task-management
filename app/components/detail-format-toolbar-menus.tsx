@@ -17,6 +17,7 @@ import { createPortal } from "react-dom";
 import { AiOutlineLineHeight } from "react-icons/ai";
 import { HiNumberedList } from "react-icons/hi2";
 import { IoTextOutline } from "react-icons/io5";
+import { CiIndent } from "react-icons/ci";
 import { LuCheck, LuChevronDown, LuMinus, LuPlus } from "react-icons/lu";
 import { VscChecklist } from "react-icons/vsc";
 import type { DetailTextBlockType, LineBlockType } from "./detail-lines";
@@ -281,6 +282,9 @@ const FORMAT_HEADER_TYPOGRAPHY_TRIGGER_CLASS =
 
 const FORMAT_TOOLBAR_TYPOGRAPHY_STEPPER_CLASS =
   `menu-item-hover-focus flex size-[25px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white dark:hover:bg-zinc-700 ${FORMAT_TOOLBAR_ICON_COLOR}`;
+
+const FORMAT_TOOLBAR_INDENT_BUTTON_CLASS =
+  `flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS} ${FORMAT_TOOLBAR_ICON_COLOR}`;
 
 function isTypographyPresetActive(
   preset: DetailTypographyPreset,
@@ -1597,6 +1601,59 @@ export function DetailFormatTypographyDropdown({
         </button>
       ) : null}
     </div>
+  );
+}
+
+type DetailFormatIndentButtonsProps = {
+  onIndent: () => void;
+  onOutdent: () => void;
+};
+
+export function DetailFormatIndentButtons({
+  onIndent,
+  onOutdent,
+}: DetailFormatIndentButtonsProps) {
+  return (
+    <>
+      <FormatToolbarTooltipWrap
+        label="Increase indent"
+        shortcut="Tab"
+        tooltipId="format-toolbar-indent-tooltip"
+      >
+        <button
+          type="button"
+          aria-label="Increase indent"
+          aria-describedby="format-toolbar-indent-tooltip"
+          className={FORMAT_TOOLBAR_INDENT_BUTTON_CLASS}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onIndent}
+        >
+          <CiIndent
+            className={FORMAT_TOOLBAR_ICON_SIZE_CLASS}
+            aria-hidden="true"
+          />
+        </button>
+      </FormatToolbarTooltipWrap>
+      <FormatToolbarTooltipWrap
+        label="Decrease indent"
+        shortcut="⇧Tab"
+        tooltipId="format-toolbar-outdent-tooltip"
+      >
+        <button
+          type="button"
+          aria-label="Decrease indent"
+          aria-describedby="format-toolbar-outdent-tooltip"
+          className={FORMAT_TOOLBAR_INDENT_BUTTON_CLASS}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={onOutdent}
+        >
+          <CiIndent
+            className={`-scale-x-100 ${FORMAT_TOOLBAR_ICON_SIZE_CLASS}`}
+            aria-hidden="true"
+          />
+        </button>
+      </FormatToolbarTooltipWrap>
+    </>
   );
 }
 

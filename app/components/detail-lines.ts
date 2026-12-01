@@ -4,6 +4,13 @@ import {
   waitForInitialImageDisplaySize,
 } from "./detail-image-resize";
 import {
+  bindDetailImageControlButtons,
+  ensureDetailImageControlsToolbar,
+  isDetailImageControlPointerTarget,
+  syncAllDetailImageControlLayouts,
+  syncDetailImageControlLayout,
+} from "./detail-image-control-layout";
+import {
   choosePasteLineParts,
   DETAIL_CLIPBOARD_ROOT_ATTR,
   prepareDetailLinesClipboardLineHtml,
@@ -2894,7 +2901,11 @@ function createImageExtractTextButton() {
   button.contentEditable = "false";
   button.innerHTML =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2" /><path d="M17 3h2a2 2 0 0 1 2 2v2" /><path d="M21 17v2a2 2 0 0 1-2 2h-2" /><path d="M7 21H5a2 2 0 0 1-2-2v-2" /><path d="M7 8h8" /><path d="M7 12h10" /><path d="M7 16h6" /></svg>';
-  appendDetailImageControlTooltip(button, "extract-text", "Extract text");
+  appendDetailImageControlTooltip(
+    button,
+    "extract-text",
+    "Transcribe/extract Text",
+  );
   return button;
 }
 
@@ -3078,6 +3089,9 @@ function ensureAnimatedImageChrome(wrapper: HTMLElement, image: HTMLImageElement
     wrapper.appendChild(toggle);
     wrapper.appendChild(title);
   }
+
+  ensureDetailImageControlsToolbar(wrapper);
+  syncDetailImageControlLayout(wrapper);
 }
 
 function imageControlsPaintAboveResizeHandles(wrapper: HTMLElement) {
@@ -3086,7 +3100,7 @@ function imageControlsPaintAboveResizeHandles(wrapper: HTMLElement) {
 
   return Array.from(
     wrapper.querySelectorAll(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-gif-title",
+      ".detail-image-controls-toolbar, .detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-gif-title",
     ),
   ).every(
     (control) =>
@@ -3141,7 +3155,11 @@ function wrapImageWithControls(image: HTMLImageElement) {
     } else if (control.classList.contains("detail-image-annotate")) {
       ensureDetailImageControlTooltip(control, "annotate", "Annotate");
     } else if (control.classList.contains("detail-image-extract-text")) {
-      ensureDetailImageControlTooltip(control, "extract-text", "Extract text");
+      ensureDetailImageControlTooltip(
+        control,
+        "extract-text",
+        "Transcribe/extract Text",
+      );
     }
   });
 
@@ -3152,6 +3170,9 @@ function wrapImageWithControls(image: HTMLImageElement) {
   }
 
   ensureAnimatedImageChrome(wrapper, image);
+
+  ensureDetailImageControlsToolbar(wrapper);
+  syncDetailImageControlLayout(wrapper);
 
   return wrapper;
 }
@@ -3286,6 +3307,37 @@ export function placeCaretBelowWrapper(wrapper: HTMLElement) {
   selection.addRange(range);
 }
 
+/** Inserts plain text on new body line(s) directly below the image’s line (not beside a float). */
+export function insertPlainTextBelowImageWrapper(
+  editor: HTMLElement,
+  wrapper: HTMLElement,
+  plainText: string,
+) {
+  const line = wrapper.closest(`.${DETAIL_LINE_CLASS}`);
+  if (!(line instanceof HTMLElement) || isTitleLine(editor, line)) {
+    return false;
+  }
+
+  ensureBlockLines(editor);
+  const parts = plainTextToPasteLineParts(plainText);
+  if (parts.length === 0) return false;
+
+  const firstLine = createLineFromPastePart(parts[0], line, editor);
+  insertLineAfterLine(line, firstLine);
+
+  let previousLine = firstLine;
+  for (let index = 1; index < parts.length; index += 1) {
+    const newLine = createLineFromPastePart(parts[index], line, editor);
+    insertLineAfterLine(previousLine, newLine);
+    previousLine = newLine;
+  }
+
+  placeCaretInLine(previousLine);
+  editor.focus();
+  syncLineEmptyState(editor);
+  return true;
+}
+
 function lineHasEditableTextBeforeNode(line: HTMLElement, node: ChildNode) {
   for (const child of line.childNodes) {
     if (child === node) break;
@@ -3396,9 +3448,12 @@ function lineHasDraggableAttachmentBlock(line: HTMLElement): boolean {
 
 function isPointerOnAttachmentControlTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
+  if (isDetailImageControlPointerTarget(target)) {
+    return true;
+  }
   return Boolean(
     target.closest(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-pdf-open-tab, [data-resize], [data-pdf-preview-resize], .detail-pdf-preview-resize-handle",
+      "[data-resize], [data-pdf-preview-resize], .detail-pdf-preview-resize-handle",
     ),
   );
 }
@@ -4838,6 +4893,7 @@ export function syncImageRowLayout(line: HTMLElement) {
       wrapper.style.removeProperty("margin-right");
     }
     prepareBlockImageWrapper(wrapper);
+    syncDetailImageControlLayout(wrapper);
   }
 
   if (isRow) {
@@ -5157,6 +5213,8 @@ function ensurePdfPreviewControls(wrapper: HTMLElement) {
 
   ensure("detail-image-delete", createImageDeleteButton);
   ensure("detail-pdf-open-tab", createPdfOpenInNewTabButton);
+
+  bindDetailImageControlButtons(wrapper);
 
   const previewHost = wrapper.querySelector(".detail-file-attachment-preview");
   if (previewHost instanceof HTMLElement) {
@@ -5489,6 +5547,7 @@ function normalizeImageLines(editor: HTMLElement) {
     syncImageRowLayout(line);
   });
 
+  syncAllDetailImageControlLayouts(editor);
   restoreEditorFreeImagePlacements(editor);
 }
 
@@ -6307,6 +6366,14 @@ function stripLineTransientState(line: HTMLElement) {
   delete line.dataset.empty;
   delete line.dataset.bodyPlaceholder;
   stripLinePollutedStyles(line);
+  // Binding markers are runtime-only; never persist them into saved HTML.
+  line
+    .querySelectorAll("[data-detail-image-control-bound]")
+    .forEach((node) => {
+      if (node instanceof HTMLElement) {
+        node.removeAttribute("data-detail-image-control-bound");
+      }
+    });
 }
 
 const ALLOWED_DETAIL_LINE_STYLE_PROPERTIES = new Set([

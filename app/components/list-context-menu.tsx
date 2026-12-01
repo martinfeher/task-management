@@ -37,6 +37,8 @@ type ListContextMenuProps = {
 
 const MENU_WIDTH = 176;
 const MENU_HEIGHT = 155;
+/** Above `.calendar-panel` (`z-[4000]`) so menus opened from the sidebar are not covered. */
+const LIST_CONTEXT_MENU_Z_CLASS = "z-[10050]";
 const LIST_CONTEXT_MENU_ROW_GAP = 1;
 const LIST_CONTEXT_MENU_PADDING_TOP_PX = 6;
 const LIST_CONTEXT_MENU_ROW_HEIGHT_PX = 35;
@@ -148,7 +150,7 @@ export function ListContextMenu({
       ref={menuRef}
       role="menu"
       aria-label={`Menu for ${listName}`}
-      className="fixed z-[100]"
+      className={`fixed ${LIST_CONTEXT_MENU_Z_CLASS}`}
       style={{
         top: fixedPosition.top,
         left: fixedPosition.left,

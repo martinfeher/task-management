@@ -3,6 +3,7 @@ import {
   writeFreeImagePlacement,
 } from "./detail-image-canvas";
 import { getMinAllowedWrapperTop } from "./detail-image-text-clearance";
+import { syncDetailImageControlLayout } from "./detail-image-control-layout";
 
 export type ImageResizeHandle =
   | "n"
@@ -451,6 +452,7 @@ export function startImageResize(
       enforceLayoutBounds(line, wrapper, image, minAllowedTop, handle);
     }
     syncImageCanvasLineBounds(line);
+    syncDetailImageControlLayout(wrapper);
   }
 
   function onPointerUp() {
@@ -463,6 +465,7 @@ export function startImageResize(
     document.body.style.cursor = "";
     document.body.style.userSelect = "";
     delete wrapper.dataset.resizing;
+    syncDetailImageControlLayout(wrapper);
     if (freePositioned) {
       const { width } = getImageDimensions(image);
       writeFreeImagePlacement(wrapper, {

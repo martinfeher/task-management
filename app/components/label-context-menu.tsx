@@ -62,7 +62,7 @@ export function LabelContextMenu({
   return createPortal(
     <div
       ref={menuRef}
-      className="fixed z-[100]"
+      className="fixed z-[10050]"
       style={{
         top: fixedPosition.top,
         left: fixedPosition.left,

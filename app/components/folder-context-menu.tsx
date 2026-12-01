@@ -64,7 +64,7 @@ export function FolderContextMenu({
       ref={menuRef}
       role="menu"
       aria-label={`Menu for ${folderName}`}
-      className="fixed z-[100]"
+      className="fixed z-[10050]"
       style={{
         top: fixedPosition.top,
         left: fixedPosition.left,

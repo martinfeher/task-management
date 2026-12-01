@@ -44,10 +44,12 @@ export function getCalendarTaskModalWidthPx(
 
   return Math.min(scaledWidth, maxWidth);
 }
+/** Extra narrowing applied only to recurring task modals in calendar view. */
+export const CALENDAR_RECURRING_TASK_MODAL_WIDTH_OFFSET_PX = 15;
 /** Recurring task modal: 40% narrower than the standard calendar task modal. */
-export const CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX = Math.round(
-  CALENDAR_TASK_MODAL_WIDTH_PX * 0.6,
-);
+export const CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX =
+  Math.round(CALENDAR_TASK_MODAL_WIDTH_PX * 0.6) -
+  CALENDAR_RECURRING_TASK_MODAL_WIDTH_OFFSET_PX;
 /** Fixed height of the recurring task popup shown beside a calendar event. */
 export const CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX = 312;
 /** Horizontal gap between a calendar task block and the recurring task popup. */

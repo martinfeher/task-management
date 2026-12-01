@@ -1996,7 +1996,7 @@ export function Sidebar({
             aria-label={`Open menu for ${list.name}`}
             aria-expanded={openMenuListId === list.id}
             aria-haspopup="menu"
-            className={`${getSidebarRowMenuButtonClass(openMenuListId === list.id)} -mr-[6px]`}
+            className={getSidebarRowMenuButtonClass(openMenuListId === list.id)}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseEnter={(event) => {
               hoverOpenListMenu(list.id, event.currentTarget);
@@ -2305,7 +2305,7 @@ export function Sidebar({
                         aria-label={`Open menu for ${folder.name}`}
                         aria-expanded={openMenuFolderId === folder.id}
                         aria-haspopup="menu"
-                        className={`${getSidebarRowMenuButtonClass(openMenuFolderId === folder.id)} -mr-[6px]`}
+                        className={getSidebarRowMenuButtonClass(openMenuFolderId === folder.id)}
                         onPointerDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           event.stopPropagation();
@@ -2505,9 +2505,9 @@ export function Sidebar({
                             type="button"
                             aria-label={`Open menu for ${item.label}`}
                             aria-expanded={openMenuLabelId === item.id}
-                            className={`${getSidebarRowMenuButtonClass(
+                            className={getSidebarRowMenuButtonClass(
                               openMenuLabelId === item.id,
-                            )} -mr-[7px]`}
+                            )}
                        
                             
                             onPointerDown={(event) => event.stopPropagation()}

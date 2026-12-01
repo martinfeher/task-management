@@ -3654,6 +3654,11 @@ export function TaskListPanel({
           }
         : undefined;
 
+  const isAddTaskMetadataPopoverOpen =
+    isAddTaskDatePickerOpen ||
+    isAddTaskLabelMenuOpen ||
+    isAddTaskPriorityMenuOpen;
+
   return (
     <section
       style={
@@ -3967,9 +3972,9 @@ export function TaskListPanel({
           )}
 
           <div
-            className={`relative z-20 flex flex-col overflow-visible pl-[8px] pr-[10px] pt-2 pb-[5px] min-h-[50px] ${
-              hasTaskListVerticalScrollbar ? "mr-[5.5px]" : ""
-            }`}
+            className={`relative flex flex-col overflow-visible pl-[8px] pr-[10px] pt-2 pb-[5px] min-h-[50px] ${
+              isAddTaskMetadataPopoverOpen ? "z-[10050]" : "z-20"
+            } ${hasTaskListVerticalScrollbar ? "mr-[5.5px]" : ""}`}
           >
             {showAddTask ? (
               <div className="min-w-0 w-full flex-1 overflow-visible">
@@ -4099,7 +4104,10 @@ export function TaskListPanel({
                       <BsCalendarPlus className="size-[14px] ptxt-400 group-hover:text-[#91939a]" strokeWidth={0.2} />
                     </button>
                     {isAddTaskDatePickerOpen ? (
-                      <div className="absolute left-0 right-0 top-full z-[1000] mt-1 flex justify-center">
+                      <div
+                        data-task-date-picker-menu
+                        className="absolute left-0 right-0 top-full z-[10050] mt-1 flex justify-center"
+                      >
                         <div
                           ref={addTaskDatePickerRef}
                           className="w-fit"
@@ -4113,7 +4121,7 @@ export function TaskListPanel({
                           }}
                         >
                         <TaskDatePicker
-                          className={`relative z-[1000] overflow-visible ${FROSTED_POPOVER_SURFACE_CLASS} ${TASK_LIST_DATE_PICKER_POPOVER_SHADOW_CLASS}`}
+                          className={`relative z-[10050] overflow-visible ${FROSTED_POPOVER_SURFACE_CLASS} ${TASK_LIST_DATE_PICKER_POPOVER_SHADOW_CLASS}`}
                           compactForTaskList
                           onDone={() => setIsAddTaskDatePickerOpen(false)}
                           onDateInputFocusChange={handleTaskDateInputFocusChange}
@@ -4164,7 +4172,7 @@ export function TaskListPanel({
                       <LiaTagSolid className="size-4 text-[#acadb2] hover:text-[#767984]" />
                     </button>
                     {isAddTaskLabelMenuOpen ? (
-                      <div className="absolute left-1/2 top-full z-[1000] mt-1 w-max -translate-x-1/2">
+                      <div className="absolute left-1/2 top-full z-[10050] mt-1 w-max -translate-x-1/2">
                         <div className="w-fit shrink-0">
                         <TaskLabelSelector
                           surface="frosted"
@@ -4225,7 +4233,7 @@ export function TaskListPanel({
                     </button>
                     </div>
                     {isAddTaskPriorityMenuOpen ? (
-                      <div className="absolute left-1/2 top-full z-[1000] mt-1 w-max -translate-x-1/2">
+                      <div className="absolute left-1/2 top-full z-[10050] mt-1 w-max -translate-x-1/2">
                         <div className="w-fit shrink-0">
                         <TaskPriorityMenu
                           selectedPriority={effectiveNewTaskPriority}

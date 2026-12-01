@@ -35,7 +35,7 @@ import {
   normalizeDueTimeZone,
   type TaskDueTime,
 } from "@/lib/task-due-time";
-import { calendarTaskItemClassName, calendarTaskTimeRangeClassName, CALENDAR_TASK_FONT_CLASS, CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS, getCalendarTaskItemStyle, getCalendarTaskPastStyleOptions } from "@/lib/calendar-layout";
+import { calendarTaskItemClassName, calendarTaskTimeRangeClassName, CALENDAR_OVERLAP_SHORTER_TASK_BACKGROUND_OPACITY, CALENDAR_TASK_FONT_CLASS, CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS, getCalendarTaskItemStyle, getCalendarTaskPastStyleOptions } from "@/lib/calendar-layout";
 import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-settings";
 import { parseRecurrenceRule } from "@/lib/task-recurrence";
 import {
@@ -367,7 +367,7 @@ function CalendarTaskTimedTitleSection({
           {title}
         </span>
         {inlineTimeVisible ? (
-          <span className={`ml-1 max-w-[46%] text-[10.5px] truncate ${timeClassName}`}>
+          <span className={`ml-1 max-w-[46%] truncate ${timeClassName}`}>
             {timeLabel}
           </span>
         ) : null}
@@ -1324,6 +1324,11 @@ export function CalendarTimedTaskBlock({
           : resolvedOverlapLayout.variant === "stackedLong"
             ? "calendar-timed-task-block--overlap-longer"
             : "";
+  const shorterOverlapBackgroundOpacity =
+    resolvedOverlapLayout.variant === "narrow" ||
+    resolvedOverlapLayout.variant === "stackedShort"
+      ? CALENDAR_OVERLAP_SHORTER_TASK_BACKGROUND_OPACITY
+      : undefined;
 
   return (
     <div
@@ -1355,7 +1360,12 @@ export function CalendarTimedTaskBlock({
           task.priority,
           task.calendarColor,
           calendarTaskDefaultColor,
-          getCalendarTaskPastStyleOptions(task, isPast),
+          {
+            ...getCalendarTaskPastStyleOptions(task, isPast),
+            ...(shorterOverlapBackgroundOpacity != null
+              ? { backgroundOpacity: shorterOverlapBackgroundOpacity }
+              : {}),
+          },
         ),
       }}
       onContextMenu={colorMenuHandlers.onContextMenu}

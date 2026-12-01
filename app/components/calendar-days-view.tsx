@@ -956,7 +956,7 @@ export function CalendarMultiDayView({
                           {getCalendarWeekdayLabel(day)}
                         </div>
                         <div
-                          className={`mt-px inline-flex size-[31px] pt-px items-center justify-center rounded-full text-[17px] ${
+                          className={`mt-px inline-flex size-[31px] pt-px items-center justify-center rounded-full text-[18.5px] ${
                             isToday
                               ? CALENDAR_TODAY_DATE_CIRCLE_CLASS
                               : " text-[#b4bac7] dark:text-zinc-400"

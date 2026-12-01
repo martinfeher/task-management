@@ -123,6 +123,11 @@ export function calendarTaskItemClassName(selected = false) {
 
 const CALENDAR_PAST_TASK_BACKGROUND_BRIGHTNESS_INCREASE = 0.18;
 export const CALENDAR_PAST_RECURRING_TASK_BACKGROUND_OPACITY = 0.7;
+/** Shorter timed task drawn on top of a longer overlapping one. */
+export const CALENDAR_OVERLAP_SHORTER_TASK_BACKGROUND_OPACITY = 0.9;
+
+/** Stacked shorter overlap block width as a fraction of the default column span. */
+export const CALENDAR_OVERLAP_STACKED_SHORT_WIDTH_RATIO = 0.85;
 const DEFAULT_CALENDAR_TASK_DURATION_MINUTES = 60;
 
 function startOfCalendarDay(date: Date): Date {
@@ -230,7 +235,12 @@ export function getCalendarTaskItemStyle(
   _priority: number | null | undefined,
   calendarColor?: string | null,
   defaultCalendarColor?: string | null,
-  options?: { past?: boolean; brightenBy?: number; isRecurring?: boolean },
+  options?: {
+    past?: boolean;
+    brightenBy?: number;
+    isRecurring?: boolean;
+    backgroundOpacity?: number;
+  },
 ): CSSProperties | undefined {
   const style =
     getCalendarTaskColorItemStyle(calendarColor) ??
@@ -239,7 +249,13 @@ export function getCalendarTaskItemStyle(
     );
   if (!style) return style;
 
-  if (!options?.past && !options?.brightenBy) return style;
+  if (
+    !options?.past &&
+    !options?.brightenBy &&
+    options?.backgroundOpacity == null
+  ) {
+    return style;
+  }
 
   const background =
     typeof style.backgroundColor === "string"
@@ -255,13 +271,19 @@ export function getCalendarTaskItemStyle(
     solidBackground = mixHexWithWhite(solidBackground, options.brightenBy);
   }
 
-  const displayBackground =
-    options.past && options.isRecurring
-      ? withHexBackgroundOpacity(
-          solidBackground,
-          CALENDAR_PAST_RECURRING_TASK_BACKGROUND_OPACITY,
-        )
-      : solidBackground;
+  let displayBackground = solidBackground;
+  if (options.past && options.isRecurring) {
+    displayBackground = withHexBackgroundOpacity(
+      solidBackground,
+      CALENDAR_PAST_RECURRING_TASK_BACKGROUND_OPACITY,
+    );
+  }
+  if (options.backgroundOpacity != null) {
+    displayBackground = withHexBackgroundOpacity(
+      solidBackground,
+      options.backgroundOpacity,
+    );
+  }
 
   return appendCalendarTaskTitleColorVars(
     {

@@ -137,6 +137,7 @@ import {
   insertLineBeforeBodyPlaceholder,
   insertLineBelow,
   insertPlainTextAtSelection,
+  insertPlainTextBelowImageWrapper,
   insertTitleLinePaste,
   captureEditorSelectionRange,
   renumberNumberedLines,
@@ -193,6 +194,14 @@ import {
   getDetailImageSelectionFocusPoint,
   getDetailImageDragAnchorFromPointer,
 } from "./detail-lines";
+import {
+  collapseDetailImageControlsExpanded,
+  dispatchDetailImageControlFromEventTarget,
+  isDetailImageControlPointerTarget,
+  setDetailImageControlDispatch,
+  toggleDetailImageControlsExpanded,
+  type DetailImageControlAction,
+} from "./detail-image-control-layout";
 import { DETAIL_LINES_FLIP_END_EVENT } from "./detail-line-flip";
 import {
   beginEditorEnterDebugSession,
@@ -301,6 +310,7 @@ import {
   type DetailTypographyPreset,
   DetailFormatLineHeightDropdown,
   DetailFormatListDropdown,
+  DetailFormatIndentButtons,
   DetailFormatOverflowMenu,
   FormatToolbarAnchorPlacementProvider,
   FormatToolbarTooltipWrap,
@@ -898,7 +908,7 @@ function getPdfAttachmentWrapperFromTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return null;
   if (
     target.closest(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-pdf-open-tab",
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-more, .detail-pdf-open-tab",
     )
   ) {
     return null;
@@ -6845,6 +6855,67 @@ export function TaskDetailsPanel({
     [applyFormat, captureFormatSelectionFromEditor],
   );
 
+  const applyFormatIndent = useCallback(
+    (delta: -1 | 1) => {
+      const editor = editorRef.current;
+      if (!editor) return;
+
+      captureFormatSelectionFromEditor();
+
+      const savedRange =
+        savedFormatSelectionRef.current?.cloneRange() ??
+        captureLiveEditorFormatSelection(editor);
+      if (!savedRange) return;
+
+      restoreEditorSelectionRange(savedRange);
+      editor.focus({ preventScroll: true });
+
+      const range = savedRange;
+      const listLines = getSelectedListBlockLines(editor, range);
+      if (listLines.length > 0) {
+        if (!indentListLines(editor, listLines, delta)) return;
+
+        renumberNumberedLines(editor);
+        syncEditorLineEmptyState(editor);
+        syncEditorContent();
+        recordHistorySnapshot("List indent");
+        scheduleAutoSave();
+        updateLineControls();
+        scheduleEditorHeightSync();
+        return;
+      }
+
+      let blockLines = getSelectedBlockIndentableLines(editor, range);
+      if (blockLines.length === 0) {
+        const activeLine =
+          getActiveLineElement(editor) ??
+          getDetailLineFromNode(range.startContainer, editor);
+        if (activeLine && isBlockIndentableLine(editor, activeLine)) {
+          blockLines = [activeLine];
+        }
+      }
+
+      if (blockLines.length > 0) {
+        if (!indentTextBlockLines(editor, blockLines, "start", delta)) return;
+
+        syncEditorLineEmptyState(editor);
+        syncEditorContent();
+        recordHistorySnapshot("Paragraph indent");
+        scheduleAutoSave();
+        updateLineControls();
+        scheduleEditorHeightSync();
+      }
+    },
+    [
+      captureFormatSelectionFromEditor,
+      recordHistorySnapshot,
+      scheduleAutoSave,
+      scheduleEditorHeightSync,
+      syncEditorContent,
+      updateLineControls,
+    ],
+  );
+
   const handleHeaderQuickFormatApply = handleModalInlineFormatApply;
 
   const clearFormatting = useCallback(() => {
@@ -9371,6 +9442,10 @@ export function TaskDetailsPanel({
     const editor = editorRef.current;
     if (!editor) return;
 
+    if (isDetailImageControlPointerTarget(event.target)) {
+      return;
+    }
+
     const pdfWrapper = resolvePdfAttachmentWrapper(event.target, editor);
     if (pdfWrapper && editor.contains(pdfWrapper)) {
       // Always prevent contenteditable caret/selection on the PDF preview so
@@ -10422,6 +10497,10 @@ export function TaskDetailsPanel({
     const target = event.target as HTMLElement;
     const editorElement = editorRef.current;
 
+    if (isDetailImageControlPointerTarget(target)) {
+      return;
+    }
+
     if (editorElement) {
       repairPdfAttachmentPreviews(editorElement);
     }
@@ -10778,6 +10857,8 @@ export function TaskDetailsPanel({
       target.closest(".detail-image-annotate") ||
       target.closest(".detail-image-extract-text") ||
       target.closest(".detail-image-gif-toggle") ||
+      target.closest(".detail-image-more") ||
+      target.closest(".detail-image-controls-toolbar") ||
       target.closest("[data-resize]") ||
       target.closest("[data-pdf-preview-resize]")
     ) {
@@ -10911,8 +10992,7 @@ export function TaskDetailsPanel({
       return;
     }
 
-    placeCaretBelowWrapper(extractTarget.wrapper);
-    insertPlainTextAtSelection(editor, text);
+    insertPlainTextBelowImageWrapper(editor, extractTarget.wrapper, text);
     setImageExtractText(null);
     syncEditorContent();
     recordHistorySnapshot("Extract text");
@@ -11231,9 +11311,104 @@ export function TaskDetailsPanel({
     }
   }
 
+  function runDetailImageControlAction(
+    action: DetailImageControlAction,
+    wrapper: HTMLElement,
+  ) {
+    const editor = editorRef.current;
+
+    if (action === "more") {
+      toggleDetailImageControlsExpanded(wrapper);
+      return;
+    }
+
+    if (editor) {
+      collapseDetailImageControlsExpanded(editor);
+    }
+
+    if (action === "annotate") {
+      const image = findControlledDetailImage(wrapper);
+      if (!image) return;
+
+      const imageSrc = image.currentSrc || image.getAttribute("src") || "";
+      if (!imageSrc || !isAnnotatableImageSrc(imageSrc)) return;
+
+      setImageAnnotate({ wrapper, src: imageSrc });
+      return;
+    }
+
+    if (action === "extract-text") {
+      const image = findControlledDetailImage(wrapper);
+      if (!image) return;
+
+      const imageSrc = image.currentSrc || image.getAttribute("src") || "";
+      if (!imageSrc || !isOcrExtractableImageSrc(imageSrc)) return;
+
+      setImageExtractText({ wrapper, src: imageSrc });
+      return;
+    }
+
+    if (action === "pdf-open-tab") {
+      const attachment = getPdfAttachmentFromWrapper(wrapper);
+      if (attachment) {
+        window.open(attachment.url, "_blank", "noopener,noreferrer");
+      }
+      return;
+    }
+
+    if (action === "crop") {
+      const image = findControlledDetailImage(wrapper);
+      if (!image) return;
+
+      const imageSrc = image.currentSrc || image.getAttribute("src") || "";
+      if (!imageSrc || !isCroppableImageSrc(imageSrc)) return;
+
+      setImageCrop({ wrapper, src: imageSrc });
+      return;
+    }
+
+    if (action === "gif-toggle") {
+      const image = wrapper.querySelector("img.detail-image");
+      if (!(image instanceof HTMLImageElement)) return;
+
+      toggleDetailGifPlayback(image);
+      return;
+    }
+
+    if (action === "delete") {
+      openImageDeleteConfirm([wrapper]);
+    }
+  }
+
+  const runDetailImageControlActionRef = useRef(runDetailImageControlAction);
+  runDetailImageControlActionRef.current = runDetailImageControlAction;
+
+  useEffect(() => {
+    setDetailImageControlDispatch((action, { wrapper }) => {
+      runDetailImageControlActionRef.current(action, wrapper);
+    });
+    return () => setDetailImageControlDispatch(null);
+  }, []);
+
   function handleEditorClick(event: React.MouseEvent<HTMLDivElement>) {
     const editor = editorRef.current;
     if (!editor) return;
+
+    if (isDetailImageControlPointerTarget(event.target)) {
+      // Fallback for toolbar controls inside contenteditable: the dedicated
+      // button listener may be missing after HTML hydrate/clone.
+      event.preventDefault();
+      event.stopPropagation();
+      dispatchDetailImageControlFromEventTarget(event.target);
+      return;
+    }
+
+    const insideExpandedImageToolbar = (event.target as HTMLElement).closest(
+      '.detail-image-wrapper[data-image-controls-expanded="true"] .detail-image-controls-toolbar',
+    );
+    if (!insideExpandedImageToolbar) {
+      collapseDetailImageControlsExpanded(editor);
+    }
 
     const clickedLine = (event.target as HTMLElement).closest(".detail-line");
     if (
@@ -11252,116 +11427,6 @@ export function TaskDetailsPanel({
     if (link && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
       openDetailLinkInNewTab(link);
-      return;
-    }
-
-    const annotateButton = (event.target as HTMLElement).closest(
-      ".detail-image-annotate",
-    );
-    if (annotateButton) {
-      event.preventDefault();
-      event.stopPropagation();
-
-      const imageWrapper = imageControlHost(annotateButton);
-      if (!imageWrapper) return;
-
-      const image = findControlledDetailImage(imageWrapper);
-      if (!image) return;
-
-      const imageSrc = image.currentSrc || image.getAttribute("src") || "";
-      if (!imageSrc || !isAnnotatableImageSrc(imageSrc)) return;
-
-      setImageAnnotate({ wrapper: imageWrapper, src: imageSrc });
-      return;
-    }
-
-    const extractTextButton = (event.target as HTMLElement).closest(
-      ".detail-image-extract-text",
-    );
-    if (extractTextButton) {
-      event.preventDefault();
-      event.stopPropagation();
-
-      const imageWrapper = imageControlHost(extractTextButton);
-      if (!imageWrapper) return;
-
-      const image = findControlledDetailImage(imageWrapper);
-      if (!image) return;
-
-      const imageSrc = image.currentSrc || image.getAttribute("src") || "";
-      if (!imageSrc || !isOcrExtractableImageSrc(imageSrc)) return;
-
-      setImageExtractText({ wrapper: imageWrapper, src: imageSrc });
-      return;
-    }
-
-    const pdfOpenTabButton = (event.target as HTMLElement).closest(
-      ".detail-pdf-open-tab",
-    );
-    if (pdfOpenTabButton) {
-      event.preventDefault();
-      event.stopPropagation();
-
-      const pdfWrapper = pdfOpenTabButton.closest(
-        ".detail-file-attachment-wrapper",
-      );
-      if (!(pdfWrapper instanceof HTMLElement)) return;
-
-      const attachment = getPdfAttachmentFromWrapper(pdfWrapper);
-      if (attachment) {
-        window.open(attachment.url, "_blank", "noopener,noreferrer");
-      }
-      return;
-    }
-
-    const cropButton = (event.target as HTMLElement).closest(
-      ".detail-image-crop",
-    );
-    if (cropButton) {
-      event.preventDefault();
-      event.stopPropagation();
-
-      const imageWrapper = imageControlHost(cropButton);
-      if (!imageWrapper) return;
-
-      const image = findControlledDetailImage(imageWrapper);
-      if (!image) return;
-
-      const imageSrc = image.currentSrc || image.getAttribute("src") || "";
-      if (!imageSrc || !isCroppableImageSrc(imageSrc)) return;
-
-      setImageCrop({ wrapper: imageWrapper, src: imageSrc });
-      return;
-    }
-
-    const gifToggleButton = (event.target as HTMLElement).closest(
-      ".detail-image-gif-toggle",
-    );
-    if (gifToggleButton) {
-      event.preventDefault();
-      event.stopPropagation();
-
-      const imageWrapper = gifToggleButton.closest(".detail-image-wrapper");
-      if (!(imageWrapper instanceof HTMLElement)) return;
-
-      const image = imageWrapper.querySelector("img.detail-image");
-      if (!(image instanceof HTMLImageElement)) return;
-
-      toggleDetailGifPlayback(image);
-      return;
-    }
-
-    const deleteButton = (event.target as HTMLElement).closest(
-      ".detail-image-delete",
-    );
-    if (deleteButton) {
-      event.preventDefault();
-      event.stopPropagation();
-
-      const imageWrapper = imageControlHost(deleteButton);
-      if (!imageWrapper) return;
-
-      openImageDeleteConfirm([imageWrapper]);
       return;
     }
 
@@ -13172,7 +13237,7 @@ export function TaskDetailsPanel({
               onScroll={handleEditorScroll}
               className={`task-details-editor relative w-full resize-none rounded-xl pt-[7px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[28px] [&_.detail-line[data-line-type=h1]]:leading-[38px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_strike]:line-through [&_u]:underline ${
                 isModalLayout
-                  ? "task-details-editor--calendar-modal z-[1] min-h-0 flex-1 border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! overflow-x-hidden overflow-y-auto"
+                  ? "task-details-editor--calendar-modal z-[1] min-h-0 flex-1 rounded-[20px]! border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! overflow-x-hidden overflow-y-auto"
                   : "task-details-editor--selection-layer z-[1] border-0! bg-transparent! shadow-none! min-h-[85vh] min-h-0 overflow-auto"
               }`}
             />
@@ -13645,6 +13710,11 @@ export function TaskDetailsPanel({
 
                     return isTitleLine(editor, line) && type !== "h1";
                   }}
+                />
+
+                <DetailFormatIndentButtons
+                  onIndent={() => applyFormatIndent(1)}
+                  onOutdent={() => applyFormatIndent(-1)}
                 />
 
                 <DetailFormatFontFamilyDropdown

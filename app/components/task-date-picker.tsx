@@ -107,6 +107,9 @@ const TASK_PICKER_FOOTER_SUBMENU_SCALE = 1.15;
 const TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX = 12;
 /** Flyout horizontal inset from the trigger’s left edge (layout px; picker uses zoom). */
 const TASK_PICKER_REMINDER_MENU_LEFT_OFFSET_LAYOUT_PX = 115;
+/** When the repeat flyout opens below the trigger, shift it right (layout px; picker uses zoom). */
+const TASK_PICKER_RECURRENCE_MENU_ABOVE_RIGHT_SHIFT_LAYOUT_PX = 20;
+const TASK_PICKER_RECURRENCE_MENU_BELOW_RIGHT_SHIFT_LAYOUT_PX = 140;
 const TASK_PICKER_REMINDER_MENU_FONT_SIZE_PX = 14.5;
 const TASK_PICKER_FOOTER_SUBMENU_VIEWPORT_PADDING_PX = 12;
 const TASK_PICKER_RECURRENCE_MENU_ESTIMATED_HEIGHT_PX = 320;
@@ -1185,10 +1188,13 @@ function TaskRecurrenceMenu({
       {isOpen ? (
         <div
           ref={submenuRef}
-          className={`absolute right-0 z-40 w-full ${
-            openBelow ? "top-full pt-1" : "bottom-full pb-1"
+          className={`absolute z-40 w-full ${
+            openBelow ? "top-full pt-1" : "bottom-full right-0 pb-1"
           }`}
           style={{
+            right: openBelow
+              ? "calc(0px - var(--task-picker-recurrence-submenu-below-right-shift))"
+              : "calc(0px - var(--task-picker-recurrence-submenu-above-right-shift))",
             transform: `scale(${TASK_PICKER_FOOTER_SUBMENU_SCALE})`,
             transformOrigin: openBelow ? "top right" : "bottom right",
           }}
@@ -2158,13 +2164,19 @@ export function TaskDatePicker({
       data-task-date-picker-root
       className={
         className ??
-        "relative z-[1000] overflow-visible border text-zinc-900 dark:border-zinc-700 dark:text-zinc-50"
+        "relative z-[10050] overflow-visible border text-zinc-900 dark:border-zinc-700 dark:text-zinc-50"
       }
       style={{
         width: pickerDesignWidth,
         zoom: pickerScale,
         ["--task-picker-reminder-submenu-left" as string]: `${
           TASK_PICKER_REMINDER_MENU_LEFT_OFFSET_LAYOUT_PX / pickerScale
+        }px`,
+        ["--task-picker-recurrence-submenu-below-right-shift" as string]: `${
+          TASK_PICKER_RECURRENCE_MENU_BELOW_RIGHT_SHIFT_LAYOUT_PX / pickerScale
+        }px`,
+        ["--task-picker-recurrence-submenu-above-right-shift" as string]: `${
+          TASK_PICKER_RECURRENCE_MENU_ABOVE_RIGHT_SHIFT_LAYOUT_PX / pickerScale
         }px`,
         borderRadius: `${pickerShellBorderRadiusPx}px ${pickerShellBorderRadiusPx}px ${pickerShellBottomBorderRadiusPx}px ${pickerShellBottomBorderRadiusPx}px`,
         borderColor: TASK_DATE_PICKER_SHELL_BORDER_COLOR,

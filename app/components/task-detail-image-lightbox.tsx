@@ -348,7 +348,7 @@ export function TaskDetailImageLightbox({
           {onExtractText ? (
             <LightboxImageControlButton
               tooltipId="task-detail-image-lightbox-extract-text-tooltip"
-              label="Extract text"
+              label="Transcribe/extract Text"
               aria-label="Extract text from image"
               onClick={(event) => {
                 event.stopPropagation();

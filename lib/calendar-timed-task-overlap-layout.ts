@@ -5,7 +5,8 @@ export type CalendarTimedTaskOverlapSegment = {
   durationMinutes: number;
 };
 
-export const CALENDAR_TIMED_TASK_OVERLAP_SIDE_BY_SIDE_MAX_RATIO = 2.75;
+/** Above this max/min duration ratio, shorter tasks stack above longer (not 50/50 columns). */
+export const CALENDAR_TIMED_TASK_OVERLAP_SIDE_BY_SIDE_MAX_RATIO = 2;
 
 export type CalendarTimedTaskOverlapVariant =
   | "default"
