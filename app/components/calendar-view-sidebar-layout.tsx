@@ -175,7 +175,7 @@ function CalendarSidebarNoteTitleIcon() {
     <PiNoteLight
       aria-hidden
       className="h-[17px] w-[17px] shrink-0"
-      style={{ color: "#c3c3d4", transform: "scaleX(0.85)" }}
+      style={{ color: "#c3c3d4", transform: "scaleX(0.77)" }}
       strokeWidth={0.2}
     />
   );
@@ -307,7 +307,7 @@ function CalendarSidebarDayTasks({
                 aria-label={group.label}
                 className={groupIndex > 0 ? "mt-2 border-t border-[#f0f0f0] pt-1" : ""}
               >
-                <h4 className="sticky top-0 mt-[4px] z-10 bg-white pl-[6px] pr-1 pt-[1px] pb-[3px] text-[11px] font-medium text-zinc-400 dark:bg-zinc-950 dark:text-zinc-500">
+                <h4 className="sticky top-0 mt-[4px] z-10 bg-white pl-[6px] pr-1 pt-[1px] pb-[3px] text-[11px] font-medium text-zinc-350 dark:bg-zinc-950 dark:text-zinc-500">
                   {group.label}
                 </h4>
                 <ul className="flex flex-col gap-1">  
@@ -332,7 +332,7 @@ function CalendarSidebarDayTasks({
                             onHoverTaskStart?.(task.id, event.currentTarget)
                           }
                           onMouseLeave={() => onHoverTaskEnd?.()}
-                          className={`${CALENDAR_SIDEBAR_TASK_ROW_BUTTON_CLASS} group flex w-full items-center gap-2 rounded-[18px] min-h-[40px] px-2.5 py-1 border border-[#f8f8fa] text-left transition-colors hover:bg-[#f4f4f8]! dark:hover:bg-zinc-900 cursor-pointer ${getCalendarSidebarTaskRowClassName(
+                          className={`${CALENDAR_SIDEBAR_TASK_ROW_BUTTON_CLASS} group flex w-full items-center gap-[5px] rounded-[18px] min-h-[40px] px-2 py-1 border border-[#f8f8fa] text-left transition-colors hover:bg-[#f4f4f8]! dark:hover:bg-zinc-900 cursor-pointer ${getCalendarSidebarTaskRowClassName(
                             {
                               isActiveInModal,
                               isSelected,

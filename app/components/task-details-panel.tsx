@@ -156,6 +156,7 @@ import {
   isTitleLine,
   type LineBlockType,
   placeCaretInLine,
+  ensureSelectionInDetailLine,
   placeCaretAtEndOfLine,
   selectWholeDetailLine,
   shouldPlaceCaretAtLineEnd,
@@ -9054,16 +9055,12 @@ export function TaskDetailsPanel({
       htmlIsDetailLinesClipboard || (hasPasteHtml && hasPasteText);
 
     const clipboardData = event.clipboardData;
-    const directImageFiles = getImageFilesFromDataTransfer(clipboardData);
-    if (directImageFiles.length > 0 && !preferFullHtmlPaste) {
-      event.preventDefault();
-      void insertImagesFromFiles(directImageFiles, activeLine, {
-        fromClipboard: true,
-      });
-      return;
-    }
+    const clipboardLooksLikeStandaloneImage =
+      !preferFullHtmlPaste &&
+      (hasImageFilesInDataTransfer(clipboardData) ||
+        (/<img\b/i.test(html) && !hasPasteText));
 
-    if (/<img\b/i.test(html) && !preferFullHtmlPaste) {
+    if (clipboardLooksLikeStandaloneImage) {
       event.preventDefault();
       void (async () => {
         const imageFiles = await getClipboardImageFiles(clipboardData);
@@ -9746,15 +9743,28 @@ export function TaskDetailsPanel({
       return;
     }
 
-    clickedLineRef.current = line;
-    pendingClickLineRef.current = line;
-
-    if (isEmptyEditableBodyLine(editor, line)) {
+    if (
+      isEmptyEditableBodyLine(editor, line) &&
+      !event.shiftKey &&
+      !isMultiClick
+    ) {
+      event.preventDefault();
+      focusDetailLine(editor, line);
+      clickedLineRef.current = line;
+      pendingClickLineRef.current = line;
       syncEditorBodyPlaceholderVisibility(editor, {
         hoveredLine: line,
         focusedLine: line,
       });
+      updateLineControls();
+      requestAnimationFrame(() => {
+        updateLineControls();
+      });
+      return;
     }
+
+    clickedLineRef.current = line;
+    pendingClickLineRef.current = line;
 
     updateLineControls();
     requestAnimationFrame(() => {
@@ -10376,8 +10386,11 @@ export function TaskDetailsPanel({
         enterFromTitleLine(editor);
       } else if (isTextBodyPlaceholderLine(activeLine)) {
         logEditorEnterDebug("Enter: insertLineBeforeBodyPlaceholder", editor);
+        editor.focus();
         insertLineBeforeBodyPlaceholder(editor, activeLine);
       } else {
+        editor.focus();
+        ensureSelectionInDetailLine(editor, activeLine);
         splitLineAtCursor(editor);
       }
       logEditorEnterDebug("Enter keydown: after split", editor);
@@ -12857,7 +12870,7 @@ export function TaskDetailsPanel({
                       "Redo"
                     )}
                   </span>
-              </div>
+                </div>
                 {renderHeaderQuickFormatButtons()}
                 {showHeaderTypographyFormatting &&
                 !hideModalHeaderInlineFormatting ? (

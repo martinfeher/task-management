@@ -23,7 +23,20 @@ export function hasImageFilesInDataTransfer(dataTransfer: DataTransfer) {
 }
 
 function imageFileIdentity(file: File) {
-  return `${file.name}:${file.size}:${file.lastModified}:${file.type}`;
+  const type =
+    (file.type.startsWith("image/") ? file.type : null) ??
+    taskImageMimeFromFileName(file.name) ??
+    "unknown";
+  const name = file.name?.trim() ?? "";
+  const genericName =
+    !name ||
+    name === "blob" ||
+    /^image\.(png|jpe?g|gif|webp)$/i.test(name) ||
+    name.toLowerCase().startsWith("pasted-image.");
+  if (genericName && file.size > 0) {
+    return `bytes:${file.size}:mime:${type}`;
+  }
+  return `${name}:${file.size}:${file.lastModified}:${type}`;
 }
 
 function normalizeClipboardImageFile(file: File) {
@@ -57,14 +70,22 @@ export function getImageFilesFromDataTransfer(dataTransfer: DataTransfer) {
     filesByIdentity.set(imageFileIdentity(normalized), normalized);
   };
 
-  for (const file of Array.from(dataTransfer.files ?? [])) {
-    addFile(file);
+  const items = Array.from(dataTransfer.items ?? []);
+  const fromItems = items
+    .filter((item) => item.kind === "file")
+    .filter((item) => !item.type || item.type.startsWith("image/"))
+    .map((item) => item.getAsFile())
+    .filter((file): file is File => file !== null);
+
+  if (fromItems.length > 0) {
+    for (const file of fromItems) {
+      addFile(file);
+    }
+    return Array.from(filesByIdentity.values());
   }
 
-  for (const item of Array.from(dataTransfer.items ?? [])) {
-    if (item.kind !== "file") continue;
-    if (item.type && !item.type.startsWith("image/")) continue;
-    addFile(item.getAsFile());
+  for (const file of Array.from(dataTransfer.files ?? [])) {
+    addFile(file);
   }
 
   return Array.from(filesByIdentity.values());

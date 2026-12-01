@@ -39,6 +39,8 @@ import {
   disarmTaskDatePickerHoverDismiss,
 } from "@/lib/task-date-picker-hover-zone";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
+import { TaskDetailsRestoreIcon } from "./task-details-restore-icon";
+import { APP_HOVER_TOOLTIP_ABOVE_CENTER } from "@/lib/app-hover-tooltip-classes";
 import {
   TaskListTaskRow,
   getTaskListItemDividerClass,
@@ -4409,6 +4411,27 @@ export function TaskListPanel({
                             {task.name}
                           </span>
                         </button>
+                        <span className="group/restore relative mr-0.5 inline-flex shrink-0">
+                          <button
+                            type="button"
+                            aria-label={`Restore ${task.name}`}
+                            aria-describedby={`completed-restore-tooltip-${task.id}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              onToggleTask(task.id);
+                            }}
+                            className="flex size-[22px] cursor-pointer items-center justify-center rounded-full text-[#a1a1a7] transition-colors hover:text-[#8e8e94]"
+                          >
+                            <TaskDetailsRestoreIcon className="size-[13.5px]" />
+                          </button>
+                          <span
+                            id={`completed-restore-tooltip-${task.id}`}
+                            role="tooltip"
+                            className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${APP_HOVER_TOOLTIP_ABOVE_CENTER}`}
+                          >
+                            {task.isNote ? "Restore note" : "Restore task"}
+                          </span>
+                        </span>
                       </li>
                     ))}
                   </ul>

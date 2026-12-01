@@ -2327,11 +2327,14 @@ body {
   position: absolute;
   top: 0.5rem;
   right: 0.5rem;
+  left: auto;
   z-index: 4;
   display: flex;
   flex-direction: row-reverse;
   align-items: center;
+  justify-content: flex-start;
   gap: 0.375rem;
+  width: max-content;
   max-width: calc(100% - 1rem);
   overflow: visible;
   opacity: 0;
@@ -2346,11 +2349,13 @@ body {
 .detail-image-controls-toolbar > .detail-image-more {
   position: relative;
   top: auto;
-  right: auto;
+  right: auto !important;
+  left: auto;
   overflow: visible;
   opacity: 1;
   pointer-events: auto;
   flex: 0 0 auto;
+  margin: 0;
 }
 
 .detail-image-controls-toolbar .app-hover-tooltip {
@@ -2396,11 +2401,14 @@ body {
   opacity: 0;
 }
 
-.detail-image-gif-toggle {
+/* Absolute offsets only for legacy controls still mounted directly on the wrapper.
+   Toolbar buttons use flex gap and must not inherit these `right` values. */
+.detail-image-wrapper > .detail-image-gif-toggle,
+.detail-file-attachment-wrapper > .detail-image-gif-toggle {
   right: 2.5rem;
 }
 
-.detail-image-wrapper[data-image-row="true"] .detail-image-gif-toggle {
+.detail-image-wrapper[data-image-row="true"] > .detail-image-gif-toggle {
   right: 2.125rem;
 }
 
@@ -2423,27 +2431,31 @@ body {
 }
 
 /* Side-by-side images are often narrower; tighten spacing so controls stay in-bounds. */
-.detail-image-wrapper[data-image-row="true"] .detail-image-crop {
+.detail-image-wrapper[data-image-row="true"] > .detail-image-crop {
   right: 2.125rem;
 }
 
-.detail-image-wrapper[data-image-row="true"] .detail-image-annotate {
+.detail-image-wrapper[data-image-row="true"] > .detail-image-annotate {
   right: 3.75rem;
 }
 
-.detail-image-wrapper[data-image-row="true"] .detail-image-extract-text {
+.detail-image-wrapper[data-image-row="true"] > .detail-image-extract-text {
   right: 5.375rem;
 }
 
-.detail-image-crop {
+.detail-image-wrapper > .detail-image-crop,
+.detail-file-attachment-wrapper > .detail-image-crop,
+.detail-file-attachment-wrapper > .detail-pdf-open-tab {
   right: 2.5rem;
 }
 
-.detail-image-annotate {
+.detail-image-wrapper > .detail-image-annotate,
+.detail-file-attachment-wrapper > .detail-image-annotate {
   right: 4.5rem;
 }
 
-.detail-image-extract-text {
+.detail-image-wrapper > .detail-image-extract-text,
+.detail-file-attachment-wrapper > .detail-image-extract-text {
   right: 6.5rem;
 }
 

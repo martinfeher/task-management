@@ -1689,7 +1689,7 @@ export function insertLineBeforeBodyPlaceholder(
 
   markLineFromRecentEnterSplit(newLine);
   placeholderLine.before(newLine);
-  placeCaretInLine(newLine);
+  focusDetailLine(editor, newLine);
 }
 
 export function handleClickBelowLastLine(
@@ -1716,6 +1716,14 @@ export function handleClickBelowLastLine(
     editor.focus();
     placeCaretInLine(lastLine);
     return "focused";
+  }
+
+  if (isBodyLineWithContent(lastLine)) {
+    editor.focus();
+    const newLine = insertEmptyBodyLineBelow(editor, lastLine);
+    markLineFromRecentEnterSplit(newLine);
+    focusDetailLine(editor, newLine);
+    return "inserted";
   }
 
   return null;
@@ -2098,11 +2106,21 @@ function deleteMultiLineSelectionAndInsertLine(
 export function splitLineAtCursor(editor: HTMLElement) {
   ensureBlockLines(editor);
 
-  const selection = window.getSelection();
-  if (!selection || selection.rangeCount === 0) return;
-
-  const range = selection.getRangeAt(0);
   let activeLine = getActiveLineElement(editor);
+
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) {
+    if (
+      activeLine &&
+      !isTitleLine(editor, activeLine) &&
+      isEmptyEditableBodyLine(editor, activeLine)
+    ) {
+      insertLineBelowLine(editor, activeLine);
+    }
+    return;
+  }
+
+  let range = selection.getRangeAt(0);
   if (!activeLine) {
     activeLine =
       getDetailLineFromNode(range.startContainer, editor) ??
@@ -2116,9 +2134,27 @@ export function splitLineAtCursor(editor: HTMLElement) {
       lineFromRange.contains(range.startContainer)
     ) {
       activeLine = lineFromRange;
-    } else {
+    } else if (!ensureSelectionInDetailLine(editor, activeLine)) {
+      if (isTextBodyPlaceholderLine(activeLine)) {
+        insertLineBeforeBodyPlaceholder(editor, activeLine);
+      } else if (isLineEmpty(activeLine)) {
+        insertLineBelowLine(editor, activeLine);
+      } else {
+        insertLineBelowLine(editor, activeLine);
+      }
       return;
+    } else if (selection.rangeCount > 0) {
+      range = selection.getRangeAt(0);
     }
+  }
+
+  if (!activeLine.contains(range.startContainer)) {
+    if (isTextBodyPlaceholderLine(activeLine)) {
+      insertLineBeforeBodyPlaceholder(editor, activeLine);
+    } else {
+      insertLineBelowLine(editor, activeLine);
+    }
+    return;
   }
 
   if (isTitleLine(editor, activeLine)) {
@@ -5744,6 +5780,41 @@ export function placeCaretInLine(line: HTMLElement) {
   range.collapse(true);
   selection.removeAllRanges();
   selection.addRange(range);
+}
+
+/** Keeps Enter/backspace handlers from no-oping when the selection is outside `line`. */
+export function ensureSelectionInDetailLine(
+  editor: HTMLElement,
+  line: HTMLElement,
+): boolean {
+  const selection = window.getSelection();
+  if (!selection) {
+    editor.focus();
+    placeCaretInLine(line);
+    return Boolean(window.getSelection()?.rangeCount);
+  }
+
+  if (!selection.rangeCount) {
+    editor.focus();
+    placeCaretInLine(line);
+    return Boolean(selection.rangeCount);
+  }
+
+  const range = selection.getRangeAt(0);
+  if (
+    line.contains(range.startContainer) ||
+    line.contains(range.endContainer)
+  ) {
+    return true;
+  }
+
+  editor.focus();
+  if (isLineEmpty(line) || isBodyPlaceholderLine(line)) {
+    placeCaretInLine(line);
+  } else {
+    placeCaretAtEndOfLine(line);
+  }
+  return Boolean(selection.rangeCount);
 }
 
 const LINE_END_CLICK_PADDING_PX = 2;
