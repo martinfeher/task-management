@@ -84,6 +84,10 @@ type TaskDatePickerProps = {
   compactForTaskList?: boolean;
   /** Additional horizontal offset for the time submenu portal (task detail layout). */
   timeMenuExtraRightOffsetPx?: number;
+  /** Task details panel — 12% more transparent frosted chrome (date + time menus). */
+  fromTaskDetails?: boolean;
+  /** Calendar task modal — frosted chrome 15% brighter than task-details picker. */
+  fromCalendarTaskModal?: boolean;
   /** Default false — hover-opened pickers should not grab focus (allows dismiss on mouse leave). */
   autoFocusDateInput?: boolean;
 };
@@ -104,16 +108,27 @@ const TASK_DATE_PICKER_SHELL_BORDER_COLOR = "#e7e9ef";
 /** Repeat flyout — slightly larger than the trigger, anchored to its edge. */
 const TASK_PICKER_FOOTER_SUBMENU_SCALE = 1.15;
 /** Reminder flyout is 12px wider than its trigger (layout px; picker uses zoom). */
-const TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX = 12;
-/** Flyout horizontal inset from the trigger’s left edge (layout px; picker uses zoom). */
-const TASK_PICKER_REMINDER_MENU_LEFT_OFFSET_LAYOUT_PX = 115;
+/** Wider than the Reminder trigger (on-screen px). */
+const TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX = 25;
 /** When the repeat flyout opens below the trigger, shift it right (layout px; picker uses zoom). */
 const TASK_PICKER_RECURRENCE_MENU_ABOVE_RIGHT_SHIFT_LAYOUT_PX = 20;
 const TASK_PICKER_RECURRENCE_MENU_BELOW_RIGHT_SHIFT_LAYOUT_PX = 140;
 /** Nudge repeat flyout up / left on screen (layout px inside the zoomed picker). */
 const TASK_PICKER_RECURRENCE_MENU_UP_OFFSET_LAYOUT_PX = 10;
 const TASK_PICKER_RECURRENCE_MENU_LEFT_OFFSET_LAYOUT_PX = 8;
+/** Repeat flyout — narrower than the trigger (on-screen px; accounts for flyout scale + picker zoom). */
+const TASK_PICKER_RECURRENCE_MENU_WIDTH_DECREASE_SCREEN_PX = 6;
+/** Repeat flyout position nudges (on-screen px; converted to layout via picker zoom on root). */
+const TASK_PICKER_RECURRENCE_MENU_BELOW_NUDGE_LEFT_SCREEN_PX = 12;
+const TASK_PICKER_RECURRENCE_MENU_BELOW_NUDGE_UP_SCREEN_PX = 9;
+const TASK_PICKER_RECURRENCE_MENU_ABOVE_NUDGE_DOWN_SCREEN_PX = 5;
+const TASK_PICKER_FOOTER_SUBMENU_SELECTED_OPTION_BG = "#e8e8ef";
+/** Reminder flyout below trigger (on-screen px; picker zoom on root). */
+const TASK_PICKER_REMINDER_MENU_BELOW_GAP_LAYOUT_PX = 4;
+const TASK_PICKER_REMINDER_MENU_BELOW_NUDGE_LEFT_SCREEN_PX = 10;
+const TASK_PICKER_REMINDER_MENU_BELOW_NUDGE_UP_SCREEN_PX = 8;
 const TASK_PICKER_REMINDER_MENU_FONT_SIZE_PX = 14.5;
+const TASK_PICKER_RECURRENCE_MENU_FONT_SIZE_PX = 14;
 const TASK_PICKER_FOOTER_SUBMENU_VIEWPORT_PADDING_PX = 12;
 const TASK_PICKER_RECURRENCE_MENU_ESTIMATED_HEIGHT_PX = 320;
 const TASK_PICKER_REMINDER_MENU_ESTIMATED_HEIGHT_PX = 300;
@@ -149,6 +164,13 @@ const TASK_TIME_MENU_RIGHT_SHIFT_PX = 172;
 const TASK_TIME_MENU_TOP_SHIFT_PX = 25;
 /** Gap between the date picker shell and the time menu in the task list panel. */
 const TASK_TIME_MENU_LIST_PANEL_BESIDE_GAP_PX = 30;
+/** Nudge time menu left (screen px) when beside the task-list date picker. */
+const TASK_TIME_MENU_LIST_PANEL_LEFT_NUDGE_PX = -35;
+/** Typed-time field in the task-list time menu (font / shell vs default). */
+const TASK_TIME_MENU_LIST_PANEL_INPUT_MIN_HEIGHT_PX = Math.round(40 * 1.08 * 1.1);
+const TASK_TIME_MENU_LIST_PANEL_INPUT_FONT_PX = 14;
+const TASK_TIME_MENU_LIST_PANEL_TIME_LIST_MAX_HEIGHT_PX = Math.round(144 * 1.08);
+const TASK_TIME_MENU_LIST_PANEL_TIME_LIST_FONT_PX = 14;
 const TASK_TIME_MENU_BORDER_RADIUS_PX = 26;
 const TASK_TIME_MENU_DESIGN_HEIGHT = 420;
 const TASK_TIME_MENU_HEIGHT = Math.round(
@@ -215,11 +237,16 @@ function computeTaskTimeMenuPosition(
     const anchorRect = anchor.getBoundingClientRect();
     const gap = TASK_TIME_MENU_LIST_PANEL_BESIDE_GAP_PX;
 
-    let left = pickerRect.right + gap;
+    let left =
+      pickerRect.right + gap + TASK_TIME_MENU_LIST_PANEL_LEFT_NUDGE_PX;
     let top = anchorRect.top + anchorRect.height / 2 - menuHeight / 2;
 
     if (left + menuWidth > window.innerWidth - viewportPadding) {
-      left = pickerRect.left - menuWidth - gap;
+      left =
+        pickerRect.left -
+        menuWidth -
+        gap +
+        TASK_TIME_MENU_LIST_PANEL_LEFT_NUDGE_PX;
     }
 
     left = Math.max(
@@ -346,7 +373,7 @@ const PICKER_MUTED_FG = "#71717a";
 const PICKER_FOREGROUND = "#27272a";
 const PICKER_WEEKEND = "#5b84b1";
 const PICKER_POPOVER_SHADOW =
-  "0 12px 40px -8px rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.06)";
+  "0 11px 40px 0 rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.1)";
 
 const PICKER_DURATION_SCROLL_THUMB = lightenHexColor("#a1a1aa", 0.15);
 const PICKER_DURATION_SCROLL_THUMB_HOVER = lightenHexColor("#71717a", 0.15);
@@ -578,6 +605,9 @@ function parseTypedDate(
   return null;
 }
 
+const PICKER_MONTH_YEAR_HEADING_CLASS =
+  "text-base font-semibold text-zinc-800 dark:text-zinc-50";
+
 function formatMonthYear(date: Date) {
   return new Intl.DateTimeFormat(undefined, {
     month: "short",
@@ -737,15 +767,13 @@ function MonthGrid({
     return null;
   }
 
-  const monthName = new Intl.DateTimeFormat(undefined, { month: "long" }).format(
-    monthDate,
-  );
-
   return (
     <div className="px-3 pb-2">
       {showHeading ? (
-        <div className="px-1 pb-1 text-xs font-semibold uppercase tracking-wider text-zinc-500">
-          {monthName}
+        <div
+          className={`flex items-center px-1 pb-1 pt-1.5 ${PICKER_MONTH_YEAR_HEADING_CLASS}`}
+        >
+          {formatMonthYear(monthDate)}
         </div>
       ) : null}
 
@@ -774,12 +802,14 @@ function MonthGrid({
                   ? "cursor-pointer bg-[#5b84b1] font-semibold text-white shadow-sm hover:bg-[#5b84b1]"
                   : isPast
                     ? "cursor-not-allowed text-zinc-400/60"
-                    : "cursor-pointer font-medium hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    : isToday
+                      ? "cursor-pointer bg-[#dbe3eb] font-medium hover:bg-[#e8e8f2] dark:hover:bg-zinc-800"
+                      : "cursor-pointer font-medium hover:bg-[#e8e8f2] dark:hover:bg-zinc-800"
               } ${
                 isSelected
                   ? ""
                   : isToday
-                    ? "text-zinc-700 ring-1 ring-[#5b84b1]/40 dark:text-zinc-50"
+                    ? "text-zinc-700 dark:text-zinc-50"
                     : isPast
                       ? ""
                       : isWeekend
@@ -931,7 +961,7 @@ function TaskReminderMenu({
           disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"
         } ${
           hasActiveReminder
-            ? "bg-[#eef3f9] text-zinc-800"
+            ? "bg-[#e6ebf4]/80 text-zinc-800"
             : "text-zinc-500"
         }`}
         style={{
@@ -957,10 +987,13 @@ function TaskReminderMenu({
         <div
           ref={submenuRef}
           data-task-reminder-submenu
-          className="absolute top-full z-40 pt-1"
+          className="absolute right-0 z-40"
           style={{
-            left: "var(--task-picker-reminder-submenu-left)",
-            width: `calc(100% + ${TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX / TASK_DATE_PICKER_SCALE}px)`,
+            top: `calc(100% + ${TASK_PICKER_REMINDER_MENU_BELOW_GAP_LAYOUT_PX}px - var(--task-picker-reminder-below-nudge-up, 0px))`,
+            width:
+              "calc(100% + var(--task-picker-reminder-submenu-extra-width, 0px))",
+            transform:
+              "translate(calc(-1 * var(--task-picker-reminder-below-nudge-left, 0px)), 0)",
           }}
           onPointerDown={(event) => {
             event.stopPropagation();
@@ -969,11 +1002,9 @@ function TaskReminderMenu({
           <div
             role="listbox"
             aria-label="Reminder options"
-            className="overflow-hidden rounded-xl border bg-white p-1"
-            style={{
-              borderColor: PICKER_BORDER,
-              boxShadow: PICKER_POPOVER_SHADOW,
-            }}
+            data-task-picker-footer-submenu-surface
+            data-task-reminder-submenu
+            className="overflow-hidden"
           >
             {REMINDER_MENU_ENTRIES.map((option) => {
               const isSelected = option.id === activeMenuOptionId;
@@ -989,16 +1020,21 @@ function TaskReminderMenu({
                     event.stopPropagation();
                     handleSelectOption(option.id);
                   }}
-                  className={`flex w-full rounded-lg px-3 py-2 text-left transition-colors cursor-pointer ${
+                  className={`flex w-full rounded-none pl-4 hover:font-medium! pr-3 py-2 text-left transition-colors cursor-pointer ${
                     isSelected
-                      ? "bg-zinc-100 font-medium text-zinc-700"
-                      : "text-zinc-700 hover:bg-zinc-50"
+                      ? "font-medium text-zinc-700"
+                      : "text-zinc-700 hover:bg-[#eeeef4]"
                   }`}
                   style={{
                     fontSize: `${
                       TASK_PICKER_REMINDER_MENU_FONT_SIZE_PX /
                       TASK_DATE_PICKER_SCALE
                     }px`,
+                    ...(isSelected
+                      ? {
+                          backgroundColor: TASK_PICKER_FOOTER_SUBMENU_SELECTED_OPTION_BG,
+                        }
+                      : {}),
                   }}
                 >
                   {option.label}
@@ -1168,7 +1204,7 @@ function TaskRecurrenceMenu({
           disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer"
         } ${
           activeRecurrence
-            ? "bg-[#eef3f9] text-zinc-800"
+            ? "bg-[#e6ebf4]/80 text-zinc-800"
             : "text-zinc-500"
         }`}
         style={{
@@ -1191,19 +1227,23 @@ function TaskRecurrenceMenu({
       {isOpen ? (
         <div
           ref={submenuRef}
-          className={`absolute z-40 w-full ${openBelow ? "" : "right-0"}`}
+          className={`absolute z-40 ${openBelow ? "" : "right-0"}`}
           style={{
+            width:
+              "calc(100% - var(--task-picker-recurrence-submenu-width-nudge, 0px))",
             ...(openBelow
               ? {
                   top: `calc(100% + 4px - ${TASK_PICKER_RECURRENCE_MENU_UP_OFFSET_LAYOUT_PX}px)`,
                 }
               : {
-                  bottom: `calc(100% + 4px + ${TASK_PICKER_RECURRENCE_MENU_UP_OFFSET_LAYOUT_PX}px)`,
+                  bottom: `calc(100% + 4px + ${TASK_PICKER_RECURRENCE_MENU_UP_OFFSET_LAYOUT_PX}px - var(--task-picker-recurrence-above-nudge-down, 0px))`,
                 }),
             right: openBelow
               ? `calc(0px - var(--task-picker-recurrence-submenu-below-right-shift) + ${TASK_PICKER_RECURRENCE_MENU_LEFT_OFFSET_LAYOUT_PX}px)`
               : `calc(0px - var(--task-picker-recurrence-submenu-above-right-shift) + ${TASK_PICKER_RECURRENCE_MENU_LEFT_OFFSET_LAYOUT_PX}px)`,
-            transform: `scale(${TASK_PICKER_FOOTER_SUBMENU_SCALE})`,
+            transform: openBelow
+              ? `scale(${TASK_PICKER_FOOTER_SUBMENU_SCALE}) translate(calc(-1 * var(--task-picker-recurrence-below-nudge-left, 0px)), calc(-1 * var(--task-picker-recurrence-below-nudge-up, 0px)))`
+              : `scale(${TASK_PICKER_FOOTER_SUBMENU_SCALE})`,
             transformOrigin: openBelow ? "top right" : "bottom right",
           }}
           onPointerDown={(event) => {
@@ -1213,11 +1253,9 @@ function TaskRecurrenceMenu({
           <div
             role="listbox"
             aria-label="Repeat options"
-            className="overflow-hidden rounded-xl border bg-white p-1"
-            style={{
-              borderColor: PICKER_BORDER,
-              boxShadow: PICKER_POPOVER_SHADOW,
-            }}
+            data-task-picker-footer-submenu-surface
+            data-task-recurrence-submenu
+            className="overflow-hidden"
           >
           {RECURRENCE_MENU_OPTIONS.map((option) => {
             const isSelected = option.id === activeOptionId;
@@ -1229,11 +1267,19 @@ function TaskRecurrenceMenu({
                 role="option"
                 aria-selected={isSelected}
                 onClick={() => handleSelectOption(option.id)}
-                className={`flex w-full rounded-lg px-3 py-2 text-left text-[13px] transition-colors cursor-pointer ${
+                className={`flex w-full rounded-none pl-[15px] hover:font-medium! py-2 text-left transition-colors cursor-pointer ${
                   isSelected
-                    ? "bg-zinc-100 font-medium text-zinc-700"
-                    : "text-zinc-700 hover:bg-zinc-50"
+                    ? "font-medium text-zinc-700"
+                    : "text-zinc-700 hover:bg-[#eeeef4]"
                 }`}
+                style={{
+                  fontSize: `${TASK_PICKER_RECURRENCE_MENU_FONT_SIZE_PX}px`,
+                  ...(isSelected
+                    ? {
+                        backgroundColor: TASK_PICKER_FOOTER_SUBMENU_SELECTED_OPTION_BG,
+                      }
+                    : {}),
+                }}
               >
                 {option.label}
               </button>
@@ -1265,9 +1311,13 @@ function scrollTimeListToMinutes(
 function TaskTimeMenu({
   initialDueTime,
   onSave,
+  compactForTaskList = false,
+  fromCalendarTaskModal = false,
 }: {
   initialDueTime: TaskDueTime;
   onSave: (dueTime: TaskDueTime, options?: TaskDueTimeSaveOptions) => void;
+  compactForTaskList?: boolean;
+  fromCalendarTaskModal?: boolean;
 }) {
   const { timeFormatPreference } = useTimeFormatPreference();
   const formatPickerTime = useCallback(
@@ -1477,12 +1527,17 @@ function TaskTimeMenu({
       className="space-y-3 px-3 pt-3 pb-2"
     >
       <div
-        className={`flex items-center gap-2 text-[14px] rounded-xl px-3 py-[6px] ${
-          timeInputError ? "" : ""
-        }`}
+        className={`flex items-center gap-2 rounded-xl px-3 py-[6px] ${
+          compactForTaskList ? "text-[15px]" : "text-[14px]"
+        } ${timeInputError ? "" : ""}`}
         style={{
           backgroundColor: PICKER_MUTED,
-          ...(draftMinutes != null && !timeInputError
+          ...(compactForTaskList
+            ? { minHeight: TASK_TIME_MENU_LIST_PANEL_INPUT_MIN_HEIGHT_PX }
+            : {}),
+          ...(draftMinutes != null &&
+          !timeInputError &&
+          !fromCalendarTaskModal
             ? {
                 boxShadow: `inset 0 0 0 1px ${PICKER_ACCENT}`,
               }
@@ -1511,8 +1566,13 @@ function TaskTimeMenu({
           onPointerDown={(event) => event.stopPropagation()}
           placeholder="Type a time — 9, 930, 6pm"
           aria-invalid={timeInputError}
-          className="min-w-0 flex-1 bg-transparent text-[12px] outline-none placeholder:text-zinc-300"
+          className={`min-w-0 flex-1 bg-transparent outline-none placeholder:text-zinc-300 ${
+            compactForTaskList ? "" : "text-[16px]"
+          }`}
           style={{
+            ...(compactForTaskList
+              ? { fontSize: TASK_TIME_MENU_LIST_PANEL_INPUT_FONT_PX }
+              : {}),
             color:
               draftMinutes != null && !timeInputError
                 ? PICKER_ACCENT
@@ -1561,8 +1621,17 @@ function TaskTimeMenu({
 
       <div
         ref={listRef}
-        className="max-h-36 overflow-y-auto rounded-xl border"
-        style={{ borderColor: PICKER_BORDER }}
+        className={
+          compactForTaskList
+            ? "overflow-y-auto rounded-xl border"
+            : "max-h-36 overflow-y-auto rounded-xl border"
+        }
+        style={{
+          borderColor: PICKER_BORDER,
+          ...(compactForTaskList
+            ? { maxHeight: TASK_TIME_MENU_LIST_PANEL_TIME_LIST_MAX_HEIGHT_PX }
+            : {}),
+        }}
       >
         {timeOptions.map((minutes) => {
           const isSelected = draftMinutes === minutes;
@@ -1573,14 +1642,17 @@ function TaskTimeMenu({
               type="button"
               data-minutes={minutes}
               onClick={() => selectTime(minutes)}
-              className={`block w-full px-3 py-1 text-left text-[13px] transition-colors cursor-pointer ${
-                isSelected ? "font-semibold" : "hover:bg-zinc-50"
-              }`}
-              style={
-                isSelected
+              className={`block w-full px-3 py-1 text-left transition-colors cursor-pointer ${
+                compactForTaskList ? "text-[14px]" : "text-[13px]"
+              } ${isSelected ? "font-semibold" : "hover:bg-zinc-50"}`}
+              style={{
+                ...(compactForTaskList
+                  ? { fontSize: TASK_TIME_MENU_LIST_PANEL_TIME_LIST_FONT_PX }
+                  : {}),
+                ...(isSelected
                   ? { backgroundColor: PICKER_ACCENT_SOFT, color: PICKER_ACCENT }
-                  : { color: PICKER_FOREGROUND }
-              }
+                  : { color: PICKER_FOREGROUND }),
+              }}
             >
               {formatPickerTime(minutes)}
             </button>
@@ -1728,6 +1800,8 @@ export function TaskDatePicker({
   compactForTaskList = false,
   autoFocusDateInput = false,
   timeMenuExtraRightOffsetPx = 0,
+  fromTaskDetails = false,
+  fromCalendarTaskModal = false,
 }: TaskDatePickerProps) {
   const { timeFormatPreference } = useTimeFormatPreference();
   const pickerScale = compactForTaskList
@@ -2152,15 +2226,34 @@ export function TaskDatePicker({
               }}
             >
               <div
-                data-task-time-menu
-                className="overflow-hidden"
+                className="task-time-menu-shadow-host"
+                {...(fromTaskDetails
+                  ? { "data-task-date-picker-from-task-details": "" }
+                  : {})}
+                {...(fromCalendarTaskModal
+                  ? { "data-task-date-picker-from-calendar-modal": "" }
+                  : {})}
                 style={{
                   borderRadius: TASK_TIME_MENU_BORDER_RADIUS_PX,
-                  boxShadow: PICKER_POPOVER_SHADOW,
                 }}
               >
+                <div
+                  data-task-time-menu
+                  {...(fromTaskDetails
+                    ? { "data-task-date-picker-from-task-details": "" }
+                    : {})}
+                  {...(fromCalendarTaskModal
+                    ? { "data-task-date-picker-from-calendar-modal": "" }
+                    : {})}
+                  className="overflow-hidden"
+                  style={{
+                    borderRadius: TASK_TIME_MENU_BORDER_RADIUS_PX,
+                  }}
+                >
                 <div className="task-date-picker-shell-content">
                   <TaskTimeMenu
+                    compactForTaskList={compactForTaskList}
+                    fromCalendarTaskModal={fromCalendarTaskModal}
                     initialDueTime={{
                       dueTimeMinutes: normalizeDueTimeMinutes(dueTimeMinutes),
                       dueDurationMinutes: dueDurationMinutes ?? null,
@@ -2168,6 +2261,7 @@ export function TaskDatePicker({
                     }}
                     onSave={handleSaveDueTime}
                   />
+                </div>
                 </div>
               </div>
             </div>
@@ -2187,14 +2281,26 @@ export function TaskDatePicker({
     >
       <div
         data-task-date-picker-root
+        {...(fromTaskDetails
+          ? { "data-task-date-picker-from-task-details": "" }
+          : {})}
+        {...(fromCalendarTaskModal
+          ? { "data-task-date-picker-from-calendar-modal": "" }
+          : {})}
         className={
           className ??
           "relative z-[10050] overflow-visible text-zinc-900 dark:text-zinc-50"
         }
         style={{
           width: pickerDesignWidth,
-          ["--task-picker-reminder-submenu-left" as string]: `${
-            TASK_PICKER_REMINDER_MENU_LEFT_OFFSET_LAYOUT_PX / pickerScale
+          ["--task-picker-reminder-submenu-extra-width" as string]: `${
+            TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX / pickerScale
+          }px`,
+          ["--task-picker-reminder-below-nudge-left" as string]: `${
+            TASK_PICKER_REMINDER_MENU_BELOW_NUDGE_LEFT_SCREEN_PX / pickerScale
+          }px`,
+          ["--task-picker-reminder-below-nudge-up" as string]: `${
+            TASK_PICKER_REMINDER_MENU_BELOW_NUDGE_UP_SCREEN_PX / pickerScale
           }px`,
           ["--task-picker-recurrence-submenu-below-right-shift" as string]: `${
             TASK_PICKER_RECURRENCE_MENU_BELOW_RIGHT_SHIFT_LAYOUT_PX / pickerScale
@@ -2202,13 +2308,33 @@ export function TaskDatePicker({
           ["--task-picker-recurrence-submenu-above-right-shift" as string]: `${
             TASK_PICKER_RECURRENCE_MENU_ABOVE_RIGHT_SHIFT_LAYOUT_PX / pickerScale
           }px`,
+          ["--task-picker-recurrence-submenu-width-nudge" as string]: `${
+            TASK_PICKER_RECURRENCE_MENU_WIDTH_DECREASE_SCREEN_PX /
+            (TASK_PICKER_FOOTER_SUBMENU_SCALE * pickerScale)
+          }px`,
+          ["--task-picker-recurrence-below-nudge-left" as string]: `${
+            TASK_PICKER_RECURRENCE_MENU_BELOW_NUDGE_LEFT_SCREEN_PX /
+            (TASK_PICKER_FOOTER_SUBMENU_SCALE * pickerScale)
+          }px`,
+          ["--task-picker-recurrence-below-nudge-up" as string]: `${
+            TASK_PICKER_RECURRENCE_MENU_BELOW_NUDGE_UP_SCREEN_PX /
+            (TASK_PICKER_FOOTER_SUBMENU_SCALE * pickerScale)
+          }px`,
+          ["--task-picker-recurrence-above-nudge-down" as string]: `${
+            TASK_PICKER_RECURRENCE_MENU_ABOVE_NUDGE_DOWN_SCREEN_PX / pickerScale
+          }px`,
           borderRadius: `${pickerShellBorderRadiusPx}px ${pickerShellBorderRadiusPx}px ${pickerShellBottomBorderRadiusPx}px ${pickerShellBottomBorderRadiusPx}px`,
           borderColor: TASK_DATE_PICKER_SHELL_BORDER_COLOR,
-          boxShadow: className ? undefined : PICKER_POPOVER_SHADOW,
         }}
       >
         <div className="task-date-picker-shell-content">
-          <div className="py-2.5 px-3">
+          <div
+            className="date-time-header py-2.5 px-3"
+            style={{
+              borderTopLeftRadius: pickerShellBorderRadiusPx,
+              borderTopRightRadius: pickerShellBorderRadiusPx,
+            }}
+          >
         <div
           className="flex h-10 items-center gap-2 rounded-[20px] px-"
           style={{ backgroundColor: PICKER_MUTED }}
@@ -2302,7 +2428,7 @@ export function TaskDatePicker({
               onClick={() => selectDate(option.date)}
               className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl px-1 py-2 rounded-[9px] transition-colors ${
                 isSelected
-                  ? "bg-[#eef3f9] text-zinc-800"
+                  ? "bg-[#e6ebf4]/80 text-zinc-800"
                   : "text-zinc-800 hover:bg-zinc-50 dark:text-zinc-100 dark:hover:bg-zinc-900"
               }`}
             >
@@ -2328,7 +2454,7 @@ export function TaskDatePicker({
       </div>
 
       <div className="flex items-center justify-between px-4 pt-1.5">
-        <span className="text-base font-semibold text-zinc-800 dark:text-zinc-50">
+        <span className={PICKER_MONTH_YEAR_HEADING_CLASS}>
           {formatMonthYear(viewMonth)}
         </span>
         <div className="flex gap-1">
@@ -2352,27 +2478,28 @@ export function TaskDatePicker({
         </div>
       </div>
 
-      <div className="grid grid-cols-7 px-3 pt-2 text-center text-[13.5px] font-medium text-zinc-500">
-        {WEEKDAY_LABELS.map((label, index) => (
-          <span
-            key={`${label}-${index}`}
-            style={index > 4 ? { color: PICKER_WEEKEND } : undefined}
-          >
-            {label}
-          </span>
-        ))}
-      </div>
-
       <div
         ref={calendarScrollRef}
-        className="max-h-[230px] overflow-y-auto"
+        className="task-date-picker-calendar-scroll max-h-[230px] overflow-y-auto"
       >
+        <div className="task-date-picker-weekday-row grid grid-cols-7 px-3 pt-2">
+          {WEEKDAY_LABELS.map((label, index) => (
+            <span
+              key={`${label}-${index}`}
+              className="mx-auto grid size-9 place-items-center text-[13.5px] font-medium text-zinc-500"
+              style={index > 4 ? { color: PICKER_WEEKEND } : undefined}
+            >
+              {label}
+            </span>
+          ))}
+        </div>
         <MonthGrid
           monthDate={viewMonth}
           today={today}
           selectedDate={selectedDate}
           recurringDateKeys={recurringDateKeys}
           onSelectDate={selectDate}
+          showHeading={false}
         />
         <MonthGrid
           monthDate={nextMonth}
@@ -2395,6 +2522,7 @@ export function TaskDatePicker({
           <button
             ref={timeMenuAnchorRef}
             type="button"
+            data-task-date-picker-add-time-button
             aria-expanded={isTimeMenuOpen}
             aria-haspopup="dialog"
             onPointerDown={(event) => {
@@ -2407,16 +2535,17 @@ export function TaskDatePicker({
               }
               openTimeMenuFromHover();
             }}
-            className={`flex h-10 w-full items-center gap-2 cursor-pointer! rounded-full border px-3 text-sm transition-colors hover:bg-zinc-50 ${
+            className={`task-date-picker-add-time-button flex h-10 w-full items-center gap-2 cursor-pointer! rounded-full border px-3 text-sm transition-colors ${
               isTimeMenuOpen || hasActiveTime
-                ? "bg-[#eef3f9] text-zinc-800"
+                ? "bg-[#e6ebf4]/80 text-zinc-800"
                 : "text-zinc-500"
             }`}
             style={{
               borderColor: PICKER_FOOTER_BUTTON_BORDER,
-              ...(isTimeMenuOpen || hasActiveTime
-                ? {}
-                : { backgroundColor: PICKER_FOOTER_BUTTON_EMPTY_BG }),
+              backgroundColor:
+                isTimeMenuOpen || hasActiveTime
+                  ? undefined
+                  : PICKER_FOOTER_BUTTON_EMPTY_BG,
             }}
           >
             <Clock className="size-[17px] shrink-0 text-zinc-600" aria-hidden="true" />
@@ -2468,22 +2597,21 @@ export function TaskDatePicker({
       </div>
 
       <div
-        className="flex date-time-footer items-center justify-between gap-2 border-t px-3 py-2.5"
+        className="date-time-footer flex items-center justify-between gap-2 border-t px-3 py-2.5"
         style={{
           borderBottomLeftRadius: pickerShellBottomBorderRadiusPx,
           borderBottomRightRadius: pickerShellBottomBorderRadiusPx,
           borderColor: PICKER_BORDER,
-          backgroundColor: PICKER_MUTED,
         }}
       >
-        <span className="truncate pl-1 text-sm mt-[2px] font-medium text-slate-650">
+        <span className="truncate pl-1 text-[16px] mt-[2px] font-medium text-slate-500">
           {footerSummary}
         </span>
         <div className="flex shrink-0 gap-1.5">
           <button
             type="button"
             onClick={handleClearDateAndTime}
-            className="rounded-lg px-3 py-1.5 text-sm text-zinc-600 transition-colors hover:bg-white/80 cursor-pointer"
+            className="rounded-lg px-3 py-1.5 text-sm text-zinc-600 transition-colors hover:bg-[#e8e8f2] cursor-pointer"
           >
             Clear
           </button>

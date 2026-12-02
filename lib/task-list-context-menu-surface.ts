@@ -29,18 +29,8 @@ export const TASK_LIST_CONTEXT_MENU_SURFACE_CSS_VARS = {
   ),
 } as CSSProperties;
 
-/** Literal pixel blur — Safari does not reliably apply `blur(var(--px))` from CSS. */
-export function getTaskListContextMenuSurfaceBackdropStyle(): CSSProperties {
-  const blur = `blur(${TASK_LIST_CONTEXT_MENU_SURFACE.backdropBlurPx}px)`;
-  return {
-    WebkitBackdropFilter: blur,
-    backdropFilter: blur,
-  };
-}
-
 export function getTaskListContextMenuSurfacePresentationStyle(): CSSProperties {
   return {
     ...TASK_LIST_CONTEXT_MENU_SURFACE_CSS_VARS,
-    ...getTaskListContextMenuSurfaceBackdropStyle(),
   };
 }

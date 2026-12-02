@@ -12,7 +12,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { BsCalendarPlus } from "react-icons/bs";
+import { TaskSetDateIcon } from "./task-set-date-icon";
 import { BiChevronDown, BiSortAlt2 } from "react-icons/bi";
 import {
   LuCalendarCheck2,
@@ -51,10 +51,7 @@ import {
 import { TaskLabelSelector, type Label } from "./task-label-selector";
 import { TaskPriorityMenu } from "./task-priority-menu";
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
-import {
-  TASK_LIST_DATE_PICKER_POPOVER_SHADOW_CLASS,
-  TASK_LIST_METADATA_POPOVER_SHADOW_CLASS,
-} from "@/lib/task-list-metadata-popover-shadow";
+import { TASK_LIST_METADATA_POPOVER_SHADOW_CLASS } from "@/lib/task-list-metadata-popover-shadow";
 import { TaskPriorityFlagIcon } from "./task-priority-icon";
 import {
   AddItemKindGlyphSwitch,
@@ -4097,13 +4094,13 @@ export function TaskListPanel({
                       aria-expanded={isAddTaskDatePickerOpen}
                       onMouseDown={(event) => event.preventDefault()}
                       onClick={openAddTaskDateMenu}
-                      className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#eef0f3] dark:hover:bg-zinc-800 ${
+                      className={`group flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-[#eef0f3] dark:hover:bg-zinc-800 ${
                         effectiveNewTaskDueDate || effectiveNewTaskDueTime
                           ? "text-[#4873c7] dark:text-[#7da2ff]"
                           : ""
                       }`}
                     >
-                      <BsCalendarPlus className="size-[14px] ptxt-400 group-hover:text-[#91939a]" strokeWidth={0.2} />
+                      <TaskSetDateIcon className="size-[19px] ptxt-400 group-hover:text-[#91939a]" />
                     </button>
                     {isAddTaskDatePickerOpen ? (
                       <div
@@ -4123,7 +4120,7 @@ export function TaskListPanel({
                           }}
                         >
                         <TaskDatePicker
-                          className={`relative z-[10050] overflow-visible ${FROSTED_POPOVER_SURFACE_CLASS} ${TASK_LIST_DATE_PICKER_POPOVER_SHADOW_CLASS}`}
+                          className={`relative z-[10050] overflow-visible ${FROSTED_POPOVER_SURFACE_CLASS}`}
                           compactForTaskList
                           onDone={() => setIsAddTaskDatePickerOpen(false)}
                           onDateInputFocusChange={handleTaskDateInputFocusChange}

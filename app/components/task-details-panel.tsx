@@ -12555,7 +12555,7 @@ export function TaskDetailsPanel({
     return (
       <>
       <div
-        className={`absolute right-2 top-0 z-20 flex ${TASK_DETAILS_HEADER_BAR_HEIGHT_CLASS} items-center gap-1`}
+        className={`task-details-modal-header-actions flex ${TASK_DETAILS_HEADER_BAR_HEIGHT_CLASS} items-center gap-1`}
       >
         {modalCreateAction ? (
           <button
@@ -12793,7 +12793,9 @@ export function TaskDetailsPanel({
         onPointerDown={(event) => event.stopPropagation()}
       >
         <TaskDatePicker
-          timeMenuExtraRightOffsetPx={-9}
+          fromTaskDetails
+          fromCalendarTaskModal={isModalLayout}
+          timeMenuExtraRightOffsetPx={-169}
           autoFocusDateInput={
             isModalLayout && dateMenuOpenFromClickRef.current
           }
@@ -12919,11 +12921,11 @@ export function TaskDetailsPanel({
       aria-busy={saveStatus === "loading" ? true : undefined}
     >
       <div
-        className={
+        className={`${
           isModalLayout
-            ? "relative sticky top-0 z-30 shrink-0 overflow-visible bg-[var(--panel-text-task-modal-chrome-background)] dark:bg-zinc-950"
-            : undefined
-        }
+            ? "task-details-chrome-header app-frosted-chrome-gradient relative sticky top-0 z-30 shrink-0 overflow-visible"
+            : "task-details-chrome-header app-frosted-chrome-gradient relative sticky top-0 z-20 shrink-0 overflow-visible"
+        }`}
       >
         {renderModalHeaderActions()}
         <div
@@ -14113,7 +14115,7 @@ export function TaskDetailsPanel({
 
       {isModalLayout && task && modalFooterConfig ? (
         <footer
-          className="relative mt-auto flex w-full shrink-0 border-none! items-center justify-between gap-2 bg-[var(--panel-text-task-modal-chrome-background)] px-[22px] py-0 dark:border-zinc-800 dark:bg-zinc-950"
+          className="task-details-chrome-footer app-frosted-chrome-gradient relative mt-auto flex w-full shrink-0 border-none! items-center justify-between gap-2 px-[22px] py-0 dark:border-zinc-800"
           style={{ minHeight: calendarModalFooterMinHeightPx }}
         >
           {renderModalLayoutFooterBar()}

@@ -81,16 +81,47 @@
   }
 
   .task-modal-context-surface {
+    position: relative;
+    isolation: isolate;
     border: 1px solid #e7e7ef;
-    @apply backdrop-blur-[4px] shadow-[0_10px_23px_rgba(0,0,0,0.09)];
-    /* @apply backdrop-blur-[4px] shadow-[0_10px_23px_rgba(0,0,0,0.09)]; */
-    background-color: rgb(246 246 246 / 0.5);
-    /* background-color: rgb(246 246 246 / 0.85); */
+    background-color: rgb(247 249 252 / 0.72);
+    @apply shadow-[0_10px_23px_rgba(0,0,0,0.09)];
+  }
+
+  .task-modal-context-surface::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    -webkit-backdrop-filter: blur(8px) saturate(1.12);
+    backdrop-filter: blur(8px) saturate(1.12);
+    background-image: linear-gradient(
+      145deg,
+      #fafcfe62 0%,
+      #f7fafd62 48%,
+      #f1f4f962 100%
+    );
+  }
+
+  .task-modal-context-surface > * {
+    position: relative;
+    z-index: 1;
   }
 
   .dark .task-modal-context-surface {
     border-color: rgb(63 63 70);
-    background-color: rgb(9 9 11 / 0.85);
+    background-color: rgb(28 31 38 / 0.78);
+  }
+
+  .dark .task-modal-context-surface::before {
+    background-image: linear-gradient(
+      145deg,
+      rgb(36 39 48 / 0.94) 0%,
+      rgb(28 31 38 / 0.92) 55%,
+      rgb(24 27 34 / 0.9) 100%
+    );
   }
 
   .ptxt-50 {
@@ -2161,16 +2192,198 @@ body {
   color: var(--tcm-clear-date-hover, var(--tcm-clear-date)) !important;
 }
 
-/* Backdrop blur is applied inline from lib/task-list-context-menu-surface.ts */
-.task-list-context-menu-surface {
-  background-color: rgb(
-    var(--task-list-context-menu-surface-bg) /
-      var(--task-list-context-menu-surface-opacity)
+/* Shared frosted chrome (date/time, task details, task context menus). */
+.app-frosted-chrome-gradient {
+  position: relative;
+  isolation: isolate;
+  background-color: rgb(247 249 252 / 0.72);
+}
+
+.app-frosted-chrome-gradient::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(8px) saturate(1.12);
+  backdrop-filter: blur(8px) saturate(1.12);
+  background-image: linear-gradient(
+    145deg,
+    #fafcfe62 0%,
+    #f7fafd62 48%,
+    #f1f4f962 100%
   );
 }
 
+.app-frosted-chrome-gradient > .app-frosted-chrome-gradient__inset,
+.app-frosted-chrome-gradient > .task-date-picker-shell-content,
+.app-frosted-chrome-gradient > .task-context-window-header,
+.app-frosted-chrome-gradient > .task-context-window-body,
+.app-frosted-chrome-gradient > .task-context-window-footer {
+  position: relative;
+  z-index: 1;
+}
+
+.dark .app-frosted-chrome-gradient {
+  background-color: rgb(28 31 38 / 0.78);
+}
+
+.dark .app-frosted-chrome-gradient::before {
+  background-image: linear-gradient(
+    145deg,
+    rgb(36 39 48 / 0.94) 0%,
+    rgb(28 31 38 / 0.92) 55%,
+    rgb(24 27 34 / 0.9) 100%
+  );
+}
+
+.task-details-chrome-header,
+.task-details-chrome-footer {
+  position: relative;
+  isolation: isolate;
+}
+
+.task-details-chrome-header.app-frosted-chrome-gradient,
+.task-details-chrome-footer.app-frosted-chrome-gradient {
+  background-color: rgb(247 249 252 / 0.72);
+}
+
+.dark .task-details-chrome-header.app-frosted-chrome-gradient,
+.dark .task-details-chrome-footer.app-frosted-chrome-gradient {
+  background-color: rgb(28 31 38 / 0.78);
+}
+
+.task-details-chrome-header > *,
+.task-details-chrome-footer > * {
+  position: relative;
+  z-index: 1;
+}
+
+.task-details-chrome-header > .task-details-modal-header-actions {
+  position: absolute;
+  top: 0;
+  right: 0.5rem;
+  z-index: 20;
+}
+
+.date-time-header,
+.date-time-footer {
+  position: relative;
+  isolation: isolate;
+}
+
+.date-time-header::before,
+.date-time-footer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(8px) saturate(1.12);
+  backdrop-filter: blur(8px) saturate(1.12);
+  background-image: linear-gradient(
+    145deg,
+    #fafcfe62 0%,
+    #f7fafd62 48%,
+    #f1f4f962 100%
+  );
+}
+
+.date-time-header > *,
+.date-time-footer > * {
+  position: relative;
+  z-index: 1;
+}
+
+.dark .date-time-header::before,
+.dark .date-time-footer::before {
+  background-image: linear-gradient(
+    145deg,
+    rgb(36 39 48 / 0.94) 0%,
+    rgb(28 31 38 / 0.92) 55%,
+    rgb(24 27 34 / 0.9) 100%
+  );
+}
+
+.task-list-context-menu-surface {
+  position: relative;
+  isolation: isolate;
+  background-color: rgb(247 249 252 / 0.72);
+}
+
+.task-list-context-menu-surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(8px) saturate(1.12);
+  backdrop-filter: blur(8px) saturate(1.12);
+  background-image: linear-gradient(
+    145deg,
+    #fafcfe62 0%,
+    #f7fafd62 48%,
+    #f1f4f962 100%
+  );
+}
+
+.task-list-context-menu-surface > .task-context-window-header,
+.task-list-context-menu-surface > .task-context-window-body,
+.task-list-context-menu-surface > .task-context-window-footer {
+  position: relative;
+  z-index: 1;
+}
+
+.task-context-window-header,
+.task-context-window-body,
+.task-context-window-footer {
+  position: relative;
+  isolation: isolate;
+}
+
+.task-context-window-header::before,
+.task-context-window-body::before,
+.task-context-window-footer::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(8px) saturate(1.12);
+  backdrop-filter: blur(8px) saturate(1.12);
+  background-image: linear-gradient(
+    145deg,
+    #fafcfe62 0%,
+    #f7fafd62 48%,
+    #f1f4f962 100%
+  );
+}
+
+.task-context-window-header > *,
+.task-context-window-body > *,
+.task-context-window-footer > * {
+  position: relative;
+  z-index: 1;
+}
+
 .dark .task-list-context-menu-surface {
-  --task-list-context-menu-surface-bg: 9 9 11;
+  background-color: rgb(28 31 38 / 0.78);
+}
+
+.dark .task-list-context-menu-surface::before,
+.dark .task-context-window-header::before,
+.dark .task-context-window-body::before,
+.dark .task-context-window-footer::before {
+  background-image: linear-gradient(
+    145deg,
+    rgb(36 39 48 / 0.94) 0%,
+    rgb(28 31 38 / 0.92) 55%,
+    rgb(24 27 34 / 0.9) 100%
+  );
 }
 
 .add-task-form .frosted-popover-surface,
@@ -2191,8 +2404,7 @@ body {
 
 [data-task-date-picker-root],
 [data-task-date-picker-root].frosted-popover-surface,
-.task-item-date-picker-popover[data-task-date-picker-root],
-[data-task-time-menu] {
+.task-item-date-picker-popover[data-task-date-picker-root] {
   position: relative;
   z-index: 10050;
   border: 1px solid #e7e9ef;
@@ -2200,8 +2412,32 @@ body {
   isolation: isolate;
   background-color: rgb(247 249 252 / 0.72);
   box-shadow:
-    0 12px 40px -8px rgba(15, 23, 42, 0.14),
-    0 2px 8px rgba(15, 23, 42, 0.05);
+    0 7px 30px -8px rgba(15, 23, 42, 0.28),
+    0 2px 8px rgba(15, 23, 42, 0.07);
+}
+
+.task-time-menu-shadow-host {
+  position: relative;
+  isolation: isolate;
+  width: fit-content;
+  box-shadow:
+    6px 7px 30px 0 rgba(15, 23, 42, 0.1),
+    4px 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+.task-time-menu-shadow-host > [data-task-time-menu] {
+  position: relative;
+  z-index: 1;
+}
+
+[data-task-time-menu] {
+  position: relative;
+  z-index: 10050;
+  border: 1px solid #e7e9ef;
+  border-color: #e7e9ef;
+  isolation: isolate;
+  background-color: rgb(247 249 252 / 0.72);
+  box-shadow: none;
 }
 
 [data-task-date-picker-root]::before,
@@ -2212,37 +2448,15 @@ body {
   z-index: 0;
   border-radius: inherit;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(5px) saturate(1.12);
-  backdrop-filter: blur(5px) saturate(1.12);
+  -webkit-backdrop-filter: blur(10px) saturate(1.12);
+  backdrop-filter: blur(10px) saturate(1.12);
   background-image: linear-gradient(
     145deg,
-    rgb(247 249 252 / 0.7) 0%,
-    rgb(236 241 248 / 0.7) 48%,
-    rgb(228 234 244 / 0.7) 100%
+    #FAFCFE62 0%,
+    #F7FAFD62 48%,
+    #F1F4F962 100%
   );
 }
-
-.date-time-footer {
-  -webkit-backdrop-filter: blur(5px) saturate(1.12);
-  backdrop-filter: blur(5px) saturate(1.12);
-  background-image: linear-gradient(
-    145deg,
-    rgb(247 249 252 / 0.7) 0%,
-    rgb(236 241 248 / 0.7) 48%,
-    rgb(228 234 244 / 0.7) 100%
-  );
-}
-
-/* .task-date-picker-shell-content {
-   -webkit-backdrop-filter: blur(5px) saturate(1.12);
-  backdrop-filter: blur(5px) saturate(1.12);
-  background-image: linear-gradient(
-    145deg,
-    rgb(247 249 252 / 0.7) 0%,
-    rgb(236 241 248 / 0.7) 48%,
-    rgb(228 234 244 / 0.7) 100%
-  );
-} */
 
 [data-task-date-picker-root] > .task-date-picker-shell-content,
 [data-task-time-menu] > .task-date-picker-shell-content {
@@ -2250,19 +2464,267 @@ body {
   z-index: 1;
 }
 
+[data-task-date-picker-add-time-button]:hover,
+.task-date-picker-add-time-button:hover {
+  background-color: #f5f5f5 !important;
+}
+
+.task-date-picker-calendar-scroll {
+  scrollbar-gutter: stable;
+}
+
+.task-date-picker-weekday-row {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: rgb(247 249 252 / 0.96);
+}
+
+.dark .task-date-picker-weekday-row {
+  background-color: rgb(28 31 38 / 0.96);
+}
+
+[data-task-date-picker-from-task-details] .task-date-picker-weekday-row {
+  background-color: rgb(247 249 252 / 0.88);
+}
+
+.dark [data-task-date-picker-from-task-details] .task-date-picker-weekday-row {
+  background-color: rgb(28 31 38 / 0.88);
+}
+
+[data-task-date-picker-from-calendar-modal] .task-date-picker-weekday-row {
+  background-color: rgb(247 249 252 / 0.94);
+}
+
+.dark [data-task-date-picker-from-calendar-modal] .task-date-picker-weekday-row {
+  background-color: rgb(28 31 38 / 0.94);
+}
+
+/* Task details — date/time context chrome 12% more transparent (×0.88). */
+[data-task-date-picker-from-task-details][data-task-date-picker-root],
+[data-task-date-picker-from-task-details][data-task-time-menu] {
+  background-color: rgb(247 249 252 / 0.634);
+}
+
+[data-task-date-picker-from-task-details][data-task-date-picker-root]::before,
+[data-task-date-picker-from-task-details][data-task-time-menu]::before {
+  background-image: linear-gradient(
+    145deg,
+    #fafcfe97 0%,
+    #f7fafd97 48%,
+    #f1f4f997 100% 
+  );
+}
+
+[data-task-date-picker-from-task-details] .date-time-header::before,
+[data-task-date-picker-from-task-details] .date-time-footer::before {
+  background-image: linear-gradient(
+    145deg,
+    #fafcfe97 0%,
+    #f7fafd97 48%,
+    #f1f4f997 100% 
+    );
+}
+
+.dark [data-task-date-picker-from-task-details][data-task-date-picker-root],
+.dark [data-task-date-picker-from-task-details][data-task-time-menu] {
+  background-color: rgb(28 31 38 / 0.686);
+}
+
+.dark [data-task-date-picker-from-task-details][data-task-date-picker-root]::before,
+.dark [data-task-date-picker-from-task-details][data-task-time-menu]::before,
+.dark [data-task-date-picker-from-task-details] .date-time-header::before,
+.dark [data-task-date-picker-from-task-details] .date-time-footer::before {
+  background-image: linear-gradient(
+    145deg,
+    rgb(36 39 48 / 0.827) 0%,
+    rgb(28 31 38 / 0.81) 55%,
+    rgb(24 27 34 / 0.792) 100%
+  );
+}
+
+/* Calendar task modal — date/time chrome 15% brighter than task-details picker (×1.15). */
+[data-task-date-picker-from-calendar-modal][data-task-date-picker-root],
+[data-task-date-picker-from-calendar-modal][data-task-time-menu] {
+  background-color: rgb(247 249 252 / 0.729);
+}
+
+[data-task-date-picker-from-calendar-modal][data-task-date-picker-root]::before,
+[data-task-date-picker-from-calendar-modal][data-task-time-menu]::before,
+[data-task-date-picker-from-calendar-modal] .date-time-header::before,
+[data-task-date-picker-from-calendar-modal] .date-time-footer::before {
+  background-image: linear-gradient(
+    145deg,
+    #fefefe8e  0%,
+    #fdfdfd8e  48%,
+    #fcfcfc8e  100%
+  );
+}
+
+.dark [data-task-date-picker-from-calendar-modal][data-task-date-picker-root],
+.dark [data-task-date-picker-from-calendar-modal][data-task-time-menu] {
+  background-color: rgb(28 31 38 / 0.789);
+}
+
+.dark [data-task-date-picker-from-calendar-modal][data-task-date-picker-root]::before,
+.dark [data-task-date-picker-from-calendar-modal][data-task-time-menu]::before,
+.dark [data-task-date-picker-from-calendar-modal] .date-time-header::before,
+.dark [data-task-date-picker-from-calendar-modal] .date-time-footer::before {
+  background-image: linear-gradient(
+    145deg,
+    rgb(36 39 48 / 0.951) 0%,
+    rgb(28 31 38 / 0.932) 55%,
+    rgb(24 27 34 / 0.911) 100%
+  );
+}
+
 [data-task-date-picker-root] [data-task-reminder-submenu] {
-  left: var(--task-picker-reminder-submenu-left, 130px);
+  left: var(--task-picker-reminder-submenu-left, 77px);
+}
+
+/* Reminder / repeat flyouts — match date-time picker frosted chrome (20px radius). */
+[data-task-picker-footer-submenu-surface] {
+  position: relative;
+  isolation: isolate;
+  border-radius: 26px;
+  border: 1px solid #e7e9ef;
+  background-color: rgb(247 249 252 / 0.72);
+  box-shadow:
+    0 7px 30px -8px rgba(15, 23, 42, 0.28),
+    0 2px 8px rgba(15, 23, 42, 0.07);
+}
+
+[data-task-picker-footer-submenu-surface]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(10px) saturate(1.12);
+  backdrop-filter: blur(10px) saturate(1.12);
+  background-image: linear-gradient(
+    145deg,
+    #fafcfe62 0%,
+    #f7fafd62 48%,
+    #f1f4f962 100%
+  );
+}
+
+[data-task-picker-footer-submenu-surface] > button {
+  position: relative;
+  z-index: 1;
+}
+
+[data-task-recurrence-submenu] > button:first-child,
+[data-task-reminder-submenu][data-task-picker-footer-submenu-surface]
+  > button:first-child {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+
+[data-task-recurrence-submenu] > button:last-child,
+[data-task-reminder-submenu][data-task-picker-footer-submenu-surface]
+  > button:last-child {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+}
+
+[data-task-date-picker-from-task-details] [data-task-picker-footer-submenu-surface] {
+  background-color: rgb(247 249 252 / 0.634);
+}
+
+[data-task-date-picker-from-task-details]
+  [data-task-picker-footer-submenu-surface]::before {
+  background-image: linear-gradient(
+    145deg,
+    #fafcfe97 0%,
+    #f7fafd97 48%,
+    #f1f4f997 100%
+  );
+}
+
+[data-task-date-picker-from-calendar-modal] [data-task-picker-footer-submenu-surface] {
+  background-color: rgb(247 249 252 / 0.729);
+}
+
+[data-task-date-picker-from-calendar-modal]
+  [data-task-picker-footer-submenu-surface]::before {
+  background-image: linear-gradient(
+    145deg,
+    #fefefe8e 0%,
+    #fdfdfd8e 48%,
+    #fcfcfc8e 100%
+  );
+}
+
+.dark [data-task-picker-footer-submenu-surface] {
+  border-color: rgb(63 63 70);
+  background-color: rgb(28 31 38 / 0.78);
+  box-shadow:
+    0 6px 40px -8px rgba(15, 23, 42, 0.18),
+    0 2px 8px rgba(15, 23, 42, 0.1);
+}
+
+.dark [data-task-picker-footer-submenu-surface]::before {
+  background-image: linear-gradient(
+    145deg,
+    rgb(36 39 48 / 0.94) 0%,
+    rgb(28 31 38 / 0.92) 55%,
+    rgb(24 27 34 / 0.9) 100%
+  );
+}
+
+.dark [data-task-date-picker-from-task-details] [data-task-picker-footer-submenu-surface] {
+  background-color: rgb(28 31 38 / 0.686);
+}
+
+.dark
+  [data-task-date-picker-from-task-details]
+  [data-task-picker-footer-submenu-surface]::before {
+  background-image: linear-gradient(
+    145deg,
+    rgb(36 39 48 / 0.827) 0%,
+    rgb(28 31 38 / 0.81) 55%,
+    rgb(24 27 34 / 0.792) 100%
+  );
+}
+
+.dark [data-task-date-picker-from-calendar-modal] [data-task-picker-footer-submenu-surface] {
+  background-color: rgb(28 31 38 / 0.789);
+}
+
+.dark
+  [data-task-date-picker-from-calendar-modal]
+  [data-task-picker-footer-submenu-surface]::before {
+  background-image: linear-gradient(
+    145deg,
+    rgb(36 39 48 / 0.951) 0%,
+    rgb(28 31 38 / 0.932) 55%,
+    rgb(24 27 34 / 0.911) 100%
+  );
 }
 
 .dark [data-task-date-picker-root],
 .dark [data-task-date-picker-root].frosted-popover-surface,
-.dark .task-item-date-picker-popover[data-task-date-picker-root],
-.dark [data-task-time-menu] {
+.dark .task-item-date-picker-popover[data-task-date-picker-root] {
   border-color: rgb(63 63 70);
   background-color: rgb(28 31 38 / 0.78);
   box-shadow:
-    0 12px 40px -8px rgba(0, 0, 0, 0.35),
-    0 2px 8px rgba(0, 0, 0, 0.2);
+    0 6px 40px -8px rgba(15, 23, 42, 0.18),
+    0 2px 8px rgba(15, 23, 42, 0.1);
+}
+
+.dark .task-time-menu-shadow-host {
+  box-shadow:
+    6px 6px 40px -8px rgba(15, 23, 42, 0.18),
+    4px 2px 8px rgba(15, 23, 42, 0.1);
+}
+
+.dark [data-task-time-menu] {
+  border-color: rgb(63 63 70);
+  background-color: rgb(28 31 38 / 0.78);
+  box-shadow: none;
 }
 
 .dark [data-task-date-picker-root]::before,

@@ -78,7 +78,9 @@ type TaskRowContextMenuProps = {
   moveSubmenuPlacement?: MoveSubmenuSide | "auto";
 };
 
-const menuClassName = `overflow-visible rounded-[23px] p-[5px] ${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS} ${TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS}`;
+const menuShellClassName = `overflow-hidden rounded-[23px] border border-[#e7e9ef] dark:border-zinc-700 ${TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS}`;
+
+const menuRegionClassName = `${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS}`;
 
 const MOVE_FLYOUT_WIDTH_PX = 240;
 const MOVE_FLYOUT_GAP_PX = 4;
@@ -216,13 +218,12 @@ function MainMenuItems({
     />
   ) : null;
 
-  return (
+  const showContextHeader = hasDueDateActions || hasPriorityActions;
+  const headerChrome = showContextHeader ? (
     <div
-      role="menu"
-      className={`${menuWidthClass} ${menuClassName}`}
+      className={`task-context-window-header ${menuRegionClassName} rounded-t-[18px] px-[5px] pt-[5px]`}
       style={getTaskListContextMenuSurfacePresentationStyle()}
     >
-     
       {hasDueDateActions ? (
         <TaskContextMenuDateShortcuts
           hasDueDate={Boolean(task.dueDate)}
@@ -243,6 +244,22 @@ function MainMenuItems({
       ) : null}
       {hasDueDateActions && hasPriorityActions ? prioritySelector : null}
       {!hasDueDateActions && hasPriorityActions ? prioritySelector : null}
+    </div>
+  ) : null;
+
+  return (
+    <div
+      role="menu"
+      className={`${menuWidthClass} ${menuShellClassName}`}
+      style={getTaskListContextMenuSurfacePresentationStyle()}
+    >
+      {headerChrome}
+      <div
+        className={`task-context-window-body ${menuRegionClassName} px-[5px] ${
+          showContextHeader ? "" : "rounded-t-[18px] pt-[5px]"
+        } ${hasDeleteActions ? "" : "rounded-b-[18px] pb-[5px]"}`}
+        style={getTaskListContextMenuSurfacePresentationStyle()}
+      >
        {hasMoveActions ? (
         <button
           type="button"
@@ -464,15 +481,18 @@ function MainMenuItems({
           </span>
         </button>
       ) : null}
+      </div>
       {hasDeleteActions ? (
-        <>
+        <div
+          className={`task-context-window-footer ${menuRegionClassName} rounded-b-[18px] px-[5px] pb-[5px]`}
+          style={getTaskListContextMenuSurfacePresentationStyle()}
+        >
           <div role="separator" className="mx-4 border-t border-[#f3f3f5]" />
           <button
             type="button"
             role="menuitem"
             className={`${deleteMenuItemClassName} group -ml-[3px] cursor-pointer`}
             style={taskContextMenuTextColor("deleteText")}
-       
             onClick={(event) => {
               event.stopPropagation();
               onDeleteTask();
@@ -495,7 +515,7 @@ function MainMenuItems({
               <span className="text-[15px]">Delete</span>
             </span>
           </button>
-        </>
+        </div>
       ) : null}
     </div>
   );
