@@ -100,7 +100,7 @@ const TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX = 26;
 const TASK_DATE_PICKER_LIST_PANEL_SHELL_BORDER_RADIUS_PX = 26;
 /** Extra layout width for the task list panel date/time menu. */
 const TASK_DATE_PICKER_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX = 8;
-const TASK_DATE_PICKER_SHELL_BORDER_COLOR = "#efeff2";
+const TASK_DATE_PICKER_SHELL_BORDER_COLOR = "#e7e9ef";
 /** Repeat flyout — slightly larger than the trigger, anchored to its edge. */
 const TASK_PICKER_FOOTER_SUBMENU_SCALE = 1.15;
 /** Reminder flyout is 12px wider than its trigger (layout px; picker uses zoom). */
@@ -1474,12 +1474,7 @@ function TaskTimeMenu({
 
   return (
     <div
-      data-task-time-menu
-      className="space-y-3 border bg-white px-3 pt-3 pb-2"
-      style={{
-        borderColor: PICKER_BORDER,
-        borderRadius: TASK_TIME_MENU_BORDER_RADIUS_PX,
-      }}
+      className="space-y-3 px-3 pt-3 pb-2"
     >
       <div
         className={`flex items-center gap-2 text-[14px] rounded-xl px-3 py-[6px] ${
@@ -2138,29 +2133,44 @@ export function TaskDatePicker({
       ? createPortal(
           <div
             ref={timeMenuPortalRef}
-            data-task-time-menu
-            className="fixed z-[10080] overflow-hidden"
+            className="fixed z-[10080]"
             style={{
               top: timeMenuPosition?.top ?? 0,
               left: timeMenuPosition?.left ?? 0,
               visibility: timeMenuPosition ? "visible" : "hidden",
-              width: TASK_DATE_PICKER_DESIGN_WIDTH,
-              zoom: pickerScale,
-              borderRadius: TASK_TIME_MENU_BORDER_RADIUS_PX,
-              boxShadow: PICKER_POPOVER_SHADOW,
+              width: TASK_DATE_PICKER_DESIGN_WIDTH * pickerScale,
             }}
             onMouseEnter={cancelTimeMenuCloseTimer}
             onMouseLeave={scheduleCloseTimeMenu}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            <TaskTimeMenu
-              initialDueTime={{
-                dueTimeMinutes: normalizeDueTimeMinutes(dueTimeMinutes),
-                dueDurationMinutes: dueDurationMinutes ?? null,
-                dueTimeZone: normalizeDueTimeZone(dueTimeZone),
+            <div
+              className="task-date-picker-zoom-host"
+              style={{
+                zoom: pickerScale,
+                width: TASK_DATE_PICKER_DESIGN_WIDTH,
               }}
-              onSave={handleSaveDueTime}
-            />
+            >
+              <div
+                data-task-time-menu
+                className="overflow-hidden"
+                style={{
+                  borderRadius: TASK_TIME_MENU_BORDER_RADIUS_PX,
+                  boxShadow: PICKER_POPOVER_SHADOW,
+                }}
+              >
+                <div className="task-date-picker-shell-content">
+                  <TaskTimeMenu
+                    initialDueTime={{
+                      dueTimeMinutes: normalizeDueTimeMinutes(dueTimeMinutes),
+                      dueDurationMinutes: dueDurationMinutes ?? null,
+                      dueTimeZone: normalizeDueTimeZone(dueTimeZone),
+                    }}
+                    onSave={handleSaveDueTime}
+                  />
+                </div>
+              </div>
+            </div>
           </div>,
           document.body,
         )
@@ -2169,29 +2179,36 @@ export function TaskDatePicker({
   return (
     <>
     <div
-      data-task-date-picker-root
-      className={
-        className ??
-        "relative z-[10050] overflow-visible border text-zinc-900 dark:border-zinc-700 dark:text-zinc-50"
-      }
+      className="task-date-picker-zoom-host"
       style={{
-        width: pickerDesignWidth,
         zoom: pickerScale,
-        ["--task-picker-reminder-submenu-left" as string]: `${
-          TASK_PICKER_REMINDER_MENU_LEFT_OFFSET_LAYOUT_PX / pickerScale
-        }px`,
-        ["--task-picker-recurrence-submenu-below-right-shift" as string]: `${
-          TASK_PICKER_RECURRENCE_MENU_BELOW_RIGHT_SHIFT_LAYOUT_PX / pickerScale
-        }px`,
-        ["--task-picker-recurrence-submenu-above-right-shift" as string]: `${
-          TASK_PICKER_RECURRENCE_MENU_ABOVE_RIGHT_SHIFT_LAYOUT_PX / pickerScale
-        }px`,
-        borderRadius: `${pickerShellBorderRadiusPx}px ${pickerShellBorderRadiusPx}px ${pickerShellBottomBorderRadiusPx}px ${pickerShellBottomBorderRadiusPx}px`,
-        borderColor: TASK_DATE_PICKER_SHELL_BORDER_COLOR,
-        boxShadow: className ? undefined : PICKER_POPOVER_SHADOW,
+        width: pickerDesignWidth,
       }}
     >
-      <div className="py-2.5 px-3">
+      <div
+        data-task-date-picker-root
+        className={
+          className ??
+          "relative z-[10050] overflow-visible text-zinc-900 dark:text-zinc-50"
+        }
+        style={{
+          width: pickerDesignWidth,
+          ["--task-picker-reminder-submenu-left" as string]: `${
+            TASK_PICKER_REMINDER_MENU_LEFT_OFFSET_LAYOUT_PX / pickerScale
+          }px`,
+          ["--task-picker-recurrence-submenu-below-right-shift" as string]: `${
+            TASK_PICKER_RECURRENCE_MENU_BELOW_RIGHT_SHIFT_LAYOUT_PX / pickerScale
+          }px`,
+          ["--task-picker-recurrence-submenu-above-right-shift" as string]: `${
+            TASK_PICKER_RECURRENCE_MENU_ABOVE_RIGHT_SHIFT_LAYOUT_PX / pickerScale
+          }px`,
+          borderRadius: `${pickerShellBorderRadiusPx}px ${pickerShellBorderRadiusPx}px ${pickerShellBottomBorderRadiusPx}px ${pickerShellBottomBorderRadiusPx}px`,
+          borderColor: TASK_DATE_PICKER_SHELL_BORDER_COLOR,
+          boxShadow: className ? undefined : PICKER_POPOVER_SHADOW,
+        }}
+      >
+        <div className="task-date-picker-shell-content">
+          <div className="py-2.5 px-3">
         <div
           className="flex h-10 items-center gap-2 rounded-[20px] px-"
           style={{ backgroundColor: PICKER_MUTED }}
@@ -2451,7 +2468,7 @@ export function TaskDatePicker({
       </div>
 
       <div
-        className="flex items-center justify-between gap-2 border-t px-3 py-2.5"
+        className="flex date-time-footer items-center justify-between gap-2 border-t px-3 py-2.5"
         style={{
           borderBottomLeftRadius: pickerShellBottomBorderRadiusPx,
           borderBottomRightRadius: pickerShellBottomBorderRadiusPx,
@@ -2482,6 +2499,8 @@ export function TaskDatePicker({
             <Check className="size-3.5" strokeWidth={2.5} aria-hidden="true" />
             Done
           </button>
+        </div>
+      </div>
         </div>
       </div>
     </div>

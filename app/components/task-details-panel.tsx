@@ -177,6 +177,10 @@ import {
   removeEmptyLineAboveOnBackspace,
   removeLeadingEmptyBodyLineOnBackspace,
   removeFullySelectedListLinesOnDelete,
+  editorRangeSelectsOnlyListLineBlocks,
+  getListLineMarkerBandSelectionAnchor,
+  isPointerInListLineMarkerBand,
+  selectionIncludesListLineMarker,
   editorSelectionHasTextForNativeDeletion,
   getImageWrappersForBackspaceDelete,
   getImageWrappersForDeleteKeyDelete,
@@ -347,6 +351,10 @@ import { LayoutThreeColumnsIcon } from "./layout-three-columns-icon";
 import {
   TASK_DETAILS_HEADER_BAR_HEIGHT_CLASS,
   TASK_DETAILS_HEADER_DIVIDER_CLASS,
+  TASK_DETAILS_HEADER_FORMAT_GLYPH_CLASS,
+  TASK_DETAILS_HEADER_FORMAT_ICON_CLASS,
+  TASK_DETAILS_HEADER_FORMAT_ITALIC_ICON_CLASS,
+  TASK_DETAILS_HEADER_FORMAT_ROW_CLASS,
   TASK_DETAILS_HEADER_ICON_HIT_CLASS,
   TASK_DETAILS_HEADER_ICON_HOVER_CLASS,
 } from "@/lib/task-details-header-icon-hover";
@@ -815,10 +823,10 @@ function FormatMenuPortal({
 const FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS =
   "task-details-header-format-active";
 
-const HEADER_QUICK_FORMAT_BUTTON_CLASS = `inline-flex ${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-md text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
+const HEADER_QUICK_FORMAT_BUTTON_CLASS = `${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-md text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
 /** Header bold/italic — square hover/active surface (5px corners). */
-const HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS = `inline-flex ${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-[5px] text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
+const HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS = `${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-[5px] text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
 type FormatMenuInlineFormats = {
   bold: boolean;
@@ -1969,7 +1977,8 @@ function getEditorCaretRangeFromClientPoint(
 function editorRangeHasSelectionContent(editor: HTMLElement, range: Range) {
   if (range.collapsed) return false;
   if (range.toString().replace(/[\u200B\uFEFF]/g, "").trim()) return true;
-  return rangeIntersectsDetailImageContent(editor, range);
+  if (rangeIntersectsDetailImageContent(editor, range)) return true;
+  return editorRangeSelectsOnlyListLineBlocks(editor, range);
 }
 
 function extendEditorPointerDragSelection(
@@ -2787,15 +2796,21 @@ function getLineGroupHorizontalTextBounds(
   }
 
   const clipped = boundsFromClientRects(clippedRects);
+  let left = clipped.left;
   let right = clipped.right;
 
   if (getTextBlockIndentEnd(line) > 0) {
     right = Math.min(right, getDetailLineContentRightEdge(line));
   }
 
+  if (selectionIncludesListLineMarker(line, range)) {
+    const markerLeft = line.getBoundingClientRect().left;
+    left = Math.min(left, markerLeft);
+  }
+
   return {
-    left: clipped.left,
-    right: Math.max(clipped.left, right),
+    left,
+    right: Math.max(left, right),
   };
 }
 
@@ -6136,6 +6151,16 @@ export function TaskDetailsPanel({
       closeFormatDropdowns();
     }
   }, [closeFormatDropdowns]);
+
+  const isTypographyPresetBlockTypeDisabled = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return true;
+
+    const line = getActiveLineElement(editor);
+    if (!line || isCodeLine(line)) return true;
+
+    return false;
+  }, []);
 
   const applyFormatTypographyPreset = useCallback(
     (preset: DetailTypographyPreset) => {
@@ -9668,6 +9693,23 @@ export function TaskDetailsPanel({
       primeEditorPointerDragAnchor(pointerDragAnchor);
     }
 
+    const markerBandLine = getLineElementAtPoint(editor, event.clientY);
+    if (
+      markerBandLine &&
+      isPointerInListLineMarkerBand(
+        markerBandLine,
+        event.clientX,
+        event.clientY,
+      )
+    ) {
+      editorPreferNativeDragSelectionRef.current = false;
+      const markerAnchor = getListLineMarkerBandSelectionAnchor(markerBandLine);
+      editorPointerDragAnchorRef.current = markerAnchor;
+      if (!event.shiftKey && !isMultiClick) {
+        primeEditorPointerDragAnchor(markerAnchor);
+      }
+    }
+
     const hoverLine = getLineElementAtPoint(editor, event.clientY);
     if (hoverLine) {
       hoveredLineRef.current = hoverLine;
@@ -9820,6 +9862,7 @@ export function TaskDetailsPanel({
         isChecklistLine(line) &&
         shouldToggleChecklistLine(line, event.clientX, event.target)
       ) &&
+      !isPointerInListLineMarkerBand(line, event.clientX, event.clientY) &&
       !event.shiftKey &&
       !isMultiClick
     ) {
@@ -9855,6 +9898,7 @@ export function TaskDetailsPanel({
 
     if (
       isEmptyEditableBodyLine(editor, line) &&
+      !isPointerInListLineMarkerBand(line, event.clientX, event.clientY) &&
       !event.shiftKey &&
       !isMultiClick
     ) {
@@ -12395,14 +12439,14 @@ export function TaskDetailsPanel({
 
     return (
       <div
-        className="ml-1 flex items-center gap-0.5"
+        className={`${TASK_DETAILS_HEADER_FORMAT_ROW_CLASS} ml-1 gap-0.5`}
         onMouseDown={rememberHeaderFormatSelectionOnPointerDown}
       >
         <button
           type="button"
           aria-label="Bold"
           aria-pressed={formatMenuInlineFormats.bold}
-          className={`${HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS} text-[15px] font-bold ${
+          className={`${HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS} ${
             formatMenuInlineFormats.bold
               ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS
               : ""
@@ -12410,7 +12454,11 @@ export function TaskDetailsPanel({
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => handleHeaderQuickFormatApply("bold")}
         >
-          B
+          <span
+            className={`${TASK_DETAILS_HEADER_FORMAT_GLYPH_CLASS} text-[15.5px] pt-[2px] font-bold`}
+          >
+            B
+          </span>
         </button>
         <button
           type="button"
@@ -12424,7 +12472,10 @@ export function TaskDetailsPanel({
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => handleHeaderQuickFormatApply("italic")}
         >
-          <HiItalic className="size-[15.5px]" aria-hidden="true" />
+          <HiItalic
+            className={TASK_DETAILS_HEADER_FORMAT_ITALIC_ICON_CLASS}
+            aria-hidden="true"
+          />
         </button>
         <button
           type="button"
@@ -12437,7 +12488,10 @@ export function TaskDetailsPanel({
           }`}
           onClick={handleHeaderChecklistApply}
         >
-          <VscChecklist className="size-4 text-zinc-400" aria-hidden="true" />
+          <VscChecklist
+            className={`${TASK_DETAILS_HEADER_FORMAT_ICON_CLASS} text-zinc-400`}
+            aria-hidden="true"
+          />
         </button>
       </div>
     );
@@ -12559,7 +12613,7 @@ export function TaskDetailsPanel({
 
             {isModalFormatToolbarOpen ? (
               <div
-                className="flex items-center gap-0.5 rounded-full bg-[#eceef0] px-1 py-0.5 dark:bg-zinc-800"
+                className={`${TASK_DETAILS_HEADER_FORMAT_ROW_CLASS} gap-0.5 rounded-full bg-[#eceef0] px-1 dark:bg-zinc-800`}
                 onMouseDown={(event) => {
                   if (event.button !== 0) return;
 
@@ -12591,7 +12645,11 @@ export function TaskDetailsPanel({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => handleModalInlineFormatApply("bold")}
                 >
-                  B
+                  <span
+                    className={`${TASK_DETAILS_HEADER_FORMAT_GLYPH_CLASS} text-[15px] font-bold`}
+                  >
+                    B
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -12605,7 +12663,10 @@ export function TaskDetailsPanel({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => handleModalInlineFormatApply("italic")}
                 >
-                  <HiItalic className="size-4" aria-hidden="true" />
+                  <HiItalic
+                    className={TASK_DETAILS_HEADER_FORMAT_ITALIC_ICON_CLASS}
+                    aria-hidden="true"
+                  />
                 </button>
                 <button
                   type="button"
@@ -12619,7 +12680,11 @@ export function TaskDetailsPanel({
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => handleModalInlineFormatApply("underline")}
                 >
-                  U
+                  <span
+                    className={`${TASK_DETAILS_HEADER_FORMAT_GLYPH_CLASS} text-[15px] underline`}
+                  >
+                    U
+                  </span>
                 </button>
 
                 <span
@@ -12655,15 +12720,7 @@ export function TaskDetailsPanel({
                   onBeforeFontSizeStep={prepareFormatFontSizeStep}
                   onPreviewSize={previewFontSizeOnSelection}
                   onPreviewSizeClear={clearTextColorLivePreview}
-                  isBlockTypeDisabled={(type) => {
-                    const editor = editorRef.current;
-                    if (!editor) return true;
-
-                    const line = getActiveLineElement(editor);
-                    if (!line || isCodeLine(line)) return true;
-
-                    return isTitleLine(editor, line) && type !== "h1";
-                  }}
+                  isBlockTypeDisabled={isTypographyPresetBlockTypeDisabled}
                 />
               </div>
             ) : null}
@@ -13011,7 +13068,7 @@ export function TaskDetailsPanel({
               ) : null}
               <div
                 ref={headerFormatActionsRef}
-                className="flex items-center overflow-visible rounded"
+                className={`${TASK_DETAILS_HEADER_FORMAT_ROW_CLASS} overflow-visible rounded`}
               >
                 <div className="group/undo relative">
                 <button
@@ -13024,11 +13081,14 @@ export function TaskDetailsPanel({
                   }
                   aria-describedby="task-details-undo-tooltip"
                   disabled={!canUndo}
-                    className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} rounded-full px-[5px] text-slate-450 transition-colors hover:text-zinc-550 disabled:pointer-events-none dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
+                    className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} rounded-full text-slate-450 transition-colors hover:text-zinc-550 disabled:pointer-events-none dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
                     canUndo ? "cursor-pointer" : "cursor-not-allowed"
                   } disabled:opacity-40`}
                 >
-                  <BiUndo className="size-[21px]" strokeWidth={0.05} />
+                  <BiUndo
+                    className={TASK_DETAILS_HEADER_FORMAT_ICON_CLASS}
+                    strokeWidth={0.05}
+                  />
              
                 </button>
                   <span
@@ -13061,11 +13121,11 @@ export function TaskDetailsPanel({
                     aria-describedby="task-details-redo-tooltip"
                   disabled={!canRedo}
                   onClick={handleRedo}
-                    className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} min-w-[2.25rem] rounded-full px-[7px] text-zinc-450 transition-colors hover:text-zinc-800 disabled:pointer-events-none dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
+                    className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} rounded-full text-zinc-450 transition-colors hover:text-zinc-800 disabled:pointer-events-none dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
                     canRedo ? "cursor-pointer" : "cursor-not-allowed"
                   } disabled:opacity-40`}
                 >
-                  <BiRedo className="size-[21px]" />
+                  <BiRedo className={TASK_DETAILS_HEADER_FORMAT_ICON_CLASS} />
                 </button>
                   <span
                     id="task-details-redo-tooltip"
@@ -13097,7 +13157,7 @@ export function TaskDetailsPanel({
                     </span>
                     <div
                       ref={headerFormatControlsRef}
-                      className="flex items-center gap-1"
+                      className={`${TASK_DETAILS_HEADER_FORMAT_ROW_CLASS} gap-1`}
                       onMouseDown={rememberHeaderFormatSelectionOnPointerDown}
                     >
                       <DetailFontFamilyControl
@@ -13134,15 +13194,7 @@ export function TaskDetailsPanel({
                         onBeforeFontSizeStep={prepareFormatFontSizeStep}
                         onPreviewSize={previewFontSizeOnSelection}
                         onPreviewSizeClear={clearTextColorLivePreview}
-                        isBlockTypeDisabled={(type) => {
-                          const editor = editorRef.current;
-                          if (!editor) return true;
-
-                          const line = getActiveLineElement(editor);
-                          if (!line || isCodeLine(line)) return true;
-
-                          return isTitleLine(editor, line) && type !== "h1";
-                        }}
+                        isBlockTypeDisabled={isTypographyPresetBlockTypeDisabled}
                       />
                     </div>
                   </>
@@ -13193,21 +13245,31 @@ export function TaskDetailsPanel({
             !task.completed &&
             !task.isNote &&
             !isModalLayout ? (
-              <button
-                ref={markCompleteButtonRef}
-                type="button"
-                aria-label="Mark complete"
-                onClick={() =>
-                  onToggleTask(task.id, markCompleteToggleOptions())
-                }
-                className={`mr-1 -ml-[38px] ${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full transition-colors ${
-                  useCalendarMarkCompleteIcon
-                    ? "text-[#b8dcd2] hover:text-[#9ecbbb] dark:text-[#b8dcd2] dark:hover:text-[#9ecbbb]"
-                    : "text-[#79cf79] hover:text-[#5fb85f] dark:text-[#79cf79] dark:hover:text-[#8ed88e]"
-                } ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
-              >
-                <TaskMarkCompleteAnimatedIcon className="size-[18px]" />
-              </button>
+              <div className="group/mark-complete relative mr-1 -ml-[38px]">
+                <button
+                  ref={markCompleteButtonRef}
+                  type="button"
+                  aria-label="Mark complete"
+                  aria-describedby="task-details-mark-complete-tooltip"
+                  onClick={() =>
+                    onToggleTask(task.id, markCompleteToggleOptions())
+                  }
+                  className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full transition-colors ${
+                    useCalendarMarkCompleteIcon
+                      ? "text-[#b8dcd2] hover:text-[#9ecbbb] dark:text-[#b8dcd2] dark:hover:text-[#9ecbbb]"
+                      : "text-[#79cf79] hover:text-[#5fb85f] dark:text-[#79cf79] dark:hover:text-[#8ed88e]"
+                  } ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+                >
+                  <TaskMarkCompleteAnimatedIcon className="size-[21px]" />
+                </button>
+                <span
+                  id="task-details-mark-complete-tooltip"
+                  role="tooltip"
+                  className={TASK_DETAILS_TOOLTIP_CLASS}
+                >
+                  Mark complete
+                </span>
+              </div>
             ) : null}
             {!isModalLayout ? (
               <div className="mr-1 flex shrink-0 items-center gap-0.5">
@@ -13941,15 +14003,7 @@ export function TaskDetailsPanel({
                   onBeforeFontSizeStep={prepareFormatFontSizeStep}
                   onPreviewSize={previewFontSizeOnSelection}
                   onPreviewSizeClear={clearTextColorLivePreview}
-                  isBlockTypeDisabled={(type) => {
-                    const editor = editorRef.current;
-                    if (!editor) return true;
-
-                    const line = getActiveLineElement(editor);
-                    if (!line || isCodeLine(line)) return true;
-
-                    return isTitleLine(editor, line) && type !== "h1";
-                  }}
+                  isBlockTypeDisabled={isTypographyPresetBlockTypeDisabled}
                 />
 
                 <DetailFormatIndentButtons

@@ -1436,7 +1436,7 @@ export function DetailFormatTypographyDropdown({
     <div
       className={
         sizeOnlyTrigger
-          ? "flex items-center"
+          ? "task-details-header-format-row flex h-[34px] items-center"
           : "flex h-[31px] py-[5px]! items-center gap-px rounded-full bg-zinc-100/80 px-px dark:bg-zinc-800/70"
       }
       onMouseLeave={() => onPreviewSizeClear?.()}
@@ -1471,7 +1471,7 @@ export function DetailFormatTypographyDropdown({
         trigger={
           sizeOnlyTrigger ? (
             <span
-              className={`text-[12px] font-medium tabular-nums ${FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR}`}
+              className={`flex size-[18px] items-center justify-center text-[13px] font-medium leading-none tabular-nums ${FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR}`}
             >
               {size}
             </span>
@@ -1509,16 +1509,30 @@ export function DetailFormatTypographyDropdown({
                   active
                     ? "bg-[#eef3fb] dark:bg-zinc-600"
                     : "hover:bg-zinc-100 dark:hover:bg-zinc-800"
-                } ${disabled ? "cursor-not-allowed opacity-40" : ""}`}
+                } ${disabled ? "cursor-not-allowed" : ""}`}
                 onMouseDown={(event) => event.preventDefault()}
                 onMouseEnter={() => onPreviewSize?.(preset.size)}
                 onClick={() => applyPreset(preset)}
               >
-                <span className="min-w-0 flex-1 truncate font-medium text-zinc-650 dark:text-zinc-200">
+                <span
+                  className={`min-w-0 flex-1 truncate font-medium ${
+                    disabled
+                      ? "text-zinc-500 dark:text-zinc-400"
+                      : active
+                        ? "text-zinc-900 dark:text-zinc-50"
+                        : "text-zinc-700 dark:text-zinc-200"
+                  }`}
+                >
                   {preset.label}
                 </span>
                 <span
-                  className={`ml-auto min-w-[1.5rem] shrink-0 text-right tabular-nums ${FORMAT_TOOLBAR_FONT_SIZE_SELECTED_COLOR}`}
+                  className={`ml-auto min-w-[1.5rem] shrink-0 text-right font-medium tabular-nums ${
+                    disabled
+                      ? "text-zinc-500 dark:text-zinc-400"
+                      : active
+                        ? FORMAT_TOOLBAR_FONT_SIZE_SELECTED_COLOR
+                        : FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR
+                  }`}
                 >
                   {preset.size}
                 </span>

@@ -286,6 +286,10 @@
     color: rgb(244 244 245);
   }
 
+  .task-details-header-format-row button svg {
+    display: block;
+  }
+
   .sidebar-label-item-selected {
     background-color: color-mix(
       in srgb,
@@ -2171,23 +2175,7 @@ body {
 
 .add-task-form .frosted-popover-surface,
 .add-task-form [data-task-date-picker-root].frosted-popover-surface {
-  @apply backdrop-blur-[4px];
-  background-color: rgb(255 255 255 / 0.94);
   z-index: 10050;
-}
-
-.dark .add-task-form .frosted-popover-surface,
-.dark .add-task-form [data-task-date-picker-root].frosted-popover-surface {
-  background-color: rgb(9 9 11 / 0.92);
-}
-
-[data-task-date-picker-root].frosted-popover-surface {
-  @apply backdrop-blur-[4px];
-  background-color: rgb(255 255 255 / 0.89);
-}
-
-.dark [data-task-date-picker-root].frosted-popover-surface {
-  background-color: rgb(9 9 11 / 0.89);
 }
 
 [data-task-date-picker-menu] {
@@ -2195,20 +2183,96 @@ body {
   z-index: 10050;
 }
 
-[data-task-date-picker-root] {
+/* Zoom breaks backdrop-filter — zoom lives on `.task-date-picker-zoom-host` only. */
+.task-date-picker-zoom-host {
+  position: relative;
+  width: fit-content;
+}
+
+[data-task-date-picker-root],
+[data-task-date-picker-root].frosted-popover-surface,
+.task-item-date-picker-popover[data-task-date-picker-root],
+[data-task-time-menu] {
   position: relative;
   z-index: 10050;
-  -webkit-backdrop-filter: blur(4px);
-  backdrop-filter: blur(4px);
-  background-color: rgb(255 255 255 / 0.88);
+  border: 1px solid #e7e9ef;
+  border-color: #e7e9ef;
+  isolation: isolate;
+  background-color: rgb(247 249 252 / 0.72);
+  box-shadow:
+    0 12px 40px -8px rgba(15, 23, 42, 0.14),
+    0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+[data-task-date-picker-root]::before,
+[data-task-time-menu]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(5px) saturate(1.12);
+  backdrop-filter: blur(5px) saturate(1.12);
+  background-image: linear-gradient(
+    145deg,
+    rgb(247 249 252 / 0.7) 0%,
+    rgb(236 241 248 / 0.7) 48%,
+    rgb(228 234 244 / 0.7) 100%
+  );
+}
+
+.date-time-footer {
+  -webkit-backdrop-filter: blur(5px) saturate(1.12);
+  backdrop-filter: blur(5px) saturate(1.12);
+  background-image: linear-gradient(
+    145deg,
+    rgb(247 249 252 / 0.7) 0%,
+    rgb(236 241 248 / 0.7) 48%,
+    rgb(228 234 244 / 0.7) 100%
+  );
+}
+
+/* .task-date-picker-shell-content {
+   -webkit-backdrop-filter: blur(5px) saturate(1.12);
+  backdrop-filter: blur(5px) saturate(1.12);
+  background-image: linear-gradient(
+    145deg,
+    rgb(247 249 252 / 0.7) 0%,
+    rgb(236 241 248 / 0.7) 48%,
+    rgb(228 234 244 / 0.7) 100%
+  );
+} */
+
+[data-task-date-picker-root] > .task-date-picker-shell-content,
+[data-task-time-menu] > .task-date-picker-shell-content {
+  position: relative;
+  z-index: 1;
 }
 
 [data-task-date-picker-root] [data-task-reminder-submenu] {
   left: var(--task-picker-reminder-submenu-left, 130px);
 }
 
-.dark [data-task-date-picker-root] {
-  background-color: rgb(9 9 11 / 0.88);
+.dark [data-task-date-picker-root],
+.dark [data-task-date-picker-root].frosted-popover-surface,
+.dark .task-item-date-picker-popover[data-task-date-picker-root],
+.dark [data-task-time-menu] {
+  border-color: rgb(63 63 70);
+  background-color: rgb(28 31 38 / 0.78);
+  box-shadow:
+    0 12px 40px -8px rgba(0, 0, 0, 0.35),
+    0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.dark [data-task-date-picker-root]::before,
+.dark [data-task-time-menu]::before {
+  background-image: linear-gradient(
+    145deg,
+    rgb(36 39 48 / 0.94) 0%,
+    rgb(28 31 38 / 0.92) 55%,
+    rgb(24 27 34 / 0.9) 100%
+  );
 }
 
 /* Task detail header font family / font size menus — match TaskDatePicker chrome. */
@@ -4647,12 +4711,8 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
 }
 
 .task-item-date-picker-popover {
-  /* Inline TaskDatePicker styles set radius (zoom-compensated for list panel). */
-  border: 1px solid #efeff2;
-  z-index: 10050;
-  /* Near-opaque so task-row priority flags cannot show through the surface. */
-  background-color: rgb(255 255 255 / 0.98);
-  box-shadow: 0 10px 23px rgba(0, 0, 0, 0.09);
+  /* Radius/zoom come from TaskDatePicker inline styles. */
+  border: 1px solid #e7e9ef;
 }
 
 .task-details-block-menu {
@@ -4698,10 +4758,6 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
       0 0 0 1px rgb(39 39 42);
   }
 
-  .task-item-date-picker-popover {
-    background-color: rgb(9 9 11 / 0.98);
-    box-shadow: 0 10px 23px rgba(0, 0, 0, 0.09);
-  }
 }
 
 .checkbox-wrapper-29 {

@@ -2253,6 +2253,52 @@ function selectionTextWithoutZwsp(range: Range) {
     .trim();
 }
 
+function listLineTypeUsesTextMarker(line: HTMLElement) {
+  const type = line.dataset.lineType;
+  return type === "bullet" || type === "numbered";
+}
+
+export function getListLineContentStartClientX(line: HTMLElement): number {
+  const root = getListLineEditableRoot(line);
+  const range = document.createRange();
+  try {
+    range.selectNodeContents(root);
+    range.collapse(true);
+    const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
+    return rect.left;
+  } catch {
+    return line.getBoundingClientRect().left;
+  }
+}
+
+/** True when the pointer is over the bullet/number gutter (not the item text). */
+export function isPointerInListLineMarkerBand(
+  line: HTMLElement,
+  clientX: number,
+  clientY: number,
+): boolean {
+  if (!listLineTypeUsesTextMarker(line)) return false;
+
+  const lineRect = line.getBoundingClientRect();
+  if (
+    clientY < lineRect.top - LINE_END_CLICK_PADDING_PX ||
+    clientY > lineRect.bottom + LINE_END_CLICK_PADDING_PX
+  ) {
+    return false;
+  }
+
+  const textStart = getListLineContentStartClientX(line);
+  return clientX >= lineRect.left - 1 && clientX < textStart - 1;
+}
+
+export function getListLineMarkerBandSelectionAnchor(line: HTMLElement) {
+  const root = getListLineEditableRoot(line);
+  const range = document.createRange();
+  range.selectNodeContents(root);
+  range.collapse(true);
+  return { node: range.startContainer, offset: range.startOffset };
+}
+
 /** True when deleting the selection would leave this list line with no text. */
 function selectionCoversAllListLineText(line: HTMLElement, range: Range) {
   const contentRoot = getListLineEditableRoot(line);
@@ -2281,6 +2327,48 @@ function selectionCoversAllListLineText(line: HTMLElement, range: Range) {
   }
 }
 
+export function selectionIncludesListLineMarker(
+  line: HTMLElement,
+  range: Range,
+): boolean {
+  if (!listLineTypeUsesTextMarker(line)) return false;
+
+  const lineSelection = getLineSelectionRange(line, range);
+  const root = getListLineEditableRoot(line);
+  const contentStart = document.createRange();
+  contentStart.selectNodeContents(root);
+  contentStart.collapse(true);
+
+  try {
+    return (
+      lineSelection.compareBoundaryPoints(
+        Range.START_TO_START,
+        contentStart,
+      ) <= 0
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Non-text selection that still covers whole list item rows (e.g. empty bullets). */
+export function editorRangeSelectsOnlyListLineBlocks(
+  editor: HTMLElement,
+  range: Range,
+): boolean {
+  if (range.collapsed) return false;
+
+  const lines = getFullLinesInRange(editor, range).filter(
+    (line) =>
+      isListBlockLine(line) &&
+      listLineTypeUsesTextMarker(line) &&
+      !isTitleLine(editor, line),
+  );
+  if (lines.length === 0) return false;
+
+  return lines.every((line) => selectionCoversAllListLineText(line, range));
+}
+
 /**
  * When the entire text of one or more list items is selected, Backspace/Delete
  * removes those list lines instead of leaving empty bullets.
@@ -2295,7 +2383,10 @@ export function removeFullySelectedListLinesOnDelete(
   }
 
   const range = selection.getRangeAt(0);
-  if (selectionTextWithoutZwsp(range) === "") return false;
+  const hasSelectedText = selectionTextWithoutZwsp(range) !== "";
+  if (!hasSelectedText && !editorRangeSelectsOnlyListLineBlocks(editor, range)) {
+    return false;
+  }
 
   const lines = getFullLinesInRange(editor, range).filter(
     (line) =>

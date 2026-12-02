@@ -112,7 +112,7 @@ export function DetailFontFamilyControl({
         }}
       >
         <span
-          className="truncate"
+          className="truncate leading-none"
           style={
             selectedFontFamily ? { fontFamily: selectedFontFamily } : undefined
           }
