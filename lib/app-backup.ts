@@ -1,13 +1,15 @@
 import { ZipArchive, type Archiver } from "archiver";
+import { randomUUID } from "crypto";
 import { createWriteStream, existsSync } from "fs";
 import { mkdir, readFile, readdir, rm, stat, writeFile } from "fs/promises";
 import path from "path";
 import { PassThrough, Readable } from "stream";
 import { finished } from "stream/promises";
 import { strFromU8, unzipSync } from "fflate";
-import type { Prisma } from "@/app/generated/prisma/client";
+import { Prisma } from "@/app/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { repairBrokenTaskImageReferences } from "@/lib/task-image-storage";
+import { ACTIVE_TEMPLATE_STYLE_KEY } from "@/lib/template-style-types";
 
 function createZipArchive(options?: { zlib?: { level?: number } }): Archiver {
   return new ZipArchive(options);
@@ -292,14 +294,299 @@ function parseBackupDatabaseJson(text: string): AppBackupDatabase {
   return raw as AppBackupDatabase;
 }
 
-/** Strips any `userId`/`id` collisions and reassigns every row to `userId`. */
-function reownRows<T extends Record<string, unknown>>(
-  rows: T[],
-  userId: string,
-): T[] {
-  return rows.map((row) =>
-    "userId" in row ? { ...row, userId } : row,
+function newBackupEntityId() {
+  return randomUUID().replace(/-/g, "");
+}
+
+function buildIdMap(ids: Iterable<string>) {
+  const map = new Map<string, string>();
+  for (const id of ids) {
+    if (!id || map.has(id)) continue;
+    map.set(id, newBackupEntityId());
+  }
+  return map;
+}
+
+function mappedId(map: Map<string, string>, id: string) {
+  const next = map.get(id);
+  if (!next) {
+    throw new Error(`Backup restore missing id mapping for "${id}"`);
+  }
+  return next;
+}
+
+function rewriteTaskMediaUrls(
+  value: string,
+  taskIdMap: Map<string, string>,
+): string {
+  if (!value.includes("/api/task-")) return value;
+  return value.replace(
+    /\/api\/task-(images|audio|files)\/([^/]+)\//g,
+    (match, kind: string, oldId: string) => {
+      const nextId = taskIdMap.get(oldId);
+      return nextId ? `/api/task-${kind}/${nextId}/` : match;
+    },
   );
+}
+
+function rewriteJsonTaskMediaUrls(
+  value: Prisma.JsonValue | null | undefined,
+  taskIdMap: Map<string, string>,
+): Prisma.InputJsonValue | typeof Prisma.JsonNull | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return Prisma.JsonNull;
+  const raw = JSON.stringify(value);
+  const next = rewriteTaskMediaUrls(raw, taskIdMap);
+  if (next === raw) return value as Prisma.InputJsonValue;
+  return JSON.parse(next) as Prisma.InputJsonValue;
+}
+
+/**
+ * Makes the backup insertable for `userId`:
+ * - synthesizes any lists referenced by tasks but missing from `todoLists`
+ *   (avoids Task_listId_fkey on corrupt / partial backups)
+ * - drops broken folder / kanban / parent / tag FKs
+ * - allocates fresh primary keys so restore never collides with another
+ *   account's rows that still share the backup's original ids
+ */
+function prepareBackupPayloadForRestore(
+  payload: AppBackupDatabase,
+  userId: string,
+) {
+  const folderIds = new Set(
+    payload.listFolders.map((folder) => folder.id).filter(Boolean),
+  );
+
+  const todoLists = payload.todoLists.map((list) => ({
+    ...list,
+    folderId:
+      list.folderId && folderIds.has(list.folderId) ? list.folderId : null,
+    userId,
+  }));
+
+  const listIds = new Set(todoLists.map((list) => list.id).filter(Boolean));
+  const missingListIds = new Set<string>();
+  for (const task of payload.tasks) {
+    if (task.listId && !listIds.has(task.listId)) {
+      missingListIds.add(task.listId);
+    }
+  }
+
+  let recoveredListPosition =
+    todoLists.reduce((max, list) => Math.max(max, list.position ?? 0), 0) + 1;
+  for (const listId of missingListIds) {
+    todoLists.push({
+      id: listId,
+      name: "Recovered list",
+      color: null,
+      position: recoveredListPosition,
+      folderId: null,
+      viewMode: "stack",
+      defaultCreateAsNote: false,
+      userId,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    listIds.add(listId);
+    recoveredListPosition += 1;
+  }
+
+  const kanbanColumns = payload.kanbanColumns.filter((column) =>
+    listIds.has(column.listId),
+  );
+  const kanbanColumnIds = new Set(
+    kanbanColumns.map((column) => column.id).filter(Boolean),
+  );
+
+  const taskIds = new Set(payload.tasks.map((task) => task.id).filter(Boolean));
+  const tasks = payload.tasks.map((task) => ({
+    ...task,
+    listId: task.listId,
+    parentId:
+      task.parentId && taskIds.has(task.parentId) ? task.parentId : null,
+    kanbanColumnId:
+      task.kanbanColumnId && kanbanColumnIds.has(task.kanbanColumnId)
+        ? task.kanbanColumnId
+        : null,
+    userId,
+  }));
+
+  const tags = payload.tags.map((tag) => ({ ...tag, userId }));
+  const tagIds = new Set(tags.map((tag) => tag.id).filter(Boolean));
+
+  const taskTags = payload.taskTags.filter(
+    (row) => taskIds.has(row.taskId) && tagIds.has(row.tagId),
+  );
+  const taskVersions = payload.taskVersions.filter((version) =>
+    taskIds.has(version.taskId),
+  );
+
+  const listFolders = payload.listFolders.map((folder) => ({
+    ...folder,
+    userId,
+  }));
+
+  const folderIdMap = buildIdMap(listFolders.map((folder) => folder.id));
+  const listIdMap = buildIdMap(todoLists.map((list) => list.id));
+  const kanbanColumnIdMap = buildIdMap(
+    kanbanColumns.map((column) => column.id),
+  );
+  const tagIdMap = buildIdMap(tags.map((tag) => tag.id));
+  const taskIdMap = buildIdMap(tasks.map((task) => task.id));
+  const taskVersionIdMap = buildIdMap(
+    taskVersions.map((version) => version.id),
+  );
+  const appSettingIdMap = buildIdMap(
+    payload.appSettings.map((setting) => setting.id),
+  );
+  const sidebarSettingIdMap = buildIdMap(
+    payload.sidebarTemplateSettings.map((setting) => setting.id),
+  );
+  const taskListSettingIdMap = buildIdMap(
+    payload.taskListTemplateSettings.map((setting) => setting.id),
+  );
+  const calendarSettingIdMap = buildIdMap(
+    payload.calendarTaskTemplateSettings.map((setting) => setting.id),
+  );
+  const tooltipSettingIdMap = buildIdMap(
+    payload.tooltipTemplateSettings.map((setting) => setting.id),
+  );
+  const templateStyleIdMap = buildIdMap(
+    payload.templateStyles.map((style) => style.id),
+  );
+
+  const remappedFolders = listFolders.map((folder) => ({
+    ...folder,
+    id: mappedId(folderIdMap, folder.id),
+    userId,
+  }));
+
+  const remappedLists = todoLists.map((list) => ({
+    ...list,
+    id: mappedId(listIdMap, list.id),
+    folderId: list.folderId ? folderIdMap.get(list.folderId) ?? null : null,
+    userId,
+  }));
+
+  const remappedKanbanColumns = kanbanColumns.map((column) => ({
+    ...column,
+    id: mappedId(kanbanColumnIdMap, column.id),
+    listId: mappedId(listIdMap, column.listId),
+  }));
+
+  const remappedTags = tags.map((tag) => ({
+    ...tag,
+    id: mappedId(tagIdMap, tag.id),
+    userId,
+  }));
+
+  const remappedTasks = tasks.map((task) => ({
+    ...task,
+    id: mappedId(taskIdMap, task.id),
+    listId: mappedId(listIdMap, task.listId),
+    parentId: task.parentId ? taskIdMap.get(task.parentId) ?? null : null,
+    kanbanColumnId: task.kanbanColumnId
+      ? kanbanColumnIdMap.get(task.kanbanColumnId) ?? null
+      : null,
+    details: rewriteTaskMediaUrls(task.details ?? "", taskIdMap),
+    detailsText: rewriteTaskMediaUrls(task.detailsText ?? "", taskIdMap),
+    detailsDoc: rewriteJsonTaskMediaUrls(
+      task.detailsDoc as Prisma.JsonValue | null | undefined,
+      taskIdMap,
+    ),
+    fieldUpdatedAt: (task.fieldUpdatedAt ?? undefined) as
+      | Prisma.InputJsonValue
+      | undefined,
+    userId,
+  }));
+
+  const remappedTaskTags = taskTags.map((row) => ({
+    ...row,
+    taskId: mappedId(taskIdMap, row.taskId),
+    tagId: mappedId(tagIdMap, row.tagId),
+  }));
+
+  const remappedTaskVersions = taskVersions.map((version) => ({
+    ...version,
+    id: mappedId(taskVersionIdMap, version.id),
+    taskId: mappedId(taskIdMap, version.taskId),
+    details: rewriteTaskMediaUrls(version.details ?? "", taskIdMap),
+    detailsDoc: rewriteJsonTaskMediaUrls(
+      version.detailsDoc as Prisma.JsonValue | null | undefined,
+      taskIdMap,
+    ),
+  }));
+
+  const remappedAppSettings = payload.appSettings.map((setting) => {
+    let value = setting.value;
+    if (
+      setting.key === ACTIVE_TEMPLATE_STYLE_KEY &&
+      value &&
+      templateStyleIdMap.has(value)
+    ) {
+      value = mappedId(templateStyleIdMap, value);
+    }
+    return {
+      ...setting,
+      id: mappedId(appSettingIdMap, setting.id),
+      value,
+      userId,
+    };
+  });
+
+  const remappedSidebarSettings = payload.sidebarTemplateSettings.map(
+    (setting) => ({
+      ...setting,
+      id: mappedId(sidebarSettingIdMap, setting.id),
+      userId,
+    }),
+  );
+  const remappedTaskListSettings = payload.taskListTemplateSettings.map(
+    (setting) => ({
+      ...setting,
+      id: mappedId(taskListSettingIdMap, setting.id),
+      userId,
+    }),
+  );
+  const remappedCalendarSettings = payload.calendarTaskTemplateSettings.map(
+    (setting) => ({
+      ...setting,
+      id: mappedId(calendarSettingIdMap, setting.id),
+      userId,
+    }),
+  );
+  const remappedTooltipSettings = payload.tooltipTemplateSettings.map(
+    (setting) => ({
+      ...setting,
+      id: mappedId(tooltipSettingIdMap, setting.id),
+      userId,
+    }),
+  );
+  const remappedTemplateStyles = payload.templateStyles.map((style) => ({
+    ...style,
+    id: mappedId(templateStyleIdMap, style.id),
+    settingsJson: (style.settingsJson ?? undefined) as
+      | Prisma.InputJsonValue
+      | undefined,
+    userId,
+  }));
+
+  return {
+    taskIdMap,
+    listFolders: remappedFolders,
+    todoLists: remappedLists,
+    kanbanColumns: remappedKanbanColumns,
+    tags: remappedTags,
+    tasks: remappedTasks,
+    taskTags: remappedTaskTags,
+    taskVersions: remappedTaskVersions,
+    appSettings: remappedAppSettings,
+    sidebarTemplateSettings: remappedSidebarSettings,
+    taskListTemplateSettings: remappedTaskListSettings,
+    calendarTaskTemplateSettings: remappedCalendarSettings,
+    tooltipTemplateSettings: remappedTooltipSettings,
+    templateStyles: remappedTemplateStyles,
+  };
 }
 
 /**
@@ -313,6 +600,15 @@ async function restoreDatabasePayloadForUser(
   payload: AppBackupDatabase,
   userId: string,
 ) {
+  const previousTaskIds = (
+    await prisma.task.findMany({
+      where: { userId },
+      select: { id: true },
+    })
+  ).map((task) => task.id);
+
+  const prepared = prepareBackupPayloadForRestore(payload, userId);
+
   await prisma.$transaction(async (tx) => {
     // Delete this user's existing rows in FK-safe (children-first) order.
     await tx.taskTag.deleteMany({ where: { task: { userId } } });
@@ -329,95 +625,78 @@ async function restoreDatabasePayloadForUser(
     await tx.tooltipTemplateSetting.deleteMany({ where: { userId } });
     await tx.templateStyle.deleteMany({ where: { userId } });
 
-    // Recreate in FK-safe (parents-first) order, reassigned to this user.
-    const listFolders = reownRows(payload.listFolders, userId);
-    if (listFolders.length > 0) {
-      await tx.listFolder.createMany({ data: listFolders });
+    // Recreate in FK-safe (parents-first) order with fresh ids.
+    if (prepared.listFolders.length > 0) {
+      await tx.listFolder.createMany({ data: prepared.listFolders });
     }
 
-    const todoLists = reownRows(payload.todoLists, userId);
-    if (todoLists.length > 0) {
-      await tx.todoList.createMany({ data: todoLists });
+    if (prepared.todoLists.length > 0) {
+      await tx.todoList.createMany({ data: prepared.todoLists });
     }
 
-    if (payload.kanbanColumns.length > 0) {
-      await tx.kanbanColumn.createMany({ data: payload.kanbanColumns });
+    if (prepared.kanbanColumns.length > 0) {
+      await tx.kanbanColumn.createMany({ data: prepared.kanbanColumns });
     }
 
-    const tags = reownRows(payload.tags, userId);
-    if (tags.length > 0) {
-      await tx.tag.createMany({ data: tags });
+    if (prepared.tags.length > 0) {
+      await tx.tag.createMany({ data: prepared.tags });
     }
 
-    const tasks = reownRows(payload.tasks, userId);
-    if (tasks.length > 0) {
+    if (prepared.tasks.length > 0) {
       await tx.task.createMany({
-        data: tasks as Prisma.TaskCreateManyInput[],
+        data: prepared.tasks as Prisma.TaskCreateManyInput[],
       });
     }
 
-    if (payload.taskTags.length > 0) {
-      await tx.taskTag.createMany({ data: payload.taskTags });
+    if (prepared.taskTags.length > 0) {
+      await tx.taskTag.createMany({ data: prepared.taskTags });
     }
 
-    if (payload.taskVersions.length > 0) {
+    if (prepared.taskVersions.length > 0) {
       await tx.taskVersion.createMany({
-        data: payload.taskVersions as Prisma.TaskVersionCreateManyInput[],
+        data: prepared.taskVersions as Prisma.TaskVersionCreateManyInput[],
       });
     }
 
-    const appSettings = reownRows(payload.appSettings, userId);
-    if (appSettings.length > 0) {
-      await tx.appSetting.createMany({ data: appSettings });
+    if (prepared.appSettings.length > 0) {
+      await tx.appSetting.createMany({ data: prepared.appSettings });
     }
 
-    const sidebarTemplateSettings = reownRows(
-      payload.sidebarTemplateSettings,
-      userId,
-    );
-    if (sidebarTemplateSettings.length > 0) {
+    if (prepared.sidebarTemplateSettings.length > 0) {
       await tx.sidebarTemplateSetting.createMany({
-        data: sidebarTemplateSettings,
+        data: prepared.sidebarTemplateSettings,
       });
     }
 
-    const taskListTemplateSettings = reownRows(
-      payload.taskListTemplateSettings,
-      userId,
-    );
-    if (taskListTemplateSettings.length > 0) {
+    if (prepared.taskListTemplateSettings.length > 0) {
       await tx.taskListTemplateSetting.createMany({
-        data: taskListTemplateSettings,
+        data: prepared.taskListTemplateSettings,
       });
     }
 
-    const calendarTaskTemplateSettings = reownRows(
-      payload.calendarTaskTemplateSettings,
-      userId,
-    );
-    if (calendarTaskTemplateSettings.length > 0) {
+    if (prepared.calendarTaskTemplateSettings.length > 0) {
       await tx.calendarTaskTemplateSetting.createMany({
-        data: calendarTaskTemplateSettings,
+        data: prepared.calendarTaskTemplateSettings,
       });
     }
 
-    const tooltipTemplateSettings = reownRows(
-      payload.tooltipTemplateSettings,
-      userId,
-    );
-    if (tooltipTemplateSettings.length > 0) {
+    if (prepared.tooltipTemplateSettings.length > 0) {
       await tx.tooltipTemplateSetting.createMany({
-        data: tooltipTemplateSettings,
+        data: prepared.tooltipTemplateSettings,
       });
     }
 
-    const templateStyles = reownRows(payload.templateStyles, userId);
-    if (templateStyles.length > 0) {
+    if (prepared.templateStyles.length > 0) {
       await tx.templateStyle.createMany({
-        data: templateStyles as Prisma.TemplateStyleCreateManyInput[],
+        data: prepared.templateStyles as Prisma.TemplateStyleCreateManyInput[],
       });
     }
   });
+
+  return {
+    taskIdMap: prepared.taskIdMap,
+    previousTaskIds,
+  };
 }
 
 function assertSafeBackupEntryPath(entryPath: string) {
@@ -472,13 +751,20 @@ function uploadTaskIdFromArchiveRelativePath(relativePath: string) {
 /**
  * Replaces this user's own uploaded files only. Other users' files under
  * `uploads/tasks/<taskId>/` and `uploads/task-audio/<taskId>/` are left
- * untouched since this never deletes/writes outside `ownedTaskIds`.
+ * untouched since this never deletes/writes outside the remapped task ids.
+ * Zip entries still use the backup's original task ids; `taskIdMap` rewrites
+ * them onto the freshly allocated restore ids.
  */
 async function replaceOwnedUploadsFromZipEntries(
   entries: Record<string, Uint8Array>,
-  ownedTaskIds: Set<string>,
+  taskIdMap: Map<string, string>,
+  previousTaskIds: string[] = [],
 ) {
-  for (const taskId of ownedTaskIds) {
+  const taskIdsToClear = new Set<string>([
+    ...previousTaskIds,
+    ...taskIdMap.values(),
+  ]);
+  for (const taskId of taskIdsToClear) {
     await rm(path.join(UPLOAD_TASKS_DIR, taskId), { recursive: true, force: true });
     await rm(path.join(UPLOAD_AUDIO_DIR, taskId), { recursive: true, force: true });
     await rm(path.join(UPLOAD_FILES_DIR, taskId), { recursive: true, force: true });
@@ -491,15 +777,20 @@ async function replaceOwnedUploadsFromZipEntries(
 
     const safePath = assertSafeBackupEntryPath(normalized);
     const relative = safePath.slice(APP_BACKUP_UPLOADS_PREFIX.length);
-    const taskId = uploadTaskIdFromArchiveRelativePath(relative);
+    const oldTaskId = uploadTaskIdFromArchiveRelativePath(relative);
+    const newTaskId = oldTaskId ? taskIdMap.get(oldTaskId) : null;
 
-    // Only restore files under this user's own task ids.
-    if (!taskId || !ownedTaskIds.has(taskId)) continue;
+    // Only restore files that belong to tasks from this backup.
+    if (!oldTaskId || !newTaskId) continue;
+
+    const segments = relative.split("/");
+    segments[1] = newTaskId;
+    const remappedRelative = segments.join("/");
 
     const targetPath = path.join(
       process.cwd(),
       APP_BACKUP_UPLOADS_PREFIX,
-      relative,
+      remappedRelative,
     );
     const targetDir = path.dirname(targetPath);
     await mkdir(targetDir, { recursive: true });
@@ -578,10 +869,15 @@ export async function restoreAppBackupFromZipBuffer(
 
   const database = parseBackupDatabaseJson(strFromU8(databaseBytes));
 
-  const restoredTaskIds = new Set(database.tasks.map((task) => task.id));
-
-  await restoreDatabasePayloadForUser(database, userId);
-  await replaceOwnedUploadsFromZipEntries(entries, restoredTaskIds);
+  const { taskIdMap, previousTaskIds } = await restoreDatabasePayloadForUser(
+    database,
+    userId,
+  );
+  await replaceOwnedUploadsFromZipEntries(
+    entries,
+    taskIdMap,
+    previousTaskIds,
+  );
   await repairStoredTaskImagesAfterRestore(userId);
 }
 

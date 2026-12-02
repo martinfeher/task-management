@@ -362,7 +362,7 @@ export function TaskDetailImageLightbox({
             <LightboxImageControlButton
               tooltipId="task-detail-image-lightbox-annotate-tooltip"
               label="Annotate"
-              aria-label="Add text to image"
+              aria-label="Annotate image"
               onClick={(event) => {
                 event.stopPropagation();
                 onAnnotate();

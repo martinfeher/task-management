@@ -1854,8 +1854,12 @@ export function enterFromTitleLine(editor: HTMLElement) {
       .some((line) => isBodyLineWithContent(line));
     if (hasContentBelowFirstBody) {
       insertLineBelowLine(editor, titleLine);
+    } else if (isTextBodyPlaceholderLine(firstBodyLine)) {
+      insertLineBeforeBodyPlaceholder(editor, firstBodyLine);
     } else {
-      focusDetailLine(editor, firstBodyLine);
+      // New empty note/task: first Enter from the title should create a row,
+      // not only move the caret onto the existing empty body line.
+      insertLineBelowLine(editor, titleLine);
     }
   } else {
     insertLineBelowLine(editor, titleLine);
@@ -2175,6 +2179,19 @@ export function splitLineAtCursor(editor: HTMLElement) {
       );
       markLineFromRecentEnterSplit(activeLine);
       insertLineBelowLine(editor, activeLine);
+      return;
+    }
+
+    if (isTextBodyPlaceholderLine(activeLine) || lineIndex === lines.length - 1) {
+      logEditorEnterDebug(
+        "splitLineAtCursor: empty trailing line -> insert before/below",
+        editor,
+      );
+      if (isTextBodyPlaceholderLine(activeLine)) {
+        insertLineBeforeBodyPlaceholder(editor, activeLine);
+      } else {
+        insertLineBelowLine(editor, activeLine);
+      }
       return;
     }
   }
@@ -2920,7 +2937,7 @@ function createImageAnnotateButton() {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "detail-image-annotate task-detail-image-control-surface";
-  button.setAttribute("aria-label", "Add text to image");
+  button.setAttribute("aria-label", "Annotate image");
   button.contentEditable = "false";
   button.innerHTML =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 7 4 4 20 4 20 7" /><line x1="9" x2="15" y1="20" y2="20" /><line x1="12" x2="12" y1="4" y2="20" /></svg>';
@@ -6605,54 +6622,13 @@ function isRemovableTrailingEmptyBodyLine(line: HTMLElement) {
   );
 }
 
-/** Backspace on the last character can leave two empty body rows in a row. */
-function collapseRedundantEmptyLineBeforeTrailingPlaceholder(
-  editor: HTMLElement,
-) {
-  if (editorHasRecentEnterSplitLines(editor)) {
-    return;
-  }
-
-  const trailing = getTrailingBodyPlaceholderLine(editor);
-  if (!trailing) return;
-
-  const lines = getLineElements(editor);
-  const index = lines.indexOf(trailing);
-  if (index <= 1) return;
-
-  const previous = lines[index - 1];
-  if (
-    !previous ||
-    !isLineEmpty(previous) ||
-    !isLineEmpty(trailing) ||
-    !isEmptyEditableBodyLine(editor, previous) ||
-    isListBlockLine(previous) ||
-    isCodeLine(previous) ||
-    previous.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)
-  ) {
-    return;
-  }
-
-  // Enter on the trailing placeholder inserts `previous` above it; only collapse
-  // when the duplicate empty row is below real body content (Backspace artifact).
-  const hasBodyContentAbovePrevious = lines
-    .slice(1, index - 1)
-    .some(isBodyLineWithContent);
-  if (!hasBodyContentAbovePrevious) {
-    return;
-  }
-
-  // Keep the trailing placeholder when Enter inserted the row above it.
-  if (isLineFromRecentEnterSplit(previous)) {
-    return;
-  }
-
-  trailing.remove();
-}
-
+/**
+ * Intentionally does not collapse empty-row + trailing-placeholder pairs.
+ * Enter creates that pair on purpose; collapsing it on the next hover/sync
+ * (after `data-recent-enter-split` clears) made Enter at the end of a note
+ * look like a no-op.
+ */
 function syncTrailingBodyPlaceholderLine(editor: HTMLElement) {
-  collapseRedundantEmptyLineBeforeTrailingPlaceholder(editor);
-
   const lines = getLineElements(editor);
   if (lines.length <= 1) return;
 

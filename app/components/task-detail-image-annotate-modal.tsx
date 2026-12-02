@@ -6,6 +6,7 @@ import {
   LuCheck,
   LuMinus,
   LuPlus,
+  LuSquare,
   LuTrash2,
   LuType,
   LuUndo2,
@@ -18,11 +19,21 @@ import {
   ANNOTATION_FONT_SIZES,
   ANNOTATION_FONT_WEIGHT,
   ANNOTATION_LINE_HEIGHT,
+  ANNOTATION_STROKE_WIDTHS,
   DEFAULT_ANNOTATION_COLOR,
   DEFAULT_ANNOTATION_FONT_SIZE,
+  DEFAULT_ANNOTATION_STROKE_WIDTH,
   annotationFontPx,
+  annotationStrokePx,
+  isShapeAnnotation,
+  isTextAnnotation,
   renderAnnotatedImage,
+  shapeBounds,
+  shapeHasDrawableSize,
+  type ImageAnnotation,
   type RenderedAnnotation,
+  type ShapeAnnotation,
+  type ShapeAnnotationKind,
   type TextAnnotation,
 } from "@/lib/image-annotate";
 import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
@@ -43,6 +54,9 @@ const MAX_UPSCALE = 3;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
+
+type AnnotateTool = "text" | ShapeAnnotationKind;
+
 type DialogResizeDrag = {
   handle: DialogResizeHandle;
   pointerId: number;
@@ -58,13 +72,21 @@ type DialogMoveDrag = {
   startRect: DialogRect;
 };
 
-type DragState = {
+type ItemDragState = {
   id: string;
   pointerId: number;
   startX: number;
   startY: number;
   startItemX: number;
   startItemY: number;
+  startShape?: Pick<ShapeAnnotation, "x1" | "y1" | "x2" | "y2">;
+};
+
+type DrawDragState = {
+  pointerId: number;
+  kind: ShapeAnnotationKind;
+  startX: number;
+  startY: number;
 };
 
 type TaskDetailImageAnnotateModalProps = {
@@ -78,6 +100,33 @@ type TaskDetailImageAnnotateModalProps = {
   onRemoveAppliedText?: () => void;
 };
 
+const ANNOTATE_TOOLS: {
+  id: AnnotateTool;
+  label: string;
+  hint: string;
+}[] = [
+  {
+    id: "text",
+    label: "Text",
+    hint: "Click the image to add text. Drag to move, double-click to edit.",
+  },
+  {
+    id: "rectangle",
+    label: "Rectangle",
+    hint: "Drag on the image to draw a rectangle. Select to move or delete.",
+  },
+  {
+    id: "line",
+    label: "Line",
+    hint: "Drag on the image to draw a line. Select to move or delete.",
+  },
+  {
+    id: "arrow",
+    label: "Arrow",
+    hint: "Drag on the image to draw an arrow. Select to move or delete.",
+  },
+];
+
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
@@ -87,6 +136,47 @@ function isFormField(target: EventTarget | null) {
     target instanceof HTMLInputElement ||
     target instanceof HTMLSelectElement ||
     target instanceof HTMLTextAreaElement
+  );
+}
+
+function annotationIsApplied(item: ImageAnnotation) {
+  if (isShapeAnnotation(item)) {
+    return shapeHasDrawableSize(item);
+  }
+  return item.text.trim() !== "";
+}
+
+function ArrowToolIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M3 13 13 3" />
+      <path d="M7.5 3H13v5.5" />
+    </svg>
+  );
+}
+
+function LineToolIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M3 13 13 3" />
+    </svg>
   );
 }
 
@@ -106,14 +196,20 @@ export function TaskDetailImageAnnotateModal({
 
   const [natural, setNatural] = useState<{ w: number; h: number } | null>(null);
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
-  const [items, setItems] = useState<TextAnnotation[]>([]);
+  const [items, setItems] = useState<ImageAnnotation[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [tool, setTool] = useState<AnnotateTool>("text");
   const [color, setColor] = useState<string>(DEFAULT_ANNOTATION_COLOR);
   const [fontSize, setFontSize] = useState<number>(
     DEFAULT_ANNOTATION_FONT_SIZE,
   );
-  const [drag, setDrag] = useState<DragState | null>(null);
+  const [strokeWidth, setStrokeWidth] = useState<number>(
+    DEFAULT_ANNOTATION_STROKE_WIDTH,
+  );
+  const [drag, setDrag] = useState<ItemDragState | null>(null);
+  const [drawDrag, setDrawDrag] = useState<DrawDragState | null>(null);
+  const [draftShape, setDraftShape] = useState<ShapeAnnotation | null>(null);
   const [isApplying, setIsApplying] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
@@ -142,14 +238,21 @@ export function TaskDetailImageAnnotateModal({
   const displayWidth = natural ? natural.w * scale : 0;
   const displayHeight = natural ? natural.h * scale : 0;
 
-  const filledItems = items.filter((item) => item.text.trim() !== "");
-  const canApply = Boolean(natural) && filledItems.length > 0;
-  const hasUnappliedChanges = filledItems.length > 0;
+  const appliedItems = items.filter(annotationIsApplied);
+  const filledTextItems = appliedItems.filter(isTextAnnotation);
+  const shapeItems = appliedItems.filter(isShapeAnnotation);
+  const canApply = Boolean(natural) && appliedItems.length > 0;
+  const hasUnappliedChanges = appliedItems.length > 0;
   const activeAnnotationId = editingId ?? selectedId;
   const activeAnnotation = activeAnnotationId
     ? (items.find((item) => item.id === activeAnnotationId) ?? null)
     : null;
   const canDeleteActiveAnnotation = activeAnnotation !== null;
+  const activeToolMeta =
+    ANNOTATE_TOOLS.find((entry) => entry.id === tool) ?? ANNOTATE_TOOLS[0];
+  const sizeControlIsStroke =
+    tool !== "text" ||
+    (activeAnnotation !== null && isShapeAnnotation(activeAnnotation));
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -285,7 +388,7 @@ export function TaskDetailImageAnnotateModal({
     const item = items.find((candidate) => candidate.id === id);
     setEditingId(null);
 
-    if (item && item.text.trim() === "") {
+    if (item && isTextAnnotation(item) && item.text.trim() === "") {
       setItems((prev) => prev.filter((candidate) => candidate.id !== id));
       setSelectedId((current) => (current === id ? null : current));
     }
@@ -294,21 +397,45 @@ export function TaskDetailImageAnnotateModal({
   const startEditing = useCallback((id: string) => {
     setSelectedId(id);
     setEditingId(id);
+    setTool("text");
   }, []);
 
-  const selectItem = useCallback((item: TextAnnotation) => {
+  const selectItem = useCallback((item: ImageAnnotation) => {
     setSelectedId(item.id);
     setColor(item.color);
-    setFontSize(item.fontSize);
+    if (isShapeAnnotation(item)) {
+      setStrokeWidth(item.strokeWidth);
+      setTool(item.kind);
+    } else {
+      setFontSize(item.fontSize);
+      setTool("text");
+    }
   }, []);
 
   const updateSelected = useCallback(
-    (patch: Partial<Pick<TextAnnotation, "color" | "fontSize">>) => {
+    (
+      patch: Partial<
+        Pick<TextAnnotation, "color" | "fontSize"> &
+          Pick<ShapeAnnotation, "strokeWidth">
+      >,
+    ) => {
       if (selectedId === null) return;
       setItems((prev) =>
-        prev.map((item) =>
-          item.id === selectedId ? { ...item, ...patch } : item,
-        ),
+        prev.map((item) => {
+          if (item.id !== selectedId) return item;
+          if (isShapeAnnotation(item)) {
+            return {
+              ...item,
+              color: patch.color ?? item.color,
+              strokeWidth: patch.strokeWidth ?? item.strokeWidth,
+            };
+          }
+          return {
+            ...item,
+            color: patch.color ?? item.color,
+            fontSize: patch.fontSize ?? item.fontSize,
+          };
+        }),
       );
       if (editingId !== null) {
         requestAnimationFrame(() => textareaRef.current?.focus());
@@ -330,7 +457,11 @@ export function TaskDetailImageAnnotateModal({
     if (editingId === null) return items;
 
     const editingItem = items.find((item) => item.id === editingId);
-    if (editingItem && editingItem.text.trim() === "") {
+    if (
+      editingItem &&
+      isTextAnnotation(editingItem) &&
+      editingItem.text.trim() === ""
+    ) {
       return items.filter((item) => item.id !== editingId);
     }
 
@@ -345,7 +476,7 @@ export function TaskDetailImageAnnotateModal({
     }
 
     const remaining = effectiveItemsAfterEditing();
-    const hasChanges = remaining.some((item) => item.text.trim() !== "");
+    const hasChanges = remaining.some(annotationIsApplied);
 
     if (hasChanges) {
       setShowDiscardConfirm(true);
@@ -366,7 +497,7 @@ export function TaskDetailImageAnnotateModal({
     const image = imageRef.current;
     if (!image || !natural || isApplying) return;
 
-    const toRender = items.filter((item) => item.text.trim() !== "");
+    const toRender = items.filter(annotationIsApplied);
     if (toRender.length === 0) return;
 
     setEditingId(null);
@@ -397,6 +528,9 @@ export function TaskDetailImageAnnotateModal({
         event.stopPropagation();
         if (showDiscardConfirm) {
           setShowDiscardConfirm(false);
+        } else if (drawDrag) {
+          setDrawDrag(null);
+          setDraftShape(null);
         } else if (!isApplying) {
           attemptClose();
         }
@@ -425,6 +559,8 @@ export function TaskDetailImageAnnotateModal({
 
       if (event.key === "Enter") {
         if (event.target instanceof HTMLButtonElement) return;
+        const selected = items.find((item) => item.id === selectedId);
+        if (!selected || !isTextAnnotation(selected)) return;
         event.preventDefault();
         event.stopPropagation();
         startEditing(selectedId);
@@ -459,15 +595,23 @@ export function TaskDetailImageAnnotateModal({
         event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
 
       setItems((prev) =>
-        prev.map((item) =>
-          item.id === selectedId
-            ? {
-                ...item,
-                x: clamp(item.x + dx, 0, natural.w - 4),
-                y: clamp(item.y + dy, 0, natural.h - 4),
-              }
-            : item,
-        ),
+        prev.map((item) => {
+          if (item.id !== selectedId) return item;
+          if (isShapeAnnotation(item)) {
+            return {
+              ...item,
+              x1: clamp(item.x1 + dx, 0, natural.w),
+              y1: clamp(item.y1 + dy, 0, natural.h),
+              x2: clamp(item.x2 + dx, 0, natural.w),
+              y2: clamp(item.y2 + dy, 0, natural.h),
+            };
+          }
+          return {
+            ...item,
+            x: clamp(item.x + dx, 0, natural.w - 4),
+            y: clamp(item.y + dy, 0, natural.h - 4),
+          };
+        }),
       );
     }
 
@@ -476,9 +620,11 @@ export function TaskDetailImageAnnotateModal({
   }, [
     attemptClose,
     deleteActiveAnnotation,
+    drawDrag,
     editingId,
     handleApply,
     isApplying,
+    items,
     natural,
     scale,
     selectedId,
@@ -497,11 +643,24 @@ export function TaskDetailImageAnnotateModal({
     setNatural({ w: naturalWidth, h: naturalHeight });
   }
 
+  function clientToImagePoint(
+    clientX: number,
+    clientY: number,
+    rect: DOMRect,
+  ) {
+    if (!natural) {
+      return { x: 0, y: 0 };
+    }
+    return {
+      x: clamp((clientX - rect.left) / scale, 0, natural.w),
+      y: clamp((clientY - rect.top) / scale, 0, natural.h),
+    };
+  }
+
   function handleOverlayPointerDown(event: React.PointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || !natural || isApplying) return;
     if (event.target !== event.currentTarget) return;
 
-    // Keep focus where it is (prevents the textarea from blurring mid-click).
     event.preventDefault();
 
     if (editingId !== null) {
@@ -510,70 +669,158 @@ export function TaskDetailImageAnnotateModal({
     }
 
     const rect = event.currentTarget.getBoundingClientRect();
-    const fontPx = annotationFontPx(fontSize, natural.w);
-    const id = `annotation-${nextIdRef.current++}`;
-    const item: TextAnnotation = {
-      id,
-      text: "",
-      x: clamp((event.clientX - rect.left) / scale, 0, natural.w - 4),
-      y: clamp(
-        (event.clientY - rect.top) / scale -
-          (fontPx * ANNOTATION_LINE_HEIGHT) / 2,
-        0,
-        natural.h - 4,
-      ),
-      fontSize,
-      color,
-    };
 
-    setItems((prev) => [...prev, item]);
-    setSelectedId(id);
-    setEditingId(id);
+    if (tool === "text") {
+      const fontPx = annotationFontPx(fontSize, natural.w);
+      const id = `annotation-${nextIdRef.current++}`;
+      const item: TextAnnotation = {
+        id,
+        text: "",
+        x: clamp((event.clientX - rect.left) / scale, 0, natural.w - 4),
+        y: clamp(
+          (event.clientY - rect.top) / scale -
+            (fontPx * ANNOTATION_LINE_HEIGHT) / 2,
+          0,
+          natural.h - 4,
+        ),
+        fontSize,
+        color,
+      };
+
+      setItems((prev) => [...prev, item]);
+      setSelectedId(id);
+      setEditingId(id);
+      return;
+    }
+
+    const point = clientToImagePoint(event.clientX, event.clientY, rect);
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setSelectedId(null);
+    setDrawDrag({
+      pointerId: event.pointerId,
+      kind: tool,
+      startX: point.x,
+      startY: point.y,
+    });
+    setDraftShape({
+      id: `draft-${nextIdRef.current}`,
+      kind: tool,
+      x1: point.x,
+      y1: point.y,
+      x2: point.x,
+      y2: point.y,
+      color,
+      strokeWidth,
+    });
   }
 
-  function getItemDragProps(item: TextAnnotation) {
+  function handleOverlayPointerMove(event: React.PointerEvent<HTMLDivElement>) {
+    if (!drawDrag || drawDrag.pointerId !== event.pointerId || !natural) return;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+    const point = clientToImagePoint(event.clientX, event.clientY, rect);
+    setDraftShape((current) =>
+      current
+        ? {
+            ...current,
+            x2: point.x,
+            y2: point.y,
+          }
+        : current,
+    );
+  }
+
+  function finishShapeDraw(event: React.PointerEvent<HTMLDivElement>) {
+    if (!drawDrag || drawDrag.pointerId !== event.pointerId) return;
+
+    const draft = draftShape;
+    setDrawDrag(null);
+    setDraftShape(null);
+
+    if (!draft || !shapeHasDrawableSize(draft)) return;
+
+    const id = `annotation-${nextIdRef.current++}`;
+    const committed: ShapeAnnotation = { ...draft, id };
+    setItems((prev) => [...prev, committed]);
+    setSelectedId(id);
+  }
+
+  function getItemDragProps(item: ImageAnnotation) {
     return {
-      onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
+      onPointerDown: (event: React.PointerEvent<Element>) => {
         if (event.button !== 0 || isApplying) return;
         event.preventDefault();
         event.stopPropagation();
 
         if (editingId !== null && editingId !== item.id) stopEditing();
 
-        event.currentTarget.setPointerCapture(event.pointerId);
+        (event.currentTarget as Element).setPointerCapture?.(event.pointerId);
         selectItem(item);
         setDrag({
           id: item.id,
           pointerId: event.pointerId,
           startX: event.clientX,
           startY: event.clientY,
-          startItemX: item.x,
-          startItemY: item.y,
+          startItemX: isTextAnnotation(item) ? item.x : item.x1,
+          startItemY: isTextAnnotation(item) ? item.y : item.y1,
+          startShape: isShapeAnnotation(item)
+            ? {
+                x1: item.x1,
+                y1: item.y1,
+                x2: item.x2,
+                y2: item.y2,
+              }
+            : undefined,
         });
       },
-      onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
+      onPointerMove: (event: React.PointerEvent<Element>) => {
         if (!drag || drag.pointerId !== event.pointerId || !natural) return;
 
         const dx = (event.clientX - drag.startX) / scale;
         const dy = (event.clientY - drag.startY) / scale;
 
         setItems((prev) =>
-          prev.map((candidate) =>
-            candidate.id === drag.id
-              ? {
-                  ...candidate,
-                  x: clamp(drag.startItemX + dx, 0, natural.w - 4),
-                  y: clamp(drag.startItemY + dy, 0, natural.h - 4),
-                }
-              : candidate,
-          ),
+          prev.map((candidate) => {
+            if (candidate.id !== drag.id) return candidate;
+            if (isShapeAnnotation(candidate) && drag.startShape) {
+              const nextX1 = drag.startShape.x1 + dx;
+              const nextY1 = drag.startShape.y1 + dy;
+              const nextX2 = drag.startShape.x2 + dx;
+              const nextY2 = drag.startShape.y2 + dy;
+              const minX = Math.min(nextX1, nextX2);
+              const maxX = Math.max(nextX1, nextX2);
+              const minY = Math.min(nextY1, nextY2);
+              const maxY = Math.max(nextY1, nextY2);
+              let adjustX = 0;
+              let adjustY = 0;
+              if (minX < 0) adjustX = -minX;
+              else if (maxX > natural.w) adjustX = natural.w - maxX;
+              if (minY < 0) adjustY = -minY;
+              else if (maxY > natural.h) adjustY = natural.h - maxY;
+              return {
+                ...candidate,
+                x1: nextX1 + adjustX,
+                y1: nextY1 + adjustY,
+                x2: nextX2 + adjustX,
+                y2: nextY2 + adjustY,
+              };
+            }
+            if (isTextAnnotation(candidate)) {
+              return {
+                ...candidate,
+                x: clamp(drag.startItemX + dx, 0, natural.w - 4),
+                y: clamp(drag.startItemY + dy, 0, natural.h - 4),
+              };
+            }
+            return candidate;
+          }),
         );
       },
-      onPointerUp: (event: React.PointerEvent<HTMLElement>) => {
+      onPointerUp: (event: React.PointerEvent<Element>) => {
         if (drag?.pointerId !== event.pointerId) return;
         setDrag(null);
       },
-      onPointerCancel: (event: React.PointerEvent<HTMLElement>) => {
+      onPointerCancel: (event: React.PointerEvent<Element>) => {
         if (drag?.pointerId !== event.pointerId) return;
         setDrag(null);
       },
@@ -589,6 +836,138 @@ export function TaskDetailImageAnnotateModal({
       fontFamily: ANNOTATION_FONT_FAMILY,
       whiteSpace: "pre",
     };
+  }
+
+  function renderShapeSvg(
+    shape: ShapeAnnotation,
+    options?: { selected?: boolean; draft?: boolean },
+  ) {
+    const strokePx = natural
+      ? annotationStrokePx(shape.strokeWidth, displayWidth)
+      : 2;
+    const selected = Boolean(options?.selected);
+    const draft = Boolean(options?.draft);
+    const dragProps = draft ? {} : getItemDragProps(shape);
+
+    if (shape.kind === "rectangle") {
+      const bounds = shapeBounds(shape);
+      return (
+        <g key={shape.id} className={draft ? "pointer-events-none" : undefined}>
+          <rect
+            x={bounds.left * scale}
+            y={bounds.top * scale}
+            width={(bounds.right - bounds.left) * scale}
+            height={(bounds.bottom - bounds.top) * scale}
+            fill="transparent"
+            stroke="transparent"
+            strokeWidth={Math.max(14, strokePx + 10)}
+            className={draft ? undefined : "cursor-move"}
+            {...dragProps}
+          />
+          <rect
+            x={bounds.left * scale}
+            y={bounds.top * scale}
+            width={(bounds.right - bounds.left) * scale}
+            height={(bounds.bottom - bounds.top) * scale}
+            fill="transparent"
+            stroke={shape.color}
+            strokeWidth={strokePx}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            opacity={draft ? 0.85 : 1}
+            className="pointer-events-none"
+          />
+          {selected ? (
+            <rect
+              x={bounds.left * scale - 3}
+              y={bounds.top * scale - 3}
+              width={(bounds.right - bounds.left) * scale + 6}
+              height={(bounds.bottom - bounds.top) * scale + 6}
+              fill="transparent"
+              stroke="rgba(255,255,255,0.9)"
+              strokeWidth={1}
+              strokeDasharray="4 3"
+              className="pointer-events-none"
+            />
+          ) : null}
+        </g>
+      );
+    }
+
+    const x1 = shape.x1 * scale;
+    const y1 = shape.y1 * scale;
+    const x2 = shape.x2 * scale;
+    const y2 = shape.y2 * scale;
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+    const headLength = Math.max(strokePx * 3.2, 8);
+    const headWidth = headLength * 0.55;
+    const tipX = x2;
+    const tipY = y2;
+    const leftX =
+      tipX - headLength * Math.cos(angle) + headWidth * Math.sin(angle);
+    const leftY =
+      tipY - headLength * Math.sin(angle) - headWidth * Math.cos(angle);
+    const rightX =
+      tipX - headLength * Math.cos(angle) - headWidth * Math.sin(angle);
+    const rightY =
+      tipY - headLength * Math.sin(angle) + headWidth * Math.cos(angle);
+
+    return (
+      <g key={shape.id} className={draft ? "pointer-events-none" : undefined}>
+        <line
+          x1={x1}
+          y1={y1}
+          x2={x2}
+          y2={y2}
+          stroke="transparent"
+          strokeWidth={Math.max(14, strokePx + 10)}
+          strokeLinecap="round"
+          className={draft ? undefined : "cursor-move"}
+          {...dragProps}
+        />
+        <line
+          x1={x1}
+          y1={y1}
+          x2={x2}
+          y2={y2}
+          stroke={shape.color}
+          strokeWidth={strokePx}
+          strokeLinecap="round"
+          opacity={draft ? 0.85 : 1}
+          className="pointer-events-none"
+        />
+        {shape.kind === "arrow" ? (
+          <polygon
+            points={`${tipX},${tipY} ${leftX},${leftY} ${rightX},${rightY}`}
+            fill={shape.color}
+            opacity={draft ? 0.85 : 1}
+            className="pointer-events-none"
+          />
+        ) : null}
+        {selected ? (
+          <>
+            <circle
+              cx={x1}
+              cy={y1}
+              r={3.5}
+              fill="white"
+              stroke={shape.color}
+              strokeWidth={1.25}
+              className="pointer-events-none"
+            />
+            <circle
+              cx={x2}
+              cy={y2}
+              r={3.5}
+              fill="white"
+              stroke={shape.color}
+              strokeWidth={1.25}
+              className="pointer-events-none"
+            />
+          </>
+        ) : null}
+      </g>
+    );
   }
 
   // Dialog events must not reach the editor (React bubbles through portals).
@@ -612,12 +991,35 @@ export function TaskDetailImageAnnotateModal({
     }
   }
 
+  function statusLabel() {
+    if (appliedItems.length === 0) return "No annotations yet";
+    const parts: string[] = [];
+    if (filledTextItems.length > 0) {
+      parts.push(
+        `${filledTextItems.length} text ${
+          filledTextItems.length === 1 ? "label" : "labels"
+        }`,
+      );
+    }
+    if (shapeItems.length > 0) {
+      parts.push(
+        `${shapeItems.length} ${shapeItems.length === 1 ? "shape" : "shapes"}`,
+      );
+    }
+    return parts.join(" · ");
+  }
+
+  function discardSummary() {
+    if (!hasUnappliedChanges) return "Close without applying your changes?";
+    return `You have ${statusLabel().toLowerCase()} that have not been applied to the image.`;
+  }
+
   return createPortal(
     <div
       className={`task-detail-image-annotate-overlay fixed inset-0 ${TASK_DETAIL_IMAGE_ANNOTATE_Z_CLASS} flex items-center justify-center bg-zinc-950/55 px-4 py-[1.5vh] backdrop-blur-[3px]`}
       role="dialog"
       aria-modal="true"
-      aria-label="Add text to image"
+      aria-label="Annotate image"
       onPointerDown={handleBackdropPointerDown}
       onMouseDown={stopReactPropagation}
       onClick={stopReactPropagation}
@@ -656,16 +1058,52 @@ export function TaskDetailImageAnnotateModal({
           className="flex shrink-0 cursor-grab items-center justify-between gap-3 border-b border-zinc-200 bg-zinc-150 px-5 pt-[11px] pb-1.5 active:cursor-grabbing dark:border-zinc-800"
           onPointerDown={startDialogMove}
         >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">
-              <LuType className="size-4" aria-hidden="true" />
-            </span>
+          <div className="flex min-w-0 items-center gap-3">
+            <div
+              role="toolbar"
+              aria-label="Annotation tools"
+              className="flex shrink-0 items-center rounded-full border border-zinc-200/90 bg-white/90 p-[3px] shadow-[inset_0_1px_0_rgba(255,255,255,0.7)] dark:border-zinc-700 dark:bg-zinc-950/70"
+            >
+              {ANNOTATE_TOOLS.map((entry) => {
+                const selected = tool === entry.id;
+                const Icon =
+                  entry.id === "text"
+                    ? LuType
+                    : entry.id === "rectangle"
+                      ? LuSquare
+                      : entry.id === "line"
+                        ? LineToolIcon
+                        : ArrowToolIcon;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    title={entry.label}
+                    aria-label={entry.label}
+                    aria-pressed={selected}
+                    disabled={isApplying}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      if (editingId !== null) stopEditing();
+                      setTool(entry.id);
+                    }}
+                    className={`flex size-[28px] cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
+                      selected
+                        ? "bg-zinc-900 text-white shadow-sm dark:bg-zinc-100 dark:text-zinc-900"
+                        : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                    }`}
+                  >
+                    <Icon className="size-[14px]" />
+                  </button>
+                );
+              })}
+            </div>
             <div className="min-w-0">
               <h2 className="text-[14px] font-semibold leading-tight text-zinc-900 dark:text-zinc-50">
-                Add text
+                Annotate image
               </h2>
               <p className="truncate text-[11px] text-zinc-400 dark:text-zinc-400">
-                Click the image to add text. Drag to move, double-click to edit.
+                {activeToolMeta.hint}
               </p>
             </div>
           </div>
@@ -714,10 +1152,33 @@ export function TaskDetailImageAnnotateModal({
 
                 <div
                   ref={overlayRef}
-                  className="absolute inset-0 cursor-crosshair touch-none overflow-hidden"
+                  className={`absolute inset-0 touch-none overflow-hidden ${
+                    tool === "text" ? "cursor-crosshair" : "cursor-crosshair"
+                  }`}
                   onPointerDown={handleOverlayPointerDown}
+                  onPointerMove={handleOverlayPointerMove}
+                  onPointerUp={finishShapeDraw}
+                  onPointerCancel={() => {
+                    setDrawDrag(null);
+                    setDraftShape(null);
+                  }}
                 >
-                  {items.map((item) => {
+                  <svg
+                    className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+                    width={displayWidth || 1}
+                    height={displayHeight || 1}
+                  >
+                    <g className="pointer-events-auto">
+                      {items.filter(isShapeAnnotation).map((shape) =>
+                        renderShapeSvg(shape, {
+                          selected: shape.id === selectedId,
+                        }),
+                      )}
+                      {draftShape ? renderShapeSvg(draftShape, { draft: true }) : null}
+                    </g>
+                  </svg>
+
+                  {items.filter(isTextAnnotation).map((item) => {
                     const isSelected = item.id === selectedId;
                     const positionStyle = {
                       left: item.x * scale,
@@ -753,7 +1214,8 @@ export function TaskDetailImageAnnotateModal({
                               const text = event.target.value;
                               setItems((prev) =>
                                 prev.map((candidate) =>
-                                  candidate.id === item.id
+                                  candidate.id === item.id &&
+                                  isTextAnnotation(candidate)
                                     ? { ...candidate, text }
                                     : candidate,
                                 ),
@@ -821,7 +1283,7 @@ export function TaskDetailImageAnnotateModal({
               <button
                 key={swatch}
                 type="button"
-                aria-label={`Text color ${swatch}`}
+                aria-label={`Annotation color ${swatch}`}
                 aria-pressed={color.toLowerCase() === swatch}
                 disabled={isApplying}
                 onMouseDown={(event) => event.preventDefault()}
@@ -847,7 +1309,7 @@ export function TaskDetailImageAnnotateModal({
             >
               <input
                 type="color"
-                aria-label="Custom text color"
+                aria-label="Custom annotation color"
                 value={/^#[0-9a-f]{6}$/i.test(color) ? color : "#000000"}
                 disabled={isApplying}
                 onChange={(event) => {
@@ -864,29 +1326,47 @@ export function TaskDetailImageAnnotateModal({
               htmlFor="task-detail-image-annotate-size"
               className="mr-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-zinc-400"
             >
-              Size
+              {sizeControlIsStroke ? "Stroke" : "Size"}
             </label>
             <select
               id="task-detail-image-annotate-size"
-              value={fontSize}
+              value={sizeControlIsStroke ? strokeWidth : fontSize}
               disabled={isApplying}
               onChange={(event) => {
                 const next = Number(event.target.value);
-                setFontSize(next);
-                updateSelected({ fontSize: next });
+                if (sizeControlIsStroke) {
+                  setStrokeWidth(next);
+                  updateSelected({ strokeWidth: next });
+                } else {
+                  setFontSize(next);
+                  updateSelected({ fontSize: next });
+                }
               }}
               className="cursor-pointer rounded-full border border-zinc-200 bg-white px-2.5 py-[4px] text-[10.5px] font-medium leading-none text-zinc-700 outline-none transition-colors hover:bg-zinc-50 focus-visible:ring-2 focus-visible:ring-zinc-400/60 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
             >
-              {ANNOTATION_FONT_SIZES.map((size) => (
+              {(sizeControlIsStroke
+                ? ANNOTATION_STROKE_WIDTHS
+                : ANNOTATION_FONT_SIZES
+              ).map((size) => (
                 <option key={size} value={size}>
                   {size}
                 </option>
               ))}
-              {ANNOTATION_FONT_SIZES.includes(
-                fontSize as (typeof ANNOTATION_FONT_SIZES)[number],
-              ) ? null : (
-                <option value={fontSize}>{fontSize}</option>
-              )}
+              {sizeControlIsStroke
+                ? ANNOTATION_STROKE_WIDTHS.includes(
+                    strokeWidth as (typeof ANNOTATION_STROKE_WIDTHS)[number],
+                  )
+                  ? null
+                  : (
+                      <option value={strokeWidth}>{strokeWidth}</option>
+                    )
+                : ANNOTATION_FONT_SIZES.includes(
+                      fontSize as (typeof ANNOTATION_FONT_SIZES)[number],
+                    )
+                  ? null
+                  : (
+                      <option value={fontSize}>{fontSize}</option>
+                    )}
             </select>
           </div>
 
@@ -930,16 +1410,14 @@ export function TaskDetailImageAnnotateModal({
           </div>
 
           <span className="min-w-0 flex-1 truncate text-[10.5px] tabular-nums text-zinc-500 dark:text-zinc-400">
-            {filledItems.length === 0
-              ? "No text added yet"
-              : `${filledItems.length} text ${filledItems.length === 1 ? "label" : "labels"}`}
+            {statusLabel()}
           </span>
 
           <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
             {canRemoveAppliedText && onRemoveAppliedText ? (
               <button
                 type="button"
-                title="Revert the image to how it was before text was applied"
+                title="Revert the image to how it was before annotations were applied"
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => {
                   if (isApplying) return;
@@ -949,12 +1427,11 @@ export function TaskDetailImageAnnotateModal({
                 className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-[5px] text-[10.5px] font-medium text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-950/40"
               >
                 <LuUndo2 className="size-3" aria-hidden="true" />
-                Remove applied text
+                Remove applied
               </button>
             ) : null}
             <button
               type="button"
-              // Keep focus/selection where it is until the click handler runs.
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 if (isApplying || !canDeleteActiveAnnotation) return;
@@ -964,7 +1441,7 @@ export function TaskDetailImageAnnotateModal({
               className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-[5px] text-[10.5px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-zinc-800"
             >
               <LuTrash2 className="size-3" aria-hidden="true" />
-              Delete text
+              Delete
             </button>
             <button
               type="button"
@@ -981,7 +1458,7 @@ export function TaskDetailImageAnnotateModal({
               className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-zinc-900 px-3.5 py-[6px] text-[11.5px] font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
             >
               <LuCheck className="size-3" aria-hidden="true" />
-              {isApplying ? "Applying…" : "Apply text"}
+              {isApplying ? "Applying…" : "Apply"}
             </button>
           </div>
         </div>
@@ -1009,17 +1486,13 @@ export function TaskDetailImageAnnotateModal({
                 id="task-detail-image-annotate-discard-title"
                 className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-50"
               >
-                Discard text labels?
+                Discard annotations?
               </h3>
               <p
                 id="task-detail-image-annotate-discard-desc"
                 className="mt-1.5 text-[12px] leading-snug text-zinc-500 dark:text-zinc-400"
               >
-                {hasUnappliedChanges
-                  ? `You have ${filledItems.length} text ${
-                      filledItems.length === 1 ? "label" : "labels"
-                    } that have not been applied to the image.`
-                  : "Close without applying your changes?"}
+                {discardSummary()}
               </p>
               <div className="mt-4 flex flex-wrap justify-end gap-2">
                 <button

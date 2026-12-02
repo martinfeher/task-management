@@ -123,6 +123,8 @@ import {
   indentTextBlockLines,
   getSelectedBlockIndentableLines,
   getTextBlockIndentStart,
+  getTextBlockIndentEnd,
+  getLineSelectionRange,
   isBlockIndentableLine,
   handleClickBelowLastLine,
   insertImagesIntoEditor,
@@ -249,6 +251,7 @@ import {
   type LightboxOriginRect,
 } from "./task-detail-image-lightbox-transition";
 import { TaskDetailImageCropModal } from "./task-detail-image-crop-modal";
+import { TaskDetailImageExtractReviewPopup } from "./task-detail-image-extract-review-popup";
 import { TaskDetailImageAnnotateModal } from "./task-detail-image-annotate-modal";
 import { ConfirmModal } from "./confirm-modal";
 import { CalendarRecurrenceScopePopover } from "./calendar-recurrence-scope-popover";
@@ -340,7 +343,12 @@ import {
   APP_HOVER_TOOLTIP_SHOWN,
 } from "@/lib/app-hover-tooltip-classes";
 import { LayoutThreeColumnsIcon } from "./layout-three-columns-icon";
-import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
+import {
+  TASK_DETAILS_HEADER_BAR_HEIGHT_CLASS,
+  TASK_DETAILS_HEADER_DIVIDER_CLASS,
+  TASK_DETAILS_HEADER_ICON_HIT_CLASS,
+  TASK_DETAILS_HEADER_ICON_HOVER_CLASS,
+} from "@/lib/task-details-header-icon-hover";
 import {
   collectNotePdfAttachments,
   downloadNotePdfAttachments,
@@ -803,10 +811,10 @@ function FormatMenuPortal({
 const FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS =
   "task-details-header-format-active";
 
-const HEADER_QUICK_FORMAT_BUTTON_CLASS = `inline-flex size-7 cursor-pointer items-center justify-center rounded-md text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
+const HEADER_QUICK_FORMAT_BUTTON_CLASS = `inline-flex ${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-md text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
 /** Header bold/italic — square hover/active surface (5px corners). */
-const HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS = `inline-flex size-[30px] cursor-pointer items-center justify-center rounded-[5px] text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
+const HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS = `inline-flex ${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-[5px] text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
 type FormatMenuInlineFormats = {
   bold: boolean;
@@ -2708,6 +2716,77 @@ function boundsFromClientRects(rects: DOMRect[]) {
   return { left, right, top, bottom };
 }
 
+function findDetailLineForClientRectGroup(
+  editor: HTMLElement,
+  lineRects: DOMRect[],
+) {
+  if (lineRects.length === 0) return null;
+
+  const centerY =
+    (Math.min(...lineRects.map((rect) => rect.top)) +
+      Math.max(...lineRects.map((rect) => rect.bottom))) /
+    2;
+
+  for (const line of getLineElements(editor)) {
+    const rect = line.getBoundingClientRect();
+    if (centerY >= rect.top - 1 && centerY <= rect.bottom + 1) {
+      return line;
+    }
+  }
+
+  return null;
+}
+
+function getDetailLineContentRightEdge(line: HTMLElement) {
+  const rect = line.getBoundingClientRect();
+  const style = window.getComputedStyle(line);
+  const paddingEnd =
+    Number.parseFloat(style.paddingInlineEnd) ||
+    Number.parseFloat(style.paddingRight) ||
+    0;
+  return rect.right - paddingEnd;
+}
+
+/**
+ * Multi-line selections often report full-width client rects on interior rows.
+ * Clip each row to the portion of the selection that actually sits on that line.
+ */
+function getLineGroupHorizontalTextBounds(
+  editor: HTMLElement,
+  range: Range,
+  lineRects: DOMRect[],
+) {
+  const fallback = boundsFromClientRects(lineRects);
+  const line = findDetailLineForClientRectGroup(editor, lineRects);
+  if (!line) {
+    return { left: fallback.left, right: fallback.right };
+  }
+
+  const lineSelection = getLineSelectionRange(line, range);
+  if (lineSelection.collapsed) {
+    return { left: fallback.left, right: fallback.right };
+  }
+
+  const clippedRects = Array.from(lineSelection.getClientRects()).filter(
+    (rect) => rect.width > 0 && rect.height > 0,
+  );
+  if (clippedRects.length === 0) {
+    return { left: fallback.left, right: fallback.right };
+  }
+
+  const clipped = boundsFromClientRects(clippedRects);
+  let right = clipped.right;
+
+  if (getTextBlockIndentEnd(line) > 0) {
+    right = Math.min(right, getDetailLineContentRightEdge(line));
+  }
+
+  return {
+    left: clipped.left,
+    right: Math.max(clipped.left, right),
+  };
+}
+
 function horizontalSelectionHighlightBounds(left: number, right: number) {
   const pad = TASK_DETAILS_SELECTION_HORIZONTAL_PAD_PX;
   const inset = TASK_DETAILS_SELECTION_TEXT_HORIZONTAL_INSET_PX;
@@ -2753,7 +2832,11 @@ function alignIndentedMultiLineSelectionHighlights(
   const alignableIndices: number[] = [];
 
   for (let index = 0; index < lineGroups.length; index += 1) {
-    const { left: textLeft } = boundsFromClientRects(lineGroups[index]);
+    const { left: textLeft } = getLineGroupHorizontalTextBounds(
+      editor,
+      range,
+      lineGroups[index],
+    );
     if (textLeft <= minBlockStart + 4) {
       alignableIndices.push(index);
     }
@@ -2869,7 +2952,12 @@ function getEditorSelectionHighlightRects(
   const lineGroups = groupSelectionClientRectsByLine(clientRects);
 
   for (const lineRects of lineGroups) {
-    const { left, right, top, bottom } = boundsFromClientRects(lineRects);
+    const { top, bottom } = boundsFromClientRects(lineRects);
+    const { left, right } = getLineGroupHorizontalTextBounds(
+      editor,
+      range,
+      lineRects,
+    );
     const { bestMetric, maxFontSizePx, maxLineHeightPx } =
       summarizeLineMetricsForRects(lineMetrics, lineRects);
 
@@ -3553,7 +3641,9 @@ export function TaskDetailsPanel({
   const [imageExtractText, setImageExtractText] = useState<{
     wrapper: HTMLElement;
     src: string;
+    reviewText?: string;
   } | null>(null);
+  const [imageExtractInserting, setImageExtractInserting] = useState(false);
   const [imageAnnotate, setImageAnnotate] = useState<{
     wrapper: HTMLElement;
     src: string;
@@ -11012,7 +11102,6 @@ export function TaskDetailsPanel({
     requestSave("flush");
     scheduleEditorHeightSync();
     updateLineControls();
-    showImageEditToast("Text extracted");
   }
 
   async function handlePdfAnnotateApply(
@@ -11143,7 +11232,7 @@ export function TaskDetailsPanel({
 
     setImageAnnotate(null);
     syncEditorContent();
-    recordHistorySnapshot("Add text to image");
+    recordHistorySnapshot("Annotate image");
     requestSave("flush");
     scheduleEditorHeightSync();
     updateLineControls();
@@ -12137,7 +12226,7 @@ export function TaskDetailsPanel({
               }
             }}
             onBlur={() => onNavigationPreviewChange?.(null)}
-            className={`flex size-7 items-center justify-center rounded-full text-zinc-500 transition-colors hover:text-zinc-800 disabled:pointer-events-none disabled:opacity-35 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
+            className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} rounded-full text-zinc-500 transition-colors hover:text-zinc-800 disabled:pointer-events-none disabled:opacity-35 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
               canGoPrevious ? "cursor-pointer" : "cursor-not-allowed"
             }`}
           >
@@ -12171,7 +12260,7 @@ export function TaskDetailsPanel({
               }
             }}
             onBlur={() => onNavigationPreviewChange?.(null)}
-            className={`flex size-7 items-center justify-center rounded-full text-zinc-500 transition-colors hover:text-zinc-800 disabled:pointer-events-none disabled:opacity-35 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
+            className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} rounded-full text-zinc-500 transition-colors hover:text-zinc-800 disabled:pointer-events-none disabled:opacity-35 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
               canGoNext ? "cursor-pointer" : "cursor-not-allowed"
             }`}
           >
@@ -12199,7 +12288,7 @@ export function TaskDetailsPanel({
           type="button"
           aria-label="Bold"
           aria-pressed={formatMenuInlineFormats.bold}
-          className={`${HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS} pt-[2px] text-[15px] font-bold ${
+          className={`${HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS} text-[15px] font-bold ${
             formatMenuInlineFormats.bold
               ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS
               : ""
@@ -12297,7 +12386,9 @@ export function TaskDetailsPanel({
 
     return (
       <>
-      <div className="absolute right-2 top-2 z-20 flex items-center gap-1">
+      <div
+        className={`absolute right-2 top-0 z-20 flex ${TASK_DETAILS_HEADER_BAR_HEIGHT_CLASS} items-center gap-1`}
+      >
         {modalCreateAction ? (
           <button
             type="button"
@@ -12320,7 +12411,7 @@ export function TaskDetailsPanel({
             type="button"
             aria-label="Mark complete"
             onClick={handleModalMarkCompleteClick}
-            className={`flex size-8 cursor-pointer items-center justify-center rounded-full text-[#c8c8c8] transition-colors hover:text-[#9d9d9d] dark:text-[#79cf79] dark:hover:text-[#8ed88e] ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+            className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full text-[#c8c8c8] transition-colors hover:text-[#9d9d9d] dark:text-[#79cf79] dark:hover:text-[#8ed88e] ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
           >
             <GiConfirmed className="size-[18px]" aria-hidden="true" />
           </button>
@@ -12339,7 +12430,7 @@ export function TaskDetailsPanel({
               aria-pressed={isModalFormatToolbarOpen}
               onMouseDown={(event) => event.preventDefault()}
               onClick={handleModalFormatToggle}
-              className={`flex size-8 cursor-pointer items-center justify-center rounded-full transition-colors ${
+              className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full transition-colors ${
                 isModalFormatToolbarOpen
                   ? "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-100"
                   : `text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`
@@ -12374,7 +12465,7 @@ export function TaskDetailsPanel({
                   type="button"
                   aria-label="Bold"
                   aria-pressed={formatMenuInlineFormats.bold}
-                  className={`flex size-8 cursor-pointer items-center justify-center rounded-[5px] text-[15px] font-bold transition-colors ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
+                  className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-[5px] text-[15px] font-bold transition-colors ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
                     formatMenuInlineFormats.bold
                       ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS
                       : "text-zinc-600 dark:text-zinc-300"
@@ -12388,7 +12479,7 @@ export function TaskDetailsPanel({
                   type="button"
                   aria-label="Italic"
                   aria-pressed={formatMenuInlineFormats.italic}
-                  className={`flex size-8 cursor-pointer items-center justify-center rounded-[5px] transition-colors ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
+                  className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-[5px] transition-colors ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
                     formatMenuInlineFormats.italic
                       ? FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS
                       : "text-zinc-600 dark:text-zinc-300"
@@ -12402,7 +12493,7 @@ export function TaskDetailsPanel({
                   type="button"
                   aria-label="Underline"
                   aria-pressed={formatMenuInlineFormats.underline}
-                  className={`flex size-8 cursor-pointer items-center justify-center rounded-full text-[15px] underline transition-colors ${
+                  className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full text-[15px] underline transition-colors ${
                     formatMenuInlineFormats.underline
                       ? "bg-[#c3eaff] text-[#2563eb] dark:text-blue-300"
                       : `text-zinc-600 dark:text-zinc-300 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`
@@ -12469,7 +12560,7 @@ export function TaskDetailsPanel({
               ariaLabel="Open task in side panel"
               tooltipText="Open in side panel"
               onClick={() => onExpandFromModal()}
-              className={`flex size-[29px] -mt-[2px] cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors bg-zinc-200/30 hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+              className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full text-zinc-500 transition-colors bg-zinc-200/30 hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
             >
               <LayoutThreeColumnsIcon className="size-[14px] text-[#9393a1]" />
             </ModalHeaderPortaledTooltipButton>
@@ -12479,7 +12570,7 @@ export function TaskDetailsPanel({
               type="button"
               aria-label="Close task editor"
               onClick={() => void onClose()}
-              className={`flex size-[29px] -mt-[2px] -mr-[2px] cursor-pointer items-center justify-center rounded-full text-zinc-500 transition-colors bg-zinc-200/30 hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+              className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} -mr-[2px] cursor-pointer rounded-full text-zinc-500 transition-colors bg-zinc-200/30 hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
             >
               <LuX className="size-[15px]" aria-hidden="true" />
             </button>
@@ -12655,13 +12746,13 @@ export function TaskDetailsPanel({
       <div
         className={
           isModalLayout
-            ? "sticky top-0 z-30 shrink-0 overflow-visible bg-[var(--panel-text-task-modal-chrome-background)] dark:bg-zinc-950"
+            ? "relative sticky top-0 z-30 shrink-0 overflow-visible bg-[var(--panel-text-task-modal-chrome-background)] dark:bg-zinc-950"
             : undefined
         }
       >
         {renderModalHeaderActions()}
         <div
-          className={`relative flex shrink-0 h-[47px] items-center justify-between overflow-visible ml-[6px] px-2.5 pt-[7px] pb-[8px] ${
+          className={`relative flex shrink-0 ${TASK_DETAILS_HEADER_BAR_HEIGHT_CLASS} items-center justify-between overflow-visible ml-[6px] px-2.5 ${
             isModalLayout
               ? isModalFormatToolbarOpen
                 ? "pr-[22rem]"
@@ -12792,7 +12883,12 @@ export function TaskDetailsPanel({
 
                     {renderTaskDatePickerMenu()}
                   </div>
-                  <span className="text-[#cfcfcf] ml-2">|</span>
+                  <span
+                    className={`${TASK_DETAILS_HEADER_DIVIDER_CLASS} text-[#cfcfcf] ml-2`}
+                    aria-hidden="true"
+                  >
+                    |
+                  </span>
                 </>
               ) : null}
               <div
@@ -12810,7 +12906,7 @@ export function TaskDetailsPanel({
                   }
                   aria-describedby="task-details-undo-tooltip"
                   disabled={!canUndo}
-                    className={`flex h-[34px] items-center justify-center rounded-full px-[5px] text-slate-450 transition-colors hover:text-zinc-550 disabled:pointer-events-none dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
+                    className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} rounded-full px-[5px] text-slate-450 transition-colors hover:text-zinc-550 disabled:pointer-events-none dark:text-zinc-400 dark:hover:text-zinc-100 cursor-pointer ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
                     canUndo ? "cursor-pointer" : "cursor-not-allowed"
                   } disabled:opacity-40`}
                 >
@@ -12847,7 +12943,7 @@ export function TaskDetailsPanel({
                     aria-describedby="task-details-redo-tooltip"
                   disabled={!canRedo}
                   onClick={handleRedo}
-                    className={`flex h-[34px] min-w-[2.25rem] items-center justify-center rounded-full px-[7px] text-zinc-450 transition-colors hover:text-zinc-800 disabled:pointer-events-none dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
+                    className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} min-w-[2.25rem] rounded-full px-[7px] text-zinc-450 transition-colors hover:text-zinc-800 disabled:pointer-events-none dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${
                     canRedo ? "cursor-pointer" : "cursor-not-allowed"
                   } disabled:opacity-40`}
                 >
@@ -12875,7 +12971,10 @@ export function TaskDetailsPanel({
                 {showHeaderTypographyFormatting &&
                 !hideModalHeaderInlineFormatting ? (
                   <>
-                    <span className="text-[#cacaca] px-1" aria-hidden="true">
+                    <span
+                      className={`${TASK_DETAILS_HEADER_DIVIDER_CLASS} text-[#cacaca] px-1`}
+                      aria-hidden="true"
+                    >
                       |
                     </span>
                     <div
@@ -12894,7 +12993,10 @@ export function TaskDetailsPanel({
                         onPreviewFamily={previewFontFamilyOnSelection}
                         onPreviewFamilyClear={clearTextColorLivePreview}
                       />
-                      <span className="text-[#cacaca]" aria-hidden="true">
+                      <span
+                        className={`${TASK_DETAILS_HEADER_DIVIDER_CLASS} text-[#cacaca]`}
+                        aria-hidden="true"
+                      >
                         |
                       </span>
                       <DetailFormatTypographyDropdown
@@ -12929,7 +13031,10 @@ export function TaskDetailsPanel({
                 ) : null}
                 {showHeaderTypographyFormatting && showHeaderClearFormatting ? (
                     <>
-                      <div className="text-[#cacaca]" aria-hidden="true">
+                      <div
+                        className={`${TASK_DETAILS_HEADER_DIVIDER_CLASS} text-[#cacaca]`}
+                        aria-hidden="true"
+                      >
                         |
                       </div>
                       <div className="group/clear-format relative">
@@ -12942,7 +13047,7 @@ export function TaskDetailsPanel({
                             captureFormatSelectionFromEditor();
                             clearFormatting();
                           }}
-                          className={`flex size-[34px] cursor-pointer items-center justify-center rounded-full px-2.5 text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+                          className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full px-2.5 text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
                         >
                           <LuRemoveFormatting className="size-[18px]" />
                         </button>
@@ -12977,7 +13082,7 @@ export function TaskDetailsPanel({
                 onClick={() =>
                   onToggleTask(task.id, markCompleteToggleOptions())
                 }
-                className={`mr-1 -ml-[38px] flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#79cf79] transition-colors hover:text-[#5fb85f] dark:text-[#79cf79] dark:hover:text-[#8ed88e] ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+                className={`mr-1 -ml-[38px] ${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full text-[#79cf79] transition-colors hover:text-[#5fb85f] dark:text-[#79cf79] dark:hover:text-[#8ed88e] ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
               >
                 <GiConfirmed className="size-[18px]" aria-hidden="true" />
               </button>
@@ -12990,7 +13095,7 @@ export function TaskDetailsPanel({
                     aria-label="Version history"
                     aria-describedby="task-details-history-tooltip"
                     onClick={() => setIsVersionHistoryOpen(true)}
-                    className={`flex h-9 min-w-[2.025rem] cursor-pointer items-center justify-center rounded-full px-1 text-slate-400 transition-colors hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+                    className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} min-w-[2.025rem] cursor-pointer rounded-full px-1 text-slate-400 transition-colors hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
                   >
                     <LuHistory className="size-[15px] text-[#cecece]" />
                   </button>
@@ -13009,7 +13114,7 @@ export function TaskDetailsPanel({
                       aria-label="Exit full width note"
                       aria-describedby="task-details-exit-fullscreen-tooltip"
                       onClick={onExitDetailsFullscreen}
-                      className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[#d0d0d0] px-1 text-[#ffffff] shadow-sm transition-[background-color,box-shadow] duration-150 ease-out hover:bg-[#bcbcbc] hover:shadow-md active:bg-[#b0b0b0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60 focus-visible:ring-offset-2 dark:bg-[#bfbfca] dark:hover:bg-[#a8a8b5] dark:active:bg-[#9c9caa] dark:focus-visible:ring-zinc-500/50"
+                      className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full bg-[#d0d0d0] px-1 text-[#ffffff] shadow-sm transition-[background-color,box-shadow] duration-150 ease-out hover:bg-[#bcbcbc] hover:shadow-md active:bg-[#b0b0b0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-zinc-400/60 focus-visible:ring-offset-2 dark:bg-[#bfbfca] dark:hover:bg-[#a8a8b5] dark:active:bg-[#9c9caa] dark:focus-visible:ring-zinc-500/50`}
                     >
                       <RxExitFullScreen
                         className="size-[16px]"
@@ -13030,7 +13135,7 @@ export function TaskDetailsPanel({
                       aria-label="Open note full width"
                       aria-describedby="task-details-enter-fullscreen-tooltip"
                       onClick={onEnterDetailsFullscreen}
-                      className={`flex size-[2.025rem] cursor-pointer items-center justify-center rounded-full px-1 text-slate-400 transition-colors hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+                      className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full px-1 text-slate-400 transition-colors hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
                     >
                       <RxEnterFullScreen
                         className="size-[15px] text-[#b0b1b9]"
@@ -13060,7 +13165,7 @@ export function TaskDetailsPanel({
                       aria-haspopup="menu"
                       aria-expanded={noteMenuView !== null}
                       onClick={toggleNoteActionsMenu}
-                      className={`flex size-[34px] shrink-0 cursor-pointer items-center justify-center rounded-full text-[#a2a2a9] transition-colors hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+                      className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full text-[#a2a2a9] transition-colors hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
                     >
                       <PiDotsThreeBold className="size-[18px]" />
                     </button>
@@ -13933,12 +14038,43 @@ export function TaskDetailsPanel({
           onApply={handleImageCropApply}
         />
       ) : null}
-      {imageExtractText ? (
+      {imageExtractText && !imageExtractText.reviewText ? (
         <TaskDetailImageCropModal
           mode="extract-text"
           src={imageExtractText.src}
           onCancel={() => setImageExtractText(null)}
-          onExtractText={handleImageExtractText}
+          onRecognizedText={(text) => {
+            setImageExtractText((current) =>
+              current ? { ...current, reviewText: text } : null,
+            );
+          }}
+        />
+      ) : null}
+      {imageExtractText?.reviewText &&
+      imageExtractText.wrapper.isConnected ? (
+        <TaskDetailImageExtractReviewPopup
+          anchor={imageExtractText.wrapper}
+          initialText={imageExtractText.reviewText}
+          isInserting={imageExtractInserting}
+          onCancel={() => setImageExtractText(null)}
+          onExtractAgain={() =>
+            setImageExtractText((current) =>
+              current
+                ? {
+                    wrapper: current.wrapper,
+                    src: current.src,
+                  }
+                : null,
+            )
+          }
+          onInsert={async (text) => {
+            setImageExtractInserting(true);
+            try {
+              await handleImageExtractText(text);
+            } finally {
+              setImageExtractInserting(false);
+            }
+          }}
         />
       ) : null}
       {imageAnnotate ? (

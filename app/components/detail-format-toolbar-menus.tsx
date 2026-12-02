@@ -39,7 +39,10 @@ import { DetailLineHeightControl } from "./detail-line-height-control";
 import type { DetailLineHeightOption } from "./detail-line-height";
 import { TASK_DETAIL_HEADER_FORMAT_MENU_SURFACE_CLASS } from "@/lib/task-detail-header-format-menu-surface";
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
-import { TASK_DETAILS_HEADER_ICON_HOVER_CLASS } from "@/lib/task-details-header-icon-hover";
+import {
+  TASK_DETAILS_HEADER_ICON_HIT_CLASS,
+  TASK_DETAILS_HEADER_ICON_HOVER_CLASS,
+} from "@/lib/task-details-header-icon-hover";
 import { TaskRowMenuTransition } from "./task-row-menu-transition";
 import { FormatCustomColorPickerPopover } from "./format-custom-color-picker-popover";
 import { normalizeHexColor } from "@/lib/sidebar-background-types";
@@ -278,7 +281,7 @@ const FORMAT_TOOLBAR_TYPOGRAPHY_TRIGGER_CLASS =
   `flex h-27px min-w-0 cursor-pointer items-center gap-0.5 rounded-full px-[6px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
 
 const FORMAT_HEADER_TYPOGRAPHY_TRIGGER_CLASS =
-  `flex size-[30px] shrink-0 cursor-pointer items-center justify-center rounded-full p-0 ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
+  `${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full p-0 ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
 
 const FORMAT_TOOLBAR_TYPOGRAPHY_STEPPER_CLASS =
   `menu-item-hover-focus flex size-[25px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white dark:hover:bg-zinc-700 ${FORMAT_TOOLBAR_ICON_COLOR}`;

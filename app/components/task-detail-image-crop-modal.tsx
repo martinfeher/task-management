@@ -148,6 +148,11 @@ type TaskDetailImageCropModalProps = {
   onApply?: (result: RenderedCrop) => Promise<void>;
   /** Resolve once OCR text is ready; the parent inserts it and closes the modal. */
   onExtractText?: (text: string) => Promise<void> | void;
+  /**
+   * When set, OCR results are delivered here and the modal closes instead of
+   * showing the in-modal review step (used for the under-image review popup).
+   */
+  onRecognizedText?: (text: string) => void | Promise<void>;
 };
 
 export function TaskDetailImageCropModal({
@@ -156,6 +161,7 @@ export function TaskDetailImageCropModal({
   mode = "crop",
   onApply,
   onExtractText,
+  onRecognizedText,
 }: TaskDetailImageCropModalProps) {
   const isExtractTextMode = mode === "extract-text";
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -377,10 +383,14 @@ export function TaskDetailImageCropModal({
           return;
         }
 
+        const text = await extractTextFromImageRegion(image, crop);
+        if (onRecognizedText) {
+          await onRecognizedText(text);
+          return;
+        }
         if (!onExtractText) {
           throw new Error("Text extraction is not available.");
         }
-        const text = await extractTextFromImageRegion(image, crop);
         setExtractedText(text);
         setExtractedTextSelectRequest((count) => count + 1);
         setIsApplying(false);
@@ -416,6 +426,7 @@ export function TaskDetailImageCropModal({
     natural,
     onApply,
     onExtractText,
+    onRecognizedText,
     src,
   ]);
 
@@ -719,7 +730,7 @@ export function TaskDetailImageCropModal({
             ))
           : null}
         <div
-          className="flex shrink-0 cursor-grab items-center justify-between gap-3 border-b border-zinc-150 bg-zinc-250 px-5 pt-[11px] pb-1.5 active:cursor-grabbing dark:border-zinc-800"
+          className="flex shrink-0 cursor-grab items-center justify-between gap-3 border-b border-zinc-150 bg-[#ececf2 ] px-5 pt-[11px] pb-1.5 active:cursor-grabbing dark:border-zinc-800"
           onPointerDown={startDialogMove}
         >
           <div className="flex min-w-0 items-center gap-2.5">

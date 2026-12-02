@@ -169,7 +169,7 @@ const SEARCH_RESULT_LABEL_BG_FILTER = "brightness(1.2) saturate(0.8)";
 const SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_CLASS =
   "rounded-[20px] bg-[#f4f6f9]/75 dark:bg-zinc-800/35";
 const SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_HOVER_CLASS =
-  "hover:rounded-[20px] hover:bg-[#f4f6f9]/45 dark:hover:bg-zinc-800/25";
+  "hover:rounded-[20px] hover:bg-[#f2f2f9] dark:hover:bg-zinc-800/25";
 
 /** Small read-only label pills shown next to a search result. */
 function SearchResultLabels({
