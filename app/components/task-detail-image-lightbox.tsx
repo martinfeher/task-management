@@ -280,7 +280,7 @@ export function TaskDetailImageLightbox({
       : alt || "Image preview";
 
   const imageClassName = [
-    "task-detail-image-lightbox-image h-auto w-auto max-w-full cursor-auto select-none rounded-[7px] object-contain shadow-[0_18px_50px_rgba(15,23,42,0.18)] dark:shadow-[0_18px_50px_rgba(0,0,0,0.45)]",
+    "task-detail-image-lightbox-image h-auto w-auto max-w-full cursor-auto select-none rounded-[7px] object-contain",
     LIGHTBOX_IMAGE_MIN_HEIGHT_CLASS,
     LIGHTBOX_IMAGE_MAX_HEIGHT_CLASS,
     useSharedTransition

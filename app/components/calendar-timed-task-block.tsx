@@ -50,6 +50,7 @@ import {
   CALENDAR_TASK_ID_DATA_ATTR,
   useCalendarTaskColorMenu,
 } from "./calendar-task-color-menu";
+import { BiRevision } from "react-icons/bi";
 import { CalendarTaskPriorityFlag } from "./calendar-task-title";
 import {
   CalendarTaskImageThumbs,
@@ -67,12 +68,16 @@ export const CALENDAR_TASK_CONTENT_PADDING_PX = 5;
 export const CALENDAR_DAY_VIEW_CONTENT_PADDING_PX = 12;
 export const CALENDAR_DAY_VIEW_CONTENT_PADDING_LEFT_PX =
   CALENDAR_DAY_VIEW_CONTENT_PADDING_PX + 5;
+/** Day view: timed blocks at or below this duration use 12px left inset. */
+export const CALENDAR_DAY_VIEW_SHORT_TASK_MAX_DURATION_MINUTES = 45;
 export const CALENDAR_TASK_HORIZONTAL_PADDING_START_PX = 7;
 export const CALENDAR_TASK_HORIZONTAL_PADDING_END_PX = 6;
 export const CALENDAR_TASK_GRID_EXTRA_PADDING_START_PX = 4;
 export const CALENDAR_TASK_CONTENT_PADDING_LEFT = `var(--calendar-task-content-padding-start, ${CALENDAR_TASK_HORIZONTAL_PADDING_START_PX}px)`;
 export const CALENDAR_TASK_INNER_RADIUS_PX = 10;
 export const CALENDAR_DAY_VIEW_TASK_INNER_RADIUS_PX = 22;
+export const CALENDAR_DAY_VIEW_BLOCK_RADIUS_SHORT_PX = 10;
+export const CALENDAR_DAY_VIEW_BLOCK_RADIUS_MEDIUM_PX = 14;
 export const CALENDAR_TASK_OUTER_RADIUS_PX = 10;
 export const CALENDAR_TASK_DRAG_RADIUS_INCREASE_PX = 2;
 export const CALENDAR_TASK_OUTER_RADIUS_DRAG_PX =
@@ -94,6 +99,30 @@ export function getCalendarDayViewMinHeightForFullPaddingPx() {
   );
 }
 
+/** Day view: timed block corner radius from scheduled duration (minutes). */
+export function getCalendarDayViewTaskBlockRadiusPx(durationMinutes: number) {
+  if (durationMinutes <= 30) {
+    return CALENDAR_DAY_VIEW_BLOCK_RADIUS_SHORT_PX;
+  }
+  if (durationMinutes <= 60) {
+    return CALENDAR_DAY_VIEW_BLOCK_RADIUS_MEDIUM_PX;
+  }
+  return CALENDAR_DAY_VIEW_TASK_INNER_RADIUS_PX;
+}
+
+export function getCalendarDayViewTaskBlockRadiusStyle(
+  durationMinutes: number,
+): CSSProperties {
+  const blockRadius = getCalendarDayViewTaskBlockRadiusPx(durationMinutes);
+  const blockRadiusDrag = blockRadius + CALENDAR_TASK_DRAG_RADIUS_INCREASE_PX;
+  return {
+    ["--calendar-task-block-radius" as string]: `${blockRadius}px`,
+    ["--calendar-task-block-radius-drag" as string]: `${blockRadiusDrag}px`,
+    ["--calendar-task-block-inner-radius" as string]: `${blockRadius}px`,
+    ["--calendar-task-block-inner-radius-drag" as string]: `${blockRadiusDrag}px`,
+  };
+}
+
 /** Short day-view blocks use week-view padding so the title still fits. */
 export function getCalendarDayViewContentPaddingPx(blockHeight: number) {
   return blockHeight >= getCalendarDayViewMinHeightForFullPaddingPx()
@@ -101,7 +130,16 @@ export function getCalendarDayViewContentPaddingPx(blockHeight: number) {
     : CALENDAR_TASK_CONTENT_PADDING_PX;
 }
 
-export function getCalendarDayViewContentPaddingLeftPx(blockHeight: number) {
+export function getCalendarDayViewContentPaddingLeftPx(
+  blockHeight: number,
+  durationMinutes?: number,
+) {
+  if (
+    durationMinutes !== undefined &&
+    durationMinutes <= CALENDAR_DAY_VIEW_SHORT_TASK_MAX_DURATION_MINUTES
+  ) {
+    return CALENDAR_DAY_VIEW_CONTENT_PADDING_PX;
+  }
   return getCalendarDayViewContentPaddingPx(blockHeight) ===
     CALENDAR_DAY_VIEW_CONTENT_PADDING_PX
     ? CALENDAR_DAY_VIEW_CONTENT_PADDING_LEFT_PX
@@ -112,10 +150,12 @@ export function getCalendarTimedTaskBlockContentPadding({
   height,
   showInlineDetailsPreview = false,
   canResize = true,
+  durationMinutes,
 }: {
   height: number;
   showInlineDetailsPreview?: boolean;
   canResize?: boolean;
+  durationMinutes?: number;
 }) {
   const dayViewContentPadding = showInlineDetailsPreview
     ? getCalendarDayViewContentPaddingPx(height)
@@ -131,7 +171,7 @@ export function getCalendarTimedTaskBlockContentPadding({
     | number
     | typeof CALENDAR_TASK_CONTENT_PADDING_LEFT =
     dayViewContentPadding !== null
-      ? getCalendarDayViewContentPaddingLeftPx(height)
+      ? getCalendarDayViewContentPaddingLeftPx(height, durationMinutes)
       : CALENDAR_TASK_CONTENT_PADDING_LEFT;
   const contentPaddingRight =
     dayViewContentPadding ?? CALENDAR_TASK_HORIZONTAL_PADDING_END_PX;
@@ -281,9 +321,11 @@ function CalendarTaskTimedTitleSection({
   titleMaxLines,
   showTimeBelow,
   priority = null,
+  recurrenceRule = null,
   compactSingleLine = false,
   detailsLines = [],
   stabilizeTimeLayout = false,
+  isDayView = false,
 }: {
   title: string;
   timeLabel: string;
@@ -291,10 +333,13 @@ function CalendarTaskTimedTitleSection({
   titleMaxLines: number;
   showTimeBelow: boolean;
   priority?: number | null;
+  recurrenceRule?: string | null;
   compactSingleLine?: boolean;
   detailsLines?: string[];
   stabilizeTimeLayout?: boolean;
+  isDayView?: boolean;
 }) {
+  const repeats = Boolean(parseRecurrenceRule(recurrenceRule));
   const rowRef = useRef<HTMLSpanElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
   const [showInlineTime, setShowInlineTime] = useState(false);
@@ -318,7 +363,7 @@ function CalendarTaskTimedTitleSection({
     if (!row || !measure) return;
 
     setShowInlineTime(measure.offsetWidth <= row.clientWidth);
-  }, [canTryInlineTime, stabilizeTimeLayout, title, timeLabel, priority]);
+  }, [canTryInlineTime, repeats, stabilizeTimeLayout, title, timeLabel, priority]);
 
   useLayoutEffect(() => {
     if (stabilizeTimeLayout) {
@@ -366,6 +411,12 @@ function CalendarTaskTimedTitleSection({
         >
           {title}
         </span>
+        {repeats ? (
+          <BiRevision
+            className="ml-[20px] size-3 shrink-0 text-[#b3b3c5]"
+            aria-label="Repeats"
+          />
+        ) : null}
         {inlineTimeVisible ? (
           <span className={`ml-1 max-w-[46%] truncate ${timeClassName}`}>
             {timeLabel}
@@ -381,13 +432,23 @@ function CalendarTaskTimedTitleSection({
             <span className="calendar-task-title font-medium leading-tight">
               {title}
             </span>
+            {repeats ? (
+              <BiRevision
+                className="ml-[30px] size-3 shrink-0 text-[#b3b3c5]"
+                aria-hidden="true"
+              />
+            ) : null}
             <span className={`ml-0.5 ${timeClassName}`}>{timeLabel}</span>
             <CalendarTaskPriorityFlag priority={priority} />
           </span>
         ) : null}
       </span>
       {pinTimeBelow && timeLabel.length > 0 ? (
-        <span className={`mt-[2px] truncate ${timeClassName}`}>{timeLabel}</span>
+        <span
+          className={`${isDayView ? "mt-[4px]" : "mt-[2px]"} truncate ${timeClassName}`}
+        > 
+          {timeLabel}
+        </span>
       ) : null}
       {detailsLines.length > 0 ? (
         <div className="mt-1.5 ml-2 flex min-h-0 flex-col gap-0.5 overflow-hidden">
@@ -454,6 +515,7 @@ export function CalendarTaskDropPreview({
     height,
     showInlineDetailsPreview,
     canResize: false,
+    durationMinutes,
   });
   const availableHeight = height - contentPaddingTop - contentPaddingBottom;
   const { showTime, titleMaxLines } =
@@ -489,6 +551,10 @@ export function CalendarTaskDropPreview({
     calendarColor,
     calendarTaskDefaultColor,
   );
+  const dayViewRadiusStyle =
+    showInlineDetailsPreview && durationMinutes !== undefined
+      ? getCalendarDayViewTaskBlockRadiusStyle(durationMinutes)
+      : null;
 
   useLayoutEffect(() => {
     setDragSizeExpanded(false);
@@ -505,6 +571,7 @@ export function CalendarTaskDropPreview({
         ["--calendar-task-block-top" as string]: `${top}px`,
         ["--calendar-task-block-height" as string]: `${height}px`,
         ...taskItemStyle,
+        ...dayViewRadiusStyle,
         ...(variant === "source" ? { backgroundColor: "transparent" } : null),
       }}
       className={`${previewClassName} pointer-events-none absolute ${horizontalInsetClass} rounded-[12px] select-none ${calendarTaskItemClassName()} ${
@@ -546,6 +613,7 @@ export function CalendarTaskDropPreview({
               priority={priority}
               compactSingleLine={isSingleLineOnly}
               stabilizeTimeLayout
+              isDayView={showInlineDetailsPreview}
             />
             {!isNote ? (
               <div className="pointer-events-none shrink-0" aria-hidden>
@@ -784,11 +852,13 @@ export function CalendarTimedTaskContent({
           titleMaxLines={titleMaxLinesAdjusted}
           showTimeBelow={showTimeBelow}
           priority={task.priority}
+          recurrenceRule={task.recurrenceRule}
           compactSingleLine={isSingleLineOnly}
           stabilizeTimeLayout={stabilizeTimeLayout}
           detailsLines={
             showInlineDetailsPreview ? descriptionLines : []
           }
+          isDayView={showInlineDetailsPreview}
         />
         <CalendarTaskCompletionCheckbox
           task={task}
@@ -1287,6 +1357,7 @@ export function CalendarTimedTaskBlock({
     height,
     showInlineDetailsPreview,
     canResize,
+    durationMinutes,
   });
   const dayViewContentPadding = showInlineDetailsPreview
     ? getCalendarDayViewContentPaddingPx(height)
@@ -1329,6 +1400,12 @@ export function CalendarTimedTaskBlock({
     resolvedOverlapLayout.variant === "stackedShort"
       ? CALENDAR_OVERLAP_SHORTER_TASK_BACKGROUND_OPACITY
       : undefined;
+  const dayViewRadiusStyle = showInlineDetailsPreview
+    ? getCalendarDayViewTaskBlockRadiusStyle(durationMinutes)
+    : null;
+  const dayViewInnerRadiusPx = showInlineDetailsPreview
+    ? getCalendarDayViewTaskBlockRadiusPx(durationMinutes)
+    : null;
 
   return (
     <div
@@ -1367,6 +1444,7 @@ export function CalendarTimedTaskBlock({
               : {}),
           },
         ),
+        ...dayViewRadiusStyle,
       }}
       onContextMenu={colorMenuHandlers.onContextMenu}
     >
@@ -1395,9 +1473,8 @@ export function CalendarTimedTaskBlock({
       <div
         className="relative h-full overflow-hidden"
         style={{
-          borderRadius: showInlineDetailsPreview
-            ? CALENDAR_DAY_VIEW_TASK_INNER_RADIUS_PX
-            : CALENDAR_TASK_INNER_RADIUS_PX,
+          borderRadius:
+            dayViewInnerRadiusPx ?? CALENDAR_TASK_INNER_RADIUS_PX,
         }}
       >
         <div

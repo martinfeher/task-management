@@ -63,6 +63,11 @@ export function extractTaskDetailImageSrcs(details: string): string[] {
   return srcs;
 }
 
+/** No title and no meaningful body (used for completed/archive cleanup). */
+export function isTaskTitleAndDetailsEmpty(name: string, details: string) {
+  return !name.trim() && !taskDetailsHasContent(details);
+}
+
 export function taskDetailsHasContent(details: string) {
   const trimmed = details.trim();
   if (!trimmed || EMPTY_DETAILS_HTML.has(trimmed)) {

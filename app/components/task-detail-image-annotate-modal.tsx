@@ -991,8 +991,10 @@ export function TaskDetailImageAnnotateModal({
     }
   }
 
-  function statusLabel() {
-    if (appliedItems.length === 0) return "No annotations yet";
+  function statusLabel(): string | null {
+    if (appliedItems.length === 0) {
+      return canRemoveAppliedText ? null : "No annotations yet";
+    }
     const parts: string[] = [];
     if (filledTextItems.length > 0) {
       parts.push(
@@ -1011,8 +1013,13 @@ export function TaskDetailImageAnnotateModal({
 
   function discardSummary() {
     if (!hasUnappliedChanges) return "Close without applying your changes?";
-    return `You have ${statusLabel().toLowerCase()} that have not been applied to the image.`;
+    const label = statusLabel();
+    return label
+      ? `You have ${label.toLowerCase()} that have not been applied to the image.`
+      : "Close without applying your changes?";
   }
+
+  const annotationStatusLabel = statusLabel();
 
   return createPortal(
     <div
@@ -1409,9 +1416,13 @@ export function TaskDetailImageAnnotateModal({
             </button>
           </div>
 
-          <span className="min-w-0 flex-1 truncate text-[10.5px] tabular-nums text-zinc-500 dark:text-zinc-400">
-            {statusLabel()}
-          </span>
+          {annotationStatusLabel ? (
+            <span className="min-w-0 flex-1 truncate text-[10.5px] tabular-nums text-zinc-500 dark:text-zinc-400">
+              {annotationStatusLabel}
+            </span>
+          ) : (
+            <span className="min-w-0 flex-1" aria-hidden="true" />
+          )}
 
           <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
             {canRemoveAppliedText && onRemoveAppliedText ? (

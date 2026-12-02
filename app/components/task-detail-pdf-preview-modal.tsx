@@ -18,6 +18,7 @@ import {
   LuPlus,
   LuTrash2,
   LuType,
+  LuUndo2,
   LuX,
 } from "react-icons/lu";
 import {
@@ -49,7 +50,7 @@ import {
   type PdfPageDimensions,
 } from "@/lib/pdf-first-page-preview";
 import {
-  DIALOG_RESIZE_HANDLES,
+  PDF_PREVIEW_DIALOG_RESIZE_HANDLES,
   type DialogRect,
   type DialogResizeHandle,
 } from "@/lib/task-detail-image-dialog-layout";
@@ -64,6 +65,11 @@ type TaskDetailPdfPreviewModalProps = {
   isTopmost?: boolean;
   /** When set, enables Add text annotate mode and persists the burned PDF. */
   onApplyAnnotations?: (result: RenderedAnnotatedPdf) => Promise<void>;
+  /** Open directly into add-text mode once the PDF has loaded. */
+  startInAnnotateMode?: boolean;
+  /** PDF already has burned-in annotations that can be reverted. */
+  canRemoveApplied?: boolean;
+  onRemoveApplied?: () => void;
 };
 
 type AnnotationDragState = {
@@ -114,8 +120,6 @@ function unlockPdfPreviewModalBodyScroll() {
 
 const PDF_CONTROL_BUTTON_CLASS =
   "task-detail-image-control-surface flex size-[calc(1.75rem-1.5px)] cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
-const PDF_DOWNLOAD_BUTTON_CLASS =
-  "task-detail-image-control-surface flex size-[calc(1.375rem-1px)] cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70";
 
 const PDF_MODAL_SIDEBAR_WIDTH_PX = 188;
 const PDF_MAIN_VIEW_PADDING_PX = 20;
@@ -294,6 +298,9 @@ export function TaskDetailPdfPreviewModal({
   stackLevel = 0,
   isTopmost = true,
   onApplyAnnotations,
+  startInAnnotateMode = false,
+  canRemoveApplied = false,
+  onRemoveApplied,
 }: TaskDetailPdfPreviewModalProps) {
   const titleElementId = useId();
   const canAnnotate = typeof onApplyAnnotations === "function";
@@ -638,6 +645,24 @@ export function TaskDetailPdfPreviewModal({
     setAnnotateError(null);
     setShowAnnotateDiscardConfirm(false);
   }
+
+  const hasAutoEnteredAnnotateRef = useRef(false);
+  useEffect(() => {
+    hasAutoEnteredAnnotateRef.current = false;
+  }, [url]);
+
+  useEffect(() => {
+    if (
+      !startInAnnotateMode ||
+      hasAutoEnteredAnnotateRef.current ||
+      !pdfDocument ||
+      loadError
+    ) {
+      return;
+    }
+    hasAutoEnteredAnnotateRef.current = true;
+    enterAnnotateMode();
+  }, [pdfDocument, loadError, startInAnnotateMode]);
 
   function exitAnnotateMode() {
     setIsAnnotating(false);
@@ -1358,7 +1383,7 @@ export function TaskDetailPdfPreviewModal({
         onClick={requestClose}
       />
       <div
-        className="pointer-events-auto fixed relative z-10 flex min-h-0 flex-col overflow-hidden rounded-[26px] border border-white/10 bg-zinc-100 shadow-[0_24px_60px_rgba(15,23,42,0.28)] dark:bg-zinc-900 dark:shadow-[0_24px_60px_rgba(0,0,0,0.55)]"
+        className="pointer-events-auto fixed relative z-10 flex min-h-0 flex-col overflow-hidden rounded-[40px] border border-white/10 bg-zinc-100 shadow-[0_24px_60px_rgba(15,23,42,0.28)] dark:bg-zinc-900 dark:shadow-[0_24px_60px_rgba(0,0,0,0.55)]"
         style={{
           left: dialogRect.left,
           top: dialogRect.top,
@@ -1368,7 +1393,7 @@ export function TaskDetailPdfPreviewModal({
         onClick={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
       >
-        {DIALOG_RESIZE_HANDLES.map((handle) => (
+        {PDF_PREVIEW_DIALOG_RESIZE_HANDLES.map((handle) => (
           <div
             key={handle.id}
             role="presentation"
@@ -1461,7 +1486,7 @@ export function TaskDetailPdfPreviewModal({
               ) : null}
               <button
                 type="button"
-                className={PDF_DOWNLOAD_BUTTON_CLASS}
+                className={PDF_CONTROL_BUTTON_CLASS}
                 aria-label={`Download ${displayTitle}`}
                 title="Download PDF"
                 disabled={!pdfDocument || Boolean(loadError)}
@@ -1470,7 +1495,7 @@ export function TaskDetailPdfPreviewModal({
                   void handleDownloadPdf();
                 }}
               >
-                <LuDownload className="size-[11px]" aria-hidden="true" />
+                <LuDownload className="size-[14px]" aria-hidden="true" />
               </button>
               <a
                 href={url}
@@ -1823,15 +1848,36 @@ export function TaskDetailPdfPreviewModal({
                 </select>
               </div>
 
-              <span className="min-w-0 flex-1 truncate text-[10.5px] text-zinc-500 dark:text-zinc-400">
-                {filledAnnotations.length === 0
-                  ? "Click a page to add text"
-                  : `${filledAnnotations.length} text ${
-                      filledAnnotations.length === 1 ? "label" : "labels"
-                    }`}
-              </span>
+              {filledAnnotations.length > 0 ||
+              !canRemoveApplied ? (
+                <span className="min-w-0 flex-1 truncate text-[10.5px] text-zinc-500 dark:text-zinc-400">
+                  {filledAnnotations.length === 0
+                    ? "Click a page to add text"
+                    : `${filledAnnotations.length} text ${
+                        filledAnnotations.length === 1 ? "label" : "labels"
+                      }`}
+                </span>
+              ) : (
+                <span className="min-w-0 flex-1" aria-hidden="true" />
+              )}
 
               <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                {canRemoveApplied && onRemoveApplied ? (
+                  <button
+                    type="button"
+                    title="Revert the PDF to how it was before annotations were applied"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      if (isApplyingAnnotations) return;
+                      onRemoveApplied();
+                    }}
+                    disabled={isApplyingAnnotations}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-[5px] text-[10.5px] font-medium text-red-600 transition-colors hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-950/40"
+                  >
+                    <LuUndo2 className="size-3" aria-hidden="true" />
+                    Remove applied
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onMouseDown={(event) => event.preventDefault()}

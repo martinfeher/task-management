@@ -195,7 +195,9 @@ export type DetailImageControlAction =
   | "annotate"
   | "extract-text"
   | "gif-toggle"
-  | "pdf-open-tab";
+  | "pdf-open-tab"
+  | "pdf-annotate"
+  | "pdf-download";
 
 export type DetailImageControlDispatchContext = {
   wrapper: HTMLElement;
@@ -221,7 +223,7 @@ const DETAIL_IMAGE_CONTROL_BOUND_ATTR = "data-detail-image-control-bound";
 const boundDetailImageControlButtons = new WeakSet<HTMLButtonElement>();
 
 const DETAIL_IMAGE_CONTROL_POINTER_SELECTOR =
-  `${TOOLBAR_CLASS}, .detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .${MORE_BUTTON_CLASS}, .detail-pdf-open-tab`;
+  `${TOOLBAR_CLASS}, .detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .${MORE_BUTTON_CLASS}, .detail-pdf-open-tab, .detail-pdf-annotate, .detail-pdf-download`;
 
 export function isDetailImageControlPointerTarget(target: EventTarget | null) {
   return (
@@ -235,6 +237,8 @@ function detailImageControlActionForButton(
 ): DetailImageControlAction | null {
   if (button.classList.contains(MORE_BUTTON_CLASS)) return "more";
   if (button.classList.contains("detail-pdf-open-tab")) return "pdf-open-tab";
+  if (button.classList.contains("detail-pdf-annotate")) return "pdf-annotate";
+  if (button.classList.contains("detail-pdf-download")) return "pdf-download";
   if (button.classList.contains("detail-image-delete")) return "delete";
   if (button.classList.contains("detail-image-crop")) return "crop";
   if (button.classList.contains("detail-image-annotate")) return "annotate";
@@ -267,7 +271,7 @@ export function dispatchDetailImageControlFromEventTarget(
   if (!(target instanceof Element)) return false;
 
   const button = target.closest(
-    ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-more, .detail-pdf-open-tab",
+    ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-more, .detail-pdf-open-tab, .detail-pdf-annotate, .detail-pdf-download",
   );
   if (!(button instanceof HTMLButtonElement)) return false;
 
@@ -309,7 +313,7 @@ export function bindDetailImageControlButtons(root: ParentNode) {
 
   root
     .querySelectorAll(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-more, .detail-pdf-open-tab",
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-more, .detail-pdf-open-tab, .detail-pdf-annotate, .detail-pdf-download",
     )
     .forEach((node) => {
       if (node instanceof HTMLButtonElement) {

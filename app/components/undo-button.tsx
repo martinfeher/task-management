@@ -1,5 +1,6 @@
 "use client";
 
+import { BiRevision } from "react-icons/bi";
 import { LuUndo2 } from "react-icons/lu";
 import {
   COMPLETION_UNDO_BELOW_CONFIRM_GAP_PX,
@@ -18,6 +19,8 @@ type UndoButtonProps = {
   onUndo: () => void;
   anchor?: UndoAnchorRect | null;
   anchorOffsetPx?: number;
+  /** Match calendar task repeat icon (complete / archive undo toasts). */
+  icon?: "undo" | "revision";
 };
 
 export function UndoButton({
@@ -27,6 +30,7 @@ export function UndoButton({
   onUndo,
   anchor = null,
   anchorOffsetPx = COMPLETION_UNDO_BELOW_CONFIRM_GAP_PX,
+  icon = "undo",
 }: UndoButtonProps) {
   if (!visible) return null;
 
@@ -58,10 +62,17 @@ export function UndoButton({
       }
     >
       <span className="min-w-0 flex-1 truncate text-left">{message}</span>
-      <LuUndo2
-        className="size-[17.5px] shrink-0 text-zinc-300"
-        aria-hidden
-      />
+      {icon === "revision" ? (
+        <BiRevision
+          className="size-3 shrink-0 text-[#b3b3c5]"
+          aria-hidden
+        />
+      ) : (
+        <LuUndo2
+          className="size-[17.5px] shrink-0 text-zinc-300"
+          aria-hidden
+        />
+      )}
     </button>
   );
 }

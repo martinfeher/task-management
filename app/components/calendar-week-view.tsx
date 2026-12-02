@@ -360,18 +360,18 @@ export function CalendarWeekView({
   const timeScrollRef = useRef<HTMLDivElement>(null);
   const visibleWeekCount = Math.max(1, weekCount);
   const isTimedGridReady = Boolean(weekStart && today && now);
-  const hourHeightPx = useCalendarViewportHourHeight(
-    timeScrollRef,
-    hourColumnRef,
-    isTimedGridReady,
-    draggingTaskPreview !== null || dropTargetSlot !== null,
-  );
   const timedGridScrollView = visibleWeekCount > 1 ? "weeks" : "week";
   useCalendarTimedGridScrollSession(
     timeScrollRef,
     timedGridScrollView,
     isTimedGridReady,
     { restoreScroll: visibleWeekCount <= 1 },
+  );
+  const { hourHeightPx, isHourHeightMeasured } = useCalendarViewportHourHeight(
+    timeScrollRef,
+    hourColumnRef,
+    isTimedGridReady,
+    draggingTaskPreview !== null || dropTargetSlot !== null,
   );
   const [nowLineTop, setNowLineTop] = useState<number | null>(null);
 
@@ -551,7 +551,9 @@ export function CalendarWeekView({
     event.stopPropagation();
     closeTaskModal();
 
-    if (!onStartCalendarTask || lists.length === 0) return;
+    if (!isHourHeightMeasured || !onStartCalendarTask || lists.length === 0) {
+      return;
+    }
 
     const rect = event.currentTarget.getBoundingClientRect();
     const y = event.clientY - rect.top;

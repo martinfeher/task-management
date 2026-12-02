@@ -1993,59 +1993,6 @@ function splitListLineAtCursor(
   renumberNumberedLines(editor);
 }
 
-function isCaretAfterFloatedImageInLine(line: HTMLElement, range: Range) {
-  const caretNode = range.startContainer;
-
-  if (caretNode instanceof Element && caretNode.closest(".detail-image-wrapper")) {
-    return false;
-  }
-
-  if (
-    caretNode.nodeType === Node.TEXT_NODE &&
-    caretNode.parentElement?.closest(".detail-image-wrapper")
-  ) {
-    return false;
-  }
-
-  const floated = getLineImageWrappers(line).filter(
-    (wrapper) => wrapper.dataset.imageRow !== "true",
-  );
-  if (floated.length === 0) {
-    return false;
-  }
-
-  return floated.some((wrapper) => {
-    const position = wrapper.compareDocumentPosition(range.startContainer);
-    if (position & Node.DOCUMENT_POSITION_FOLLOWING) {
-      return true;
-    }
-
-    if (range.startContainer === line) {
-      const wrapperIndex = Array.prototype.indexOf.call(line.childNodes, wrapper);
-      return wrapperIndex >= 0 && range.startOffset > wrapperIndex;
-    }
-
-    return false;
-  });
-}
-
-function insertLineBreakAtRange(range: Range) {
-  const br = document.createElement("br");
-  range.deleteContents();
-  range.insertNode(br);
-
-  const selection = window.getSelection();
-  if (!selection) {
-    return;
-  }
-
-  const next = document.createRange();
-  next.setStartAfter(br);
-  next.collapse(true);
-  selection.removeAllRanges();
-  selection.addRange(next);
-}
-
 /**
  * Enter with a multi-line selection: drop only the selected span, keep lines
  * above/below untouched, then insert the continuation row at the caret.
@@ -2206,12 +2153,6 @@ export function splitLineAtCursor(editor: HTMLElement) {
     return;
   }
 
-  if (isCaretAfterFloatedImageInLine(activeLine, range)) {
-    logEditorEnterDebug("splitLineAtCursor: br beside floated image", editor);
-    insertLineBreakAtRange(range);
-    return;
-  }
-
   // Keep the split strictly inside `activeLine` so Enter never deletes siblings.
   if (!selection.isCollapsed) {
     const selectedLines = getSelectedBlockLinesInRange(editor, range);
@@ -2302,6 +2243,109 @@ export function editorSelectionHasTextForNativeDeletion(
     range.toString().replace(/[\u200B\uFEFF]/g, "").replace(/\u00a0/g, " ").trim()
       .length > 0
   );
+}
+
+function selectionTextWithoutZwsp(range: Range) {
+  return range
+    .toString()
+    .replace(/[\u200B\uFEFF]/g, "")
+    .replace(/\u00a0/g, " ")
+    .trim();
+}
+
+/** True when deleting the selection would leave this list line with no text. */
+function selectionCoversAllListLineText(line: HTMLElement, range: Range) {
+  const contentRoot = getListLineEditableRoot(line);
+  const ancestor = range.commonAncestorContainer;
+  if (ancestor !== contentRoot && !contentRoot.contains(ancestor)) {
+    if (ancestor !== line && !line.contains(ancestor)) {
+      return false;
+    }
+  }
+
+  try {
+    const before = document.createRange();
+    before.selectNodeContents(contentRoot);
+    before.setEnd(range.startContainer, range.startOffset);
+
+    const after = document.createRange();
+    after.selectNodeContents(contentRoot);
+    after.setStart(range.endContainer, range.endOffset);
+
+    return (
+      selectionTextWithoutZwsp(before) === "" &&
+      selectionTextWithoutZwsp(after) === ""
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * When the entire text of one or more list items is selected, Backspace/Delete
+ * removes those list lines instead of leaving empty bullets.
+ */
+export function removeFullySelectedListLinesOnDelete(
+  editor: HTMLElement,
+): boolean {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return false;
+  if (!selection.anchorNode || !editor.contains(selection.anchorNode)) {
+    return false;
+  }
+
+  const range = selection.getRangeAt(0);
+  if (selectionTextWithoutZwsp(range) === "") return false;
+
+  const lines = getFullLinesInRange(editor, range).filter(
+    (line) =>
+      isListBlockLine(line) &&
+      !isTitleLine(editor, line) &&
+      !line.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR),
+  );
+
+  if (lines.length === 0) return false;
+
+  // Only when every selected list line would be emptied by the deletion.
+  if (!lines.every((line) => selectionCoversAllListLineText(line, range))) {
+    return false;
+  }
+
+  // Selection must not also cover non-list content outside these lines.
+  const startLine = getDetailLineFromNode(range.startContainer, editor);
+  const endLine = getDetailLineFromNode(range.endContainer, editor);
+  if (!startLine || !endLine) return false;
+  if (!lines.includes(startLine) || !lines.includes(endLine)) return false;
+
+  const allLines = getLineElements(editor);
+  const firstIndex = allLines.indexOf(lines[0]);
+  const lastIndex = allLines.indexOf(lines[lines.length - 1]);
+  const previousLine = firstIndex > 0 ? allLines[firstIndex - 1] : null;
+  const nextLine =
+    lastIndex >= 0 && lastIndex < allLines.length - 1
+      ? allLines[lastIndex + 1]
+      : null;
+
+  for (const line of lines) {
+    line.remove();
+  }
+
+  ensureTitleLine(editor);
+  renumberNumberedLines(editor);
+
+  if (previousLine && editor.contains(previousLine) && !isTitleLine(editor, previousLine)) {
+    placeCaretAtEndOfLine(previousLine);
+  } else if (nextLine && editor.contains(nextLine)) {
+    placeCaretInLine(nextLine);
+  } else {
+    const remaining = getLineElements(editor);
+    const bodyLine = remaining[1] ?? remaining[0];
+    if (bodyLine) {
+      placeCaretInLine(bodyLine);
+    }
+  }
+
+  return true;
 }
 
 export function removeLeadingEmptyBodyLineOnBackspace(
@@ -2604,16 +2648,49 @@ export function insertTitleLinePaste(editor: HTMLElement, plainText: string) {
   const normalized = normalizeTitlePasteText(plainText);
   if (!normalized) return false;
 
+  editor.focus();
+
   const selection = window.getSelection();
-  if (selection?.rangeCount) {
-    const range = selection.getRangeAt(0);
-    if (titleLine.contains(range.commonAncestorContainer)) {
-      range.deleteContents();
-    }
+  if (!selection) return false;
+
+  const selectionIsInTitle =
+    selection.rangeCount > 0 &&
+    (() => {
+      const ancestor = selection.getRangeAt(0).commonAncestorContainer;
+      return ancestor === titleLine || titleLine.contains(ancestor);
+    })();
+
+  if (!selectionIsInTitle) {
+    placeCaretAtEndOfLine(titleLine);
   }
 
-  titleLine.textContent = normalized;
-  editor.focus();
+  // Insert at the caret / replace only the selection — never rewrite the whole
+  // title line (that wiped existing title text on paste).
+  if (document.execCommand("insertText", false, normalized)) {
+    return true;
+  }
+
+  const range = selection.rangeCount ? selection.getRangeAt(0) : null;
+  if (
+    range &&
+    (range.commonAncestorContainer === titleLine ||
+      titleLine.contains(range.commonAncestorContainer))
+  ) {
+    range.deleteContents();
+    const textNode = document.createTextNode(normalized);
+    range.insertNode(textNode);
+    range.setStartAfter(textNode);
+    range.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return true;
+  }
+
+  if (isLineEmpty(titleLine)) {
+    titleLine.textContent = normalized;
+  } else {
+    titleLine.appendChild(document.createTextNode(normalized));
+  }
   placeCaretAtEndOfLine(titleLine);
   return true;
 }
@@ -2972,6 +3049,32 @@ function createPdfOpenInNewTabButton() {
   button.innerHTML =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></svg>';
   appendDetailImageControlTooltip(button, "pdf-open-tab", "Open in new tab");
+  return button;
+}
+
+function createPdfAnnotateButton() {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className =
+    "detail-pdf-annotate task-detail-image-control-surface";
+  button.setAttribute("aria-label", "Annotate PDF");
+  button.contentEditable = "false";
+  button.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 7 4 4 20 4 20 7" /><line x1="9" x2="15" y1="20" y2="20" /><line x1="12" x2="12" y1="4" y2="20" /></svg>';
+  appendDetailImageControlTooltip(button, "pdf-annotate", "Annotate PDF");
+  return button;
+}
+
+function createPdfDownloadButton() {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className =
+    "detail-pdf-download task-detail-image-control-surface";
+  button.setAttribute("aria-label", "Download PDF");
+  button.contentEditable = "false";
+  button.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" x2="12" y1="15" y2="3" /></svg>';
+  appendDetailImageControlTooltip(button, "pdf-download", "Download PDF");
   return button;
 }
 
@@ -5274,6 +5377,12 @@ function ensurePdfPreviewControls(wrapper: HTMLElement) {
     } else if (className === "detail-pdf-open-tab") {
       button.setAttribute("aria-label", "Open PDF in new tab");
       ensureDetailImageControlTooltip(button, "pdf-open-tab", "Open in new tab");
+    } else if (className === "detail-pdf-annotate") {
+      button.setAttribute("aria-label", "Annotate PDF");
+      ensureDetailImageControlTooltip(button, "pdf-annotate", "Annotate PDF");
+    } else if (className === "detail-pdf-download") {
+      button.setAttribute("aria-label", "Download PDF");
+      ensureDetailImageControlTooltip(button, "pdf-download", "Download PDF");
     }
     if (button.parentElement !== wrapper) {
       wrapper.appendChild(button);
@@ -5282,6 +5391,8 @@ function ensurePdfPreviewControls(wrapper: HTMLElement) {
 
   ensure("detail-image-delete", createImageDeleteButton);
   ensure("detail-pdf-open-tab", createPdfOpenInNewTabButton);
+  ensure("detail-pdf-annotate", createPdfAnnotateButton);
+  ensure("detail-pdf-download", createPdfDownloadButton);
 
   bindDetailImageControlButtons(wrapper);
 

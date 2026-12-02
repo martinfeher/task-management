@@ -13,6 +13,9 @@
 @source inline("rounded-[15px]");
 @source inline("rounded-[18px]");
 @source inline("rounded-[26px]");
+@source inline("rounded-[40px]");
+@source inline("rounded-t-[40px]");
+@source inline("rounded-b-[40px]");
 @source inline("shadow-[0_10px_23px_rgba(0,0,0,0.09)]");
 @source inline("shadow-[0_7px_17px_rgba(0,0,0,0.06)]");
 @source inline("gap-[8px]");
@@ -1247,7 +1250,7 @@ body {
   left: 0.42rem;
   right: auto;
   z-index: 1;
-  max-width: calc(100% - 6.5rem);
+  max-width: calc(100% - 10.5rem);
   padding: 0.24rem 0.5rem;
   border-radius: 6px;
   -webkit-backdrop-filter: blur(6px);
@@ -1265,7 +1268,7 @@ body {
 }
 
 .detail-file-attachment-wrapper:hover .detail-file-attachment-preview-name {
-  max-width: calc(100% - 6.5rem);
+  max-width: calc(100% - 10.5rem);
 }
 
 .detail-file-attachment-wrapper--has-preview,
@@ -1501,6 +1504,10 @@ body {
     filter: blur(0);
     transform: scale(1);
   }
+}
+
+.task-detail-image-lightbox-image {
+  box-shadow: none;
 }
 
 .task-detail-image-lightbox-image--reveal {
@@ -2377,7 +2384,10 @@ body {
 .detail-image-crop,
 .detail-image-annotate,
 .detail-image-extract-text,
-.detail-image-gif-toggle {
+.detail-image-gif-toggle,
+.detail-pdf-annotate,
+.detail-pdf-download,
+.detail-pdf-open-tab {
   display: flex;
   width: calc(1.75rem - 1.5px);
   height: calc(1.75rem - 1.5px);
@@ -2406,6 +2416,25 @@ body {
   right: 0.5rem;
   z-index: 4;
   opacity: 0;
+}
+
+.detail-file-attachment-wrapper--has-preview > .detail-image-delete,
+.detail-file-attachment-wrapper--has-preview > .detail-pdf-open-tab,
+.detail-file-attachment-wrapper--has-preview > .detail-pdf-annotate,
+.detail-file-attachment-wrapper--has-preview > .detail-pdf-download,
+.detail-file-attachment-wrapper:has(.detail-file-attachment-preview) > .detail-image-delete,
+.detail-file-attachment-wrapper:has(.detail-file-attachment-preview) > .detail-pdf-open-tab,
+.detail-file-attachment-wrapper:has(.detail-file-attachment-preview) > .detail-pdf-annotate,
+.detail-file-attachment-wrapper:has(.detail-file-attachment-preview) > .detail-pdf-download {
+  position: absolute;
+  top: 0.5rem;
+  z-index: 4;
+  opacity: 0;
+}
+
+.detail-file-attachment-wrapper--has-preview > .detail-image-delete,
+.detail-file-attachment-wrapper:has(.detail-file-attachment-preview) > .detail-image-delete {
+  right: 0.5rem;
 }
 
 /* Absolute offsets only for legacy controls still mounted directly on the wrapper.
@@ -2456,6 +2485,14 @@ body {
   right: 2.5rem;
 }
 
+.detail-file-attachment-wrapper > .detail-pdf-download {
+  right: 4.5rem;
+}
+
+.detail-file-attachment-wrapper > .detail-pdf-annotate {
+  right: 6.5rem;
+}
+
 .detail-image-wrapper > .detail-image-annotate,
 .detail-file-attachment-wrapper > .detail-image-annotate {
   right: 4.5rem;
@@ -2484,6 +2521,8 @@ body {
 .detail-file-attachment-wrapper:hover > .detail-image-annotate,
 .detail-file-attachment-wrapper:hover > .detail-image-extract-text,
 .detail-file-attachment-wrapper:hover > .detail-pdf-open-tab,
+.detail-file-attachment-wrapper:hover > .detail-pdf-annotate,
+.detail-file-attachment-wrapper:hover > .detail-pdf-download,
 .detail-image-delete:focus-visible,
 .detail-image-crop:focus-visible,
 .detail-image-annotate:focus-visible,
@@ -2491,7 +2530,9 @@ body {
 .detail-image-gif-toggle:focus-visible,
 .detail-image-more:focus-visible,
 .detail-image-controls-toolbar:focus-within,
-.detail-file-attachment-wrapper > .detail-pdf-open-tab:focus-visible {
+.detail-file-attachment-wrapper > .detail-pdf-open-tab:focus-visible,
+.detail-file-attachment-wrapper > .detail-pdf-annotate:focus-visible,
+.detail-file-attachment-wrapper > .detail-pdf-download:focus-visible {
   opacity: 1;
 }
 
@@ -2506,7 +2547,9 @@ body {
   right: 2.5rem;
 }
 
-.detail-file-attachment-wrapper > .detail-pdf-open-tab svg {
+.detail-file-attachment-wrapper > .detail-pdf-open-tab svg,
+.detail-file-attachment-wrapper > .detail-pdf-annotate svg,
+.detail-file-attachment-wrapper > .detail-pdf-download svg {
   width: 0.875rem;
   height: 0.875rem;
 }
@@ -2516,7 +2559,10 @@ body {
 .detail-image-annotate svg,
 .detail-image-extract-text svg,
 .detail-image-gif-toggle svg,
-.detail-image-more svg {
+.detail-image-more svg,
+.detail-pdf-annotate svg,
+.detail-pdf-download svg,
+.detail-pdf-open-tab svg {
   width: 0.875rem;
   height: 0.875rem;
 }

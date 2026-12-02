@@ -15,12 +15,70 @@ let sharedWorker: Worker | null = null;
 let sharedWorkerLanguages: string | null = null;
 let sharedWorkerPromise: Promise<Worker> | null = null;
 
+function isBulletLine(line: string) {
+  return /^([•●▪◦\-*–—]|\d+[.)])\s/.test(line);
+}
+
+function endsWithSentencePunctuation(line: string) {
+  return /[.!?]["')\]]*\s*$/.test(line);
+}
+
+/** Joins visual line wraps from OCR while keeping paragraph and list breaks. */
+function joinWrappedOcrLines(text: string) {
+  const paragraphs = text.split(/\n\n+/);
+
+  return paragraphs
+    .map((paragraph) => {
+      const lines = paragraph
+        .split("\n")
+        .map((line) => line.replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+
+      if (lines.length === 0) return "";
+      if (lines.length === 1) return lines[0]!;
+
+      let merged = lines[0]!;
+      for (let index = 1; index < lines.length; index += 1) {
+        const next = lines[index]!;
+        if (isBulletLine(next)) {
+          merged += `\n${next}`;
+          continue;
+        }
+
+        if (/-\s*$/.test(merged)) {
+          merged = merged.replace(/-\s*$/, "") + next;
+          continue;
+        }
+
+        const continuesPrevious =
+          /^[a-z(]/.test(next) ||
+          /[,;:]\s*$/.test(merged) ||
+          (!endsWithSentencePunctuation(merged) &&
+            /[a-z0-9)]\s*$/.test(merged) &&
+            !/^[A-Z][a-z]+/.test(next));
+
+        if (continuesPrevious) {
+          merged += ` ${next}`;
+          continue;
+        }
+
+        merged += `\n${next}`;
+      }
+
+      return merged;
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
+
 function normalizeOcrText(text: string) {
-  return text
+  const collapsed = text
     .replace(/\r\n/g, "\n")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+
+  return joinWrappedOcrLines(collapsed);
 }
 
 /**

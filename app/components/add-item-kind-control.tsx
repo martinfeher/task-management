@@ -8,11 +8,23 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { LuChevronDown, LuCircle, LuStickyNote } from "react-icons/lu";
+import { LuChevronDown, LuCircle } from "react-icons/lu";
+import { PiNoteLight } from "react-icons/pi";
 
 export type AddItemKind = "task" | "note";
 
 const ADD_TASK_KIND_MENU_HOVER_CLOSE_MS = 120;
+
+function KindMenuNoteIcon() {
+  return (
+    <PiNoteLight
+      aria-hidden="true"
+      className="task-list-note-icon shrink-0 size-[21px] -ml-[1.5px]"
+      style={{ transform: "scaleX(0.785)" }}
+      strokeWidth={0.2}
+    />
+  );
+}
 
 type AddItemKindWordSwitchProps = {
   kind: AddItemKind;
@@ -192,7 +204,7 @@ export function AddItemKindWordSwitch({
         onMouseDown={(event) => event.preventDefault()}
         onClick={
           hintEmphasis
-            ? undefined
+            ? () => onKindChange(kind === "task" ? "note" : "task")
             : () => (menuOpen ? setMenuOpenState(false) : openKindMenu())
         }
         onMouseEnter={handleTriggerMouseEnter}
@@ -229,7 +241,7 @@ export function AddItemKindWordSwitch({
                 role="listbox"
                 aria-label="Item type"
                 style={{ top: menuPosition.top, left: menuPosition.left }}
-                className="fixed z-[1100] min-w-[124px] rounded-lg border border-zinc-200 bg-white p-1 shadow-md dark:border-zinc-700 dark:bg-zinc-900"
+                className="fixed z-[1100] min-w-[96px] rounded-[13px] border border-zinc-200 bg-white p-1 shadow-md dark:border-zinc-700 dark:bg-zinc-900"
                 onMouseEnter={clearKindMenuCloseTimer}
                 onMouseLeave={scheduleKindMenuClose}
               >
@@ -248,12 +260,7 @@ export function AddItemKindWordSwitch({
                   selected={kind === "note"}
                   onSelect={() => selectKind("note")}
                   label="Note"
-                  icon={
-                    <LuStickyNote
-                      className="size-3.5 shrink-0 ptxt-400"
-                      aria-hidden="true"
-                    />
-                  }
+                  icon={<KindMenuNoteIcon />}
                 />
               </div>,
               document.body,
@@ -263,7 +270,7 @@ export function AddItemKindWordSwitch({
                 ref={menuRef}
                 role="listbox"
                 aria-label="Item type"
-                className="absolute left-0 top-[calc(100%+6px)] z-[1001] min-w-[124px] rounded-lg border border-zinc-200 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900"
+                className="absolute left-0 top-[calc(100%+6px)] z-[1001] min-w-[112px] rounded-[14px] border border-zinc-200 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900"
               >
                 <KindMenuRow
                   selected={kind === "task"}
@@ -280,12 +287,7 @@ export function AddItemKindWordSwitch({
                   selected={kind === "note"}
                   onSelect={() => selectKind("note")}
                   label="Note"
-                  icon={
-                    <LuStickyNote
-                      className="size-3.5 shrink-0 ptxt-400"
-                      aria-hidden="true"
-                    />
-                  }
+                  icon={<KindMenuNoteIcon />}
                 />
               </div>
             )
@@ -312,10 +314,10 @@ function KindMenuRow({
       aria-selected={selected}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onSelect}
-      className={`flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs transition-colors ${
+      className={`flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs transition-colors hover:bg-[#ededf4] dark:hover:bg-zinc-800/80 ${
         selected
-          ? "bg-zinc-100 font-medium ptxt-800 dark:bg-zinc-800 dark:ptxt-100"
-          : "ptxt-650 hover:bg-zinc-50 dark:hover:bg-zinc-800/80"
+          ? "bg-[#d8d8e2] font-medium ptxt-800 dark:bg-zinc-800 dark:ptxt-100"
+          : "ptxt-650"
       }`}
     >
       {icon}
@@ -340,12 +342,21 @@ export function AddItemKindGlyphSwitch({
       aria-label={`Creating a ${kind}. Click to switch type`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => onKindChange(kind === "task" ? "note" : "task")}
-      className="flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-center rounded-md bg-zinc-100/90 text-zinc-500 transition-colors hover:bg-zinc-200/90 hover:text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
+      className={`flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors ${
+        kind === "note"
+          ? "text-zinc-500 hover:bg-[#d8d8e2] hover:text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
+          : "bg-zinc-100/90 text-zinc-500 hover:bg-zinc-200/90 hover:text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
+      }`}
     >
       {kind === "task" ? (
         <LuCircle className="size-3.5 shrink-0" aria-hidden="true" />
       ) : (
-        <LuStickyNote className="size-3.5 shrink-0" aria-hidden="true" />
+        <PiNoteLight
+          aria-hidden="true"
+          className="task-list-note-icon shrink-0 size-[15px]"
+          style={{ transform: "scaleX(0.785)" }}
+          strokeWidth={0.2}
+        />
       )}
     </button>
   );

@@ -316,7 +316,7 @@ export function CalendarTaskHoverPreviewCard({ task }: { task: TaskListItem }) {
             <p className={`${PREVIEW_TITLE_CLASS} min-w-0`}>{task.name}</p>
             {repeats ? (
               <BiRevision
-                className="size-3 shrink-0 text-[#7777bb]"
+                className="size-3 shrink-0 text-[#b3b3c5]"
                 aria-label="Repeats"
               />
             ) : null}

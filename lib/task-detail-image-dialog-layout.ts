@@ -137,3 +137,25 @@ export const DIALOG_RESIZE_HANDLES: Array<{
     hitClassName: "bottom-0 right-0 size-4 cursor-nwse-resize",
   },
 ];
+
+/** North/south resize hit areas follow the PDF preview shell radius (40px). */
+export const PDF_PREVIEW_DIALOG_RESIZE_HANDLES: Array<{
+  id: DialogResizeHandle;
+  hitClassName: string;
+}> = DIALOG_RESIZE_HANDLES.map((handle) => {
+  if (handle.id === "n") {
+    return {
+      ...handle,
+      hitClassName:
+        "left-4 right-4 top-0 h-2.5 cursor-ns-resize rounded-t-[40px]",
+    };
+  }
+  if (handle.id === "s") {
+    return {
+      ...handle,
+      hitClassName:
+        "left-4 right-4 bottom-0 h-2.5 cursor-ns-resize rounded-b-[40px]",
+    };
+  }
+  return handle;
+});

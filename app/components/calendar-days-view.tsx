@@ -403,12 +403,12 @@ export function CalendarMultiDayView({
   const hourColumnRef = useRef<HTMLDivElement>(null);
   const timeScrollRef = useRef<HTMLDivElement>(null);
   const isTimedGridReady = Boolean(rangeStart && today && now);
-  const hourHeightPx = useCalendarViewportHourHeight(
+  useCalendarTimedGridScrollSession(timeScrollRef, "days", isTimedGridReady);
+  const { hourHeightPx, isHourHeightMeasured } = useCalendarViewportHourHeight(
     timeScrollRef,
     hourColumnRef,
     isTimedGridReady,
   );
-  useCalendarTimedGridScrollSession(timeScrollRef, "days", isTimedGridReady);
   const [nowLineTop, setNowLineTop] = useState<number | null>(null);
 
   function getMinutesFromGridY(y: number) {
@@ -436,11 +436,16 @@ export function CalendarMultiDayView({
     setNewTaskHoverSlot(null);
   }, []);
 
+  useEffect(() => {
+    clearNewTaskHoverSlot();
+  }, [clearNewTaskHoverSlot, hourHeightPx]);
+
   function handleTimedGridMouseMove(
     event: React.MouseEvent<HTMLDivElement>,
     day: Date,
   ) {
     if (
+      !isHourHeightMeasured ||
       !canCreateTimedTask ||
       draggingTaskPreview !== null ||
       resizingTaskId !== null ||
@@ -709,7 +714,9 @@ export function CalendarMultiDayView({
     closeTaskModal();
     clearNewTaskHoverSlot();
 
-    if (!onStartCalendarTask || lists.length === 0) return;
+    if (!isHourHeightMeasured || !onStartCalendarTask || lists.length === 0) {
+      return;
+    }
 
     const rect = event.currentTarget.getBoundingClientRect();
     const y = event.clientY - rect.top;

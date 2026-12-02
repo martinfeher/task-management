@@ -254,6 +254,7 @@ type SidebarProps = {
   onArchivedTasksRestored?: (
     tasks: import("@/app/actions/todo").RestoredTaskItem[],
   ) => void;
+  onPurgeEmptyTasks?: (taskIds: string[]) => void;
   onSidebarHoverStart?: (preview: SidebarHoverPreview) => void;
   onSidebarHoverEnd?: () => void;
   sidebarHoverPreview?: SidebarHoverPreview | null;
@@ -472,6 +473,7 @@ export function Sidebar({
   onReorderLists,
   onReorderLabels,
   onArchivedTasksRestored,
+  onPurgeEmptyTasks,
   onSidebarHoverStart,
   onSidebarHoverEnd,
   sidebarHoverPreview = null,
@@ -2688,6 +2690,7 @@ export function Sidebar({
         revealOrigin={archiveRevealOrigin}
         onClose={() => setIsArchiveOpen(false)}
         onTasksRestored={onArchivedTasksRestored}
+        onPurgeEmptyTasks={onPurgeEmptyTasks}
       />
 
       <CompletedTasksModal
@@ -2698,6 +2701,7 @@ export function Sidebar({
         onUndoTask={onToggleTask}
         onArchiveTask={onArchiveTask}
         onOpenTask={onSelectCompletedTask}
+        onPurgeEmptyTasks={onPurgeEmptyTasks}
       />
 
       {openListMenuItem && listMenuPosition ? (

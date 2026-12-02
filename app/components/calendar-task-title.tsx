@@ -32,16 +32,13 @@ export function CalendarTaskTitle({
   const repeats = Boolean(parseRecurrenceRule(recurrenceRule));
 
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-0.5">
+    <span className="flex min-w-0 flex-1 items-center">
+      <span className="calendar-task-title min-w-0 flex-1 truncate">{name}</span>
       {repeats ? (
         <BiRevision
-          className="size-3 shrink-0 opacity-70"
-          aria-label="Repeats"
+          className="ml-[20px] size-3 shrink-0 text-[#b3b3c5]"
         />
       ) : null}
-      <span className="calendar-task-title min-w-0 flex-1 truncate">
-        {name}
-      </span>
       <CalendarTaskPriorityFlag priority={priority} />
     </span>
   );

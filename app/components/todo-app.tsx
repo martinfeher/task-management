@@ -74,6 +74,7 @@ import type { CalendarExternalDragTarget } from "@/lib/calendar-time-grid";
 import type { SidebarListDragTarget } from "@/lib/sidebar-list-drag";
 import {
   extractTaskDetailImageSrcs,
+  isTaskTitleAndDetailsEmpty,
   taskDetailsHasContent,
 } from "@/lib/task-details-content";
 import { invalidateTaskDetailsFetchCache } from "@/lib/task-details-api";
@@ -1504,7 +1505,11 @@ export function TodoApp({
     () =>
       lists.flatMap((list) =>
         (tasksByList[list.id] ?? [])
-          .filter((task) => task.completed)
+          .filter(
+            (task) =>
+              task.completed &&
+              !isTaskTitleAndDetailsEmpty(task.name, task.details),
+          )
           .map((task) => ({
             ...task,
             listId: list.id,
@@ -1513,6 +1518,23 @@ export function TodoApp({
       ),
     [lists, tasksByList],
   );
+
+  const removeTasksFromAllLists = useCallback((taskIds: string[]) => {
+    if (taskIds.length === 0) return;
+
+    const removed = new Set(taskIds);
+    setTasksByList((current) => {
+      const next = { ...current };
+      for (const listId of Object.keys(next)) {
+        next[listId] = next[listId].filter((task) => !removed.has(task.id));
+      }
+      return next;
+    });
+
+    if (selectedTaskId && removed.has(selectedTaskId)) {
+      setSelectedTaskId(null);
+    }
+  }, [selectedTaskId]);
 
   const searchTasks: SearchTask[] = useMemo(
     () =>
@@ -1815,6 +1837,11 @@ export function TodoApp({
       );
       const result = await toggleTaskInDb(taskId, true);
 
+      if ("deleted" in result && result.deleted) {
+        removeTasksFromAllLists([taskId]);
+        return;
+      }
+
       setTasksByList((current) => {
         const listTasks = current[listId] ?? [];
         const updatedList = listTasks.map((item) =>
@@ -1854,7 +1881,7 @@ export function TodoApp({
         };
       });
     },
-    [clearCompletionTimer, removeCompletingTask, tasksByList],
+    [clearCompletionTimer, removeCompletingTask, removeTasksFromAllLists, tasksByList],
   );
 
   const refreshLabels = useCallback(() => {
@@ -3258,6 +3285,17 @@ export function TodoApp({
     const completed = !task.completed;
 
     if (completed) {
+      if (isTaskTitleAndDetailsEmpty(task.name, task.details)) {
+        const result = await toggleTaskInDb(taskId, true);
+        if ("deleted" in result && result.deleted) {
+          removeTasksFromAllLists([taskId]);
+        }
+        if (selectedTaskId === taskId) {
+          setSelectedTaskId(null);
+        }
+        return;
+      }
+
       if (completingTaskIds.has(taskId) || checkAnimatingTaskIds.has(taskId)) {
         return;
       }
@@ -4645,13 +4683,17 @@ export function TodoApp({
     return () => window.clearTimeout(timer);
   }, [isCompactLayout, showTaskDetails, taskDetailsFullscreen]);
 
-  const taskDetailsPanelLayoutProps = !isCompactLayout
-    ? {
-        detailsFullscreen: taskDetailsFullscreenLayout,
-        onEnterDetailsFullscreen: handleEnterTaskDetailsFullscreen,
-        onExitDetailsFullscreen: handleExitTaskDetailsFullscreen,
-      }
-    : {};
+  const taskDetailsPanelLayoutProps = {
+    ...(!isCompactLayout
+      ? {
+          detailsFullscreen: taskDetailsFullscreenLayout,
+          onEnterDetailsFullscreen: handleEnterTaskDetailsFullscreen,
+          onExitDetailsFullscreen: handleExitTaskDetailsFullscreen,
+        }
+      : {}),
+    calendarMarkCompleteIcon:
+      activeView === "calendar" || isListCalendarOpen,
+  };
 
   const selectedTaskSnapshot = useMemo(() => {
     if (!selectedTaskId) return null;
@@ -5032,6 +5074,7 @@ export function TodoApp({
           onReorderLists={reorderLists}
           onReorderLabels={reorderLabels}
           onArchivedTasksRestored={restoreArchivedTasks}
+          onPurgeEmptyTasks={removeTasksFromAllLists}
           onSidebarHoverStart={handleSidebarHoverStart}
           onSidebarHoverEnd={handleSidebarHoverEnd}
           sidebarHoverPreview={sidebarHoverPreview}
@@ -5103,6 +5146,7 @@ export function TodoApp({
               onReorderLists={reorderLists}
               onReorderLabels={reorderLabels}
               onArchivedTasksRestored={restoreArchivedTasks}
+              onPurgeEmptyTasks={removeTasksFromAllLists}
               onSidebarHoverStart={handleSidebarHoverStart}
               onSidebarHoverEnd={handleSidebarHoverEnd}
               sidebarHoverPreview={sidebarHoverPreview}
@@ -5796,6 +5840,7 @@ export function TodoApp({
         }
         anchor={pendingUndo?.undoAnchor ?? null}
         onUndo={handleUndoCompletion}
+        icon="revision"
       />
       <UndoButton
         visible={pendingDeleteUndo !== null}
@@ -5814,6 +5859,7 @@ export function TodoApp({
             : undefined
         }
         onUndo={() => void handleUndoDelete()}
+        icon="revision"
       />
     </>
   );

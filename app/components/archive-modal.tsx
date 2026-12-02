@@ -5,6 +5,7 @@ import { LuRotateCcw, LuTrash2, LuX } from "react-icons/lu";
 import {
   getArchivedTasks,
   permanentlyDeleteArchivedTask,
+  purgeEmptyCompletedAndArchivedTasks,
   restoreArchivedTask,
   type ArchivedTaskItem,
   type RestoredTaskItem,
@@ -40,6 +41,7 @@ type ArchiveModalProps = {
   revealOrigin?: { x: number; y: number } | null;
   onClose: () => void;
   onTasksRestored?: (tasks: RestoredTaskItem[]) => void;
+  onPurgeEmptyTasks?: (taskIds: string[]) => void;
 };
 
 const ARCHIVE_SCOPE_TABS: { id: ArchiveScope; label: string }[] = [
@@ -110,6 +112,7 @@ export function ArchiveModal({
   revealOrigin = null,
   onClose,
   onTasksRestored,
+  onPurgeEmptyTasks,
 }: ArchiveModalProps) {
   const { timeFormatPreference } = useTimeFormatPreference();
   const [isMounted, setIsMounted] = useState(open);
@@ -145,10 +148,21 @@ export function ArchiveModal({
     let cancelled = false;
     setIsLoading(true);
 
-    void getArchivedTasks()
+    void purgeEmptyCompletedAndArchivedTasks()
+      .then((removedIds) => {
+        if (!cancelled && removedIds.length > 0) {
+          onPurgeEmptyTasks?.(removedIds);
+        }
+        return getArchivedTasks();
+      })
       .then((archivedItems) => {
         if (!cancelled) {
           setItems(archivedItems);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setItems([]);
         }
       })
       .finally(() => {
@@ -160,7 +174,7 @@ export function ArchiveModal({
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [onPurgeEmptyTasks, open]);
 
   useEffect(() => {
     function handleArchivedTasksAdded(event: Event) {

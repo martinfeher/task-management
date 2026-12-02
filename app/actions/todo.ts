@@ -33,6 +33,7 @@ import {
 import { persistTaskDetailsUpdate, persistTaskRename } from "@/lib/task-version-persistence";
 import { stampTaskFields } from "@/lib/task-field-clock";
 import {
+  isTaskTitleAndDetailsEmpty,
   taskDetailsHasContent,
   taskDetailsToPlainText,
 } from "@/lib/task-details-content";
@@ -1404,6 +1405,15 @@ export async function toggleTask(taskId: string, completed: boolean) {
     throw new Error("Task not found");
   }
 
+  if (isTaskTitleAndDetailsEmpty(existing.name, existing.details)) {
+    const permanentDeleteIds = await collectPermanentDeleteIds(userId, taskId, {
+      archivedChildrenOnly: false,
+    });
+    await permanentlyDeleteTaskIds(userId, permanentDeleteIds);
+    revalidatePath("/");
+    return { id: taskId, deleted: true as const };
+  }
+
   const recurrence = parseRecurrenceRule(existing.recurrenceRule);
   const spawnedTask = await prisma.$transaction(async (tx) => {
     await tx.task.update({
@@ -1632,6 +1642,23 @@ export async function deleteTask(
 ): Promise<ArchivedTaskItem[]> {
   const { id: userId } = await requireUser();
   await requireOwnedTask(taskId, userId);
+
+  const existing = await prisma.task.findFirst({
+    where: { id: taskId, userId },
+    select: { id: true, name: true, details: true },
+  });
+
+  if (
+    existing &&
+    isTaskTitleAndDetailsEmpty(existing.name, existing.details)
+  ) {
+    const permanentDeleteIds = await collectPermanentDeleteIds(userId, taskId, {
+      archivedChildrenOnly: false,
+    });
+    await permanentlyDeleteTaskIds(userId, permanentDeleteIds);
+    revalidatePath("/");
+    return [];
+  }
 
   const childIds = (
     await prisma.task.findMany({
@@ -1957,6 +1984,82 @@ export async function restoreArchivedTask(
   return Promise.all(restoredTasks.map((item) => mapRestoredTaskRecord(item)));
 }
 
+async function collectPermanentDeleteIds(
+  userId: string,
+  taskId: string,
+  options: { archivedChildrenOnly: boolean },
+): Promise<string[]> {
+  const task = await prisma.task.findFirst({
+    where: { id: taskId, userId },
+    select: { id: true, parentId: true },
+  });
+
+  if (!task) return [];
+
+  const childIds = task.parentId
+    ? []
+    : (
+        await prisma.task.findMany({
+          where: {
+            parentId: taskId,
+            userId,
+            ...(options.archivedChildrenOnly
+              ? { deletedAt: { not: null } }
+              : {}),
+          },
+          select: { id: true },
+        })
+      ).map((child) => child.id);
+
+  return [taskId, ...childIds];
+}
+
+async function permanentlyDeleteTaskIds(userId: string, taskIds: string[]) {
+  const uniqueIds = [...new Set(taskIds)];
+  if (uniqueIds.length === 0) return;
+
+  await prisma.task.deleteMany({
+    where: { id: { in: uniqueIds }, userId },
+  });
+
+  await Promise.all(uniqueIds.map((id) => deleteAllTaskUploadArtifacts(id)));
+}
+
+/** Removes completed and archived items that have no title and no description. */
+export async function purgeEmptyCompletedAndArchivedTasks(): Promise<string[]> {
+  const { id: userId } = await requireUser();
+
+  const candidates = await prisma.task.findMany({
+    where: {
+      userId,
+      OR: [{ completed: true }, { deletedAt: { not: null } }],
+    },
+    select: { id: true, name: true, details: true },
+  });
+
+  const emptyRoots = candidates
+    .filter((task) => isTaskTitleAndDetailsEmpty(task.name, task.details))
+    .map((task) => task.id);
+
+  if (emptyRoots.length === 0) {
+    return [];
+  }
+
+  const idsToDelete = new Set<string>();
+  for (const taskId of emptyRoots) {
+    for (const id of await collectPermanentDeleteIds(userId, taskId, {
+      archivedChildrenOnly: false,
+    })) {
+      idsToDelete.add(id);
+    }
+  }
+
+  await permanentlyDeleteTaskIds(userId, [...idsToDelete]);
+  revalidatePath("/");
+
+  return [...idsToDelete];
+}
+
 export async function permanentlyDeleteArchivedTask(taskId: string) {
   const { id: userId } = await requireUser();
 
@@ -1969,21 +2072,11 @@ export async function permanentlyDeleteArchivedTask(taskId: string) {
     throw new Error("Archived task not found");
   }
 
-  const childIds = task.parentId
-    ? []
-    : (
-        await prisma.task.findMany({
-          where: { parentId: taskId, deletedAt: { not: null }, userId },
-          select: { id: true },
-        })
-      ).map((child) => child.id);
-  const idsToDelete = [taskId, ...childIds];
-
-  await prisma.task.deleteMany({
-    where: { id: { in: idsToDelete }, userId },
+  const idsToDelete = await collectPermanentDeleteIds(userId, taskId, {
+    archivedChildrenOnly: true,
   });
 
-  await Promise.all(idsToDelete.map((id) => deleteAllTaskUploadArtifacts(id)));
+  await permanentlyDeleteTaskIds(userId, idsToDelete);
 
   revalidatePath("/");
 }

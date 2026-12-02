@@ -13,7 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { BiLink, BiLeftArrowAlt, BiRedo, BiUndo } from "react-icons/bi";
 import { MdKeyboardArrowUp, MdOutlineKeyboardArrowDown } from "react-icons/md";
-import { GiConfirmed } from "react-icons/gi";
+import { TaskMarkCompleteAnimatedIcon } from "./task-mark-complete-icon";
 import {
   LuCode,
   LuHeading1,
@@ -176,6 +176,7 @@ import {
   enterFromTitleLine,
   removeEmptyLineAboveOnBackspace,
   removeLeadingEmptyBodyLineOnBackspace,
+  removeFullySelectedListLinesOnDelete,
   editorSelectionHasTextForNativeDeletion,
   getImageWrappersForBackspaceDelete,
   getImageWrappersForDeleteKeyDelete,
@@ -351,6 +352,7 @@ import {
 } from "@/lib/task-details-header-icon-hover";
 import {
   collectNotePdfAttachments,
+  downloadFileFromUrl,
   downloadNotePdfAttachments,
   exportNoteEditorAsPdf,
 } from "@/lib/note-pdf-download";
@@ -540,6 +542,8 @@ type TaskDetailsPanelProps = {
   /** Increment to close the image preview overlay from the parent. */
   imagePreviewCloseRequest?: number;
   noteMenu?: TaskDetailsNoteMenuProps | null;
+  /** Calendar list/details layout: animated mark-complete icon in the header. */
+  calendarMarkCompleteIcon?: boolean;
 };
 
 const NOTE_ACTIONS_MENU_HOVER_OPEN_MS = 100;
@@ -899,6 +903,14 @@ function getPdfAttachmentFromWrapper(wrapper: HTMLElement) {
   return { url, displayName, link };
 }
 
+function pdfAttachmentHasRemovableAnnotations(wrapper: HTMLElement): boolean {
+  const link = wrapper.querySelector("a.detail-file-attachment");
+  return (
+    link instanceof HTMLAnchorElement &&
+    Boolean(link.getAttribute("data-original-href")?.trim())
+  );
+}
+
 function findPdfAttachmentWrapperByUrl(
   editor: HTMLElement,
   url: string,
@@ -917,7 +929,7 @@ function getPdfAttachmentWrapperFromTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return null;
   if (
     target.closest(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-more, .detail-pdf-open-tab",
+      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-more, .detail-pdf-open-tab, .detail-pdf-annotate, .detail-pdf-download",
     )
   ) {
     return null;
@@ -3559,9 +3571,12 @@ export function TaskDetailsPanel({
   onImagePreviewOpenChange,
   imagePreviewCloseRequest = 0,
   noteMenu = null,
+  calendarMarkCompleteIcon = false,
 }: TaskDetailsPanelProps) {
   const { timeFormatPreference } = useTimeFormatPreference();
   const isModalLayout = layout === "modal";
+  const useCalendarMarkCompleteIcon =
+    isModalLayout || calendarMarkCompleteIcon;
   const calendarModalFooterMinHeightPx = isRecurringCalendarModal
     ? CALENDAR_RECURRING_TASK_MODAL_FOOTER_MIN_HEIGHT_PX
     : CALENDAR_TASK_MODAL_FOOTER_MIN_HEIGHT_PX;
@@ -3591,6 +3606,7 @@ export function TaskDetailsPanel({
     id: string;
     url: string;
     displayName: string;
+    startInAnnotateMode?: boolean;
   };
   const [pdfPreviewSessions, setPdfPreviewSessions] = useState<
     DetailPdfPreviewSession[]
@@ -9116,6 +9132,10 @@ export function TaskDetailsPanel({
       }
       if (!plainText) return;
 
+      editor.focus();
+      if (savedPasteRange) {
+        restoreEditorSelectionRange(savedPasteRange);
+      }
       insertTitleLinePaste(editor, plainText);
       requestAnimationFrame(() => {
         finalizePasteEditorState();
@@ -10354,6 +10374,17 @@ export function TaskDetailsPanel({
         return;
       }
 
+      if (removeFullySelectedListLinesOnDelete(editor)) {
+        event.preventDefault();
+        syncEditorLineEmptyState(editor);
+        syncEditorContent();
+        recordHistorySnapshot("Delete line");
+        scheduleAutoSave();
+        updateLineControls();
+        scheduleEditorHeightSync();
+        return;
+      }
+
       if (editorSelectionHasTextForNativeDeletion(editor)) {
         return;
       }
@@ -10394,6 +10425,17 @@ export function TaskDetailsPanel({
       if (wrappers.length > 0) {
         event.preventDefault();
         openImageDeleteConfirm(wrappers);
+        return;
+      }
+
+      if (removeFullySelectedListLinesOnDelete(editor)) {
+        event.preventDefault();
+        syncEditorLineEmptyState(editor);
+        syncEditorContent();
+        recordHistorySnapshot("Delete line");
+        scheduleAutoSave();
+        updateLineControls();
+        scheduleEditorHeightSync();
         return;
       }
 
@@ -10794,7 +10836,10 @@ export function TaskDetailsPanel({
     document.addEventListener("pointercancel", handleDeferredImagePointerUp);
   }
 
-  function openDetailPdfPreviewFromWrapper(wrapper: HTMLElement): boolean {
+  function openDetailPdfPreviewFromWrapper(
+    wrapper: HTMLElement,
+    options?: { startInAnnotateMode?: boolean },
+  ): boolean {
     const editor = editorRef.current;
     if (!editor?.contains(wrapper)) return false;
 
@@ -10824,6 +10869,7 @@ export function TaskDetailsPanel({
         id: sessionId,
         url: attachment.url,
         displayName: attachment.displayName,
+        startInAnnotateMode: options?.startInAnnotateMode === true,
       },
     ]);
     return true;
@@ -11183,6 +11229,62 @@ export function TaskDetailsPanel({
     showImageEditToast("PDF annotated");
   }
 
+  function handlePdfAnnotateRemoveApplied(
+    sessionId: string,
+    sourceUrl: string,
+  ) {
+    const editor = editorRef.current;
+    if (!editor) return;
+
+    const wrapper = findPdfAttachmentWrapperByUrl(editor, sourceUrl);
+    if (!wrapper) return;
+
+    const attachment = getPdfAttachmentFromWrapper(wrapper);
+    if (!attachment) return;
+
+    const originalHref = attachment.link.getAttribute("data-original-href")?.trim();
+    if (!originalHref) return;
+
+    let restoredUrl = originalHref;
+    try {
+      restoredUrl = new URL(originalHref, window.location.href).href;
+    } catch {
+      // Keep trimmed href as stored.
+    }
+
+    attachment.link.setAttribute("href", originalHref);
+    attachment.link.removeAttribute("data-original-href");
+
+    const previewImage = wrapper.querySelector(
+      "img.detail-file-attachment-preview-image",
+    );
+    const originalPreview =
+      previewImage instanceof HTMLImageElement
+        ? previewImage.getAttribute("data-original-src")?.trim()
+        : null;
+    if (previewImage instanceof HTMLImageElement && originalPreview) {
+      previewImage.removeAttribute("srcset");
+      previewImage.setAttribute("src", originalPreview);
+      previewImage.removeAttribute("data-original-src");
+      attachment.link.setAttribute("data-detail-file-preview", originalPreview);
+    }
+
+    setPdfPreviewSessions((current) =>
+      current.map((session) =>
+        session.id === sessionId
+          ? { ...session, url: restoredUrl }
+          : session,
+      ),
+    );
+
+    syncEditorContent();
+    recordHistorySnapshot("Remove text from PDF");
+    requestSave("flush");
+    scheduleEditorHeightSync();
+    updateLineControls();
+    showImageEditToast("PDF annotations removed");
+  }
+
   async function handleImageAnnotateApply(result: RenderedAnnotation) {
     const annotateTarget = imageAnnotate;
     const currentTaskId = taskIdRef.current;
@@ -11455,6 +11557,18 @@ export function TaskDetailsPanel({
       if (attachment) {
         window.open(attachment.url, "_blank", "noopener,noreferrer");
       }
+      return;
+    }
+
+    if (action === "pdf-annotate") {
+      openDetailPdfPreviewFromWrapper(wrapper, { startInAnnotateMode: true });
+      return;
+    }
+
+    if (action === "pdf-download") {
+      const attachment = getPdfAttachmentFromWrapper(wrapper);
+      if (!attachment) return;
+      void downloadFileFromUrl(attachment.url, attachment.displayName);
       return;
     }
 
@@ -12411,9 +12525,13 @@ export function TaskDetailsPanel({
             type="button"
             aria-label="Mark complete"
             onClick={handleModalMarkCompleteClick}
-            className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full text-[#c8c8c8] transition-colors hover:text-[#9d9d9d] dark:text-[#79cf79] dark:hover:text-[#8ed88e] ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+            className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full transition-colors ${
+              useCalendarMarkCompleteIcon
+                ? "text-[#b8dcd2] hover:text-[#9ecbbb] dark:text-[#b8dcd2] dark:hover:text-[#9ecbbb]"
+                : `text-[#c8c8c8] hover:text-[#9d9d9d] dark:text-[#79cf79] dark:hover:text-[#8ed88e]`
+            } ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
           >
-            <GiConfirmed className="size-[18px]" aria-hidden="true" />
+            <TaskMarkCompleteAnimatedIcon className="size-[18px]" />
           </button>
         ) : null}
 
@@ -13082,9 +13200,13 @@ export function TaskDetailsPanel({
                 onClick={() =>
                   onToggleTask(task.id, markCompleteToggleOptions())
                 }
-                className={`mr-1 -ml-[38px] ${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full text-[#79cf79] transition-colors hover:text-[#5fb85f] dark:text-[#79cf79] dark:hover:text-[#8ed88e] ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+                className={`mr-1 -ml-[38px] ${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full transition-colors ${
+                  useCalendarMarkCompleteIcon
+                    ? "text-[#b8dcd2] hover:text-[#9ecbbb] dark:text-[#b8dcd2] dark:hover:text-[#9ecbbb]"
+                    : "text-[#79cf79] hover:text-[#5fb85f] dark:text-[#79cf79] dark:hover:text-[#8ed88e]"
+                } ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
               >
-                <GiConfirmed className="size-[18px]" aria-hidden="true" />
+                <TaskMarkCompleteAnimatedIcon className="size-[18px]" />
               </button>
             ) : null}
             {!isModalLayout ? (
@@ -13975,19 +14097,33 @@ export function TaskDetailsPanel({
           </span>
                 </div>
       ) : null}
-      {pdfPreviewSessions.map((session, index) => (
-        <TaskDetailPdfPreviewModal
-          key={session.id}
-          url={session.url}
-          title={session.displayName}
-          stackLevel={index}
-          isTopmost={index === pdfPreviewSessions.length - 1}
-          onClose={() => closeDetailPdfPreviewSession(session.id)}
-          onApplyAnnotations={(result) =>
-            handlePdfAnnotateApply(session.id, session.url, result)
-          }
-        />
-      ))}
+      {pdfPreviewSessions.map((session, index) => {
+        const editor = editorRef.current;
+        const pdfWrapper =
+          editor && findPdfAttachmentWrapperByUrl(editor, session.url);
+        const canRemoveAppliedPdf = Boolean(
+          pdfWrapper && pdfAttachmentHasRemovableAnnotations(pdfWrapper),
+        );
+
+        return (
+          <TaskDetailPdfPreviewModal
+            key={session.id}
+            url={session.url}
+            title={session.displayName}
+            stackLevel={index}
+            isTopmost={index === pdfPreviewSessions.length - 1}
+            startInAnnotateMode={session.startInAnnotateMode}
+            canRemoveApplied={canRemoveAppliedPdf}
+            onRemoveApplied={() =>
+              handlePdfAnnotateRemoveApplied(session.id, session.url)
+            }
+            onClose={() => closeDetailPdfPreviewSession(session.id)}
+            onApplyAnnotations={(result) =>
+              handlePdfAnnotateApply(session.id, session.url, result)
+            }
+          />
+        );
+      })}
       {imageLightbox &&
       imageLightbox.items[imageLightbox.index] ? (
         <TaskDetailImageLightbox

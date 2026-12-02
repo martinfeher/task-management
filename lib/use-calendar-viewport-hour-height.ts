@@ -50,25 +50,38 @@ export function getCalendarDesktopDisplayHours() {
   return getCalendarDisplayHours(true);
 }
 
+export type CalendarViewportHourHeight = {
+  hourHeightPx: number;
+  /** False until the timed grid has been measured at least once for this mount. */
+  isHourHeightMeasured: boolean;
+};
+
 export function useCalendarViewportHourHeight(
   scrollRef: RefObject<HTMLElement | null>,
   hourColumnRef: RefObject<HTMLElement | null>,
   ready = true,
   /** When true, keep the current hour height (e.g. while dragging a task). */
   lock = false,
-) {
+): CalendarViewportHourHeight {
   const [hourHeightPx, setHourHeightPx] = useState(CALENDAR_FALLBACK_HOUR_HEIGHT_PX);
+  const [isHourHeightMeasured, setIsHourHeightMeasured] = useState(false);
   const hourHeightRef = useRef(hourHeightPx);
   hourHeightRef.current = hourHeightPx;
   const lockRef = useRef(lock);
   lockRef.current = lock;
 
   useLayoutEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      setIsHourHeightMeasured(false);
+      return;
+    }
 
     const scrollEl = scrollRef.current;
     const hourColumn = hourColumnRef.current;
-    if (!scrollEl || !hourColumn) return;
+    if (!scrollEl || !hourColumn) {
+      setIsHourHeightMeasured(false);
+      return;
+    }
 
     const mediaQuery = window.matchMedia(
       `(min-width: ${CALENDAR_DESKTOP_MIN_WIDTH_PX}px)`,
@@ -81,6 +94,7 @@ export function useCalendarViewportHourHeight(
 
       if (!mediaQuery.matches) {
         setHourHeightPx(CALENDAR_FALLBACK_HOUR_HEIGHT_PX);
+        setIsHourHeightMeasured(true);
         return;
       }
 
@@ -119,6 +133,7 @@ export function useCalendarViewportHourHeight(
         appliedScrollTop = savedScrollTop * (clamped / previousHourHeight);
       }
       scrollEl.scrollTop = appliedScrollTop;
+      setIsHourHeightMeasured(true);
     };
 
     measure();
@@ -139,5 +154,5 @@ export function useCalendarViewportHourHeight(
     };
   }, [hourColumnRef, lock, ready, scrollRef]);
 
-  return hourHeightPx;
+  return { hourHeightPx, isHourHeightMeasured };
 }

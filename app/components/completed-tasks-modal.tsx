@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { BsArchiveFill } from "react-icons/bs";
 import { LuRotateCcw, LuX } from "react-icons/lu";
-import { getCompletedTasksStorageBytes } from "@/app/actions/todo";
+import {
+  getCompletedTasksStorageBytes,
+  purgeEmptyCompletedAndArchivedTasks,
+} from "@/app/actions/todo";
 import {
   formatStorageBytes,
   permanentDeleteFreesLabel,
@@ -18,6 +21,7 @@ type CompletedTasksModalProps = {
   onUndoTask: (taskId: string) => void | Promise<void>;
   onArchiveTask: (taskId: string) => void | Promise<void>;
   onOpenTask?: (taskId: string, listId: string) => void;
+  onPurgeEmptyTasks?: (taskIds: string[]) => void;
 };
 
 type CompletedScope = "all" | "tasks" | "notes";
@@ -67,6 +71,7 @@ export function CompletedTasksModal({
   onUndoTask,
   onArchiveTask,
   onOpenTask,
+  onPurgeEmptyTasks,
 }: CompletedTasksModalProps) {
   const [isMounted, setIsMounted] = useState(open);
   const [isEntered, setIsEntered] = useState(false);
@@ -98,6 +103,26 @@ export function CompletedTasksModal({
     setScope("all");
     setSort("recent");
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    let cancelled = false;
+
+    void purgeEmptyCompletedAndArchivedTasks()
+      .then((removedIds) => {
+        if (!cancelled && removedIds.length > 0) {
+          onPurgeEmptyTasks?.(removedIds);
+        }
+      })
+      .catch(() => {
+        // Ignore purge errors; the list still reflects client-side filters.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [onPurgeEmptyTasks, open]);
 
   useEffect(() => {
     if (!open || tasks.length === 0) {
