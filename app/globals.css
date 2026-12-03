@@ -441,7 +441,10 @@
     0 2px 4px rgba(0, 0, 0, 0.04),
     0 8px 24px rgba(0, 0, 0, 0.08),
     0 24px 48px rgba(0, 0, 0, 0.12);
-  --calendar-task-hover-preview-shadow: 0 7px 17px rgba(0, 0, 0, 0.06);
+  --calendar-task-hover-preview-shadow:
+    0 7px 15px -8px rgba(15, 23, 42, 0.2),
+    0 2px 8px rgba(15, 23, 42, 0.07);
+  --task-list-context-menu-shadow: var(--calendar-task-hover-preview-shadow);
   --calendar-task-hover-preview-radius: 20px;
   --calendar-task-hover-preview-background: #ffffff;
   --calendar-task-item-hover-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
@@ -2307,6 +2310,10 @@ body {
     rgb(28 31 38 / 0.92) 55%,
     rgb(24 27 34 / 0.9) 100%
   );
+}
+
+.task-list-context-menu-popover {
+  box-shadow: var(--task-list-context-menu-shadow);
 }
 
 .task-list-context-menu-surface {
@@ -4396,7 +4403,9 @@ body {
       0 2px 4px rgba(0, 0, 0, 0.2),
       0 8px 24px rgba(0, 0, 0, 0.32),
       0 24px 48px rgba(0, 0, 0, 0.4);
-    --calendar-task-hover-preview-shadow: 0 7px 17px rgba(0, 0, 0, 0.06);
+    --calendar-task-hover-preview-shadow:
+    0 7px 25px -8px rgba(15, 23, 42, 0.2),
+    0 2px 8px rgba(15, 23, 42, 0.05);
     --calendar-task-item-hover-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
     --calendar-task-item-drag-shadow: 0 10px 23px rgba(0, 0, 0, 0.35);
     --calendar-task-item-shadow:

@@ -3564,6 +3564,7 @@ export function TaskListPanel({
           >
             <TaskRowContextMenu
               key={pointerMenuTask.id}
+              taskListPanelPopover
               task={pointerMenuTask}
               view={pointerContextMenu.view}
               lists={moveTargetLists}

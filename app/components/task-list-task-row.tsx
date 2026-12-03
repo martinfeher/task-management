@@ -1345,6 +1345,7 @@ export function TaskListTaskRow({
             {rowMenuView ? (
               <div className="absolute right-0 top-full z-30 mt-1">
                 <TaskRowContextMenu
+                  taskListPanelPopover
                   task={task}
                   view={rowMenuView}
                   lists={lists}

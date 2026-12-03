@@ -76,9 +76,16 @@ type TaskRowContextMenuProps = {
   dateShortcutVariant?: TaskContextMenuDateShortcutVariant;
   /** Default `auto` picks left vs right from viewport space. */
   moveSubmenuPlacement?: MoveSubmenuSide | "auto";
+  /** Task list panel three-dot / context menu — elevated shadow from globals.css. */
+  taskListPanelPopover?: boolean;
 };
 
-const menuShellClassName = `overflow-hidden rounded-[23px] border border-[#e7e9ef] dark:border-zinc-700 ${TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS}`;
+function getMenuShellClassName(taskListPanelPopover: boolean) {
+  const shadowClass = taskListPanelPopover
+    ? "task-list-context-menu-popover"
+    : TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS;
+  return `overflow-hidden rounded-[23px] border border-[#e7e9ef] dark:border-zinc-700 ${shadowClass}`;
+}
 
 const menuRegionClassName = `${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS}`;
 
@@ -166,6 +173,7 @@ function MainMenuItems({
   onDownloadPdf,
   dateShortcutVariant = "full",
   moveSubmenuSide = "right",
+  taskListPanelPopover = false,
 }: Pick<
   TaskRowContextMenuProps,
   | "task"
@@ -196,6 +204,7 @@ function MainMenuItems({
   | "onDuplicateTask"
   | "onDeleteTask"
   | "dateShortcutVariant"
+  | "taskListPanelPopover"
 > & {
   onMoveMouseEnter?: () => void;
   onMoveMouseLeave?: () => void;
@@ -250,7 +259,7 @@ function MainMenuItems({
   return (
     <div
       role="menu"
-      className={`${menuWidthClass} ${menuShellClassName}`}
+      className={`${menuWidthClass} ${getMenuShellClassName(taskListPanelPopover)}`}
       style={getTaskListContextMenuSurfacePresentationStyle()}
     >
       {headerChrome}
@@ -564,6 +573,7 @@ export function TaskRowContextMenu({
   hasDeleteActions,
   dateShortcutVariant = "full",
   moveSubmenuPlacement = "auto",
+  taskListPanelPopover = false,
 }: TaskRowContextMenuProps) {
   const [isMoveHoverPreviewOpen, setIsMoveHoverPreviewOpen] = useState(false);
   const [moveSubmenuSide, setMoveSubmenuSide] =
@@ -693,6 +703,7 @@ export function TaskRowContextMenu({
     onDuplicateTask,
     onDeleteTask,
     dateShortcutVariant,
+    taskListPanelPopover,
   };
 
   const moveFlyoutAutoFocus = view === "moveTo";

@@ -13001,7 +13001,8 @@ export function TaskDetailsPanel({
                       aria-haspopup="dialog"
                       aria-expanded={isDateMenuOpen}
                       onClick={handleDateButtonClick}
-                      className={`flex cursor-pointer shadow-[0_2px_px_rgba(0,0,0,0.15)] h-[34px] gap-[2px] rounded-full bg-[#ebf1f7] hover:bg-[#e3e8f0] pl-3.5 pr-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-600 transition-colors  dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 ${
+                      className={`flex cursor-pointer shadow-[0_2px_px_rgba(0,0,0,0.15)] h-[34px] gap-[2px] rounded-full bg-[#ebf1f7] hover:bg-[#EAEEF6] pl-3.5 pr-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-600 transition-colors  dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 ${
+                      // className={`flex cursor-pointer shadow-[0_2px_px_rgba(0,0,0,0.15)] h-[34px] gap-[2px] rounded-full bg-[#ebf1f7] hover:bg-[#e3e8f0] pl-3.5 pr-3 text-[12px] font-semibold uppercase tracking-wide text-zinc-600 transition-colors  dark:bg-zinc-800 dark:text-zinc-200 dark:hover:bg-zinc-700 ${
                         isModalLayout
                           ? dueDateLabel && dueTimeLabel
                             ? recurringModalDateTimeButton
