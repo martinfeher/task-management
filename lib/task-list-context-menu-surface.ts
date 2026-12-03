@@ -11,6 +11,17 @@ export const TASK_LIST_CONTEXT_MENU_SURFACE = {
   ),
   backgroundOpacity: 0.7,
   backdropBlurPx: 8,
+  /** Row / icon hover frosted fill (hex). */
+  itemHoverColor: "#e3e3ea",
+  /** Menu row label color on hover / active / focus. */
+  itemHoverTextColor: "#454550",
+  itemHoverFontWeight: 600,
+  /** Horizontal rule above Delete in the task row context menu. */
+  deleteSectionDividerColor: "#E2E2EB",
+  /** Horizontal padding on header/body/footer (0 = edge-to-edge rows). */
+  contentInsetPx: 0,
+  /** Outer corners of the task row context menu (px). */
+  shellCornerRadiusPx: 0,
 } as const;
 
 /** Mix each RGB channel toward #ffffff by `percent` (0–100). */
@@ -53,11 +64,21 @@ function resolveSurfaceTokens(overrides?: TaskListContextMenuSurfaceOverrides) {
   const backdropBlurPx =
     overrides?.backdropBlurPx ?? TASK_LIST_CONTEXT_MENU_SURFACE.backdropBlurPx;
 
+  const itemHoverRgb = hexToRgbChannels(
+    TASK_LIST_CONTEXT_MENU_SURFACE.itemHoverColor,
+  );
+  const itemHoverTextRgb = hexToRgbChannels(
+    TASK_LIST_CONTEXT_MENU_SURFACE.itemHoverTextColor,
+  );
+
   return {
     backgroundColor,
     backgroundOpacity,
     backdropBlurPx,
     backgroundRgb: hexToRgbChannels(backgroundColor),
+    itemHoverRgb,
+    itemHoverTextRgb,
+    itemHoverFontWeight: TASK_LIST_CONTEXT_MENU_SURFACE.itemHoverFontWeight,
   };
 }
 
@@ -68,10 +89,19 @@ export function getTaskListContextMenuSurfacePresentationStyle(
 
   return {
     "--task-list-context-menu-surface-bg": resolved.backgroundRgb,
+    "--task-list-context-menu-item-hover-bg": resolved.itemHoverRgb,
+    "--task-list-context-menu-item-hover-text": resolved.itemHoverTextRgb,
+    "--task-list-context-menu-item-hover-font-weight": String(
+      resolved.itemHoverFontWeight,
+    ),
     "--task-list-context-menu-surface-opacity": String(
       resolved.backgroundOpacity,
     ),
     "--task-list-context-menu-surface-blur": `${resolved.backdropBlurPx}px`,
+    "--task-list-context-menu-delete-divider":
+      TASK_LIST_CONTEXT_MENU_SURFACE.deleteSectionDividerColor,
+    "--task-list-context-menu-content-inset": `${TASK_LIST_CONTEXT_MENU_SURFACE.contentInsetPx}px`,
+    "--task-list-context-menu-shell-corner-radius": `${TASK_LIST_CONTEXT_MENU_SURFACE.shellCornerRadiusPx}px`,
   } as CSSProperties;
 }
 

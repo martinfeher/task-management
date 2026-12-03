@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { BiChevronLeft, BiChevronRight } from "react-icons/bi";
 // import { IoMdPricetag } from "react-icons/io";
 import { IoDuplicateOutline } from "react-icons/io5";
@@ -28,8 +34,23 @@ import {
 import {
   TASK_CONTEXT_MENU_COLORS,
   TASK_CONTEXT_MENU_ITEM_TEXT_COLOR,
+  taskContextMenuIconStyle,
   taskContextMenuTextColor,
 } from "@/lib/task-context-menu-colors";
+
+const TASK_ROW_CONTEXT_MENU_ICON_HOVER_COLOR = "#5F5F74";
+
+function taskRowContextMenuIconStyle(
+  baseHex: string,
+  extra?: CSSProperties,
+): CSSProperties {
+  return {
+    ...extra,
+    color: "var(--tcm-icon)",
+    ["--tcm-icon" as string]: baseHex,
+    ["--tcm-icon-hover" as string]: TASK_ROW_CONTEXT_MENU_ICON_HOVER_COLOR,
+  };
+}
 
 export type TaskRowContextMenuView = "main" | "label" | "moveTo";
 
@@ -87,7 +108,7 @@ function getMenuShellClassName(taskListPanelPopover: boolean) {
   const shadowClass = taskListPanelPopover
     ? "task-list-context-menu-popover"
     : TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS;
-  return `overflow-hidden rounded-[23px] border border-[#e7e9ef] dark:border-zinc-700 ${shadowClass}`;
+  return `overflow-hidden rounded-[26px]! border border-[#e7e9ef] dark:border-zinc-700 ${shadowClass}`;
 }
 
 const menuRegionClassName = `${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS}`;
@@ -109,13 +130,13 @@ function resolveMoveFlyoutSide(anchorLeft: number, mainMenuWidth: number) {
 }
 
 const menuItemClassName =
-  "tcm-menu-item flex h-[35px] w-full items-center px-3 text-left text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800";
+  "group tcm-menu-item flex h-[35px] w-full items-center px-3 text-left hover:font-medium! hover:text-[#5c5c6a]! text-sm";
 
 const deleteMenuItemClassName =
-  "tcm-menu-item tcm-menu-item--delete flex h-[35px] w-full items-center px-3 text-left text-sm transition-colors hover:bg-red-50 dark:hover:bg-red-950/40";
+  "tcm-menu-item tcm-menu-item--delete flex h-[37px] w-full rounded-b-[26px]! items-center px-3 text-left text-sm transition-colors hover:font-medium! ";
 
 const taskContextMenuSurfaceStyle = {
-  color: TASK_CONTEXT_MENU_ITEM_TEXT_COLOR,
+  color: TASK_CONTEXT_MENU_ITEM_TEXT_COLOR, 
   ["--tcm-text-primary" as string]: TASK_CONTEXT_MENU_COLORS.textPrimary,
   ["--tcm-text-secondary" as string]: TASK_CONTEXT_MENU_COLORS.textSecondary,
   ["--tcm-icon-350" as string]: TASK_CONTEXT_MENU_COLORS.icon350,
@@ -133,7 +154,7 @@ const taskContextMenuSurfaceStyle = {
 } as const;
 
 const menuItemWithIconClassName =
-  "flex items-center gap-2 leading-none";
+  "tcm-menu-item-with-icon flex items-center gap-2 leading-none";
 
 const menuItemIconSlotClassName =
   "flex size-[21px] shrink-0 items-center justify-center [&>svg]:block [&>svg]:size-[15px]";
@@ -237,7 +258,7 @@ function MainMenuItems({
   const showContextHeader = hasDueDateActions || hasPriorityActions;
   const headerChrome = showContextHeader ? (
     <div
-      className={`task-context-window-header ${menuRegionClassName} rounded-t-[18px] px-[5px] pt-[5px]`}
+      className={`task-context-window-header ${menuRegionClassName} rounded-t-[26px] px-0 pt-[5px]`}
       style={surfacePresentationStyle}
     >
       {hasDueDateActions ? (
@@ -271,9 +292,9 @@ function MainMenuItems({
     >
       {headerChrome}
       <div
-        className={`task-context-window-body ${menuRegionClassName} px-[5px] ${
-          showContextHeader ? "" : "rounded-t-[18px] pt-[5px]"
-        } ${hasDeleteActions ? "" : "rounded-b-[18px] pb-[5px]"}`}
+        className={`task-context-window-body ${menuRegionClassName} rounded-none px-0 ${
+          showContextHeader ? "" : "pt-[5px]"
+        } ${hasDeleteActions ? "" : "pb-0"}`}
         style={surfacePresentationStyle}
       >
        {hasMoveActions ? (
@@ -281,7 +302,7 @@ function MainMenuItems({
           type="button"
           role="menuitem"
           className={`${menuItemClassName} group cursor-pointer justify-between ${
-            view === "moveTo" ? "bg-zinc-100 dark:bg-zinc-800" : ""
+            view === "moveTo" ? "tcm-menu-item--active" : ""
           }`}
           onMouseEnter={onMoveMouseEnter}
           onMouseLeave={onMoveMouseLeave}
@@ -295,38 +316,23 @@ function MainMenuItems({
             <span className={menuItemIconSlotClassName}>
               <LuListVideo
                 className="tcm-icon size-[19px]! mb-[1.5px] dark:text-zinc-400"
-                style={{
-                  color: "var(--tcm-icon-350)",
-                  ["--tcm-icon" as string]: TASK_CONTEXT_MENU_COLORS.icon350,
-                  ["--tcm-icon-hover" as string]: TASK_CONTEXT_MENU_COLORS.icon400,
-                }}
+                style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon350)}
               />
             </span>
-            <span
-              className="text-[15px]"
-              style={{ color: TASK_CONTEXT_MENU_ITEM_TEXT_COLOR }}
-            >
+            <span className="tcm-menu-item-label text-[15px]">
               Move to
             </span>
           </span>
           {moveSubmenuSide === "left" ? (
             <BiChevronLeft
               className="tcm-icon size-5 shrink-0"
-              style={{
-                color: "var(--tcm-icon-350)",
-                ["--tcm-icon" as string]: TASK_CONTEXT_MENU_COLORS.icon350,
-                ["--tcm-icon-hover" as string]: TASK_CONTEXT_MENU_COLORS.icon400,
-              }}
+              style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon350)}
               aria-hidden
             />
           ) : (
             <BiChevronRight
               className="tcm-icon size-5 shrink-0"
-              style={{
-                color: "var(--tcm-icon-350)",
-                ["--tcm-icon" as string]: TASK_CONTEXT_MENU_COLORS.icon350,
-                ["--tcm-icon-hover" as string]: TASK_CONTEXT_MENU_COLORS.icon400,
-              }}
+              style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon350)}
               aria-hidden
             />
           )}
@@ -346,17 +352,10 @@ function MainMenuItems({
             <span className={menuItemIconSlotClassName}>
               <LiaTagSolid
                 className="tcm-icon size-[20px]! dark:text-zinc-400"
-                style={{
-                  color: "var(--tcm-tag-icon)",
-                  ["--tcm-icon" as string]: TASK_CONTEXT_MENU_COLORS.tagIcon,
-                  ["--tcm-icon-hover" as string]: TASK_CONTEXT_MENU_COLORS.icon450,
-                }}
+                style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.tagIcon)}
               />
             </span>
-            <span
-              className="text-[15px]"
-              style={{ color: TASK_CONTEXT_MENU_ITEM_TEXT_COLOR }}
-            >
+            <span className="tcm-menu-item-label text-[15px]">
               {task.labels.length > 0 ? "Labels" : "Add label"}
             </span>
           </span>
@@ -377,11 +376,7 @@ function MainMenuItems({
             <span className={menuItemIconSlotClassName}>
               <span
                 className="tcm-icon flex items-center justify-center dark:text-zinc-400"
-                style={{
-                  color: "var(--tcm-icon-400)",
-                  ["--tcm-icon" as string]: TASK_CONTEXT_MENU_COLORS.icon400,
-                  ["--tcm-icon-hover" as string]: TASK_CONTEXT_MENU_COLORS.icon450,
-                }}
+                style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon400)}
               >
                 <TaskListSubtaskIcon className="size-[19px]!" />
               </span>
@@ -405,11 +400,7 @@ function MainMenuItems({
             <span className={menuItemIconSlot20ClassName}>
               <PiListStarThin
                 className="tcm-icon size-[20px] dark:text-zinc-400"
-                style={{
-                  color: "var(--tcm-icon-500)",
-                  ["--tcm-icon" as string]: TASK_CONTEXT_MENU_COLORS.icon500,
-                  ["--tcm-icon-hover" as string]: TASK_CONTEXT_MENU_COLORS.icon550,
-                }}
+                style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon500)}
               />
             </span>
             {task.important ? "Remove from important" : "Mark as important"}
@@ -430,12 +421,9 @@ function MainMenuItems({
             <span className={menuItemIconSlotClassName}>
               <PiNoteThin
                 className="tcm-icon size-[19px]! dark:text-zinc-400"
-                style={{
+                style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon600, {
                   transform: "scaleX(0.87)",
-                  color: "var(--tcm-icon-600)",
-                  ["--tcm-icon" as string]: TASK_CONTEXT_MENU_COLORS.icon600,
-                  ["--tcm-icon-hover" as string]: TASK_CONTEXT_MENU_COLORS.icon650,
-                }}
+                })}
               />
             </span>
             {task.isNote ? "convert to Task" : "convert to Note"}
@@ -456,11 +444,7 @@ function MainMenuItems({
             <span className={menuItemIconSlotClassName}>
               <IoDuplicateOutline
                 className="tcm-icon size-[15px] dark:text-zinc-400"
-                style={{
-                  color: "var(--tcm-icon-450)",
-                  ["--tcm-icon" as string]: TASK_CONTEXT_MENU_COLORS.icon450,
-                  ["--tcm-icon-hover" as string]: TASK_CONTEXT_MENU_COLORS.icon500,
-                }}
+                style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon450)}
               />
             </span>
             Duplicate
@@ -481,17 +465,10 @@ function MainMenuItems({
             <span className={menuItemIconSlotClassName}>
               <RiFilePdf2Line
                 className="tcm-icon size-[16px] dark:text-zinc-400"
-                style={{
-                  color: "var(--tcm-icon-450)",
-                  ["--tcm-icon" as string]: TASK_CONTEXT_MENU_COLORS.icon450,
-                  ["--tcm-icon-hover" as string]: TASK_CONTEXT_MENU_COLORS.icon500,
-                }}
+                style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon450)}
               />
             </span>
-            <span
-              className="text-[15px]"
-              style={{ color: TASK_CONTEXT_MENU_ITEM_TEXT_COLOR }}
-            >
+            <span className="tcm-menu-item-label text-[15px]">
               {downloadPdfLabel}
             </span>
           </span>
@@ -500,10 +477,13 @@ function MainMenuItems({
       </div>
       {hasDeleteActions ? (
         <div
-          className={`task-context-window-footer ${menuRegionClassName} rounded-b-[18px] px-[5px] pb-[5px]`}
+          className={`task-context-window-footer ${menuRegionClassName} rounded-b-[26px]! px-0 pb-0`}
           style={surfacePresentationStyle}
         >
-          <div role="separator" className="mx-4 border-t border-[#f3f3f5]" />
+          <div
+            role="separator"
+            className="task-list-context-menu-delete-divider border-t"
+          />
           <button
             type="button"
             role="menuitem"
@@ -517,15 +497,12 @@ function MainMenuItems({
             <span className={menuItemWithIconClassName}>
               <span className={deleteMenuItemIconSlotClassName}>
                 <RiDeleteBinLine
-                  className="tcm-icon !size-[18px] ml-[3px] mb-[1px] dark:text-red-400"
+                  className="tcm-icon !size-[18px] ml-[3px] mb-[2px] dark:text-red-400"
                   strokeWidth={0.2}
-                  style={{
-                    transform: "scaleX(0.87)",
-                    color: "var(--tcm-delete-icon)",
-                    ["--tcm-icon" as string]: TASK_CONTEXT_MENU_COLORS.deleteIcon,
-                    ["--tcm-icon-hover" as string]:
-                      TASK_CONTEXT_MENU_COLORS.deleteIconHover,
-                  }}
+                  style={taskContextMenuIconStyle(
+                    TASK_CONTEXT_MENU_COLORS.deleteIcon,
+                    { transform: "scaleX(0.87)" },
+                  )}
                 />
               </span>
               <span className="text-[15px]">Delete</span>

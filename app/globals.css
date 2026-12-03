@@ -2187,6 +2187,9 @@ body {
   transform: none;
 }
 
+.task-list-context-menu .tcm-menu-item:hover .tcm-icon,
+.task-list-context-menu .tcm-menu-item--active .tcm-icon,
+.task-list-context-menu .tcm-menu-item:focus-visible .tcm-icon,
 .task-list-context-menu button.group:hover .tcm-icon {
   color: var(--tcm-icon-hover, var(--tcm-icon)) !important;
 }
@@ -2392,6 +2395,41 @@ body {
   z-index: 1;
 }
 
+.task-list-context-menu-delete-divider {
+  border-color: var(--task-list-context-menu-delete-divider, #AFAFB4);
+}
+
+.task-list-context-menu-surface .task-context-window-body .tcm-menu-item::before,
+.task-list-context-menu-surface .task-context-window-footer .tcm-menu-item::before {
+  border-radius: 0;
+}
+
+.task-list-context-menu-surface
+  .task-context-window-footer
+  .tcm-menu-item--delete:hover::before,
+.task-list-context-menu-surface
+  .task-context-window-footer
+  .tcm-menu-item--delete:focus-visible::before,
+.task-list-context-menu-surface
+  .task-context-window-footer
+  .tcm-menu-item--delete.tcm-menu-item--active::before {
+  border-bottom-left-radius: var(--task-list-context-menu-shell-corner-radius, 18px);
+  border-bottom-right-radius: var(--task-list-context-menu-shell-corner-radius, 18px);
+}
+
+.task-list-context-menu-surface
+  .task-context-window-body:not(:has(+ .task-context-window-footer))
+  .tcm-menu-item:last-of-type:hover::before,
+.task-list-context-menu-surface
+  .task-context-window-body:not(:has(+ .task-context-window-footer))
+  .tcm-menu-item:last-of-type:focus-visible::before,
+.task-list-context-menu-surface
+  .task-context-window-body:not(:has(+ .task-context-window-footer))
+  .tcm-menu-item:last-of-type.tcm-menu-item--active::before {
+  border-bottom-left-radius: var(--task-list-context-menu-shell-corner-radius, 18px);
+  border-bottom-right-radius: var(--task-list-context-menu-shell-corner-radius, 18px);
+}
+
 .dark .task-list-context-menu-surface {
   /* background-color: rgb(28 31 38 / 1); */
   background-color: rgb(28 31 38 / 0.78);
@@ -2405,6 +2443,105 @@ body {
     saturate(1.12);
   backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
     saturate(1.12);
+}
+
+.tcm-menu-item {
+  position: relative;
+  isolation: isolate;
+  border-radius: 0;
+  background: transparent;
+  font-weight: 400;
+  color: inherit;
+}
+
+.tcm-menu-item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  background-color: rgb(
+    var(--task-list-context-menu-item-hover-bg, 210 210 220) /
+      var(--task-list-context-menu-surface-opacity, 0.72)
+  );
+  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
+    saturate(1.12);
+  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
+    saturate(1.12);
+}
+
+.tcm-menu-item:hover::before,
+.tcm-menu-item--active::before,
+.tcm-menu-item:focus-visible::before {
+  opacity: 1;
+}
+
+.tcm-menu-item:not(.tcm-menu-item--delete):hover .tcm-menu-item-with-icon,
+.tcm-menu-item:not(.tcm-menu-item--delete).tcm-menu-item--active
+  .tcm-menu-item-with-icon,
+.tcm-menu-item:not(.tcm-menu-item--delete):focus-visible .tcm-menu-item-with-icon,
+.tcm-menu-item:not(.tcm-menu-item--delete):hover .tcm-menu-item-label,
+.tcm-menu-item:not(.tcm-menu-item--delete).tcm-menu-item--active
+  .tcm-menu-item-label,
+.tcm-menu-item:not(.tcm-menu-item--delete):focus-visible .tcm-menu-item-label {
+  color: inherit;
+  font-weight: inherit;
+}
+
+.tcm-menu-item > * {
+  position: relative;
+  z-index: 1;
+}
+
+.tcm-menu-item--delete:hover::before,
+.tcm-menu-item--delete:focus-visible::before,
+.tcm-menu-item--delete.tcm-menu-item--active::before {
+  box-shadow: inset 0 0 0 100vmax rgb(254 242 242 / 0.38);
+}
+
+.dark .tcm-menu-item--delete:hover::before,
+.dark .tcm-menu-item--delete:focus-visible::before,
+.dark .tcm-menu-item--delete.tcm-menu-item--active::before {
+  box-shadow: inset 0 0 0 100vmax rgb(127 29 29 / 0.28);
+}
+
+.tcm-context-menu-icon-hit {
+  position: relative;
+  isolation: isolate;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+.tcm-context-menu-icon-hit::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  background-color: rgb(
+    var(--task-list-context-menu-item-hover-bg, 210 210 220) /
+      var(--task-list-context-menu-surface-opacity, 0.72)
+  );
+  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
+    saturate(1.12);
+  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
+    saturate(1.12);
+}
+
+.tcm-context-menu-icon-hit:hover::before,
+.tcm-context-menu-icon-hit:focus-visible::before {
+  opacity: 1;
+}
+
+.tcm-context-menu-icon-hit > * {
+  position: relative;
+  z-index: 1;
 }
 
 .add-task-form .frosted-popover-surface,
@@ -3591,6 +3728,48 @@ body {
 [data-calendar-grid-view] .calendar-task-item.cursor-move,
 [data-calendar-grid-view] .calendar-task-dragging {
   cursor: move;
+}
+
+[data-calendar-grid-view="days"],
+[data-calendar-grid-view="week"],
+[data-calendar-grid-view="weeks"],
+[data-calendar-grid-view="day"] {
+  --calendar-all-day-row-height: 54px;
+}
+
+/* Collapsed all-day cells clip stacked tasks; hover expands over the timed grid. */
+.calendar-all-day-sticky-row {
+  overflow: clip;
+}
+
+.calendar-all-day-sticky-row:has(
+    .calendar-all-day-cell[data-calendar-all-day-overflow="true"]:hover
+  ) {
+  overflow: visible;
+  z-index: 25;
+}
+
+[data-calendar-grid-view="day"]
+  .grid:has(.calendar-all-day-cell[data-calendar-all-day-overflow="true"]:hover) {
+  position: relative;
+  z-index: 25;
+  overflow: visible;
+}
+
+.calendar-all-day-cell[data-calendar-all-day-overflow="true"]:hover {
+  z-index: 30;
+  height: auto !important;
+  min-height: var(--calendar-all-day-row-height);
+  overflow: visible;
+  box-shadow:
+    0 4px 14px rgb(0 0 0 / 0.08),
+    0 0 0 1px rgb(0 0 0 / 0.04);
+}
+
+.dark .calendar-all-day-cell[data-calendar-all-day-overflow="true"]:hover {
+  box-shadow:
+    0 4px 14px rgb(0 0 0 / 0.35),
+    0 0 0 1px rgb(255 255 255 / 0.06);
 }
 
 [data-calendar-grid-view="days"],

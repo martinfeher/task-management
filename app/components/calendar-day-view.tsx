@@ -82,6 +82,8 @@ import {
   CALENDAR_DAY_GRID_CENTERED_CLASS,
   CALENDAR_VIEW_SURFACE_CLASS,
   CALENDAR_VIEW_WRAPPER_CLASS,
+  calendarAllDayCellHasOverflowingTasks,
+  getCalendarAllDayCellSlotCount,
   getCalendarAllDayRowHeightPx,
   getCalendarShellClassName,
   formatCalendarHourLabel,
@@ -707,6 +709,12 @@ export function CalendarDayView({
   );
   const allDayStackCount = dayTasks.allDay.length;
   const allDayRowHeightPx = getCalendarAllDayRowHeightPx(allDayStackCount);
+  const allDaySlotCount = getCalendarAllDayCellSlotCount(allDayStackCount, {
+    internalDropPreview: showAllDayInternalDropPreview,
+    externalDropPreview: showAllDayExternalDropPreview,
+  });
+  const allDayCellOverflow =
+    calendarAllDayCellHasOverflowingTasks(allDaySlotCount);
 
   return (
     <div className={CALENDAR_VIEW_WRAPPER_CLASS} data-calendar-grid-view="day">
@@ -747,6 +755,9 @@ export function CalendarDayView({
           <div
             data-calendar-day={dateKey}
             data-calendar-all-day="true"
+            data-calendar-all-day-overflow={
+              allDayCellOverflow ? "true" : undefined
+            }
             onClick={handleAllDayClick}
             className={calendarAllDayCellClassName(
               "shrink-0 border-b border-zinc-200 bg-white transition-colors hover:bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-950 dark:hover:bg-zinc-900/60",

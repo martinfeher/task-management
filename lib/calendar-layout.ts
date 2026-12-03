@@ -90,9 +90,46 @@ export const CALENDAR_HOUR_COLUMN_WIDTH_PX = 49;
 export const CALENDAR_ALL_DAY_CELL_PADDING_CLASS =
   "pt-1.5 pr-[7px] pb-1.5 pl-1.5";
 export const CALENDAR_ALL_DAY_TASK_HEIGHT_PX = 19;
+export const CALENDAR_ALL_DAY_TASK_STACK_HEIGHT_PX = 24;
+export const CALENDAR_ALL_DAY_TASK_STACK_GAP_PX = 4;
+/** Vertical padding from `pt-1.5` + `pb-1.5` on all-day cells. */
+export const CALENDAR_ALL_DAY_CELL_VERTICAL_PADDING_PX = 12;
 
 export function getCalendarAllDayRowHeightPx(_maxStackedItemCount = 1) {
   return CALENDAR_ALL_DAY_ROW_HEIGHT_PX;
+}
+
+export function getCalendarAllDayCellSlotCount(
+  taskCount: number,
+  options?: {
+    internalDropPreview?: boolean;
+    externalDropPreview?: boolean;
+  },
+) {
+  return (
+    taskCount +
+    (options?.internalDropPreview ? 1 : 0) +
+    (options?.externalDropPreview ? 1 : 0)
+  );
+}
+
+export function getCalendarAllDayCellContentHeightPx(slotCount: number) {
+  if (slotCount <= 0) {
+    return CALENDAR_ALL_DAY_ROW_HEIGHT_PX;
+  }
+
+  return (
+    CALENDAR_ALL_DAY_CELL_VERTICAL_PADDING_PX +
+    slotCount * CALENDAR_ALL_DAY_TASK_STACK_HEIGHT_PX +
+    (slotCount - 1) * CALENDAR_ALL_DAY_TASK_STACK_GAP_PX
+  );
+}
+
+export function calendarAllDayCellHasOverflowingTasks(slotCount: number) {
+  return (
+    getCalendarAllDayCellContentHeightPx(slotCount) >
+    CALENDAR_ALL_DAY_ROW_HEIGHT_PX
+  );
 }
 
 export function calendarAllDayLabelCellClassName(extra = "") {
@@ -100,7 +137,7 @@ export function calendarAllDayLabelCellClassName(extra = "") {
 }
 
 export function calendarAllDayCellClassName(extra = "") {
-  return `flex flex-col items-stretch gap-1 overflow-x-hidden overflow-y-auto ${CALENDAR_ALL_DAY_CELL_PADDING_CLASS} ${extra}`.trim();
+  return `calendar-all-day-cell flex flex-col items-stretch gap-1 overflow-x-hidden overflow-y-hidden ${CALENDAR_ALL_DAY_CELL_PADDING_CLASS} ${extra}`.trim();
 }
 
 export function calendarAllDayTaskClassName(
@@ -337,13 +374,13 @@ export function getCalendarTimedGridScrollClassName(fullWidth = false) {
 export const CALENDAR_WEEK_HEADER_HEIGHT_PX = 62;
 export const CALENDAR_WEEK_HEADER_STICKY_CLASS = "sticky top-0 z-30 bg-white dark:bg-zinc-950";
 export const CALENDAR_WEEK_ALLDAY_STICKY_CLASS =
-  "sticky z-20 bg-white dark:bg-zinc-950";
+  "calendar-all-day-sticky-row sticky z-20 bg-white dark:bg-zinc-950";
 /** Sticky offset for all-day rows sitting below day headers in multi-day view. */
 export const CALENDAR_DAYS_HEADER_HEIGHT_PX = 62;
 export const CALENDAR_DAYS_HEADER_STICKY_CLASS =
   "sticky top-0 z-30 bg-white dark:bg-zinc-950";
 export const CALENDAR_DAYS_ALLDAY_STICKY_CLASS =
-  "sticky z-20 bg-white dark:bg-zinc-950";
+  "calendar-all-day-sticky-row sticky z-20 bg-white dark:bg-zinc-950";
 export const CALENDAR_GRID_SCROLL_CLASS =
   "calendar-grid-scroll min-h-0 flex-1 overflow-auto mb-[40px]";
 
@@ -413,11 +450,12 @@ export function getCalendarDayColumnDividerClass(
 }
 
 export const CALENDAR_TODAY_DATE_CIRCLE_CLASS =
-  "bg-[#7782BA] text-white";
+  "bg-[#7483CD] text-white";
+  // "bg-[#7782BA] text-white";
 
 /** Base month day number color (#b2b6bf) darkened by 15%. */
 export const CALENDAR_CURRENT_MONTH_DAY_NUMBER_CLASS =
-  "font-medium text-[#686C7A] dark:text-zinc-100";
+  "font-medium text-[#414A66] dark:text-zinc-100";
 
 /** Outside-month day number color (#a1a1aa) brightened by 15%. */
 export const CALENDAR_FOLLOWING_MONTH_DAY_NUMBER_CLASS = "text-[#afafb7]";

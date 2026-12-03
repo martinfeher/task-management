@@ -1,5 +1,41 @@
 import type { CSSProperties } from "react";
 
+/** Mix each sRGB channel `percent` toward black (0–100). */
+export function darkenHexTowardBlack(hex: string, percent: number): string {
+  const normalized = hex.trim().replace(/^#/, "");
+  if (normalized.length !== 6) return hex;
+
+  const mix = Math.min(100, Math.max(0, percent)) / 100;
+  const channels = [0, 2, 4].map((start) =>
+    parseInt(normalized.slice(start, start + 2), 16),
+  );
+  const darkened = channels.map((channel) =>
+    Math.round(channel * (1 - mix)),
+  );
+
+  return `#${darkened
+    .map((channel) => channel.toString(16).padStart(2, "0"))
+    .join("")}`;
+}
+
+export const TASK_CONTEXT_MENU_ICON_HOVER_DARKEN_PERCENT = 30;
+
+/** Base + 40% darker hover hex on `.tcm-menu-item:hover .tcm-icon`. */
+export function taskContextMenuIconStyle(
+  baseHex: string,
+  extra?: CSSProperties,
+): CSSProperties {
+  return {
+    ...extra,
+    color: "var(--tcm-icon)",
+    ["--tcm-icon" as string]: baseHex,
+    ["--tcm-icon-hover" as string]: darkenHexTowardBlack(
+      baseHex,
+      TASK_CONTEXT_MENU_ICON_HOVER_DARKEN_PERCENT,
+    ),
+  };
+}
+
 /** Mix each sRGB channel 12% toward white. */
 export function lightenHexBy12(hex: string): string {
   const normalized = hex.trim().replace(/^#/, "");

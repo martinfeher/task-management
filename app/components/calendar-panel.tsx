@@ -1084,7 +1084,7 @@ export function CalendarMonthView({
                   }`}
                 >
                   <span
-                    className={`inline-flex w-6.5 h-6.5 shrink-0 items-center justify-center rounded-full text-sm ${
+                    className={`inline-flex w-6.5 h-6.5 shrink-0 items-center justify-center rounded-full text-[16px] ${
                       isToday
                         ? CALENDAR_TODAY_DATE_CIRCLE_CLASS
                         : isCurrentMonth

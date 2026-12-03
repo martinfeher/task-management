@@ -31,6 +31,8 @@ import {
   calendarAllDayLabelCellClassName,
   calendarAllDayCellClassName,
   calendarAllDayTaskClassName,
+  calendarAllDayCellHasOverflowingTasks,
+  getCalendarAllDayCellSlotCount,
   getCalendarAllDayRowHeightPx,
   getCalendarShellClassName,
   getCalendarViewSurfaceClassName,
@@ -1080,12 +1082,24 @@ export function CalendarMultiDayView({
                         draggingTaskPreview,
                       );
                     const isDaySelected = isSelectedDay(day);
+                    const allDaySlotCount = getCalendarAllDayCellSlotCount(
+                      dayTasks.length,
+                      {
+                        internalDropPreview: showAllDayInternalDropPreview,
+                        externalDropPreview: showAllDayExternalDropPreview,
+                      },
+                    );
+                    const allDayCellOverflow =
+                      calendarAllDayCellHasOverflowingTasks(allDaySlotCount);
 
                     return (
                       <div
                         key={`allday-${dateKey}`}
                         data-calendar-day={dateKey}
                         data-calendar-all-day="true"
+                        data-calendar-all-day-overflow={
+                          allDayCellOverflow ? "true" : undefined
+                        }
                         onClick={(event) => handleAllDayClick(event, day)}
                         className={`${calendarAllDayCellClassName(
                           `transition-colors ${getSelectedDayColumnDividerClass(dayIndex, visibleDays, isSelectedDay)} ${

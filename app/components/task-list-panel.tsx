@@ -3729,10 +3729,15 @@ export function TaskListPanel({
                   )
                 ) : null}
                 <h1
-                  className={`min-w-0 ml-[2px] mr-1 truncate text-[19px] font-semibold leading-none ptxt-task-list-title ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS} flex items-center`}
-                  style={taskListTitleGradientTextStyle}
+                  className={`min-w-0 flex-1 overflow-hidden ml-[2px] mr-1 ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS} flex items-center`}
                 >
-                  {title}
+                  <span
+                    className="block w-full truncate text-[19px] font-semibold leading-none ptxt-task-list-title"
+                    style={taskListTitleGradientTextStyle}
+                    title={title}
+                  >
+                    {title}
+                  </span>
                 </h1>
                 {showListCalendarButton && hasListCalendarItems ? (
                   <div

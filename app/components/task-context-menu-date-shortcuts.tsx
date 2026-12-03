@@ -65,7 +65,7 @@ function DateShortcutButton({
         type="button"
         aria-label={label}
         aria-describedby={tooltipId}
-        className="flex cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800"
+        className="tcm-context-menu-icon-hit flex cursor-pointer items-center justify-center rounded-full transition-colors"
         onClick={onClick}
       >
         <span

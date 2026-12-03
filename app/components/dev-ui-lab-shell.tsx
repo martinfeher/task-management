@@ -15,7 +15,7 @@ export function DevUiLabShell({
   children: ReactNode;
 }) {
   return (
-    <div className="min-h-dvh  px-4 py-8 bg-[#9e9e9e] text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
+    <div className="min-h-dvh  px-4 py-8 bg-[#e4eaf1] text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
       <div className="mx-auto max-w-5xl space-y-6">
         <header className="space-y-2">
           <div className="flex flex-wrap items-center gap-3">
