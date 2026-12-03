@@ -8,6 +8,14 @@ import {
   LABEL_PRESET_COLORS,
   normalizeLabelColorHex,
 } from "@/lib/label-colors";
+import {
+  getSidebarContextMenuPresentationStyle,
+  getSidebarContextMenuShellClassName,
+  SIDEBAR_CONTEXT_MENU_BODY_CLASS,
+  SIDEBAR_CONTEXT_MENU_DELETE_ITEM_CLASS,
+  SIDEBAR_CONTEXT_MENU_ITEM_CLASS,
+} from "@/lib/sidebar-context-menu-chrome";
+import { taskContextMenuTextColor } from "@/lib/task-context-menu-colors";
 import type { TaskLabel } from "./todo-app";
 
 export type LabelContextMenuPosition = {
@@ -58,6 +66,7 @@ export function LabelContextMenu({
   const labelColor = getLabelColor(label);
   const [showPresets, setShowPresets] = useState(false);
   const colorInputRef = useRef<HTMLInputElement>(null);
+  const surfacePresentationStyle = getSidebarContextMenuPresentationStyle();
 
   return createPortal(
     <div
@@ -69,26 +78,37 @@ export function LabelContextMenu({
       }}
       onMouseLeave={() => setShowPresets(false)}
     >
-      <div className="sidebar-context-menu relative w-44 overflow-visible py-1">
+      <div
+        className={`task-list-context-menu relative w-44 overflow-visible ${getSidebarContextMenuShellClassName()}`}
+        style={surfacePresentationStyle}
+      >
+        <div
+          className={SIDEBAR_CONTEXT_MENU_BODY_CLASS}
+          style={surfacePresentationStyle}
+        >
         <button
           type="button"
-          className="flex h-[35px] w-full items-center px-3 text-left text-sm text-zinc-900 hover:bg-zinc-100 dark:text-zinc-50 dark:hover:bg-zinc-800"
+          role="menuitem"
+          className={`${SIDEBAR_CONTEXT_MENU_ITEM_CLASS} cursor-pointer text-[15px]`}
           onClick={onEditTitle}
         >
           Edit title
         </button>
         <button
           type="button"
-          className="flex h-[35px] w-full items-center px-3 text-left text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+          role="menuitem"
+          className={`${SIDEBAR_CONTEXT_MENU_DELETE_ITEM_CLASS} cursor-pointer text-[15px]`}
+          style={taskContextMenuTextColor("deleteText")}
           onClick={onDelete}
         >
           Delete
         </button>
         <div
-          className="relative flex h-[35px] w-full items-center px-3 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+          role="menuitem"
+          className={`${SIDEBAR_CONTEXT_MENU_ITEM_CLASS} relative cursor-default text-[15px]`}
           onMouseEnter={() => setShowPresets(true)}
         >
-          <span className="text-sm text-zinc-900 dark:text-zinc-50">Color</span>
+          <span>Color</span>
           <button
             type="button"
             aria-label={`Pick custom color for ${label.label}`}
@@ -115,6 +135,7 @@ export function LabelContextMenu({
             }}
             className="sr-only"
           />
+        </div>
         </div>
       </div>
 

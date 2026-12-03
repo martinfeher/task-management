@@ -870,7 +870,7 @@ export function TemplateOptionsDrawer() {
               <div className="flex justify-center pt-1">
                 <div
                   aria-hidden="true"
-                  className="add-task-date-tooltip relative px-3 py-1.5 text-[11px] font-medium"
+                  className="add-task-date-tooltip relative px-3 py-1.5 text-[11.5px] font-medium"
                   style={{
                     backgroundColor: tooltip.backgroundColor,
                     color: tooltip.textColor,

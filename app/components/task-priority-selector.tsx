@@ -142,7 +142,7 @@ function TaskPrioritySelectorButton({
       ref={portaledTooltip ? tooltipRef : undefined}
       id={tooltipId}
       role="tooltip"
-      className={`add-task-date-tooltip pointer-events-none whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
+      className={`add-task-date-tooltip pointer-events-none whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${
         portaledTooltip
           ? `fixed ${PRIORITY_OPTION_PORTAL_TOOLTIP_Z_CLASS} ${portaledTooltipPositionClass} ${
               tooltipStyle ? APP_HOVER_TOOLTIP_SHOWN : ""

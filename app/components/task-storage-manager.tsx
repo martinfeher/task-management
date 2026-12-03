@@ -67,7 +67,7 @@ function matchesScope(item: StorageManagedTask, scope: StorageScope) {
 }
 
 const STORAGE_ACTION_TOOLTIP_CHROME =
-  "pointer-events-none absolute z-[200] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium";
+  "pointer-events-none absolute z-[200] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium";
 
 const STORAGE_ACTION_TOOLTIP_ABOVE = `add-task-date-tooltip ${STORAGE_ACTION_TOOLTIP_CHROME} ${APP_HOVER_TOOLTIP_ABOVE_CENTER} bottom-[calc(100%+8px)] left-1/2 -translate-x-1/2`;
 

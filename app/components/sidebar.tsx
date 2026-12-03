@@ -2205,7 +2205,7 @@ export function Sidebar({
                 <LuPlus className="size-3.5 text-[#acadb2]" aria-hidden="true" />
                 <span
                   aria-hidden="true"
-                  className="task-date-picker-remove-tooltip add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-end pointer-events-none absolute right-0 bottom-[calc(100%+8px)] z-[200] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium"
+                  className="task-date-picker-remove-tooltip add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-end pointer-events-none absolute right-0 bottom-[calc(100%+8px)] z-[200] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium"
                 >
                   Add List
                 </span>
@@ -2414,7 +2414,7 @@ export function Sidebar({
                 <LuPlus className="size-3.5 text-[#acadb2]" />
                 <span
                   aria-hidden="true"
-                  className="task-date-picker-remove-tooltip add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-end pointer-events-none absolute right-0 bottom-[calc(100%+8px)] z-[200] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium"
+                  className="task-date-picker-remove-tooltip add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-end pointer-events-none absolute right-0 bottom-[calc(100%+8px)] z-[200] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium"
                 >
                   Add Label
                 </span>

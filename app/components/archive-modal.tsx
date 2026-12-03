@@ -27,7 +27,7 @@ import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import { ConfirmModal } from "./confirm-modal";
 
 const ARCHIVE_RESTORE_TOOLTIP_CHROME =
-  "archive-restore-tooltip pointer-events-none absolute z-[60] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium";
+  "archive-restore-tooltip pointer-events-none absolute z-[60] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium";
 
 const ARCHIVE_RESTORE_TOOLTIP_ABOVE = `add-task-date-tooltip ${ARCHIVE_RESTORE_TOOLTIP_CHROME} ${APP_HOVER_TOOLTIP_ABOVE_CENTER} bottom-[calc(100%+8px)]`;
 

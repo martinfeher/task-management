@@ -1,9 +1,82 @@
 const TOOLBAR_CLASS = "detail-image-controls-toolbar";
 const MORE_BUTTON_CLASS = "detail-image-more";
 
+function appendDetailImageControlTooltip(
+  button: HTMLButtonElement,
+  kind: string,
+  label: string,
+) {
+  if (button.querySelector('[role="tooltip"]')) {
+    return;
+  }
+  const tooltip = document.createElement("span");
+  tooltip.id = `detail-image-control-tooltip-${kind}-${Math.random().toString(36).slice(2, 9)}`;
+  tooltip.setAttribute("role", "tooltip");
+  tooltip.className =
+    "app-hover-tooltip add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-50 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 text-[13px] font-medium opacity-0 transition-opacity group-hover:opacity-100";
+  tooltip.textContent = label;
+  button.classList.add("group");
+  button.appendChild(tooltip);
+  button.setAttribute("aria-describedby", tooltip.id);
+}
+
+function createImageRestoreOriginalButton() {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className =
+    "detail-image-restore-original task-detail-image-control-surface";
+  button.setAttribute("aria-label", "Restore original image");
+  button.contentEditable = "false";
+  button.innerHTML =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M3 21v-5h5" /></svg>';
+  appendDetailImageControlTooltip(
+    button,
+    "restore-original",
+    "Restore original",
+  );
+  return button;
+}
+
+export function syncImageRestoreOriginalControl(wrapper: HTMLElement) {
+  if (wrapper.classList.contains("detail-file-attachment-wrapper")) {
+    return;
+  }
+
+  const image = wrapper.querySelector("img.detail-image");
+  if (!(image instanceof HTMLImageElement)) {
+    return;
+  }
+
+  const originalSrc = image.getAttribute("data-original-src")?.trim();
+  const canRestore =
+    Boolean(originalSrc) &&
+    image.getAttribute("data-can-restore-original") !== "false";
+
+  const existingButton = wrapper.querySelector(".detail-image-restore-original");
+  const button =
+    existingButton instanceof HTMLButtonElement
+      ? existingButton
+      : (() => {
+          const newButton = createImageRestoreOriginalButton();
+          const crop = wrapper.querySelector(".detail-image-crop");
+          if (crop?.parentElement) {
+            crop.parentElement.insertBefore(newButton, crop.nextSibling);
+          } else {
+            wrapper.appendChild(newButton);
+          }
+          return newButton;
+        })();
+
+  button.hidden = !canRestore;
+  button.style.display = canRestore ? "" : "none";
+}
+
 function controlKind(button: HTMLButtonElement) {
   if (button.classList.contains("detail-image-more")) return "more";
   if (button.classList.contains("detail-image-delete")) return "delete";
+  if (button.classList.contains("detail-image-restore-original")) {
+    return "restore-original";
+  }
   if (button.classList.contains("detail-image-crop")) return "crop";
   if (button.classList.contains("detail-image-annotate")) return "annotate";
   if (button.classList.contains("detail-image-extract-text")) return "extract-text";
@@ -14,6 +87,7 @@ function controlKind(button: HTMLButtonElement) {
 const TOOLBAR_CONTROL_ORDER = [
   "more",
   "delete",
+  "restore-original",
   "crop",
   "annotate",
   "extract-text",
@@ -62,7 +136,7 @@ export function ensureDetailImageControlsToolbar(
 
   wrapper
     .querySelectorAll(
-      ":scope > .detail-image-delete, :scope > .detail-image-crop, :scope > .detail-image-annotate, :scope > .detail-image-extract-text, :scope > .detail-image-gif-toggle",
+      ":scope > .detail-image-delete, :scope > .detail-image-restore-original, :scope > .detail-image-crop, :scope > .detail-image-annotate, :scope > .detail-image-extract-text, :scope > .detail-image-gif-toggle",
     )
     .forEach((control) => {
       if (control instanceof HTMLElement) {
@@ -98,6 +172,8 @@ export function syncDetailImageControlLayout(wrapper: HTMLElement) {
     return;
   }
 
+  syncImageRestoreOriginalControl(wrapper);
+
   delete wrapper.dataset.imageControlsOverflow;
   delete wrapper.dataset.imageControlsExpanded;
 
@@ -105,7 +181,7 @@ export function syncDetailImageControlLayout(wrapper: HTMLElement) {
   if (existingToolbar instanceof HTMLElement) {
     const hasOrphanControls = Boolean(
       wrapper.querySelector(
-        ":scope > .detail-image-delete, :scope > .detail-image-crop, :scope > .detail-image-annotate, :scope > .detail-image-extract-text, :scope > .detail-image-gif-toggle",
+        ":scope > .detail-image-delete, :scope > .detail-image-restore-original, :scope > .detail-image-crop, :scope > .detail-image-annotate, :scope > .detail-image-extract-text, :scope > .detail-image-gif-toggle",
       ),
     );
     if (!hasOrphanControls) {
@@ -191,6 +267,7 @@ export function isDetailImageMoreButton(target: EventTarget | null) {
 export type DetailImageControlAction =
   | "more"
   | "delete"
+  | "restore-original"
   | "crop"
   | "annotate"
   | "extract-text"
@@ -223,7 +300,7 @@ const DETAIL_IMAGE_CONTROL_BOUND_ATTR = "data-detail-image-control-bound";
 const boundDetailImageControlButtons = new WeakSet<HTMLButtonElement>();
 
 const DETAIL_IMAGE_CONTROL_POINTER_SELECTOR =
-  `${TOOLBAR_CLASS}, .detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .${MORE_BUTTON_CLASS}, .detail-pdf-open-tab, .detail-pdf-annotate, .detail-pdf-download`;
+  `${TOOLBAR_CLASS}, .detail-image-delete, .detail-image-restore-original, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .${MORE_BUTTON_CLASS}, .detail-pdf-open-tab, .detail-pdf-annotate, .detail-pdf-download`;
 
 export function isDetailImageControlPointerTarget(target: EventTarget | null) {
   return (
@@ -240,6 +317,9 @@ function detailImageControlActionForButton(
   if (button.classList.contains("detail-pdf-annotate")) return "pdf-annotate";
   if (button.classList.contains("detail-pdf-download")) return "pdf-download";
   if (button.classList.contains("detail-image-delete")) return "delete";
+  if (button.classList.contains("detail-image-restore-original")) {
+    return "restore-original";
+  }
   if (button.classList.contains("detail-image-crop")) return "crop";
   if (button.classList.contains("detail-image-annotate")) return "annotate";
   if (button.classList.contains("detail-image-extract-text")) return "extract-text";
@@ -271,7 +351,7 @@ export function dispatchDetailImageControlFromEventTarget(
   if (!(target instanceof Element)) return false;
 
   const button = target.closest(
-    ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-more, .detail-pdf-open-tab, .detail-pdf-annotate, .detail-pdf-download",
+    ".detail-image-delete, .detail-image-restore-original, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-more, .detail-pdf-open-tab, .detail-pdf-annotate, .detail-pdf-download",
   );
   if (!(button instanceof HTMLButtonElement)) return false;
 
@@ -313,7 +393,7 @@ export function bindDetailImageControlButtons(root: ParentNode) {
 
   root
     .querySelectorAll(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-more, .detail-pdf-open-tab, .detail-pdf-annotate, .detail-pdf-download",
+      ".detail-image-delete, .detail-image-restore-original, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-more, .detail-pdf-open-tab, .detail-pdf-annotate, .detail-pdf-download",
     )
     .forEach((node) => {
       if (node instanceof HTMLButtonElement) {

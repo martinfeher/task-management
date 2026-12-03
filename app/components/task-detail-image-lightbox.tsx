@@ -14,6 +14,8 @@ import {
   LuChevronLeft,
   LuChevronRight,
   LuCrop,
+  LuPause,
+  LuPlay,
   LuScanText,
   LuType,
   LuX,
@@ -45,6 +47,10 @@ type TaskDetailImageLightboxProps = {
   originRect?: LightboxOriginRect | null;
   /** Re-measure thumbnail on close (e.g. after scroll). */
   getOriginRect?: () => LightboxOriginRect | null;
+  gifPlayback?: {
+    paused: boolean;
+    onToggle: () => void;
+  };
 };
 
 /** Above calendar task modal (`z-[10050]`) and detail date menus (`z-[10060]`). */
@@ -63,7 +69,7 @@ const LIGHTBOX_CONTROL_BUTTON_CLASS =
   "task-detail-image-control-surface flex size-[calc(1.75rem-1.5px)] cursor-pointer items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 disabled:cursor-not-allowed disabled:opacity-35";
 
 const LIGHTBOX_IMAGE_CONTROL_TOOLTIP_CLASS =
-  "add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+8px)] z-[10080] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium";
+  "add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+8px)] z-[10080] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium";
 
 type LightboxImageControlButtonProps = {
   label: string;
@@ -116,6 +122,7 @@ export function TaskDetailImageLightbox({
   taskTitle,
   originRect = null,
   getOriginRect,
+  gifPlayback,
 }: TaskDetailImageLightboxProps) {
   const imageRef = useRef<HTMLImageElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
@@ -382,6 +389,24 @@ export function TaskDetailImageLightbox({
               }}
             >
               <LuCrop className="size-[14px]" aria-hidden="true" />
+            </LightboxImageControlButton>
+          ) : null}
+          {gifPlayback ? (
+            <LightboxImageControlButton
+              tooltipId="task-detail-image-lightbox-gif-tooltip"
+              label={gifPlayback.paused ? "Play GIF" : "Pause GIF"}
+              aria-label={gifPlayback.paused ? "Play GIF" : "Pause GIF"}
+              aria-pressed={gifPlayback.paused}
+              onClick={(event) => {
+                event.stopPropagation();
+                gifPlayback.onToggle();
+              }}
+            >
+              {gifPlayback.paused ? (
+                <LuPlay className="size-[13px]" aria-hidden="true" />
+              ) : (
+                <LuPause className="size-[13px]" aria-hidden="true" />
+              )}
             </LightboxImageControlButton>
           ) : null}
           <LightboxImageControlButton

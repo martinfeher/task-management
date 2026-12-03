@@ -23,7 +23,9 @@
 @source inline("text-[14px]");
 @source inline("text-[7px]");
 @source inline("text-[10px]");
+@source inline("text-[10.5px]");
 @source inline("text-[11px]");
+@source inline("text-[11.5px]");
 @source inline("text-[13px]");
 @source inline("max-w-[730px]");
 @source inline("max-w-[800px]");
@@ -2123,7 +2125,7 @@ body {
 
 .add-task-date-tooltip-sm {
   padding: 4.5px 9px;
-  font-size: 10px;
+  font-size: 10.5px;
   border-radius: 6px;
 }
 
@@ -2171,7 +2173,13 @@ body {
 }
 
 .format-toolbar-tooltip-shortcut {
-  color: rgba(255, 255, 255, 0.55);
+  font-size: 10px;
+  /* Was rgba(255, 255, 255, 0.55) on #3d3e3f ≈ #a8a8a8; +20% white mix → #bdbdbd */
+  color: color-mix(
+    in srgb,
+    var(--app-tooltip-text, #ffffff) 66%,
+    var(--app-tooltip-background, #3d3e3f)
+  );
 }
 
 .task-date-picker-remove-tooltip::after {
@@ -3101,6 +3109,7 @@ body {
 }
 
 .detail-image-controls-toolbar > .detail-image-delete,
+.detail-image-controls-toolbar > .detail-image-restore-original,
 .detail-image-controls-toolbar > .detail-image-crop,
 .detail-image-controls-toolbar > .detail-image-annotate,
 .detail-image-controls-toolbar > .detail-image-extract-text,
@@ -3126,6 +3135,7 @@ body {
 }
 
 .detail-image-delete,
+.detail-image-restore-original,
 .detail-image-crop,
 .detail-image-annotate,
 .detail-image-extract-text,
@@ -3152,6 +3162,7 @@ body {
 }
 
 .detail-image-wrapper > .detail-image-delete,
+.detail-image-wrapper > .detail-image-restore-original,
 .detail-image-wrapper > .detail-image-crop,
 .detail-image-wrapper > .detail-image-annotate,
 .detail-image-wrapper > .detail-image-extract-text,
@@ -3252,16 +3263,19 @@ body {
 .detail-image-wrapper[data-resizing="true"] .detail-image-controls-toolbar,
 .detail-image-wrapper[data-image-controls-expanded="true"] .detail-image-controls-toolbar,
 .detail-image-wrapper:hover > .detail-image-delete,
+.detail-image-wrapper:hover > .detail-image-restore-original,
 .detail-image-wrapper:hover > .detail-image-crop,
 .detail-image-wrapper:hover > .detail-image-annotate,
 .detail-image-wrapper:hover > .detail-image-extract-text,
 .detail-image-wrapper:hover > .detail-image-gif-toggle,
 .detail-image-wrapper[data-resizing="true"] > .detail-image-delete,
+.detail-image-wrapper[data-resizing="true"] > .detail-image-restore-original,
 .detail-image-wrapper[data-resizing="true"] > .detail-image-crop,
 .detail-image-wrapper[data-resizing="true"] > .detail-image-annotate,
 .detail-image-wrapper[data-resizing="true"] > .detail-image-extract-text,
 .detail-image-wrapper[data-resizing="true"] > .detail-image-gif-toggle,
 .detail-file-attachment-wrapper:hover > .detail-image-delete,
+.detail-file-attachment-wrapper:hover > .detail-image-restore-original,
 .detail-file-attachment-wrapper:hover > .detail-image-crop,
 .detail-file-attachment-wrapper:hover > .detail-image-annotate,
 .detail-file-attachment-wrapper:hover > .detail-image-extract-text,
@@ -3269,6 +3283,7 @@ body {
 .detail-file-attachment-wrapper:hover > .detail-pdf-annotate,
 .detail-file-attachment-wrapper:hover > .detail-pdf-download,
 .detail-image-delete:focus-visible,
+.detail-image-restore-original:focus-visible,
 .detail-image-crop:focus-visible,
 .detail-image-annotate:focus-visible,
 .detail-image-extract-text:focus-visible,
@@ -3288,6 +3303,66 @@ body {
   pointer-events: auto;
 }
 
+/* Paused GIF: keep the play control visible (not only on hover). */
+.detail-image-wrapper[data-gif-paused="true"] > .detail-image-gif-toggle,
+.detail-file-attachment-wrapper[data-gif-paused="true"] > .detail-image-gif-toggle {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.detail-image-wrapper[data-gif-paused="true"] .detail-image-controls-toolbar,
+.detail-file-attachment-wrapper[data-gif-paused="true"]
+  .detail-image-controls-toolbar {
+  opacity: 1;
+  pointer-events: none;
+}
+
+.detail-image-wrapper[data-gif-paused="true"]
+  .detail-image-controls-toolbar
+  > :not(.detail-image-gif-toggle),
+.detail-file-attachment-wrapper[data-gif-paused="true"]
+  .detail-image-controls-toolbar
+  > :not(.detail-image-gif-toggle) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.detail-image-wrapper[data-gif-paused="true"]
+  .detail-image-controls-toolbar
+  > .detail-image-gif-toggle,
+.detail-file-attachment-wrapper[data-gif-paused="true"]
+  .detail-image-controls-toolbar
+  > .detail-image-gif-toggle {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.detail-image-wrapper[data-gif-paused="true"]:hover
+  .detail-image-controls-toolbar
+  > :not(.detail-image-gif-toggle),
+.detail-file-attachment-wrapper[data-gif-paused="true"]:hover
+  .detail-image-controls-toolbar
+  > :not(.detail-image-gif-toggle),
+.detail-image-wrapper[data-gif-paused="true"][data-resizing="true"]
+  .detail-image-controls-toolbar
+  > :not(.detail-image-gif-toggle),
+.detail-image-wrapper[data-gif-paused="true"][data-image-controls-expanded="true"]
+  .detail-image-controls-toolbar
+  > :not(.detail-image-gif-toggle) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.detail-image-wrapper[data-gif-paused="true"]:hover .detail-image-controls-toolbar,
+.detail-image-wrapper[data-gif-paused="true"][data-resizing="true"]
+  .detail-image-controls-toolbar,
+.detail-image-wrapper[data-gif-paused="true"][data-image-controls-expanded="true"]
+  .detail-image-controls-toolbar,
+.detail-file-attachment-wrapper[data-gif-paused="true"]:hover
+  .detail-image-controls-toolbar {
+  pointer-events: auto;
+}
+
 .detail-file-attachment-wrapper > .detail-pdf-open-tab {
   right: 2.5rem;
 }
@@ -3300,6 +3375,7 @@ body {
 }
 
 .detail-image-delete svg,
+.detail-image-restore-original svg,
 .detail-image-crop svg,
 .detail-image-annotate svg,
 .detail-image-extract-text svg,
@@ -3537,6 +3613,7 @@ body {
 }
 
 .search-result-content-preview .detail-image-delete,
+.search-result-content-preview .detail-image-restore-original,
 .search-result-content-preview .detail-image-crop,
 .search-result-content-preview .detail-image-annotate,
 .search-result-content-preview .detail-image-extract-text,
@@ -5684,7 +5761,7 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
   display: block;
   height: var(--size);
   width: var(--size);
-  border: calc(var(--size) * 0.07) solid #8e8e93;
+  border: calc(var(--size) * 0.07) solid #9e9ead;
   transition:
     transform 120ms ease-in-out,
     height 120ms ease-in-out,
@@ -5872,7 +5949,7 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
 }
 
 .task-list-checkbox {
-  --task-list-item-icon-color: color-mix(in srgb, #8e8e93 78%, white);
+  --task-list-item-icon-color: #9e9ead;
 }
 
 .task-list-note-icon {

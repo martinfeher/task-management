@@ -91,3 +91,24 @@ export function taskContextMenuTextColor(
 ): CSSProperties {
   return { color: TASK_CONTEXT_MENU_COLORS[key] };
 }
+
+/** CSS variables for `.tcm-menu-item` hover + icon colors on frosted menus. */
+export function getTaskContextMenuSurfaceChromeStyle(): CSSProperties {
+  return {
+    color: TASK_CONTEXT_MENU_ITEM_TEXT_COLOR,
+    ["--tcm-text-primary" as string]: TASK_CONTEXT_MENU_COLORS.textPrimary,
+    ["--tcm-text-secondary" as string]: TASK_CONTEXT_MENU_COLORS.textSecondary,
+    ["--tcm-icon-350" as string]: TASK_CONTEXT_MENU_COLORS.icon350,
+    ["--tcm-icon-400" as string]: TASK_CONTEXT_MENU_COLORS.icon400,
+    ["--tcm-icon-450" as string]: TASK_CONTEXT_MENU_COLORS.icon450,
+    ["--tcm-icon-500" as string]: TASK_CONTEXT_MENU_COLORS.icon500,
+    ["--tcm-icon-550" as string]: TASK_CONTEXT_MENU_COLORS.icon550,
+    ["--tcm-icon-600" as string]: TASK_CONTEXT_MENU_COLORS.icon600,
+    ["--tcm-icon-650" as string]: TASK_CONTEXT_MENU_COLORS.icon650,
+    ["--tcm-tag-icon" as string]: TASK_CONTEXT_MENU_COLORS.tagIcon,
+    ["--tcm-delete-icon" as string]: TASK_CONTEXT_MENU_COLORS.deleteIcon,
+    ["--tcm-delete-text" as string]: TASK_CONTEXT_MENU_COLORS.deleteText,
+    ["--tcm-delete-icon-hover" as string]:
+      TASK_CONTEXT_MENU_COLORS.deleteIconHover,
+  };
+}

@@ -3037,7 +3037,7 @@ function escapeHtml(text: string) {
 }
 
 const DETAIL_IMAGE_CONTROL_TOOLTIP_CLASS =
-  "add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+8px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium";
+  "add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+8px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium";
 
 let detailImageControlTooltipId = 0;
 
@@ -3347,7 +3347,7 @@ function imageControlsPaintAboveResizeHandles(wrapper: HTMLElement) {
 
   return Array.from(
     wrapper.querySelectorAll(
-      ".detail-image-controls-toolbar, .detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-gif-title",
+      ".detail-image-controls-toolbar, .detail-image-delete, .detail-image-restore-original, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-gif-title",
     ),
   ).every(
     (control) =>
@@ -3424,6 +3424,7 @@ function wrapImageWithControls(image: HTMLImageElement) {
           (node): node is HTMLButtonElement =>
             node instanceof HTMLButtonElement &&
             (node.classList.contains("detail-image-delete") ||
+              node.classList.contains("detail-image-restore-original") ||
               node.classList.contains("detail-image-crop") ||
               node.classList.contains("detail-image-annotate") ||
               node.classList.contains("detail-image-extract-text")),
@@ -3476,7 +3477,7 @@ function isAnimatedDetailImageSrc(src: string) {
   return /\.gif(?:$|[?#])/i.test(src) || /image\/gif/i.test(src);
 }
 
-function isAnimatedDetailImage(image: HTMLImageElement) {
+export function isAnimatedDetailImage(image: HTMLImageElement) {
   if (image.dataset.detailAnimated === "true") return true;
 
   const playSrc = image.dataset.gifPlaySrc ?? "";
@@ -5442,7 +5443,7 @@ function restorePdfPreviewImage(
 function stripNestedPdfPreviewChrome(preview: HTMLElement) {
   preview
     .querySelectorAll(
-      ".detail-image-delete, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-gif-title, .detail-image-resize-handles, .detail-pdf-preview-resize-handle",
+      ".detail-image-delete, .detail-image-restore-original, .detail-image-crop, .detail-image-annotate, .detail-image-extract-text, .detail-image-gif-toggle, .detail-image-gif-title, .detail-image-resize-handles, .detail-pdf-preview-resize-handle",
     )
     .forEach((node) => node.remove());
 }

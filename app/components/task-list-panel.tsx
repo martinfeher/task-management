@@ -4441,7 +4441,7 @@ export function TaskListPanel({
                           <span
                             id={`completed-restore-tooltip-${task.id}`}
                             role="tooltip"
-                            className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${APP_HOVER_TOOLTIP_ABOVE_CENTER}`}
+                            className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${APP_HOVER_TOOLTIP_ABOVE_CENTER}`}
                           >
                             {task.isNote ? "Restore note" : "Restore task"}
                           </span>

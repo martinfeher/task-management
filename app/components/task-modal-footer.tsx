@@ -48,7 +48,7 @@ const MODAL_FOOTER_ICON_TOOLTIP_VIEWPORT_PADDING_PX = 8;
 /** Above calendar task modal (`z-[10050]`). */
 const MODAL_FOOTER_ICON_TOOLTIP_Z_CLASS = "z-[10060]";
 
-const MODAL_FOOTER_ICON_TOOLTIP_CLASS = `add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_CENTER} pointer-events-none fixed whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${MODAL_FOOTER_ICON_TOOLTIP_Z_CLASS}`;
+const MODAL_FOOTER_ICON_TOOLTIP_CLASS = `add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_CENTER} pointer-events-none fixed whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${MODAL_FOOTER_ICON_TOOLTIP_Z_CLASS}`;
 
 const MODAL_FOOTER_ICON_BUTTON_CLASS =
   "flex h-7 mr-1 shrink-0 cursor-pointer items-center justify-center rounded-md text-[#C6C5D1] transition-colors hover:bg-zinc-100 hover:text-slate-450 dark:hover:bg-zinc-800 dark:hover:text-zinc-200";

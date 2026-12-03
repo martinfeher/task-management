@@ -108,7 +108,7 @@ function KanbanTaskLabelBars({
           />
           <span
             role="tooltip"
-            className="add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-start pointer-events-none absolute bottom-[calc(100%+6px)] left-0 z-50 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium"
+            className="add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-start pointer-events-none absolute bottom-[calc(100%+6px)] left-0 z-50 whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium"
           >
             {label.label}
           </span>

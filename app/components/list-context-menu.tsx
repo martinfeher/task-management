@@ -9,7 +9,18 @@ import {
   SIDEBAR_FOLDER_ICON_CLASS,
   SidebarFolderIcon,
 } from "./sidebar-folder-icon";
-import { VscRename } from "react-icons/vsc";
+import {
+  getSidebarContextMenuPresentationStyle,
+  getSidebarContextMenuShellClassName,
+  SIDEBAR_CONTEXT_MENU_BODY_CLASS,
+  SIDEBAR_CONTEXT_MENU_DELETE_ITEM_CLASS,
+  SIDEBAR_CONTEXT_MENU_ITEM_CLASS,
+} from "@/lib/sidebar-context-menu-chrome";
+import {
+  TASK_CONTEXT_MENU_COLORS,
+  taskContextMenuIconStyle,
+  taskContextMenuTextColor,
+} from "@/lib/task-context-menu-colors";
 
 export type ListContextMenuPosition = {
   top: number;
@@ -58,8 +69,11 @@ export function getListContextMenuPositionFromRowAnchor(
   return clampListContextMenuPosition(top, left, menuWidth, menuHeight);
 }
 
-const menuItemClassName =
-  "flex h-[35px] w-full cursor-pointer items-center px-3 text-left text-sm text-zinc-700 hover:bg-zinc-100 dark:ptxt-50 dark:hover:bg-zinc-800";
+const menuItemWithIconClassName =
+  "tcm-menu-item-with-icon flex items-center gap-2.5 leading-none text-[15px]";
+
+const menuItemIconSlotClassName =
+  "flex size-[21px] shrink-0 items-center justify-center [&>svg]:block";
 
 export function clampListContextMenuPosition(
   top: number,
@@ -100,6 +114,7 @@ export function ListContextMenu({
   const showMoveItem = Boolean(
     onMoveToFolder && (moveTargets.length > 0 || currentFolderId),
   );
+  const surfacePresentationStyle = getSidebarContextMenuPresentationStyle();
 
   const clearMenuHoverAwayCloseTimer = () => {
     if (menuHoverAwayCloseTimerRef.current !== null) {
@@ -168,112 +183,159 @@ export function ListContextMenu({
           setIsMoveSubmenuOpen(false);
         }}
       >
-        <div className="sidebar-context-menu w-[155px] pt-1.5 pb-0.5 px-1.5 z-1000">
-          <button
-            type="button"
-            role="menuitem"
-            className={`${menuItemClassName} group rounded-[7px] cursor-pointer gap-2.5`}
-            onClick={onEdit}
+        <div
+          className={`task-list-context-menu z-1000 w-[155px] ${getSidebarContextMenuShellClassName()}`}
+          style={surfacePresentationStyle}
+        >
+          <div
+            className={SIDEBAR_CONTEXT_MENU_BODY_CLASS}
+            style={surfacePresentationStyle}
           >
-            <RiEditLine
-              className="size-[18px] mb-[2px] shrink-0 text-[#b3b5b7] group-hover:text-[#9194a0]"
-              aria-hidden="true"
-            />
-            Edit
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className={`${menuItemClassName} group rounded-[7px] cursor-pointer gap-2.5`}
-            onClick={onRename}
-          >
-            <RiAiGenerateText
-              className="size-[20px] mb-[2px] shrink-0 text-[#b3b5b7] group-hover:text-[#9194a0]"
-              style={{ transform: "scaleX(0.87)" }}
-              strokeWidth={0.05}
-            />
-            Rename
-          </button>
-          {showMoveItem ? (
             <button
               type="button"
               role="menuitem"
-              aria-haspopup="menu"
-              aria-expanded={isMoveSubmenuOpen}
-              className={`${menuItemClassName} group rounded-[7px] cursor-pointer justify-between ${
-                isMoveSubmenuOpen ? "bg-zinc-100 dark:bg-zinc-800" : ""
-              }`}
-              onMouseEnter={openMoveSubmenu}
-              onMouseLeave={scheduleCloseMoveSubmenu}
-              onClick={(event) => {
-                event.stopPropagation();
-                openMoveSubmenu();
-              }}
+              className={`${SIDEBAR_CONTEXT_MENU_ITEM_CLASS} cursor-pointer`}
+              onClick={onEdit}
             >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <SidebarFolderIcon className={SIDEBAR_FOLDER_ICON_CLASS} />
-                Move to
+              <span className={menuItemWithIconClassName}>
+                <span className={menuItemIconSlotClassName}>
+                  <RiEditLine
+                    className="tcm-icon size-[18px] mb-[2px]"
+                    aria-hidden="true"
+                    style={taskContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon450)}
+                  />
+                </span>
+                Edit
               </span>
-              <BiChevronRight
-                className="size-4 shrink-0 mb-[2px] text-zinc-300 group-hover:text-zinc-500"
-              />
             </button>
-          ) : null}
-          <div className="mx-3 my-1 h-px bg-zinc-200 dark:bg-zinc-700" />
-          <button
-            type="button"
-            role="menuitem"
-            className="flex h-[35px] group rounded-[7px] w-full items-center gap-2.5 px-3 text-left text-sm text-red-600  cursor-pointer hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
-            onClick={onRemove}
-          >
-            <RiDeleteBinLine
-              className="size-[21px]! pb-[3px]! shrink-0 text-[#ee5353] group-hover:text-[#cc5353]"
-              style={{ transform: "scaleX(0.87)" }}
-              strokeWidth={0.05}
+            <button
+              type="button"
+              role="menuitem"
+              className={`${SIDEBAR_CONTEXT_MENU_ITEM_CLASS} cursor-pointer`}
+              onClick={onRename}
+            >
+              <span className={menuItemWithIconClassName}>
+                <span className={menuItemIconSlotClassName}>
+                  <RiAiGenerateText
+                    className="tcm-icon size-[20px] mb-[2px]"
+                    style={{
+                      ...taskContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon450),
+                      transform: "scaleX(0.87)",
+                    }}
+                    strokeWidth={0.05}
+                  />
+                </span>
+                Rename
+              </span>
+            </button>
+            {showMoveItem ? (
+              <button
+                type="button"
+                role="menuitem"
+                aria-haspopup="menu"
+                aria-expanded={isMoveSubmenuOpen}
+                className={`${SIDEBAR_CONTEXT_MENU_ITEM_CLASS} cursor-pointer justify-between ${
+                  isMoveSubmenuOpen ? "tcm-menu-item--active" : ""
+                }`}
+                onMouseEnter={openMoveSubmenu}
+                onMouseLeave={scheduleCloseMoveSubmenu}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openMoveSubmenu();
+                }}
+              >
+                <span className={`${menuItemWithIconClassName} min-w-0`}>
+                  <span className={menuItemIconSlotClassName}>
+                    <SidebarFolderIcon className={SIDEBAR_FOLDER_ICON_CLASS} />
+                  </span>
+                  Move to
+                </span>
+                <BiChevronRight
+                  className="tcm-icon mb-[2px] size-4 shrink-0"
+                  style={taskContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon350)}
+                />
+              </button>
+            ) : null}
+            <div
+              role="separator"
+              className="task-list-context-menu-delete-divider border-t"
             />
-            Remove
-          </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={`${SIDEBAR_CONTEXT_MENU_DELETE_ITEM_CLASS} cursor-pointer`}
+              style={taskContextMenuTextColor("deleteText")}
+              onClick={onRemove}
+            >
+              <span className={menuItemWithIconClassName}>
+                <span className="flex size-[25px] shrink-0 items-center justify-center [&>svg]:block [&>svg]:size-[21px]">
+                  <RiDeleteBinLine
+                    className="tcm-icon mb-[2px] ml-[3px] !size-[18px]"
+                    style={{
+                      ...taskContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.deleteIcon),
+                      transform: "scaleX(0.87)",
+                    }}
+                    strokeWidth={0.2}
+                  />
+                </span>
+                Remove
+              </span>
+            </button>
+          </div>
         </div>
 
         {showMoveItem && isMoveSubmenuOpen ? (
           <div
             role="menu"
             aria-label="Move list to folder"
-            className="sidebar-context-menu absolute left-full z-10 w-44 py-1"
+            className={`task-list-context-menu absolute left-full z-10 w-44 ${getSidebarContextMenuShellClassName()}`}
             style={{
               top: LIST_CONTEXT_MENU_MOVE_ROW_CENTER_TOP_PX,
               transform: "translateY(-50%)",
+              ...surfacePresentationStyle,
             }}
             onMouseEnter={openMoveSubmenu}
             onMouseLeave={scheduleCloseMoveSubmenu}
           >
-            {moveTargets.map((folder) => (
-              <button
-                key={folder.id}
-                type="button"
-                role="menuitem"
-                className={`${menuItemClassName} gap-2.5`}
-                onClick={() => onMoveToFolder?.(folder.id)}
-              >
-                <SidebarFolderIcon className={SIDEBAR_FOLDER_ICON_CLASS} />
-                <span className="min-w-0 truncate">{folder.name}</span>
-              </button>
-            ))}
-            {currentFolderId ? (
-              <>
-                {moveTargets.length > 0 ? (
-                  <div className="mx-3 my-1 h-px bg-zinc-200 dark:bg-zinc-700" />
-                ) : null}
+            <div
+              className={SIDEBAR_CONTEXT_MENU_BODY_CLASS}
+              style={surfacePresentationStyle}
+            >
+              {moveTargets.map((folder) => (
                 <button
+                  key={folder.id}
                   type="button"
                   role="menuitem"
-                  className={menuItemClassName}
-                  onClick={() => onMoveToFolder?.(null)}
+                  className={`${SIDEBAR_CONTEXT_MENU_ITEM_CLASS} cursor-pointer`}
+                  onClick={() => onMoveToFolder?.(folder.id)}
                 >
-                  Remove from folder
+                  <span className={menuItemWithIconClassName}>
+                    <span className={menuItemIconSlotClassName}>
+                      <SidebarFolderIcon className={SIDEBAR_FOLDER_ICON_CLASS} />
+                    </span>
+                    <span className="min-w-0 truncate">{folder.name}</span>
+                  </span>
                 </button>
-              </>
-            ) : null}
+              ))}
+              {currentFolderId ? (
+                <>
+                  {moveTargets.length > 0 ? (
+                    <div
+                      role="separator"
+                      className="task-list-context-menu-delete-divider border-t"
+                    />
+                  ) : null}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className={`${SIDEBAR_CONTEXT_MENU_ITEM_CLASS} cursor-pointer text-[15px]`}
+                    onClick={() => onMoveToFolder?.(null)}
+                  >
+                    Remove from folder
+                  </button>
+                </>
+              ) : null}
+            </div>
           </div>
         ) : null}
       </div>

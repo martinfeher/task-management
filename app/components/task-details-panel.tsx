@@ -136,6 +136,7 @@ import {
   handleClickBelowLastLine,
   insertImagesIntoEditor,
   refreshAnimatedDetailImages,
+  isAnimatedDetailImage,
   toggleDetailGifPlayback,
   insertTypedLineBelowLine,
   prepareEditorHtmlForPersistence,
@@ -214,9 +215,11 @@ import {
   dispatchDetailImageControlFromEventTarget,
   isDetailImageControlPointerTarget,
   setDetailImageControlDispatch,
+  syncDetailImageControlLayout,
   toggleDetailImageControlsExpanded,
   type DetailImageControlAction,
 } from "./detail-image-control-layout";
+import { fetchUserCanStoreAdditionalBytes } from "@/app/actions/storage-quota";
 import { DETAIL_LINES_FLIP_END_EVENT } from "./detail-line-flip";
 import {
   beginEditorEnterDebugSession,
@@ -568,7 +571,7 @@ const TASK_DETAILS_MODAL_EXPAND_TOOLTIP_ID =
   "task-details-modal-expand-tooltip";
 const TASK_DETAILS_MODAL_HEADER_TOOLTIP_GAP_PX = 8;
 const TASK_DETAILS_MODAL_HEADER_TOOLTIP_VIEWPORT_PADDING_PX = 8;
-const TASK_DETAILS_MODAL_HEADER_TOOLTIP_CLASS = `add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_CENTER} pointer-events-none fixed whitespace-nowrap px-3 py-1.5 text-[11px] font-medium z-[10060]`;
+const TASK_DETAILS_MODAL_HEADER_TOOLTIP_CLASS = `add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_CENTER} pointer-events-none fixed whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium z-[10060]`;
 
 function ModalHeaderPortaledTooltipButton({
   tooltipId,
@@ -858,9 +861,9 @@ const RECENT_FORMAT_COLORS_STORAGE_KEY = "todolist:recent-format-colors";
 const MAX_RECENT_FORMAT_COLORS = 5;
 
 const TASK_DETAILS_TOOLTIP_CLASS =
-  "add-task-date-tooltip add-task-date-tooltip-below app-hover-tooltip app-hover-tooltip-below-center pointer-events-none absolute top-[calc(100%+8px)] z-50 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium";
+  "add-task-date-tooltip add-task-date-tooltip-below app-hover-tooltip app-hover-tooltip-below-center pointer-events-none absolute top-[calc(100%+8px)] z-50 whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium";
 
-const TASK_DETAILS_HISTORY_TOOLTIP_CLASS = `add-task-date-tooltip add-task-date-tooltip-below task-context-menu-tooltip-start ${APP_HOVER_TOOLTIP_BELOW_START} pointer-events-none absolute top-[calc(100%+8px)] z-[10060] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium`;
+const TASK_DETAILS_HISTORY_TOOLTIP_CLASS = `add-task-date-tooltip add-task-date-tooltip-below task-context-menu-tooltip-start ${APP_HOVER_TOOLTIP_BELOW_START} pointer-events-none absolute top-[calc(100%+8px)] z-[10060] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium`;
 
 const FORMAT_TOOLBAR_DIVIDER_CLASS =
   "mx-0.5 h-5 w-px shrink-0 self-center bg-zinc-200 dark:bg-zinc-700";
@@ -1041,6 +1044,17 @@ function collectDetailImageLightboxItems(
   });
 
   return items;
+}
+
+function isDetailImageGifPaused(wrapper: HTMLElement) {
+  return wrapper.getAttribute("data-gif-paused") === "true";
+}
+
+function detailImageLightboxAllowsEditTools(wrapper: HTMLElement) {
+  const image = findControlledDetailImage(wrapper);
+  if (!(image instanceof HTMLImageElement)) return true;
+  if (!isAnimatedDetailImage(image)) return true;
+  return isDetailImageGifPaused(wrapper);
 }
 
 type TextBlockType = "text" | "h1" | "h2" | "h3";
@@ -11055,6 +11069,42 @@ export function TaskDetailsPanel({
     setImageAnnotate({ wrapper, src });
   }
 
+  function refreshImageLightboxItemFromDom() {
+    setImageLightbox((prev) => {
+      if (!prev) return prev;
+      const item = prev.items[prev.index];
+      if (!item) return prev;
+      const image = findControlledDetailImage(item.wrapper);
+      if (!(image instanceof HTMLImageElement)) return prev;
+      const src = image.currentSrc || image.getAttribute("src") || "";
+      const alt = image.alt?.trim() || "Task image";
+      const items = [...prev.items];
+      items[prev.index] = { ...item, src, alt };
+      return { ...prev, items };
+    });
+  }
+
+  function handleImageLightboxGifToggle() {
+    const current = imageLightbox?.items[imageLightbox.index];
+    if (!current) return;
+    const image = findControlledDetailImage(current.wrapper);
+    if (!(image instanceof HTMLImageElement)) return;
+    if (!isAnimatedDetailImage(image)) return;
+
+    const pausing = !isDetailImageGifPaused(current.wrapper);
+    toggleDetailGifPlayback(image);
+
+    const refresh = () => refreshImageLightboxItemFromDom();
+    if (pausing) {
+      image.addEventListener("load", refresh, { once: true });
+      window.setTimeout(refresh, 50);
+      window.setTimeout(refresh, 300);
+    } else {
+      refresh();
+      image.addEventListener("load", refresh, { once: true });
+    }
+  }
+
   function handleImageLightboxExtractText() {
     const current = imageLightbox?.items[imageLightbox.index];
     if (!current || !isOcrExtractableImageSrc(current.src)) return;
@@ -11164,6 +11214,14 @@ export function TaskDetailsPanel({
       return;
     }
 
+    const preCropSrc = image.getAttribute("src")?.trim() ?? "";
+    const restoreWidth = image.style.width;
+    const restoreHeight = image.style.height;
+    const canKeepOriginalReference =
+      !pdfPreview && Boolean(preCropSrc)
+        ? await fetchUserCanStoreAdditionalBytes(0)
+        : false;
+
     const line = cropTarget.wrapper.closest(".detail-line");
     const maxWidth =
       line instanceof HTMLElement
@@ -11183,8 +11241,24 @@ export function TaskDetailsPanel({
     image.removeAttribute("srcset");
     image.setAttribute("src", url);
     syncPdfPreviewSource(image, url);
-    // Cropped output no longer matches the pre-annotation original.
-    image.removeAttribute("data-original-src");
+
+    if (canKeepOriginalReference) {
+      image.setAttribute("data-original-src", preCropSrc);
+      image.setAttribute("data-can-restore-original", "true");
+      if (restoreWidth) {
+        image.setAttribute("data-restore-width", restoreWidth);
+      } else {
+        image.removeAttribute("data-restore-width");
+      }
+      if (restoreHeight) {
+        image.setAttribute("data-restore-height", restoreHeight);
+      } else {
+        image.removeAttribute("data-restore-height");
+      }
+    } else if (!pdfPreview) {
+      image.setAttribute("data-can-restore-original", "false");
+    }
+
     if (!pdfPreview) {
       image.style.width = `${Math.round(nextWidth)}px`;
       image.style.height = `${Math.round(nextHeight)}px`;
@@ -11192,6 +11266,7 @@ export function TaskDetailsPanel({
     }
 
     setImageCrop(null);
+    syncDetailImageControlLayout(cropTarget.wrapper);
     syncEditorContent();
     recordHistorySnapshot("Crop image");
     requestSave("flush");
@@ -11405,6 +11480,7 @@ export function TaskDetailsPanel({
     syncPdfPreviewSource(image, url);
 
     setImageAnnotate(null);
+    syncDetailImageControlLayout(annotateTarget.wrapper);
     syncEditorContent();
     recordHistorySnapshot("Annotate image");
     requestSave("flush");
@@ -11419,23 +11495,59 @@ export function TaskDetailsPanel({
     setImageAnnotate(null);
     if (!annotateTarget || !editor?.contains(annotateTarget.wrapper)) return;
 
-    const image = findControlledDetailImage(annotateTarget.wrapper);
+    restoreDetailImageFromOriginalReference(annotateTarget.wrapper, {
+      historyLabel: "Remove text from image",
+    });
+  }
+
+  function restoreDetailImageFromOriginalReference(
+    wrapper: HTMLElement,
+    options?: {
+      historyLabel?: string;
+      toastMessage?: string;
+    },
+  ) {
+    const editor = editorRef.current;
+    if (!editor?.contains(wrapper)) return;
+
+    const image = findControlledDetailImage(wrapper);
     if (!image) return;
 
-    const originalSrc = image.getAttribute("data-original-src");
+    const originalSrc = image.getAttribute("data-original-src")?.trim();
     if (!originalSrc) return;
+    if (image.getAttribute("data-can-restore-original") === "false") return;
 
-    // The original has identical pixel dimensions, so the displayed size stays.
     image.removeAttribute("srcset");
     image.setAttribute("src", originalSrc);
     syncPdfPreviewSource(image, originalSrc);
-    image.removeAttribute("data-original-src");
 
+    const restoreWidth = image.getAttribute("data-restore-width");
+    const restoreHeight = image.getAttribute("data-restore-height");
+    if (restoreWidth) {
+      image.style.width = restoreWidth;
+    } else {
+      image.style.removeProperty("width");
+    }
+    if (restoreHeight) {
+      image.style.height = restoreHeight;
+    } else {
+      image.style.removeProperty("height");
+    }
+
+    image.removeAttribute("data-original-src");
+    image.removeAttribute("data-restore-width");
+    image.removeAttribute("data-restore-height");
+    image.removeAttribute("data-can-restore-original");
+
+    syncDetailImageControlLayout(wrapper);
     syncEditorContent();
-    recordHistorySnapshot("Remove text from image");
+    recordHistorySnapshot(options?.historyLabel ?? "Restore original image");
     requestSave("flush");
     scheduleEditorHeightSync();
     updateLineControls();
+    if (options?.toastMessage) {
+      showImageEditToast(options.toastMessage);
+    }
   }
 
   function buildImageDeleteConfirmTargets(wrappers: HTMLElement[]) {
@@ -11652,6 +11764,13 @@ export function TaskDetailsPanel({
       if (!imageSrc || !isCroppableImageSrc(imageSrc)) return;
 
       setImageCrop({ wrapper, src: imageSrc });
+      return;
+    }
+
+    if (action === "restore-original") {
+      restoreDetailImageFromOriginalReference(wrapper, {
+        toastMessage: "Original image restored",
+      });
       return;
     }
 
@@ -13383,7 +13502,7 @@ export function TaskDetailsPanel({
                     onClick={() => setIsVersionHistoryOpen(true)}
                     className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} min-w-[2.025rem] cursor-pointer rounded-full px-1 text-slate-400 transition-colors hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
                   >
-                    <LuHistory className="size-[15px] text-[#cecece]" />
+                    <LuHistory className="size-[15.5px] text-[#a0a0bb]" strokeWidth={1} />
                   </button>
                   <span
                     id="task-details-history-tooltip"
@@ -14282,46 +14401,66 @@ export function TaskDetailsPanel({
       })}
       {imageLightbox &&
       imageLightbox.items[imageLightbox.index] ? (
-        <TaskDetailImageLightbox
-          key={imageLightbox.items[imageLightbox.index].src}
-          src={imageLightbox.items[imageLightbox.index].src}
-          alt={imageLightbox.items[imageLightbox.index].alt}
-          imageIndex={imageLightbox.index}
-          imageCount={imageLightbox.items.length}
-          taskTitle={
-            imageLightbox.items.length > 1
-              ? getTaskTitleForImageLightbox()
-              : undefined
-          }
-          hasPrevious={imageLightbox.index > 0}
-          hasNext={imageLightbox.index < imageLightbox.items.length - 1}
-          onPrevious={() => stepImageLightbox(-1)}
-          onNext={() => stepImageLightbox(1)}
-          originRect={imageLightbox.originRect}
-          getOriginRect={getActiveDetailImageOriginRect}
-          onClose={() => setImageLightbox(null)}
-          onCrop={
-            isCroppableImageSrc(
-              imageLightbox.items[imageLightbox.index].src,
-            )
-              ? handleImageLightboxCrop
-              : undefined
-          }
-          onAnnotate={
-            isAnnotatableImageSrc(
-              imageLightbox.items[imageLightbox.index].src,
-            )
-              ? handleImageLightboxAnnotate
-              : undefined
-          }
-          onExtractText={
-            isOcrExtractableImageSrc(
-              imageLightbox.items[imageLightbox.index].src,
-            )
-              ? handleImageLightboxExtractText
-              : undefined
-          }
-        />
+        (() => {
+          const activeItem = imageLightbox.items[imageLightbox.index];
+          const activeImage = findControlledDetailImage(activeItem.wrapper);
+          const isGif =
+            activeImage instanceof HTMLImageElement &&
+            isAnimatedDetailImage(activeImage);
+          const gifPaused = isDetailImageGifPaused(activeItem.wrapper);
+          const allowEditTools = detailImageLightboxAllowsEditTools(
+            activeItem.wrapper,
+          );
+          const { src, alt } = activeItem;
+
+          return (
+            <TaskDetailImageLightbox
+              key={`${imageLightbox.index}-${src}`}
+              src={src}
+              alt={alt}
+              imageIndex={imageLightbox.index}
+              imageCount={imageLightbox.items.length}
+              taskTitle={
+                imageLightbox.items.length > 1
+                  ? getTaskTitleForImageLightbox()
+                  : undefined
+              }
+              hasPrevious={imageLightbox.index > 0}
+              hasNext={imageLightbox.index < imageLightbox.items.length - 1}
+              onPrevious={() => stepImageLightbox(-1)}
+              onNext={() => stepImageLightbox(1)}
+              originRect={imageLightbox.originRect}
+              getOriginRect={getActiveDetailImageOriginRect}
+              onClose={() => setImageLightbox(null)}
+              gifPlayback={
+                isGif
+                  ? {
+                      paused: gifPaused,
+                      onToggle: handleImageLightboxGifToggle,
+                    }
+                  : undefined
+              }
+              onCrop={
+                allowEditTools &&
+                isCroppableImageSrc(src)
+                  ? handleImageLightboxCrop
+                  : undefined
+              }
+              onAnnotate={
+                allowEditTools &&
+                isAnnotatableImageSrc(src)
+                  ? handleImageLightboxAnnotate
+                  : undefined
+              }
+              onExtractText={
+                allowEditTools &&
+                isOcrExtractableImageSrc(src)
+                  ? handleImageLightboxExtractText
+                  : undefined
+              }
+            />
+          );
+        })()
       ) : null}
       {imageCrop ? (
         <TaskDetailImageCropModal

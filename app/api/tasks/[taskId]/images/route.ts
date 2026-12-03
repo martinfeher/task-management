@@ -2,6 +2,10 @@ import { jsonWithCors, optionsWithCors } from "@/lib/api-cors";
 import { prisma } from "@/lib/prisma";
 import { saveTaskImage } from "@/lib/task-image-storage";
 import { requireUser } from "@/lib/require-user";
+import {
+  assertUserStorageHeadroom,
+  UserStorageQuotaError,
+} from "@/lib/user-storage-quota";
 
 type RouteContext = {
   params: Promise<{ taskId: string }>;
@@ -35,6 +39,7 @@ export async function POST(request: Request, context: RouteContext) {
 
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
+    await assertUserStorageHeadroom(userId, buffer.byteLength);
     const url = await saveTaskImage(
       taskId,
       buffer,
@@ -43,6 +48,9 @@ export async function POST(request: Request, context: RouteContext) {
     );
     return jsonWithCors({ url });
   } catch (error) {
+    if (error instanceof UserStorageQuotaError) {
+      return jsonWithCors({ error: error.message }, { status: 507 });
+    }
     const message =
       error instanceof Error ? error.message : "Image upload failed";
     return jsonWithCors({ error: message }, { status: 400 });

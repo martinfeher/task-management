@@ -906,7 +906,7 @@ export function TaskListTaskRow({
           <span
             id={`note-icon-tooltip-${task.id}`}
             role="tooltip"
-            className="add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium"
+            className="add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium"
           >
             Note
           </span>
@@ -1080,7 +1080,7 @@ export function TaskListTaskRow({
                   <span
                     id={`subtask-toggle-tooltip-${task.id}`}
                     role="tooltip"
-                    className="add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium"
+                    className="add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium"
                   >
                     Subtasks
                   </span>
@@ -1237,7 +1237,7 @@ export function TaskListTaskRow({
                 <span
                   id={`set-date-tooltip-${task.id}`}
                   role="tooltip"
-                  className={`add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
+                  className={`add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${
                     isDatePickerOpen ? "opacity-0" : ""
                   }`}
                 >
@@ -1330,7 +1330,7 @@ export function TaskListTaskRow({
                 <span
                   id={`set-label-tooltip-${task.id}`}
                   role="tooltip"
-                  className={`add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
+                  className={`add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${
                     isLabelMenuOpen ? "opacity-0" : ""
                   }`}
                 >
@@ -1368,7 +1368,7 @@ export function TaskListTaskRow({
                 <span
                   id={`set-priority-tooltip-${task.id}`}
                   role="tooltip"
-                  className={`add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
+                  className={`add-task-date-tooltip task-list-row-hover-tooltip app-hover-tooltip app-hover-tooltip-above-center pointer-events-none absolute bottom-[calc(100%+10px)] z-40 whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${
                     isPriorityMenuOpen ? "opacity-0" : ""
                   }`}
                 >

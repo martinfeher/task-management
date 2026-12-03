@@ -185,7 +185,7 @@ function useFormatToolbarAnchorPlacement() {
 }
 
 const FORMAT_TOOLBAR_TOOLTIP_CHROME =
-  "add-task-date-tooltip pointer-events-none absolute z-50 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium";
+  "add-task-date-tooltip pointer-events-none absolute z-50 whitespace-nowrap px-[10.5px] py-[4.5px] text-[10.5px] font-medium";
 
 function getFormatToolbarTooltipPositionClass(
   placement: FormatToolbarAnchorPlacement,
@@ -204,7 +204,7 @@ export const FORMAT_TOOLBAR_TOOLTIP_CLASS =
   getFormatToolbarTooltipPositionClass("below", true);
 
 export const FORMAT_TOOLBAR_TOOLTIP_SHORTCUT_CLASS =
-  "format-toolbar-tooltip-shortcut mt-0.5 block text-[10px] font-normal leading-none";
+  "format-toolbar-tooltip-shortcut mt-0.5 block font-normal leading-none";
 
 export function getFormatToolbarShortcut(key: string) {
   const isApple =
@@ -242,7 +242,7 @@ export function FormatToolbarTooltipWrap({
         id={tooltipId}
         role="tooltip"
         className={`${getFormatToolbarTooltipPositionClass(placement, !hideTooltip)} ${
-          shortcut ? "py-2 text-center" : ""
+          shortcut ? "py-[6.5px] text-center" : ""
         } ${hideTooltip ? "opacity-0" : ""}`}
       >
         <span className="block whitespace-nowrap">{label}</span>

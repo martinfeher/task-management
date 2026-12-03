@@ -195,7 +195,7 @@ function TaskPriorityPillInner({
             <span
               ref={tooltipRef}
               role="tooltip"
-              className={`task-priority-tooltip add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_START} pointer-events-none fixed z-[200] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${
+              className={`task-priority-tooltip add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_START} pointer-events-none fixed z-[200] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${
                 tooltipStyle ? APP_HOVER_TOOLTIP_SHOWN : ""
               }`}
               style={

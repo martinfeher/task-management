@@ -149,7 +149,7 @@ function MiniMonthNavButton({
       <span
         id={tooltipId}
         role="tooltip"
-        className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-50 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${tooltipPositionClass}`}
+        className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-50 whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${tooltipPositionClass}`}
       >
         {monthLabel}
       </span>

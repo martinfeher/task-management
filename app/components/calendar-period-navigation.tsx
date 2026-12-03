@@ -35,7 +35,7 @@ function formatMoveToTodayLabel(date: Date) {
   return `move to ${day}.${month}.${year}`;
 }
 
-const CALENDAR_PERIOD_TODAY_TOOLTIP_CLASS = `add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_CENTER} pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-50 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium`;
+const CALENDAR_PERIOD_TODAY_TOOLTIP_CLASS = `add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_CENTER} pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-50 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium`;
 
 const CALENDAR_PERIOD_NAV_ARROW_BUTTON_CLASS =
   "flex size-6 mx-[1px] shrink-0 cursor-pointer items-center justify-center rounded-full text-gray-700 transition-colors hover:bg-zinc-150 hover:text-gray-800 dark:text-zinc-200 dark:hover:bg-zinc-700/80";
