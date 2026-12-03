@@ -2,11 +2,13 @@
 
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type ReactNode,
   type RefObject,
 } from "react";
+import { APP_HOVER_TOOLTIP_ABOVE_CENTER } from "@/lib/app-hover-tooltip-classes";
 import { createPortal } from "react-dom";
 import { LuChevronDown, LuCircle } from "react-icons/lu";
 import { PiNoteLight } from "react-icons/pi";
@@ -19,7 +21,7 @@ function KindMenuNoteIcon() {
   return (
     <PiNoteLight
       aria-hidden="true"
-      className="task-list-note-icon shrink-0 size-[21px] -ml-[1.5px]"
+      className="task-list-note-icon shrink-0 size-[17px] -ml-[1.5px] text-[#D3D3DF]!"
       style={{ transform: "scaleX(0.785)" }}
       strokeWidth={0.2}
     />
@@ -241,7 +243,7 @@ export function AddItemKindWordSwitch({
                 role="listbox"
                 aria-label="Item type"
                 style={{ top: menuPosition.top, left: menuPosition.left }}
-                className="fixed z-[1100] min-w-[96px] rounded-[13px] border border-zinc-200 bg-white p-1 shadow-md dark:border-zinc-700 dark:bg-zinc-900"
+                className="fixed z-[1100] min-w-[96px] overflow-hidden rounded-[17px] border border-zinc-200 bg-white p-0 shadow-md dark:border-zinc-700 dark:bg-zinc-900"
                 onMouseEnter={clearKindMenuCloseTimer}
                 onMouseLeave={scheduleKindMenuClose}
               >
@@ -251,7 +253,7 @@ export function AddItemKindWordSwitch({
                   label="Task"
                   icon={
                     <LuCircle
-                      className="size-3.5 shrink-0 ptxt-400"
+                      className="size-3.5 shrink-0 text-[#D3D3DF]!"
                       aria-hidden="true"
                     />
                   }
@@ -270,7 +272,7 @@ export function AddItemKindWordSwitch({
                 ref={menuRef}
                 role="listbox"
                 aria-label="Item type"
-                className="absolute left-0 top-[calc(100%+6px)] z-[1001] min-w-[112px] rounded-[14px] border border-zinc-200 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900"
+                className="absolute left-0 top-[calc(100%+6px)] z-[1001] min-w-[112px] overflow-hidden rounded-[20px] border border-zinc-200 bg-white p-0 dark:border-zinc-700 dark:bg-zinc-900"
               >
                 <KindMenuRow
                   selected={kind === "task"}
@@ -314,14 +316,14 @@ function KindMenuRow({
       aria-selected={selected}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onSelect}
-      className={`flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs transition-colors hover:bg-[#ededf4] dark:hover:bg-zinc-800/80 ${
+      className={`flex h-[29px] w-full cursor-pointer items-center gap-2 rounded-none px-2.5 text-left text-xs transition-colors hover:bg-[#f9f9fc] hover:font-medium dark:hover:bg-zinc-800/80 ${
         selected
-          ? "bg-[#ededf2] font-medium ptxt-800 dark:bg-zinc-800 dark:ptxt-100"
+          ? "bg-[#f1f1f2] font-medium ptxt-800 dark:bg-zinc-800 dark:ptxt-100"
           : "ptxt-650"
       }`}
     >
       {icon}
-      {label}
+      <span className="text-zinc-600">{label}</span>
     </button>
   );
 }
@@ -331,33 +333,47 @@ type AddItemKindGlyphSwitchProps = {
   onKindChange: (kind: AddItemKind) => void;
 };
 
+const ADD_ITEM_KIND_GLYPH_SWITCH_TOOLTIP =
+  "Creating task/note, click to switch";
+
 export function AddItemKindGlyphSwitch({
   kind,
   onKindChange,
 }: AddItemKindGlyphSwitchProps) {
+  const tooltipId = useId();
+
   return (
-    <button
-      type="button"
-      title={`Creating a ${kind}. Click to switch`}
-      aria-label={`Creating a ${kind}. Click to switch type`}
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={() => onKindChange(kind === "task" ? "note" : "task")}
-      className={`flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-center rounded-md transition-colors ${
-        kind === "note"
-          ? "text-zinc-500 hover:bg-[#d8d8e2] hover:text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
-          : "bg-zinc-100/90 text-zinc-500 hover:bg-zinc-200/90 hover:text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
-      }`}
-    >
-      {kind === "task" ? (
-        <LuCircle className="size-3.5 shrink-0" aria-hidden="true" />
-      ) : (
-        <PiNoteLight
-          aria-hidden="true"
-          className="task-list-note-icon shrink-0 size-[15px]"
-          style={{ transform: "scaleX(0.785)" }}
-          strokeWidth={0.2}
-        />
-      )}
-    </button>
+    <span className="group/add-item-kind-glyph relative inline-flex shrink-0">
+      <button
+        type="button"
+        aria-label={ADD_ITEM_KIND_GLYPH_SWITCH_TOOLTIP}
+        aria-describedby={tooltipId}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => onKindChange(kind === "task" ? "note" : "task")}
+        className={`flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-start rounded-md transition-colors ${
+          kind === "note"
+            ? "text-zinc-500 hover:text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
+            : "bg-zinc-100/90 text-zinc-500 hover:text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
+        }`}
+      >
+        {kind === "task" ? (
+          <LuCircle className="size-[14px] shrink-0 text-[#d2d2e2]" aria-hidden="true" />
+        ) : (
+          <PiNoteLight
+            aria-hidden="true"
+            className="task-list-note-icon shrink-0 size-[15px]"
+            style={{ transform: "scaleX(0.785)" }}
+            strokeWidth={0.2}
+          />
+        )}
+      </button>
+      <span
+        id={tooltipId}
+        role="tooltip"
+        className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${APP_HOVER_TOOLTIP_ABOVE_CENTER}`}
+      >
+        {ADD_ITEM_KIND_GLYPH_SWITCH_TOOLTIP}
+      </span>
+    </span>
   );
 }

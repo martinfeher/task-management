@@ -10177,13 +10177,34 @@ export function TaskDetailsPanel({
 
     if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {
       const formatKey = event.key.toLowerCase();
-      if (formatKey === "b" || formatKey === "i") {
+      const isBulletListShortcut = event.key === ".";
+      const isChecklistShortcut = event.key === "1";
+      if (
+        formatKey === "b" ||
+        formatKey === "i" ||
+        isBulletListShortcut ||
+        isChecklistShortcut
+      ) {
         const editor = editorRef.current;
         if (editor && !editorSelectionIsWithinTitleLine(editor)) {
           const activeLine = getActiveLineElement(editor);
           if (!isCodeLine(activeLine)) {
             event.preventDefault();
-            applyFormat(formatKey === "b" ? "bold" : "italic");
+            if (formatKey === "b" || formatKey === "i") {
+              applyFormat(formatKey === "b" ? "bold" : "italic");
+            } else if (isBulletListShortcut) {
+              captureFormatSelectionFromEditor();
+              applyLineBlockType("bullet");
+              requestAnimationFrame(() => {
+                syncFormatMenuSelectionState();
+              });
+            } else if (isChecklistShortcut) {
+              captureFormatSelectionFromEditor();
+              applyLineBlockType("checklist");
+              requestAnimationFrame(() => {
+                syncFormatMenuSelectionState();
+              });
+            }
           }
         }
         return;

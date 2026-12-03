@@ -211,7 +211,11 @@ export function getFormatToolbarShortcut(key: string) {
     typeof navigator !== "undefined" &&
     /Mac|iPhone|iPad/i.test(navigator.userAgent);
 
-  return isApple ? `⌘${key.toUpperCase()}` : `Ctrl+${key.toUpperCase()}`;
+  const mod = isApple ? "⌘" : "Ctrl+";
+  if (key.length === 1 && /[a-z]/i.test(key)) {
+    return `${mod}${key.toUpperCase()}`;
+  }
+  return `${mod}${key}`;
 }
 
 type FormatToolbarTooltipWrapProps = {
@@ -313,10 +317,21 @@ const LIST_OPTIONS: {
   type: Extract<LineBlockType, "bullet" | "numbered" | "checklist">;
   label: string;
   Icon: ComponentType<{ className?: string }>;
+  shortcutKey?: string;
 }[] = [
-  { type: "bullet", label: "Bullet list", Icon: BulletListIcon },
+  {
+    type: "bullet",
+    label: "Bullet list",
+    Icon: BulletListIcon,
+    shortcutKey: ".",
+  },
   { type: "numbered", label: "Numbered list", Icon: HiNumberedList },
-  { type: "checklist", label: "Checklist", Icon: VscChecklist },
+  {
+    type: "checklist",
+    label: "Checklist",
+    Icon: VscChecklist,
+    shortcutKey: "1",
+  },
 ];
 
 function HeadingLevelIcon({
@@ -1318,7 +1333,7 @@ export function DetailFormatListDropdown({
         </>
       }
     >
-      {LIST_OPTIONS.map(({ type, label, Icon }) => (
+      {LIST_OPTIONS.map(({ type, label, Icon, shortcutKey }) => (
         <button
           key={type}
           type="button"
@@ -1332,7 +1347,12 @@ export function DetailFormatListDropdown({
           <Icon
             className={`${FORMAT_TOOLBAR_ICON_SIZE_CLASS} text-zinc-600 dark:text-zinc-400`}
           />
-          {label}
+          <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+          {shortcutKey ? (
+            <span className="ml-auto shrink-0 text-[11px] font-normal text-zinc-400 dark:text-zinc-500">
+              {getFormatToolbarShortcut(shortcutKey)}
+            </span>
+          ) : null}
         </button>
       ))}
     </FormatToolbarDropdownShell>
