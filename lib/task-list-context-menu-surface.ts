@@ -48,14 +48,13 @@ export type TaskListContextMenuSurfaceOverrides = {
 export const TASK_LIST_CONTEXT_MENU_SURFACE_CLASS =
   "task-list-context-menu-surface";
 
-/** Border, radius, and shadow for task row context menu shells (main menu + flyouts). */
+/** Outer shell (radius, border, shadow) for task list / move-to context menus. */
 export function getTaskListContextMenuShellClassName(
   taskListPanelPopover = false,
 ) {
   const shadowClass = taskListPanelPopover
     ? "task-list-context-menu-popover"
     : TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS;
-
   return `overflow-hidden rounded-[26px]! border border-[#e7e9ef] dark:border-zinc-700 ${shadowClass}`;
 }
 

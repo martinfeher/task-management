@@ -78,8 +78,12 @@
   }
 
   .task-list-metadata-popover-shadow,
-  .frosted-popover-surface.task-list-metadata-popover-shadow {
-    box-shadow: 0 7px 17px rgba(0, 0, 0, 0.06);
+  .frosted-popover-surface.task-list-metadata-popover-shadow,
+  [data-task-label-menu].frosted-popover-surface,
+  [data-task-priority-menu] .frosted-popover-surface {
+    box-shadow:
+      0 7px 15px -8px rgb(15 23 42 / 0.2),
+      0 2px 8px rgb(15 23 42 / 0.07);
   }
 
   .task-modal-context-surface {

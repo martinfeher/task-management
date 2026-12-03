@@ -565,6 +565,102 @@ function formatMonthYear(date: Date) {
   }).format(date);
 }
 
+function formatPickerCalendarMonthLabel(date: Date) {
+  return new Intl.DateTimeFormat(undefined, {
+    month: "short",
+  }).format(date);
+}
+
+function toPickerCalendarMonthKey(date: Date) {
+  return `${date.getFullYear()}-${date.getMonth()}`;
+}
+
+function pickerCalendarMonthFromKey(key: string) {
+  const [yearText, monthIndexText] = key.split("-");
+  const year = Number.parseInt(yearText, 10);
+  const monthIndex = Number.parseInt(monthIndexText, 10);
+  if (!Number.isFinite(year) || !Number.isFinite(monthIndex)) {
+    return null;
+  }
+  return new Date(year, monthIndex, 1, 12, 0, 0, 0);
+}
+
+function pickerCalendarMonthKeyFromDateKey(dateKey: string) {
+  const date = fromDateValue(dateKey);
+  if (!date) return null;
+  return toPickerCalendarMonthKey(date);
+}
+
+const TASK_DATE_PICKER_TOP_WEEK_ROW_HEIGHT_PX = 42;
+
+function resolvePickerCalendarHeaderMonthFromScroll(
+  container: HTMLDivElement,
+  viewMonth: Date,
+  nextMonth: Date,
+): Date {
+  const weekdayRow = container.querySelector(".task-date-picker-weekday-row");
+  const weekdayHeight =
+    weekdayRow instanceof HTMLElement ? weekdayRow.offsetHeight : 44;
+  const scrollTop = container.scrollTop;
+  const topWeekStart = scrollTop + weekdayHeight;
+  const topWeekEnd = topWeekStart + TASK_DATE_PICKER_TOP_WEEK_ROW_HEIGHT_PX;
+
+  const dayButtons = Array.from(
+    container.querySelectorAll("[data-task-date-picker-day]"),
+  ).filter((node): node is HTMLButtonElement => node instanceof HTMLButtonElement);
+
+  const topWeekButtons = dayButtons.filter((button) => {
+    const top = button.offsetTop;
+    const bottom = top + button.offsetHeight;
+    return bottom > topWeekStart && top < topWeekEnd;
+  });
+
+  const viewMonthKey = toPickerCalendarMonthKey(viewMonth);
+  const nextMonthKey = toPickerCalendarMonthKey(nextMonth);
+
+  if (topWeekButtons.length > 0) {
+    const topWeekMonthKeys = new Set(
+      topWeekButtons
+        .map((button) =>
+          pickerCalendarMonthKeyFromDateKey(
+            button.getAttribute("data-task-date-picker-day") ?? "",
+          ),
+        )
+        .filter((key): key is string => Boolean(key)),
+    );
+
+    if (topWeekMonthKeys.has(nextMonthKey)) {
+      return nextMonth;
+    }
+    return viewMonth;
+  }
+
+  const sections = Array.from(
+    container.querySelectorAll("[data-task-date-picker-month-section]"),
+  ).filter((node): node is HTMLElement => node instanceof HTMLElement);
+
+  if (sections.length === 0) return viewMonth;
+
+  const activationOffset = weekdayHeight;
+  let activeSection = sections[0];
+
+  for (const section of sections) {
+    if (section.offsetTop - scrollTop <= activationOffset) {
+      activeSection = section;
+    }
+  }
+
+  const monthKey = activeSection.getAttribute(
+    "data-task-date-picker-month-section",
+  );
+  if (!monthKey) return viewMonth;
+
+  if (monthKey === nextMonthKey) return nextMonth;
+  if (monthKey === viewMonthKey) return viewMonth;
+
+  return pickerCalendarMonthFromKey(monthKey) ?? viewMonth;
+}
+
 function formatPickerNavMonthLabel(date: Date) {
   return new Intl.DateTimeFormat(undefined, {
     month: "long",
@@ -607,7 +703,7 @@ function TaskDatePickerMonthNavButton({
       <span
         id={tooltipId}
         role="tooltip"
-        className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-50 whitespace-nowrap px-3 py-1.5 text-[11px] font-medium ${tooltipPositionClass}`}
+        className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-50 whitespace-nowrap px-3 py-1.5 text-[12.5px] font-medium ${tooltipPositionClass}`}
       >
         {monthLabel}
       </span>
@@ -718,12 +814,15 @@ function MonthGrid({
   }
 
   return (
-    <div className="px-3 pb-2">
+    <div
+      className="px-3 pb-2"
+      data-task-date-picker-month-section={toPickerCalendarMonthKey(monthDate)}
+    >
       {showHeading ? (
         <div
           className={`flex items-center px-1 pb-1 pt-1.5 ${PICKER_MONTH_YEAR_HEADING_CLASS}`}
         >
-          {formatMonthYear(monthDate)}
+          {formatPickerCalendarMonthLabel(monthDate)}
         </div>
       ) : null}
 
@@ -1246,20 +1345,70 @@ function TaskRecurrenceMenu({
   );
 }
 
-const DEFAULT_TIME_LIST_SCROLL_MINUTES = 15 * 60;
+function snapMinutesToTimeListOption(
+  minutes: number,
+  timeOptions: readonly number[],
+): number {
+  if (timeOptions.length === 0) return minutes;
+
+  let nearest = timeOptions[0];
+  let nearestDistance = Infinity;
+  for (const option of timeOptions) {
+    const distance = Math.abs(option - minutes);
+    if (distance < nearestDistance) {
+      nearestDistance = distance;
+      nearest = option;
+    }
+  }
+  return nearest;
+}
+
+function getTimeListScrollTargetMinutes(
+  dueMinutes: number | null,
+  timeOptions: readonly number[],
+): number {
+  const minutes =
+    dueMinutes ?? new Date().getHours() * 60 + new Date().getMinutes();
+  return snapMinutesToTimeListOption(minutes, timeOptions);
+}
 
 function scrollTimeListToMinutes(
   container: HTMLDivElement,
   minutes: number,
+  timeOptions: readonly number[],
 ) {
-  const targetRow = container.querySelector(`[data-minutes="${minutes}"]`);
+  const snappedMinutes = snapMinutesToTimeListOption(minutes, timeOptions);
+  const targetRow = container.querySelector(
+    `[data-minutes="${snappedMinutes}"]`,
+  );
   if (!(targetRow instanceof HTMLElement)) return;
 
   const targetTop = targetRow.offsetTop;
   const targetHeight = targetRow.offsetHeight;
   const containerHeight = container.clientHeight;
+  if (containerHeight <= 0) return;
+
   container.scrollTop =
     targetTop - containerHeight / 2 + targetHeight / 2;
+}
+
+function scheduleTimeListScrollToMinutes(
+  container: HTMLDivElement,
+  minutes: number,
+  timeOptions: readonly number[],
+) {
+  const run = () => scrollTimeListToMinutes(container, minutes, timeOptions);
+
+  run();
+  const raf1 = requestAnimationFrame(run);
+  const raf2 = requestAnimationFrame(() => {
+    requestAnimationFrame(run);
+  });
+
+  return () => {
+    cancelAnimationFrame(raf1);
+    cancelAnimationFrame(raf2);
+  };
 }
 
 function TaskTimeMenu({
@@ -1267,11 +1416,14 @@ function TaskTimeMenu({
   onSave,
   compactForTaskList = false,
   fromCalendarTaskModal = false,
+  scrollToTimeList = false,
 }: {
   initialDueTime: TaskDueTime;
   onSave: (dueTime: TaskDueTime, options?: TaskDueTimeSaveOptions) => void;
   compactForTaskList?: boolean;
   fromCalendarTaskModal?: boolean;
+  /** False until the time menu portal is positioned and visible (see TaskDatePicker). */
+  scrollToTimeList?: boolean;
 }) {
   const { timeFormatPreference } = useTimeFormatPreference();
   const formatPickerTime = useCallback(
@@ -1310,7 +1462,6 @@ function TaskTimeMenu({
   const customDurationInputRef = useRef<HTMLInputElement>(null);
   const hadTimeAtOpenRef = useRef(initialMinutes !== null);
   const hasAppliedDefaultDurationRef = useRef(false);
-  const hasInitialScrolledRef = useRef(false);
   const timeOptions = useMemo(() => generateTimeListOptions(), []);
 
   function resolveDurationWhenSettingTime(
@@ -1341,21 +1492,29 @@ function TaskTimeMenu({
   }
 
   useLayoutEffect(() => {
-    if (!listRef.current || hasInitialScrolledRef.current) return;
+    if (!scrollToTimeList || !listRef.current) return;
 
-    scrollTimeListToMinutes(
-      listRef.current,
-      initialMinutes ?? DEFAULT_TIME_LIST_SCROLL_MINUTES,
+    const targetMinutes = getTimeListScrollTargetMinutes(
+      initialMinutes,
+      timeOptions,
     );
-    hasInitialScrolledRef.current = true;
-  }, [initialMinutes]);
+    return scheduleTimeListScrollToMinutes(
+      listRef.current,
+      targetMinutes,
+      timeOptions,
+    );
+  }, [initialMinutes, scrollToTimeList, timeOptions]);
 
   useLayoutEffect(() => {
     if (draftMinutes == null || !listRef.current) return;
     if (document.activeElement === timeInputRef.current) return;
 
-    scrollTimeListToMinutes(listRef.current, draftMinutes);
-  }, [draftMinutes]);
+    return scheduleTimeListScrollToMinutes(
+      listRef.current,
+      draftMinutes,
+      timeOptions,
+    );
+  }, [draftMinutes, timeOptions]);
 
   function persistDueTime(
     minutes: number | null,
@@ -1605,7 +1764,7 @@ function TaskTimeMenu({
               data-minutes={minutes}
               onClick={() => selectTime(minutes)}
               className={`block w-full px-3 py-1 text-left transition-colors cursor-pointer ${
-                compactForTaskList ? "text-[16px]" : "text-[13px]"
+                compactForTaskList ? "text-[16px]" : "text-[14px]"
               } ${isSelected ? "font-semibold" : "hover:bg-zinc-50"}`}
               style={{
                 ...(compactForTaskList
@@ -1625,7 +1784,7 @@ function TaskTimeMenu({
       <div className="mt-1">
         <span
           className={`font-semibold uppercase tracking-[0.14em] ${
-            compactForTaskList ? "text-[0.72rem]" : "text-[0.65rem]"
+            compactForTaskList ? "text-[12.5px]" : "text-[12px]"
           }`}
           style={{ color: PICKER_MUTED_FG }}
         >
@@ -1651,14 +1810,15 @@ function TaskTimeMenu({
                 key={option.label}
                 type="button"
                 onClick={() => selectDuration(option.value)}
-                className={`shrink-0 rounded-full border px-2.5 py-1 transition-colors cursor-pointer border-[#d5d5d5] ${
-                  compactForTaskList ? "text-[14px]" : "text-[12px]"
+                className={`shrink-0 rounded-full border px-[11px] py-1 transition-colors cursor-pointer border-[#d5d5d5] ${
+                  compactForTaskList ? "text-[14px]" : "text-[13px]"
                 }`}
                 style={
                   isSelected
                     ? {
                         backgroundColor: PICKER_ACCENT_SOFT,
-                        color: PICKER_ACCENT,
+                        color: "#111111",
+                        // color: PICKER_ACCENT,
                       }
                     : {
                         borderColor: PICKER_BORDER,
@@ -1674,7 +1834,7 @@ function TaskTimeMenu({
             type="button"
             onClick={openCustomDuration}
             className={`shrink-0 rounded-full border px-2.5 py-1 transition-colors cursor-pointer border-[#d5d5d5] ${
-              compactForTaskList ? "text-[14px]" : "text-[12px]"
+              compactForTaskList ? "text-[14px]" : "text-[13px]"
             }`}
             style={
               isCustomDurationSelected
@@ -1716,7 +1876,7 @@ function TaskTimeMenu({
               placeholder="Type a duration — e.g. 45m, 1h"
               aria-invalid={durationInputError}
               className={`w-full rounded-xl border bg-white px-3 py-1.5 outline-none placeholder:text-zinc-400 ${
-                compactForTaskList ? "text-[15px]" : "text-[13px]"
+                compactForTaskList ? "text-[15.5px]" : "text-[15px]"
               }`}
               style={{
                 borderColor: durationInputError ? "#ef4444" : PICKER_BORDER,
@@ -1737,14 +1897,15 @@ function TaskTimeMenu({
       </div>
 
       <div
-        className="border-t pt-2"
+        className="group border-t pt-2 flex justify-center cursor-pointer"
+        onClick={handleClearTime}
         style={{ borderColor: PICKER_BORDER }}
       >
         <button
           type="button"
-          onClick={handleClearTime}
-          className={`font-medium transition-colors hover:opacity-80 cursor-pointer ml-2 ${
-            compactForTaskList ? "text-[16px]" : "text-[14px]"
+          
+          className={`ml-2 inline-flex items-center justify-center rounded-lg px-3 py-1.5 group-hover:text-slate-700! font-medium leading-none transition-colors cursor-pointer ${
+            compactForTaskList ? "text-[16px]" : "text-[15.5px]"
           }`}
           style={{ color: PICKER_MUTED_FG }}
         >
@@ -1822,6 +1983,7 @@ export function TaskDatePicker({
     useState<DateInputFormat>("european");
   const activeFormat = getDateFormatConfig(dateInputFormat);
   const [viewMonth, setViewMonth] = useState(todayMonth);
+  const [calendarHeaderMonth, setCalendarHeaderMonth] = useState(todayMonth);
   const [isTimeMenuOpen, setIsTimeMenuOpen] = useState(
     () => Boolean(devPinnedPanels?.timeMenu),
   );
@@ -1880,11 +2042,47 @@ export function TaskDatePicker({
     container.scrollTop = 0;
   }, []);
 
+  const syncCalendarHeaderMonthFromScroll = useCallback(() => {
+    const container = calendarScrollRef.current;
+    if (!container) return;
+
+    const visibleNextMonth = new Date(
+      viewMonth.getFullYear(),
+      viewMonth.getMonth() + 1,
+      1,
+      12,
+      0,
+      0,
+      0,
+    );
+    const headerMonth = resolvePickerCalendarHeaderMonthFromScroll(
+      container,
+      viewMonth,
+      visibleNextMonth,
+    );
+    const headerMonthKey = toPickerCalendarMonthKey(headerMonth);
+
+    setCalendarHeaderMonth((current) =>
+      toPickerCalendarMonthKey(current) === headerMonthKey
+        ? current
+        : headerMonth,
+    );
+  }, [viewMonth]);
+
   useLayoutEffect(() => {
+    setCalendarHeaderMonth(viewMonth);
     resetCalendarScroll();
-    const frame = window.requestAnimationFrame(resetCalendarScroll);
+    const frame = window.requestAnimationFrame(() => {
+      resetCalendarScroll();
+      syncCalendarHeaderMonthFromScroll();
+    });
     return () => window.cancelAnimationFrame(frame);
-  }, [viewMonth, dueDate, resetCalendarScroll]);
+  }, [
+    viewMonth,
+    dueDate,
+    resetCalendarScroll,
+    syncCalendarHeaderMonthFromScroll,
+  ]);
 
   useLayoutEffect(() => {
     if (!isTimeMenuOpen) {
@@ -2041,6 +2239,21 @@ export function TaskDatePicker({
     () => new Date(viewMonth.getFullYear(), viewMonth.getMonth() + 1, 1, 12, 0, 0, 0),
     [viewMonth],
   );
+
+  useEffect(() => {
+    const container = calendarScrollRef.current;
+    if (!container) return;
+
+    syncCalendarHeaderMonthFromScroll();
+    container.addEventListener("scroll", syncCalendarHeaderMonthFromScroll, {
+      passive: true,
+    });
+
+    return () => {
+      container.removeEventListener("scroll", syncCalendarHeaderMonthFromScroll);
+    };
+  }, [viewMonth, nextMonth, syncCalendarHeaderMonthFromScroll]);
+
   const previousMonthNavLabel = formatPickerNavMonthLabel(previousMonth);
   const nextMonthNavLabel = formatPickerNavMonthLabel(nextMonth);
 
@@ -2250,6 +2463,7 @@ export function TaskDatePicker({
                   <TaskTimeMenu
                     compactForTaskList={compactForTaskList}
                     fromCalendarTaskModal={fromCalendarTaskModal}
+                    scrollToTimeList={timeMenuPosition !== null}
                     initialDueTime={{
                       dueTimeMinutes: normalizeDueTimeMinutes(dueTimeMinutes),
                       dueDurationMinutes: dueDurationMinutes ?? null,
@@ -2451,7 +2665,7 @@ export function TaskDatePicker({
 
       <div className="flex items-center justify-between px-4 pt-1.5">
         <span className={PICKER_MONTH_YEAR_HEADING_CLASS}>
-          {formatMonthYear(viewMonth)}
+          {formatMonthYear(calendarHeaderMonth)}
         </span>
         <div className="flex gap-1">
           <TaskDatePickerMonthNavButton
@@ -2478,7 +2692,7 @@ export function TaskDatePicker({
         ref={calendarScrollRef}
         className="task-date-picker-calendar-scroll max-h-[230px] overflow-y-auto"
       >
-        <div className="task-date-picker-weekday-row grid grid-cols-7 px-3 pt-2">
+        <div className="task-date-picker-weekday-row grid grid-cols-7 px-3 pt-[4px]">
           {WEEKDAY_LABELS.map((label, index) => (
             <span
               key={`${label}-${index}`}
@@ -2607,7 +2821,7 @@ export function TaskDatePicker({
           <button
             type="button"
             onClick={handleClearDateAndTime}
-            className="rounded-lg px-3 py-1.5 text-sm text-zinc-600 transition-colors hover:bg-[#e8e8f2] cursor-pointer"
+            className="inline-flex items-center justify-center rounded-lg px-3 py-1.5 text-sm text-zinc-600 transition-colors hover:bg-[#e8e8f2] cursor-pointer"
           >
             Clear
           </button>

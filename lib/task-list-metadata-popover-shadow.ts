@@ -1,6 +1,6 @@
 /** Drop shadow for label / priority popovers in the task list panel. */
 export const TASK_LIST_METADATA_POPOVER_SHADOW_CLASS =
-  "shadow-[0_7px_17px_rgba(0,0,0,0.06)]";
+  "task-list-metadata-popover-shadow";
 
 /** Date and time picker popover in the task list panel. */
 export const TASK_LIST_DATE_PICKER_POPOVER_SHADOW_CLASS =

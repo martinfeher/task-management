@@ -28,8 +28,8 @@ import { TaskPrioritySelector } from "./task-priority-selector";
 import type { TaskListItem, TodoList } from "./todo-app";
 import {
   TASK_LIST_CONTEXT_MENU_SURFACE_CLASS,
-  getTaskListContextMenuSurfacePresentationStyle,
   getTaskListContextMenuShellClassName,
+  getTaskListContextMenuSurfacePresentationStyle,
   type TaskListContextMenuSurfaceOverrides,
 } from "@/lib/task-list-context-menu-surface";
 import {
@@ -121,10 +121,6 @@ type TaskRowContextMenuProps = {
   /** Dev lab / previews: override frosted surface CSS vars without editing shipped tokens. */
   surfaceOverrides?: TaskListContextMenuSurfaceOverrides;
 };
-
-function getMenuShellClassName(taskListPanelPopover: boolean) {
-  return getTaskListContextMenuShellClassName(taskListPanelPopover);
-}
 
 const menuRegionClassName = `${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS}`;
 
@@ -334,7 +330,7 @@ function MainMenuItems({
   return (
     <div
       role="menu"
-      className={`${menuWidthClass} ${getMenuShellClassName(taskListPanelPopover)}`}
+      className={`${menuWidthClass} ${getTaskListContextMenuShellClassName(taskListPanelPopover)}`}
       style={surfacePresentationStyle}
     >
       {headerChrome}
@@ -803,9 +799,6 @@ export function TaskRowContextMenu({
           onCancel={onClose}
           autoFocus={moveFlyoutAutoFocus}
           tone="contextMenu"
-          surface="taskListContextMenu"
-          surfacePresentationStyle={surfacePresentationStyle}
-          taskListPanelPopover={taskListPanelPopover}
         />
       </div>
     </div>
