@@ -63,7 +63,10 @@ import {
 import { useListCalendarOverlapLayout } from "./list-calendar-overlap-shell";
 import { CalendarWeekView } from "./calendar-week-view";
 import { CalendarMonthCellCurrentTimeLine } from "./calendar-current-time-line";
-import { CalendarTaskMoveUndoProvider } from "./calendar-task-move-undo";
+import {
+  CalendarTaskMoveUndoProvider,
+  useRecordCalendarTaskMove,
+} from "./calendar-task-move-undo";
 import {
   CalendarDateNavigationUndoProvider,
   parseCalendarDateNavigationAnchor,
@@ -77,8 +80,10 @@ import {
   type CalendarDateNavigationSnapshot,
 } from "@/lib/calendar-date-navigation-undo";
 import type { AppNavigationCalendarPanelState } from "@/lib/app-navigation-history";
-import { buildCalendarAllDayTaskMoveSnapshot } from "@/lib/calendar-task-move-undo";
-import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
+import {
+  buildCalendarAllDayTaskMoveSnapshot,
+  buildCalendarTaskMoveSnapshot,
+} from "@/lib/calendar-task-move-undo";
 import {
   CalendarTaskHoverButton,
   CalendarTaskHoverPreviewProvider,
@@ -1305,6 +1310,7 @@ export function CalendarViewsPanel({
   appNavigationDateRestoreRequestId,
   onAppNavigationCalendarStateChange,
 }: CalendarViewsPanelProps) {
+  const recordCalendarTaskMove = useRecordCalendarTaskMove();
   const listCalendarOverlap = useListCalendarOverlapLayout();
   const [internalActiveView, setInternalActiveView] =
     useState<CalendarViewTab>(defaultView);
@@ -1512,6 +1518,48 @@ export function CalendarViewsPanel({
   );
   const [recurringScheduleChangeRequest, setRecurringScheduleChangeRequest] =
     useState<CalendarRecurringScheduleChangeRequest | null>(null);
+  const recurringScheduleChangePopoverCopy = useMemo(() => {
+    const request = recurringScheduleChangeRequest;
+    if (!request) {
+      return {
+        title: "Change repeating task",
+        primaryLabel: "This event",
+        secondaryLabel: "This and following events",
+      };
+    }
+
+    const timeOnly =
+      request.targetSlot.dateKey === request.sourceDateKey &&
+      request.nextDueTime !== null;
+
+    return {
+      title: timeOnly
+        ? "Change time for repeating task"
+        : "Change repeating task",
+      primaryLabel: "This event",
+      secondaryLabel: "This and following events",
+    };
+  }, [recurringScheduleChangeRequest]);
+
+  const recordRecurringScheduleChangeMove = useCallback(
+    (request: CalendarRecurringScheduleChangeRequest) => {
+      const snapshot = buildCalendarTaskMoveSnapshot(
+        {
+          taskId: request.task.id,
+          sourceDateKey: request.sourceDateKey,
+          sourceTimeMinutes: request.sourceTimeMinutes,
+          pointerId: 0,
+          captureTarget: document.body,
+        },
+        request.targetSlot,
+        request.task,
+      );
+      if (snapshot) {
+        recordCalendarTaskMove?.(snapshot);
+      }
+    },
+    [recordCalendarTaskMove],
+  );
   const [newCalendarTaskDraftId, setNewCalendarTaskDraftId] = useState<
     string | null
   >(null);
@@ -2115,13 +2163,14 @@ export function CalendarViewsPanel({
       anchorRect={recurringScheduleChangeRequest?.anchorRect ?? null}
       taskId={recurringScheduleChangeRequest?.task.id ?? null}
       positionMode="calendar"
-      title="Edit repeating task"
-      primaryLabel="This task"
-      secondaryLabel="This and all following tasks"
+      title={recurringScheduleChangePopoverCopy.title}
+      primaryLabel={recurringScheduleChangePopoverCopy.primaryLabel}
+      secondaryLabel={recurringScheduleChangePopoverCopy.secondaryLabel}
       onPrimary={() => {
         const request = recurringScheduleChangeRequest;
         setRecurringScheduleChangeRequest(null);
         if (request) {
+          recordRecurringScheduleChangeMove(request);
           void onApplyRecurringScheduleChangeThisOnly?.(request);
         }
       }}
@@ -2129,6 +2178,7 @@ export function CalendarViewsPanel({
         const request = recurringScheduleChangeRequest;
         setRecurringScheduleChangeRequest(null);
         if (request) {
+          recordRecurringScheduleChangeMove(request);
           void onApplyRecurringScheduleChangeFollowing?.(request);
         }
       }}

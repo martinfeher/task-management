@@ -113,9 +113,11 @@ import {
   getCalendarDropSlotForRender,
   getCalendarTaskDragPreviewState,
   shouldShowCalendarInternalDragSlotMarker,
+  shouldCommitCalendarTaskDropPreview,
   useCalendarTaskDropRevealMask,
   useCalendarTaskDropSettle,
   useCalendarTaskPostDropHoverFont,
+  type CalendarTaskDragEndOptions,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
 import { CalendarAllDayTaskPreview } from "./calendar-all-day-task-preview";
@@ -639,9 +641,9 @@ export function CalendarWeekView({
       onDragMove: (point, slot) => {
         updateDragPreview?.(point.clientX, point.clientY, slot);
       },
-      onDragEnd: (didMove, payload) => {
+      onDragEnd: (didMove, payload, options?: CalendarTaskDragEndOptions) => {
         endDragPreview?.();
-        if (didMove && payload) {
+        if (shouldCommitCalendarTaskDropPreview(didMove, payload, options)) {
           beginDropSettle({
             taskId: payload.dragState.taskId,
             sourceDateKey: payload.dragState.sourceDateKey,
@@ -1321,8 +1323,14 @@ export function CalendarWeekView({
                           onClearKeepHoverFont={() =>
                             clearPostDropHoverFont(task.id)
                           }
-                          onDragComplete={(didMove, payload) => {
-                            if (didMove && payload) {
+                          onDragComplete={(didMove, payload, options) => {
+                            if (
+                              shouldCommitCalendarTaskDropPreview(
+                                didMove,
+                                payload,
+                                options,
+                              )
+                            ) {
                               markPostDropHoverFont(payload.dragState.taskId);
                               beginDropSettle({
                                 taskId: payload.dragState.taskId,

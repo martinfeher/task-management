@@ -142,6 +142,18 @@ export type CalendarTaskDragEndPayload = {
   dragState: CalendarTaskDragState;
 };
 
+export type CalendarTaskDragEndOptions = {
+  deferRecurringSchedulePrompt?: boolean;
+};
+
+export function shouldCommitCalendarTaskDropPreview(
+  didMove: boolean,
+  payload: CalendarTaskDragEndPayload | null,
+  options?: CalendarTaskDragEndOptions,
+): payload is CalendarTaskDragEndPayload {
+  return Boolean(didMove && payload && !options?.deferRecurringSchedulePrompt);
+}
+
 export function getCalendarTaskDragPreviewState(
   draggingTaskPreview: CalendarTaskDragPreviewState | null,
   dropSettle: CalendarTaskDropSettleState | null,
@@ -468,7 +480,7 @@ export function applyCalendarTaskDrop(
     request: CalendarRecurringScheduleChangeRequest,
   ) => boolean,
   dragSurface?: HTMLElement | null,
-) {
+): boolean {
   const dateChanged = targetSlot.dateKey !== dragState.sourceDateKey;
 
   let nextDueTime: TaskDueTime | null = null;
@@ -516,7 +528,7 @@ export function applyCalendarTaskDrop(
       anchorRect,
     });
     if (deferred) {
-      return;
+      return true;
     }
   }
 
@@ -527,7 +539,7 @@ export function applyCalendarTaskDrop(
   // its old time/all-day slot before snapping to the right place.
   if (dateChanged && nextDueTime && onSetTaskDueDateAndTime) {
     onSetTaskDueDateAndTime(dragState.taskId, targetSlot.dateKey, nextDueTime);
-    return;
+    return false;
   }
 
   if (dateChanged && onSetTaskDueDate) {
@@ -537,6 +549,8 @@ export function applyCalendarTaskDrop(
   if (nextDueTime && onSetTaskDueTime) {
     onSetTaskDueTime(dragState.taskId, nextDueTime);
   }
+
+  return false;
 }
 
 type BindCalendarTaskDragOptions = {
@@ -563,6 +577,7 @@ type BindCalendarTaskDragOptions = {
   onDragEnd?: (
     didMove: boolean,
     payload: CalendarTaskDragEndPayload | null,
+    options?: CalendarTaskDragEndOptions,
   ) => void;
   onCalendarTaskMoved?: (snapshot: CalendarTaskMoveSnapshot) => void;
   onRecurringScheduleChange?: (
@@ -681,17 +696,7 @@ export function bindCalendarTaskDrag(
           targetSlot,
           dragState,
         };
-        onDragEnd?.(true, dragEndPayload);
-
-        const moveSnapshot = buildCalendarTaskMoveSnapshot(
-          dragState,
-          targetSlot,
-          task,
-        );
-        if (moveSnapshot) {
-          onCalendarTaskMoved?.(moveSnapshot);
-        }
-        applyCalendarTaskDrop(
+        const deferredRecurringPrompt = applyCalendarTaskDrop(
           dragState,
           targetSlot,
           task,
@@ -701,6 +706,20 @@ export function bindCalendarTaskDrag(
           onRecurringScheduleChange,
           dragSurface,
         );
+        onDragEnd?.(true, dragEndPayload, {
+          deferRecurringSchedulePrompt: deferredRecurringPrompt,
+        });
+
+        if (!deferredRecurringPrompt) {
+          const moveSnapshot = buildCalendarTaskMoveSnapshot(
+            dragState,
+            targetSlot,
+            task,
+          );
+          if (moveSnapshot) {
+            onCalendarTaskMoved?.(moveSnapshot);
+          }
+        }
       }
     }
 

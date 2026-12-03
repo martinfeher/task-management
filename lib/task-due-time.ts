@@ -3,6 +3,7 @@ import {
   formatMinutesForDisplay,
 } from "@/lib/display-time-format";
 import type { TimeFormatPreference } from "@/lib/time-format-preference";
+import { getTodayDateKey } from "@/lib/task-due-date";
 
 export type DueTimeZone = "floating" | "local";
 
@@ -135,6 +136,17 @@ export function formatDueTimeLabel(
   preference?: TimeFormatPreference,
 ) {
   return formatMinutesForDisplay(minutes, preference);
+}
+
+/** When scheduling a time with no due date, anchor the task on today for list + calendar. */
+export function implicitDueDateKeyWhenSchedulingTime(
+  dueDate: string | null | undefined,
+  dueTimeMinutes: number | null | undefined,
+  reference = new Date(),
+): string | null {
+  if (dueDate) return null;
+  if (normalizeDueTimeMinutes(dueTimeMinutes) === null) return null;
+  return getTodayDateKey(reference);
 }
 
 export function formatDueTimeRange(

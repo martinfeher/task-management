@@ -11,7 +11,13 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { BiLink, BiLeftArrowAlt, BiRedo, BiUndo } from "react-icons/bi";
+import {
+  BiLink,
+  BiLeftArrowAlt,
+  BiRedo,
+  BiRevision,
+  BiUndo,
+} from "react-icons/bi";
 import { MdKeyboardArrowUp, MdOutlineKeyboardArrowDown } from "react-icons/md";
 import { TaskMarkCompleteAnimatedIcon } from "./task-mark-complete-icon";
 import {
@@ -75,6 +81,7 @@ import {
   formatDueTimeLabel,
   formatDueTimeRange,
   formatDurationLabel,
+  implicitDueDateKeyWhenSchedulingTime,
   normalizeDueTimeZone,
   type TaskDueTime,
 } from "@/lib/task-due-time";
@@ -12075,23 +12082,56 @@ export function TaskDetailsPanel({
 
     recordTaskScheduleUndoSnapshot();
     try {
-      const updated = await updateTaskDueTime(task.id, dueTime);
-
-      setTask((current) =>
-        current
-          ? {
-              ...current,
-              dueTimeMinutes: updated.dueTimeMinutes,
-              dueDurationMinutes: updated.dueDurationMinutes,
-              dueTimeZone: updated.dueTimeZone,
-            }
-          : current,
+      const implicitDateKey = implicitDueDateKeyWhenSchedulingTime(
+        task.dueDate,
+        dueTime.dueTimeMinutes,
       );
-      onDueDateUpdated(task.id, task.dueDate, {
-        dueTimeMinutes: updated.dueTimeMinutes,
-        dueDurationMinutes: updated.dueDurationMinutes,
-        dueTimeZone: updated.dueTimeZone,
-      });
+
+      if (implicitDateKey) {
+        const updated = await updateTaskDueDateAndTime(
+          task.id,
+          implicitDateKey,
+          dueTime,
+        );
+        const dueDate = updated.dueDate
+          ? new Date(updated.dueDate).toISOString()
+          : null;
+
+        setTask((current) =>
+          current
+            ? {
+                ...current,
+                dueDate,
+                dueTimeMinutes: updated.dueTimeMinutes,
+                dueDurationMinutes: updated.dueDurationMinutes,
+                dueTimeZone: updated.dueTimeZone,
+              }
+            : current,
+        );
+        onDueDateUpdated(task.id, dueDate, {
+          dueTimeMinutes: updated.dueTimeMinutes,
+          dueDurationMinutes: updated.dueDurationMinutes,
+          dueTimeZone: updated.dueTimeZone,
+        });
+      } else {
+        const updated = await updateTaskDueTime(task.id, dueTime);
+
+        setTask((current) =>
+          current
+            ? {
+                ...current,
+                dueTimeMinutes: updated.dueTimeMinutes,
+                dueDurationMinutes: updated.dueDurationMinutes,
+                dueTimeZone: updated.dueTimeZone,
+              }
+            : current,
+        );
+        onDueDateUpdated(task.id, task.dueDate, {
+          dueTimeMinutes: updated.dueTimeMinutes,
+          dueDurationMinutes: updated.dueDurationMinutes,
+          dueTimeZone: updated.dueTimeZone,
+        });
+      }
       if (!options?.keepOpen) {
         clearDateMenuCloseTimer();
       setIsDateMenuOpen(false);
@@ -12110,11 +12150,16 @@ export function TaskDetailsPanel({
         timeFormatPreference,
       )
     : null;
+  const hasScheduleButtonValue = Boolean(dueDateLabel || dueTimeLabel);
+  const dueTimeOnlyOnButton = Boolean(dueTimeLabel && !dueDateLabel);
   const recurringModalDateTimeButton =
     isModalLayout &&
     isRecurringCalendarModal &&
     Boolean(dueDateLabel) &&
     Boolean(dueTimeLabel);
+  const taskRepeats = task
+    ? Boolean(parseRecurrenceRule(task.recurrenceRule))
+    : false;
   const showModalMarkComplete =
     isModalLayout &&
     !modalCreateAction &&
@@ -12994,9 +13039,13 @@ export function TaskDetailsPanel({
                       type="button"
                       data-task-date-picker-trigger
                       aria-label={
-                        dueDateLabel
-                          ? `Due ${dueDateLabel}. Change date`
-                          : "Set task date"
+                        dueDateLabel && dueTimeLabel
+                          ? `Due ${dueDateLabel} at ${dueTimeLabel}. Change date and time`
+                          : dueDateLabel
+                            ? `Due ${dueDateLabel}. Change date`
+                            : dueTimeLabel
+                              ? `Due at ${dueTimeLabel}. Change date and time`
+                              : "Set task date"
                       }
                       aria-haspopup="dialog"
                       aria-expanded={isDateMenuOpen}
@@ -13013,30 +13062,34 @@ export function TaskDetailsPanel({
                               : "h-[33px] items-center"
                           : dueDateLabel && dueTimeLabel
                             ? "items-start py-[7px]"
-                            : dueDateLabel
+                            : dueDateLabel || dueTimeOnlyOnButton
                               ? "h-[34px] items-center"
                               : "items-center py-[7px]"
                       }`}
                     >
-                      <div
-                        className={
-                          dueDateLabel
-                            ? `shrink-0 text-[11.5px] ${
-                                dueTimeLabel && !isModalLayout ? "-mt-[0.5px] leading-[14px]" : ""
-                              } ${
-                                isModalLayout
-                                  ? dueTimeLabel
-                                    ? recurringModalDateTimeButton
-                                      ? "leading-[12px]"
-                                      : "pt-px leading-[12px]"
-                                    : "mt-[2px] leading-none"
-                                  : "leading-[13px]"
-                              }`
-                            : undefined
-                        }
-                      >
-                        Date
-                      </div>
+                      {dueTimeOnlyOnButton ? null : (
+                        <div
+                          className={
+                            hasScheduleButtonValue
+                              ? `shrink-0 text-[11.5px] ${
+                                  dueTimeLabel && !isModalLayout
+                                    ? "-mt-[0.5px] leading-[14px]"
+                                    : ""
+                                } ${
+                                  isModalLayout
+                                    ? dueTimeLabel
+                                      ? recurringModalDateTimeButton
+                                        ? "leading-[12px]"
+                                        : "pt-px leading-[12px]"
+                                      : "mt-[2px] leading-none"
+                                    : "leading-[13px]"
+                                }`
+                              : undefined
+                          }
+                        >
+                          Date
+                        </div>
+                      )}
 
                       {dueDateLabel ? (
                         <div
@@ -13066,15 +13119,40 @@ export function TaskDetailsPanel({
                             <div
                               className={
                                 isModalLayout
-                                  ? "block max-w-[min(128px,34vw)] truncate text-right font-normal text-[#9f9f9f] text-[8.5px] leading-[10px] whitespace-nowrap dark:text-zinc-400"
-                                  : "absolute -bottom-[7.5px] max-w-[96px] truncate font-normal whitespace-nowrap text-[#9f9f9f] text-[8px] leading-tight"
+                                  ? "flex max-w-[min(128px,34vw)] items-center justify-end gap-0.5"
+                                  : "absolute -bottom-[7.5px] flex max-w-[96px] items-center gap-0.5"
                               }
-                              title={dueTimeLabel}
                             >
-                              {dueTimeLabel}
+                              <div
+                                className={
+                                  isModalLayout
+                                    ? "min-w-0 truncate text-right font-normal text-[#9f9f9f] text-[8.5px] leading-[10px] whitespace-nowrap dark:text-zinc-400"
+                                    : "min-w-0 truncate font-normal whitespace-nowrap text-[#9f9f9f] text-[8px] leading-tight"
+                                }
+                                title={dueTimeLabel}
+                              >
+                                {dueTimeLabel}
+                              </div>
+                              {taskRepeats ? (
+                                <BiRevision
+                                  className="size-[10px] mb-[0.5px] shrink-0 text-[#bdbdcd]"
+                                  aria-label="Repeats"
+                                />
+                              ) : null}
                             </div>
                           ) : null}
                         </div>
+                      ) : dueTimeLabel ? (
+                        <span
+                          className={`ml-px truncate font-normal normal-case tracking-normal text-[#5F5F5F] dark:text-zinc-300 ${
+                            isModalLayout
+                              ? "text-[12px] leading-[12px]"
+                              : "text-[13px] leading-[13px]"
+                          }`}
+                          title={dueTimeLabel}
+                        >
+                          {dueTimeLabel}
+                        </span>
                       ) : (
                         <PlusIcon className="ml-1 size-3 text-[#5F5F5F]" />
                       )}

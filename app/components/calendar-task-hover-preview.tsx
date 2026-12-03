@@ -314,15 +314,17 @@ export function CalendarTaskHoverPreviewCard({ task }: { task: TaskListItem }) {
         <div className="flex min-w-0 items-start gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-1">
             <p className={`${PREVIEW_TITLE_CLASS} min-w-0`}>{task.name}</p>
-            {repeats ? (
-              <BiRevision
-                className="size-3 shrink-0 text-[#b3b3c5]"
-                aria-label="Repeats"
-              />
-            ) : null}
           </div>
           {timeLabel ? (
-            <span className={PREVIEW_TIME_CLASS}>{timeLabel}</span>
+            <span className="flex shrink-0 items-center gap-1 pt-px">
+              <span className={PREVIEW_TIME_CLASS}>{timeLabel}</span>
+              {repeats ? (
+                <BiRevision
+                  className="size-[11px] shrink-0 text-[#b3b3c5]"
+                  aria-label="Repeats"
+                />
+              ) : null}
+            </span>
           ) : null}
         </div>
 

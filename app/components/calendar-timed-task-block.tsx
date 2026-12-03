@@ -1289,6 +1289,7 @@ type CalendarTimedTaskBlockProps = {
   onDragComplete?: (
     didMove: boolean,
     payload: CalendarTaskDragEndPayload | null,
+    options?: import("@/lib/calendar-task-drag").CalendarTaskDragEndOptions,
   ) => void;
   onDropped?: (taskId: string) => void;
   onToggleTask?: (taskId: string) => void;
@@ -1518,12 +1519,12 @@ export function CalendarTimedTaskBlock({
                   // in-grid drop preview is the only ghost, so it stays put.
                   beginTaskDrag?.();
                 },
-                onDragEnd: (didMove, payload) => {
+                onDragEnd: (didMove, payload, options) => {
                   endDragPreview?.();
-                  if (didMove && payload) {
+                  if (didMove && payload && !options?.deferRecurringSchedulePrompt) {
                     onDropped?.(payload.dragState.taskId);
                   }
-                  onDragComplete?.(didMove, payload);
+                  onDragComplete?.(didMove, payload, options);
                 },
                 onCalendarTaskMoved: recordCalendarTaskMove ?? undefined,
               },

@@ -34,7 +34,6 @@ import {
 import {
   TASK_CONTEXT_MENU_COLORS,
   TASK_CONTEXT_MENU_ITEM_TEXT_COLOR,
-  taskContextMenuIconStyle,
   taskContextMenuTextColor,
 } from "@/lib/task-context-menu-colors";
 
@@ -49,6 +48,18 @@ function taskRowContextMenuIconStyle(
     color: "var(--tcm-icon)",
     ["--tcm-icon" as string]: baseHex,
     ["--tcm-icon-hover" as string]: TASK_ROW_CONTEXT_MENU_ICON_HOVER_COLOR,
+  };
+}
+
+function taskRowContextMenuDeleteIconStyle(
+  extra?: CSSProperties,
+): CSSProperties {
+  const base = TASK_CONTEXT_MENU_COLORS.deleteIcon;
+  return {
+    ...extra,
+    color: "var(--tcm-icon)",
+    ["--tcm-icon" as string]: base,
+    ["--tcm-icon-hover" as string]: base,
   };
 }
 
@@ -130,10 +141,28 @@ function resolveMoveFlyoutSide(anchorLeft: number, mainMenuWidth: number) {
 }
 
 const menuItemClassName =
-  "group tcm-menu-item flex h-[35px] w-full items-center px-3 text-left hover:font-medium! hover:text-[#5c5c6a]! text-sm";
+  "group tcm-menu-item flex h-[35px] w-full items-center px-3 text-left text-sm hover:text-[#5c5c6a]!";
 
 const deleteMenuItemClassName =
-  "tcm-menu-item tcm-menu-item--delete flex h-[37px] w-full rounded-b-[26px]! items-center px-3 text-left text-sm transition-colors hover:font-medium! ";
+  "group tcm-menu-item tcm-menu-item--delete flex h-[37px] w-full rounded-b-[26px]! items-center px-3 text-left text-sm transition-colors";
+
+const menuItemLabelClassName =
+  "tcm-menu-item-label inline-flex flex-col items-start transition-all duration-200 group-hover:scale-101 group-[.tcm-menu-item--active]:font-semibold group-[.tcm-menu-item--active]:scale-101 after:content-[attr(data-text)] after:h-0 after:invisible after:overflow-hidden after:select-none after:font-semibold";
+  // "tcm-menu-item-label inline-flex flex-col items-start transition-all duration-200 group-hover:font-semibold group-hover:scale-103 group-[.tcm-menu-item--active]:font-semibold group-[.tcm-menu-item--active]:scale-103 after:content-[attr(data-text)] after:h-0 after:invisible after:overflow-hidden after:select-none after:font-semibold";
+
+function TaskContextMenuItemLabel({
+  children,
+  className = "",
+}: {
+  children: string;
+  className?: string;
+}) {
+  return (
+    <span data-text={children} className={`${menuItemLabelClassName} ${className}`}>
+      {children}
+    </span>
+  );
+}
 
 const taskContextMenuSurfaceStyle = {
   color: TASK_CONTEXT_MENU_ITEM_TEXT_COLOR, 
@@ -319,9 +348,9 @@ function MainMenuItems({
                 style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon350)}
               />
             </span>
-            <span className="tcm-menu-item-label text-[15px]">
+            <TaskContextMenuItemLabel className="text-[15px]">
               Move to
-            </span>
+            </TaskContextMenuItemLabel>
           </span>
           {moveSubmenuSide === "left" ? (
             <BiChevronLeft
@@ -355,9 +384,9 @@ function MainMenuItems({
                 style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.tagIcon)}
               />
             </span>
-            <span className="tcm-menu-item-label text-[15px]">
+            <TaskContextMenuItemLabel className="text-[15px]">
               {task.labels.length > 0 ? "Labels" : "Add label"}
-            </span>
+            </TaskContextMenuItemLabel>
           </span>
         </button>
       ) : null}
@@ -381,7 +410,9 @@ function MainMenuItems({
                 <TaskListSubtaskIcon className="size-[19px]!" />
               </span>
             </span>
-            Add subtask
+            <TaskContextMenuItemLabel className="text-[15px]">
+              Add subtask
+            </TaskContextMenuItemLabel>
           </span>
         </button>
       ) : null}
@@ -403,7 +434,9 @@ function MainMenuItems({
                 style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon500)}
               />
             </span>
-            {task.important ? "Remove from important" : "Mark as important"}
+            <TaskContextMenuItemLabel className="text-[15px]">
+              {task.important ? "Remove from important" : "Mark as important"}
+            </TaskContextMenuItemLabel>
           </span>
         </button>
       ) : null}
@@ -426,7 +459,9 @@ function MainMenuItems({
                 })}
               />
             </span>
-            {task.isNote ? "convert to Task" : "convert to Note"}
+            <TaskContextMenuItemLabel className="text-[15px]">
+              {task.isNote ? "Convert to Task" : "Convert to Note"}
+            </TaskContextMenuItemLabel>
           </span>
         </button>
       ) : null}
@@ -447,7 +482,9 @@ function MainMenuItems({
                 style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon450)}
               />
             </span>
-            Duplicate
+            <TaskContextMenuItemLabel className="text-[15px]">
+              Duplicate
+            </TaskContextMenuItemLabel>
           </span>
         </button>
       ) : null}
@@ -468,9 +505,9 @@ function MainMenuItems({
                 style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon450)}
               />
             </span>
-            <span className="tcm-menu-item-label text-[15px]">
+            <TaskContextMenuItemLabel className="text-[15px]">
               {downloadPdfLabel}
-            </span>
+            </TaskContextMenuItemLabel>
           </span>
         </button>
       ) : null}
@@ -499,10 +536,9 @@ function MainMenuItems({
                 <RiDeleteBinLine
                   className="tcm-icon !size-[18px] ml-[3px] mb-[2px] dark:text-red-400"
                   strokeWidth={0.2}
-                  style={taskContextMenuIconStyle(
-                    TASK_CONTEXT_MENU_COLORS.deleteIcon,
-                    { transform: "scaleX(0.87)" },
-                  )}
+                  style={taskRowContextMenuDeleteIconStyle({
+                    transform: "scaleX(0.87)",
+                  })}
                 />
               </span>
               <span className="text-[15px]">Delete</span>

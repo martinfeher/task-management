@@ -52,7 +52,11 @@ import {
   updateTaskRecurrence as updateTaskRecurrenceInDb,
 } from "@/app/actions/todo";
 import type { TaskParentUpdate } from "@/app/actions/todo";
-import { normalizeDueTimeZone, type TaskDueTime } from "@/lib/task-due-time";
+import {
+  implicitDueDateKeyWhenSchedulingTime,
+  normalizeDueTimeZone,
+  type TaskDueTime,
+} from "@/lib/task-due-time";
 import type { ToggleTaskOptions } from "@/lib/toggle-task-options";
 import { dispatchArchivedTasksAdded } from "@/lib/archive-events";
 import { markTaskRestoredForFade } from "@/lib/task-restore-fade";
@@ -3642,6 +3646,19 @@ export function TodoApp({
   );
 
   async function setTaskDueTime(taskId: string, dueTime: TaskDueTime) {
+    const currentTask = Object.values(tasksByListRef.current)
+      .flat()
+      .find((item) => item.id === taskId);
+    const implicitDateKey = implicitDueDateKeyWhenSchedulingTime(
+      currentTask?.dueDate ?? null,
+      dueTime.dueTimeMinutes,
+    );
+
+    if (implicitDateKey) {
+      await setTaskDueDateAndTime(taskId, implicitDateKey, dueTime);
+      return;
+    }
+
     handleDueTimeUpdated(taskId, dueTime);
 
     const updated = await updateTaskDueTimeInDb(taskId, dueTime);
@@ -5020,6 +5037,7 @@ export function TodoApp({
     onRenameTask: renameTask,
   onSetTaskDueDate: setTaskDueDate,
   onSetTaskDueTime: setTaskDueTime,
+  onSetTaskDueDateAndTime: setTaskDueDateAndTime,
   onSetTaskPriority: setTaskPriority,
     onSetTaskCalendarColor: setTaskCalendarColor,
     onToggleTaskLabel: toggleTaskLabel,
