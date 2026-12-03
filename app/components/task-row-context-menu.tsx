@@ -23,6 +23,7 @@ import { TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS } from "@/lib/task-detail-cont
 import {
   TASK_LIST_CONTEXT_MENU_SURFACE_CLASS,
   getTaskListContextMenuSurfacePresentationStyle,
+  type TaskListContextMenuSurfaceOverrides,
 } from "@/lib/task-list-context-menu-surface";
 import {
   TASK_CONTEXT_MENU_COLORS,
@@ -78,6 +79,8 @@ type TaskRowContextMenuProps = {
   moveSubmenuPlacement?: MoveSubmenuSide | "auto";
   /** Task list panel three-dot / context menu — elevated shadow from globals.css. */
   taskListPanelPopover?: boolean;
+  /** Dev lab / previews: override frosted surface CSS vars without editing shipped tokens. */
+  surfaceOverrides?: TaskListContextMenuSurfaceOverrides;
 };
 
 function getMenuShellClassName(taskListPanelPopover: boolean) {
@@ -174,6 +177,7 @@ function MainMenuItems({
   dateShortcutVariant = "full",
   moveSubmenuSide = "right",
   taskListPanelPopover = false,
+  surfacePresentationStyle,
 }: Pick<
   TaskRowContextMenuProps,
   | "task"
@@ -209,6 +213,9 @@ function MainMenuItems({
   onMoveMouseEnter?: () => void;
   onMoveMouseLeave?: () => void;
   moveSubmenuSide?: MoveSubmenuSide;
+  surfacePresentationStyle: ReturnType<
+    typeof getTaskListContextMenuSurfacePresentationStyle
+  >;
 }) {
   const menuWidthClass =
     hasDueDateActions || hasPriorityActions ? "w-[196px]" : "w-36";
@@ -231,7 +238,7 @@ function MainMenuItems({
   const headerChrome = showContextHeader ? (
     <div
       className={`task-context-window-header ${menuRegionClassName} rounded-t-[18px] px-[5px] pt-[5px]`}
-      style={getTaskListContextMenuSurfacePresentationStyle()}
+      style={surfacePresentationStyle}
     >
       {hasDueDateActions ? (
         <TaskContextMenuDateShortcuts
@@ -260,14 +267,14 @@ function MainMenuItems({
     <div
       role="menu"
       className={`${menuWidthClass} ${getMenuShellClassName(taskListPanelPopover)}`}
-      style={getTaskListContextMenuSurfacePresentationStyle()}
+      style={surfacePresentationStyle}
     >
       {headerChrome}
       <div
         className={`task-context-window-body ${menuRegionClassName} px-[5px] ${
           showContextHeader ? "" : "rounded-t-[18px] pt-[5px]"
         } ${hasDeleteActions ? "" : "rounded-b-[18px] pb-[5px]"}`}
-        style={getTaskListContextMenuSurfacePresentationStyle()}
+        style={surfacePresentationStyle}
       >
        {hasMoveActions ? (
         <button
@@ -494,7 +501,7 @@ function MainMenuItems({
       {hasDeleteActions ? (
         <div
           className={`task-context-window-footer ${menuRegionClassName} rounded-b-[18px] px-[5px] pb-[5px]`}
-          style={getTaskListContextMenuSurfacePresentationStyle()}
+          style={surfacePresentationStyle}
         >
           <div role="separator" className="mx-4 border-t border-[#f3f3f5]" />
           <button
@@ -574,7 +581,12 @@ export function TaskRowContextMenu({
   dateShortcutVariant = "full",
   moveSubmenuPlacement = "auto",
   taskListPanelPopover = false,
+  surfaceOverrides,
 }: TaskRowContextMenuProps) {
+  const surfacePresentationStyle = getTaskListContextMenuSurfacePresentationStyle(
+    surfaceOverrides,
+  );
+
   const [isMoveHoverPreviewOpen, setIsMoveHoverPreviewOpen] = useState(false);
   const [moveSubmenuSide, setMoveSubmenuSide] =
     useState<MoveSubmenuSide>("right");
@@ -704,6 +716,7 @@ export function TaskRowContextMenu({
     onDeleteTask,
     dateShortcutVariant,
     taskListPanelPopover,
+    surfacePresentationStyle,
   };
 
   const moveFlyoutAutoFocus = view === "moveTo";

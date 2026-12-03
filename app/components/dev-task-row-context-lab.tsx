@@ -8,12 +8,22 @@ import {
 } from "./task-row-context-menu";
 import { DevLabFixtureCard, DevUiLabShell } from "./dev-ui-lab-shell";
 import {
+  DevContextMenuBackdrop,
+  DEV_CONTEXT_MENU_BACKDROP_TABS,
+  type DevContextMenuBackdropId,
+} from "./dev-context-menu-backdrop-presets";
+import {
   createDevTaskRowContextMenuHandlers,
   DEV_UI_MOCK_LABELS,
   DEV_UI_MOCK_LISTS,
   DEV_UI_MOCK_NOTE,
   DEV_UI_MOCK_TASK,
 } from "@/lib/dev-ui-task-row-context-fixtures";
+import {
+  getDefaultTaskListContextMenuSurfaceOverrides,
+  TASK_LIST_CONTEXT_MENU_SURFACE,
+  type TaskListContextMenuSurfaceOverrides,
+} from "@/lib/task-list-context-menu-surface";
 
 export function DevTaskRowContextLab() {
   const [view, setView] = useState<TaskRowContextMenuView>("main");
@@ -32,6 +42,29 @@ export function DevTaskRowContextLab() {
   const [hasSubtaskActions, setHasSubtaskActions] = useState(true);
   const [hasDuplicateActions, setHasDuplicateActions] = useState(true);
   const [hasDeleteActions, setHasDeleteActions] = useState(true);
+
+  const defaultSurface = useMemo(
+    () => getDefaultTaskListContextMenuSurfaceOverrides(),
+    [],
+  );
+
+  const [backdropId, setBackdropId] =
+    useState<DevContextMenuBackdropId>("listPanel");
+  const [labOpacity, setLabOpacity] = useState(
+    defaultSurface.backgroundOpacity ?? TASK_LIST_CONTEXT_MENU_SURFACE.backgroundOpacity,
+  );
+  const [labBlur, setLabBlur] = useState(
+    defaultSurface.backdropBlurPx ?? TASK_LIST_CONTEXT_MENU_SURFACE.backdropBlurPx,
+  );
+
+  const surfaceOverrides = useMemo(
+    (): TaskListContextMenuSurfaceOverrides => ({
+      backgroundColor: defaultSurface.backgroundColor,
+      backgroundOpacity: labOpacity,
+      backdropBlurPx: labBlur,
+    }),
+    [defaultSurface.backgroundColor, labBlur, labOpacity],
+  );
 
   const task = useNotePreset ? DEV_UI_MOCK_NOTE : DEV_UI_MOCK_TASK;
 
@@ -166,6 +199,103 @@ export function DevTaskRowContextLab() {
       }
     >
       <div className="grid gap-6 lg:grid-cols-1">
+        <DevLabFixtureCard
+          title="Surface playground"
+          description="Compare frosted chrome over different backdrops. Sliders override CSS vars on the production menu only in this lab."
+          propsNote="surfaceOverrides · backgroundOpacity · backdropBlurPx"
+          darkPreview={darkPreview}
+          minHeightClass="min-h-0"
+        >
+          <div className="space-y-4">
+            <div
+              className="flex flex-wrap gap-1 rounded-lg border border-zinc-200 bg-zinc-50 p-1 dark:border-zinc-700 dark:bg-zinc-900"
+              role="tablist"
+              aria-label="Backdrop preset"
+            >
+              {DEV_CONTEXT_MENU_BACKDROP_TABS.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={backdropId === tab.id}
+                  onClick={() => setBackdropId(tab.id)}
+                  className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                    backdropId === tab.id
+                      ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-zinc-100"
+                      : "text-zinc-600 hover:bg-white/70 dark:text-zinc-400 dark:hover:bg-zinc-800/70"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-col gap-3 rounded-lg border border-zinc-200 bg-white px-3 py-3 text-sm dark:border-zinc-700 dark:bg-zinc-950">
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  Background opacity ({labOpacity.toFixed(2)})
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={labOpacity}
+                  onChange={(event) =>
+                    setLabOpacity(Number(event.target.value))
+                  }
+                  className="w-full max-w-md"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-xs font-medium text-zinc-600 dark:text-zinc-400">
+                  Backdrop blur ({labBlur}px)
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={24}
+                  step={1}
+                  value={labBlur}
+                  onChange={(event) => setLabBlur(Number(event.target.value))}
+                  className="w-full max-w-md"
+                />
+              </label>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLabOpacity(TASK_LIST_CONTEXT_MENU_SURFACE.backgroundOpacity);
+                    setLabBlur(TASK_LIST_CONTEXT_MENU_SURFACE.backdropBlurPx);
+                  }}
+                  className="rounded-md border border-zinc-200 px-2.5 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                >
+                  Reset to shipped tokens
+                </button>
+                <code className="text-[10px] text-zinc-500 dark:text-zinc-400">
+                  backgroundOpacity: {labOpacity} · backdropBlurPx: {labBlur} ·
+                  fill: {defaultSurface.backgroundColor}
+                </code>
+              </div>
+              {(backdropId === "darkList" || darkPreview) && (
+                <p className="text-[10px] leading-relaxed text-zinc-500 dark:text-zinc-400">
+                  Dark fill in production still uses a fixed rule in globals.css;
+                  opacity slider mainly affects the light frosted stack.
+                </p>
+              )}
+            </div>
+
+            <DevContextMenuBackdrop presetId={backdropId} darkPreview={darkPreview}>
+              <TaskRowContextMenu
+                {...sharedMenuProps}
+                view="main"
+                taskListPanelPopover
+                surfaceOverrides={surfaceOverrides}
+              />
+            </DevContextMenuBackdrop>
+          </div>
+        </DevLabFixtureCard>
+
         <DevLabFixtureCard
           title="List row anchor (absolute under ⋮)"
           description="Matches anchored menu on a task row when the ⋮ trigger is clicked."
