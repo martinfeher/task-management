@@ -4,6 +4,7 @@ import {
   Fragment,
   useDeferredValue,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -249,6 +250,74 @@ function detailsHtmlToPlainText(details: string): string {
   const container = document.createElement("div");
   container.innerHTML = details;
   return (container.textContent ?? "").replace(/\s+/g, " ").trim();
+}
+
+function plainTextIncludesQuery(plainText: string, query: string): boolean {
+  const trimmed = query.trim();
+  if (!trimmed) return false;
+  return plainText.toLowerCase().includes(trimmed.toLowerCase());
+}
+
+function scrollSearchPreviewToQueryMatch(
+  scrollContainer: HTMLElement,
+  query: string,
+): boolean {
+  const trimmed = query.trim();
+  if (!trimmed) return false;
+
+  const needle = trimmed.toLowerCase();
+  const walker = document.createTreeWalker(
+    scrollContainer,
+    NodeFilter.SHOW_TEXT,
+    {
+      acceptNode(node) {
+        const parent = node.parentElement;
+        if (parent?.closest("script, style")) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        const text = node.textContent ?? "";
+        if (!text.trim()) return NodeFilter.FILTER_SKIP;
+        return text.toLowerCase().includes(needle)
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_SKIP;
+      },
+    },
+  );
+
+  const textNode = walker.nextNode() as Text | null;
+  if (!textNode) return false;
+
+  const fullText = textNode.textContent ?? "";
+  const matchIndex = fullText.toLowerCase().indexOf(needle);
+  if (matchIndex < 0) return false;
+
+  const range = document.createRange();
+  range.setStart(textNode, matchIndex);
+  range.setEnd(
+    textNode,
+    Math.min(matchIndex + trimmed.length, fullText.length),
+  );
+  const matchRect = range.getBoundingClientRect();
+  if (matchRect.height === 0 && matchRect.width === 0) return false;
+
+  const containerRect = scrollContainer.getBoundingClientRect();
+  const matchTop =
+    matchRect.top - containerRect.top + scrollContainer.scrollTop;
+  const matchBottom = matchTop + matchRect.height;
+  const viewTop = scrollContainer.scrollTop;
+  const viewBottom = viewTop + scrollContainer.clientHeight;
+
+  if (
+    matchTop >= viewTop + 8 &&
+    matchBottom <= viewBottom - 8
+  ) {
+    return true;
+  }
+
+  const targetScroll =
+    matchTop - scrollContainer.clientHeight / 2 + matchRect.height / 2;
+  scrollContainer.scrollTop = Math.max(0, targetScroll);
+  return true;
 }
 
 function detailsHtmlHasImages(details: string): boolean {
@@ -1259,6 +1328,7 @@ function SearchTaskPreviewPanel({
   onOpenTask,
   onClose,
 }: SearchTaskPreviewPanelProps) {
+  const previewContentScrollRef = useRef<HTMLButtonElement>(null);
   const taskId = task?.id ?? null;
   const details = task?.details ?? "";
   const hasDetails = task?.hasDetails ?? false;
@@ -1352,6 +1422,30 @@ function SearchTaskPreviewPanel({
     previewTextLines.length > 0 &&
     (!previewHasImages || !taskDetailsHasContent(previewDetails));
 
+  useLayoutEffect(() => {
+    if (isLoading || !hasContent) return;
+    if (!plainTextIncludesQuery(previewPlainText, previewHighlightQuery)) return;
+
+    const scrollToMatch = () => {
+      const container = previewContentScrollRef.current;
+      if (!container) return;
+      scrollSearchPreviewToQueryMatch(container, previewHighlightQuery);
+    };
+
+    scrollToMatch();
+    const frame = window.requestAnimationFrame(scrollToMatch);
+    return () => window.cancelAnimationFrame(frame);
+  }, [
+    taskId,
+    previewHighlightQuery,
+    previewDetails,
+    fetchedDetails,
+    isLoading,
+    hasContent,
+    usePlainTextContentPreview,
+    previewPlainText,
+  ]);
+
   function handleOpenTask(event?: React.MouseEvent) {
     if (!task) return;
 
@@ -1420,6 +1514,7 @@ function SearchTaskPreviewPanel({
       </button>
       <button
         type="button"
+        ref={previewContentScrollRef}
         data-search-preview-handoff-content
         onClick={(event) => handleOpenTask(event)}
         className="min-h-0 flex-1 overflow-y-auto bg-[#ffffff] px-3.5 py-1.5 text-left transition-colors hover:bg-zinc-100/60 dark:bg-zinc-950/40 dark:hover:bg-zinc-800/30 cursor-pointer"

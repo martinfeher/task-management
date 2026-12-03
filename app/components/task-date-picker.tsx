@@ -168,9 +168,15 @@ const TASK_TIME_MENU_LIST_PANEL_BESIDE_GAP_PX = 30;
 const TASK_TIME_MENU_LIST_PANEL_LEFT_NUDGE_PX = -35;
 /** Typed-time field in the task-list time menu (font / shell vs default). */
 const TASK_TIME_MENU_LIST_PANEL_INPUT_MIN_HEIGHT_PX = Math.round(40 * 1.08 * 1.1);
-const TASK_TIME_MENU_LIST_PANEL_INPUT_FONT_PX = 14;
+const TASK_TIME_MENU_LIST_PANEL_INPUT_FONT_PX = 16;
 const TASK_TIME_MENU_LIST_PANEL_TIME_LIST_MAX_HEIGHT_PX = Math.round(144 * 1.08);
-const TASK_TIME_MENU_LIST_PANEL_TIME_LIST_FONT_PX = 14;
+const TASK_TIME_MENU_LIST_PANEL_TIME_LIST_FONT_PX = 16;
+/** Extra on-screen width for the task-list time flyout (layout px ÷ list-panel scale). */
+const TASK_TIME_MENU_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX = 8;
+const TASK_TIME_MENU_LIST_PANEL_DESIGN_WIDTH =
+  TASK_DATE_PICKER_DESIGN_WIDTH +
+  TASK_TIME_MENU_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX /
+    TASK_DATE_PICKER_LIST_PANEL_SCALE;
 const TASK_TIME_MENU_BORDER_RADIUS_PX = 26;
 const TASK_TIME_MENU_DESIGN_HEIGHT = 420;
 const TASK_TIME_MENU_HEIGHT = Math.round(
@@ -727,6 +733,19 @@ function getMonthDays(year: number, month: number) {
   return cells;
 }
 
+function getOffsetTopWithinAncestor(
+  element: HTMLElement,
+  ancestor: HTMLElement,
+): number {
+  let offset = 0;
+  let current: HTMLElement | null = element;
+  while (current && current !== ancestor) {
+    offset += current.offsetTop;
+    current = current.parentElement;
+  }
+  return offset;
+}
+
 function getVisiblePickerCalendarRange(
   viewMonth: Date,
   nextMonth: Date,
@@ -795,7 +814,11 @@ function MonthGrid({
               key={day.toISOString()}
               type="button"
               disabled={isPast}
+              data-task-date-picker-day={dateKey}
               data-task-date-picker-today-cell={isToday ? "" : undefined}
+              data-task-date-picker-selected-cell={
+                isSelected ? "" : undefined
+              }
               onClick={() => onSelectDate(day)}
               className={`relative mx-auto my-0.5 grid size-9 place-items-center rounded-full text-sm transition-colors ${
                 isSelected
@@ -1528,7 +1551,7 @@ function TaskTimeMenu({
     >
       <div
         className={`flex items-center gap-2 rounded-xl px-3 py-[6px] ${
-          compactForTaskList ? "text-[15px]" : "text-[14px]"
+          compactForTaskList ? "text-[17px]" : "text-[14px]"
         } ${timeInputError ? "" : ""}`}
         style={{
           backgroundColor: PICKER_MUTED,
@@ -1581,7 +1604,11 @@ function TaskTimeMenu({
         />
       </div>
       {timeInputError ? (
-        <p className="text-[14px] text-red-500">
+        <p
+          className={`text-red-500 ${
+            compactForTaskList ? "text-[16px]" : "text-[14px]"
+          }`}
+        >
           Enter a valid time, e.g. 9, 930, 6pm, or 09:00
         </p>
       ) : null}
@@ -1605,11 +1632,15 @@ function TaskTimeMenu({
                   : { borderColor: PICKER_BORDER }
               }
             >
-              <span className="block text-[13.5px] font-medium text-zinc-800">
+              <span
+                className={`block font-medium text-zinc-800 ${
+                  compactForTaskList ? "text-[15.5px]" : "text-[13.5px]"
+                }`}
+              >
                 {preset.label}
               </span>
               <span
-                className="block text-[12.5px]"
+                className={`block ${compactForTaskList ? "text-[14.5px]" : "text-[12.5px]"}`}
                 style={{ color: PICKER_MUTED_FG }}
               >
                 {formatPickerTime(preset.minutes)}
@@ -1643,7 +1674,7 @@ function TaskTimeMenu({
               data-minutes={minutes}
               onClick={() => selectTime(minutes)}
               className={`block w-full px-3 py-1 text-left transition-colors cursor-pointer ${
-                compactForTaskList ? "text-[14px]" : "text-[13px]"
+                compactForTaskList ? "text-[16px]" : "text-[13px]"
               } ${isSelected ? "font-semibold" : "hover:bg-zinc-50"}`}
               style={{
                 ...(compactForTaskList
@@ -1662,7 +1693,9 @@ function TaskTimeMenu({
 
       <div className="mt-1">
         <span
-          className="text-[0.65rem] font-semibold uppercase tracking-[0.14em]"
+          className={`font-semibold uppercase tracking-[0.14em] ${
+            compactForTaskList ? "text-[0.72rem]" : "text-[0.65rem]"
+          }`}
           style={{ color: PICKER_MUTED_FG }}
         >
           Duration
@@ -1687,7 +1720,9 @@ function TaskTimeMenu({
                 key={option.label}
                 type="button"
                 onClick={() => selectDuration(option.value)}
-                className="shrink-0 rounded-full border px-2.5 py-1 text-[12px] transition-colors cursor-pointer border-[#d5d5d5]"
+                className={`shrink-0 rounded-full border px-2.5 py-1 transition-colors cursor-pointer border-[#d5d5d5] ${
+                  compactForTaskList ? "text-[14px]" : "text-[12px]"
+                }`}
                 style={
                   isSelected
                     ? {
@@ -1707,7 +1742,9 @@ function TaskTimeMenu({
           <button
             type="button"
             onClick={openCustomDuration}
-            className="shrink-0 rounded-full border px-2.5 py-1 text-[12px] transition-colors cursor-pointer border-[#d5d5d5]"
+            className={`shrink-0 rounded-full border px-2.5 py-1 transition-colors cursor-pointer border-[#d5d5d5] ${
+              compactForTaskList ? "text-[14px]" : "text-[12px]"
+            }`}
             style={
               isCustomDurationSelected
                 ? {
@@ -1747,14 +1784,20 @@ function TaskTimeMenu({
               onPointerDown={(event) => event.stopPropagation()}
               placeholder="Type a duration — e.g. 45m, 1h"
               aria-invalid={durationInputError}
-              className="w-full rounded-xl border bg-white px-3 py-1.5 text-[13px] outline-none placeholder:text-zinc-400"
+              className={`w-full rounded-xl border bg-white px-3 py-1.5 outline-none placeholder:text-zinc-400 ${
+                compactForTaskList ? "text-[15px]" : "text-[13px]"
+              }`}
               style={{
                 borderColor: durationInputError ? "#ef4444" : PICKER_BORDER,
                 color: durationInputError ? "#ef4444" : PICKER_FOREGROUND,
               }}
             />
             {durationInputError ? (
-              <p className="mt-1 text-[12px] text-red-500">
+              <p
+                className={`mt-1 text-red-500 ${
+                  compactForTaskList ? "text-[14px]" : "text-[12px]"
+                }`}
+              >
                 Enter a valid duration, e.g. 45m or 1h
               </p>
             ) : null}
@@ -1769,7 +1812,9 @@ function TaskTimeMenu({
         <button
           type="button"
           onClick={handleClearTime}
-          className="text-[14px] font-medium transition-colors hover:opacity-80 cursor-pointer ml-2"
+          className={`font-medium transition-colors hover:opacity-80 cursor-pointer ml-2 ${
+            compactForTaskList ? "text-[16px]" : "text-[14px]"
+          }`}
           style={{ color: PICKER_MUTED_FG }}
         >
           Clear time
@@ -1809,6 +1854,9 @@ export function TaskDatePicker({
     : TASK_DATE_PICKER_SCALE;
   const pickerDesignWidth = compactForTaskList
     ? TASK_DATE_PICKER_LIST_PANEL_DESIGN_WIDTH
+    : TASK_DATE_PICKER_DESIGN_WIDTH;
+  const timeMenuDesignWidth = compactForTaskList
+    ? TASK_TIME_MENU_LIST_PANEL_DESIGN_WIDTH
     : TASK_DATE_PICKER_DESIGN_WIDTH;
   const pickerShellBorderRadiusPx = compactForTaskList
     ? Math.round(
@@ -1884,26 +1932,51 @@ export function TaskDatePicker({
     );
   }, [compactForTaskList, pickerScale, timeMenuExtraRightOffsetPx]);
 
-  function scrollCalendarToTodayRow() {
+  const scrollCalendarToFocusDay = useCallback(() => {
     const container = calendarScrollRef.current;
     if (!container) return;
 
-    const todayCell = container.querySelector<HTMLElement>(
-      "[data-task-date-picker-today-cell]",
+    const focusDay = today;
+    const focusDayKey = toDateValue(focusDay);
+    let dayCell = container.querySelector<HTMLElement>(
+      `[data-task-date-picker-day="${focusDayKey}"]`,
     );
-    if (!todayCell) {
+    if (!dayCell) {
+      dayCell = container.querySelector<HTMLElement>(
+        "[data-task-date-picker-today-cell]",
+      );
+    }
+    if (!dayCell) {
       container.scrollTop = 0;
       return;
     }
 
-    const containerRect = container.getBoundingClientRect();
-    const rowRect = todayCell.getBoundingClientRect();
-    container.scrollTop += rowRect.top - containerRect.top;
-  }
+    const weekdayRow = container.querySelector<HTMLElement>(
+      ".task-date-picker-weekday-row",
+    );
+    const stickyHeaderHeight = weekdayRow?.offsetHeight ?? 0;
+    const dayGrid = dayCell.parentElement;
+    if (!(dayGrid instanceof HTMLElement)) {
+      container.scrollTop = 0;
+      return;
+    }
+
+    const gridTop = getOffsetTopWithinAncestor(dayGrid, container);
+    const weekRowTop = gridTop + dayCell.offsetTop;
+    container.scrollTop = Math.max(0, weekRowTop - stickyHeaderHeight);
+  }, [today]);
 
   useLayoutEffect(() => {
-    scrollCalendarToTodayRow();
-  }, [viewMonth, today]);
+    scrollCalendarToFocusDay();
+    const frame = window.requestAnimationFrame(scrollCalendarToFocusDay);
+    const frame2 = window.requestAnimationFrame(() => {
+      scrollCalendarToFocusDay();
+    });
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(frame2);
+    };
+  }, [viewMonth, dueDate, scrollCalendarToFocusDay]);
 
   useLayoutEffect(() => {
     if (!isTimeMenuOpen) {
@@ -2212,7 +2285,7 @@ export function TaskDatePicker({
               top: timeMenuPosition?.top ?? 0,
               left: timeMenuPosition?.left ?? 0,
               visibility: timeMenuPosition ? "visible" : "hidden",
-              width: TASK_DATE_PICKER_DESIGN_WIDTH * pickerScale,
+              width: timeMenuDesignWidth * pickerScale,
             }}
             onMouseEnter={cancelTimeMenuCloseTimer}
             onMouseLeave={scheduleCloseTimeMenu}
@@ -2222,7 +2295,7 @@ export function TaskDatePicker({
               className="task-date-picker-zoom-host"
               style={{
                 zoom: pickerScale,
-                width: TASK_DATE_PICKER_DESIGN_WIDTH,
+                width: timeMenuDesignWidth,
               }}
             >
               <div
@@ -2379,7 +2452,7 @@ export function TaskDatePicker({
                 : "next monday or dd/mm/yyyy"
             }
             aria-invalid={dateInputError}
-            className={`min-w-0 flex-1 ml-[2px] bg-transparent text-[16px] placeholder:text-[16px] outline-none placeholder:text-zinc-400 ${
+            className={`min-w-0 flex-1 ml-[2px] bg-transparent text-[16px] placeholder:text-[17.5px] outline-none placeholder:text-zinc-400 ${
               dateInputError
                 ? "text-red-600 placeholder:text-red-300"
                 : "text-zinc-900 dark:text-zinc-50"

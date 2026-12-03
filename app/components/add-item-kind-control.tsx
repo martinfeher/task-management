@@ -316,7 +316,7 @@ function KindMenuRow({
       onClick={onSelect}
       className={`flex h-7 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-xs transition-colors hover:bg-[#ededf4] dark:hover:bg-zinc-800/80 ${
         selected
-          ? "bg-[#d8d8e2] font-medium ptxt-800 dark:bg-zinc-800 dark:ptxt-100"
+          ? "bg-[#ededf2] font-medium ptxt-800 dark:bg-zinc-800 dark:ptxt-100"
           : "ptxt-650"
       }`}
     >
