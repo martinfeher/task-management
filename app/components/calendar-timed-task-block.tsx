@@ -696,22 +696,28 @@ export function CalendarTaskDragSourcePlaceholder({
 export function CalendarTaskCompletionCheckbox({
   task,
   onToggleTask,
+  onRequestCalendarTaskComplete,
+  occurrenceDateKey,
   isCompleting = false,
   isCheckAnimating = false,
   className = "calendar-task-checkbox mt-px",
 }: {
   task: TaskListItem;
   onToggleTask?: (taskId: string) => void;
+  onRequestCalendarTaskComplete?: import("@/lib/calendar-recurring-occurrence-action").CalendarRecurringOccurrenceActionRequest;
+  occurrenceDateKey?: string;
   isCompleting?: boolean;
   isCheckAnimating?: boolean;
   className?: string;
 }) {
   const hideHoverPreview = useHideCalendarTaskHoverPreview();
+  const checkboxAnchorRef = useRef<HTMLDivElement>(null);
 
   if (!onToggleTask || task.isNote) return null;
 
   return (
     <div
+      ref={checkboxAnchorRef}
       className="shrink-0"
       onPointerDown={(event) => event.stopPropagation()}
     >
@@ -727,6 +733,22 @@ export function CalendarTaskCompletionCheckbox({
             : () => {
                 if (!task.completed) {
                   hideHoverPreview?.();
+                }
+                if (
+                  !task.completed &&
+                  onRequestCalendarTaskComplete &&
+                  occurrenceDateKey &&
+                  parseRecurrenceRule(task.recurrenceRule)
+                ) {
+                  const anchor = checkboxAnchorRef.current;
+                  if (anchor) {
+                    onRequestCalendarTaskComplete(
+                      task,
+                      occurrenceDateKey,
+                      anchor,
+                    );
+                    return;
+                  }
                 }
                 onToggleTask(task.id);
               }
@@ -750,6 +772,8 @@ type CalendarTimedTaskContentProps = {
   contentPaddingTop: number;
   contentPaddingBottom: number;
   onToggleTask?: (taskId: string) => void;
+  onRequestCalendarTaskComplete?: import("@/lib/calendar-recurring-occurrence-action").CalendarRecurringOccurrenceActionRequest;
+  occurrenceDateKey?: string;
   isCompleting?: boolean;
   isCheckAnimating?: boolean;
   hideImageThumbs?: boolean;
@@ -765,6 +789,8 @@ export function CalendarTimedTaskContent({
   contentPaddingTop,
   contentPaddingBottom,
   onToggleTask,
+  onRequestCalendarTaskComplete,
+  occurrenceDateKey,
   isCompleting = false,
   isCheckAnimating = false,
   hideImageThumbs = false,
@@ -864,6 +890,8 @@ export function CalendarTimedTaskContent({
         <CalendarTaskCompletionCheckbox
           task={task}
           onToggleTask={onToggleTask}
+          onRequestCalendarTaskComplete={onRequestCalendarTaskComplete}
+          occurrenceDateKey={occurrenceDateKey}
           isCompleting={isCompleting}
           isCheckAnimating={isCheckAnimating}
           className={
@@ -1308,6 +1336,7 @@ type CalendarTimedTaskBlockProps = {
   ) => void;
   onDropped?: (taskId: string) => void;
   onToggleTask?: (taskId: string) => void;
+  onRequestCalendarTaskComplete?: import("@/lib/calendar-recurring-occurrence-action").CalendarRecurringOccurrenceActionRequest;
   isCompleting?: boolean;
   isCheckAnimating?: boolean;
   isPast?: boolean;
@@ -1350,6 +1379,7 @@ export function CalendarTimedTaskBlock({
   onDragComplete,
   onDropped,
   onToggleTask,
+  onRequestCalendarTaskComplete,
   isCompleting = false,
   isCheckAnimating = false,
   isPast = false,
@@ -1569,6 +1599,8 @@ export function CalendarTimedTaskBlock({
             contentPaddingTop={contentPaddingTop}
             contentPaddingBottom={contentPaddingBottom}
             onToggleTask={onToggleTask}
+            onRequestCalendarTaskComplete={onRequestCalendarTaskComplete}
+            occurrenceDateKey={occurrenceDateKey}
             isCompleting={isCompleting}
             isCheckAnimating={isCheckAnimating}
             hideImageThumbs={hideImageThumbs}

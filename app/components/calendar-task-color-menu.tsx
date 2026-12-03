@@ -18,6 +18,8 @@ import {
 } from "@/lib/calendar-task-colors";
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
 import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-settings";
+import { getCalendarTaskDisplayDateKey } from "@/lib/calendar-task-drag";
+import type { CalendarRecurringOccurrenceActionRequest } from "@/lib/calendar-recurring-occurrence-action";
 import type { TaskListItem } from "./todo-app";
 
 const MENU_WIDTH = 188;
@@ -98,9 +100,11 @@ function clampMenuPosition(top: number, left: number) {
 export function CalendarTaskColorMenuProvider({
   children,
   onSetTaskCalendarColor,
+  onRequestCalendarTaskDelete,
 }: {
   children: ReactNode;
   onSetTaskCalendarColor?: (taskId: string, color: string | null) => void;
+  onRequestCalendarTaskDelete?: CalendarRecurringOccurrenceActionRequest;
 }) {
   const [menu, setMenu] = useState<ColorMenuState | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -213,6 +217,36 @@ export function CalendarTaskColorMenuProvider({
               >
                 Use default color
               </button>
+              {onRequestCalendarTaskDelete ? (
+                <>
+                  <div
+                    role="separator"
+                    className="my-2 border-t border-zinc-200/80 dark:border-zinc-700/80"
+                  />
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="w-full cursor-pointer rounded-lg px-2 py-1.5 text-left text-[11px] font-medium text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                    onClick={() => {
+                      const anchor = menuRef.current;
+                      const occurrenceDateKey =
+                        getCalendarTaskDisplayDateKey(menu.task) ??
+                        menu.task.dueDate?.slice(0, 10) ??
+                        "";
+                      close();
+                      if (anchor) {
+                        onRequestCalendarTaskDelete(
+                          menu.task,
+                          occurrenceDateKey,
+                          anchor,
+                        );
+                      }
+                    }}
+                  >
+                    Delete task
+                  </button>
+                </>
+              ) : null}
             </div>,
             document.body,
           )

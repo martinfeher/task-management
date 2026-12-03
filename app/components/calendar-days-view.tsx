@@ -58,6 +58,7 @@ import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-s
 import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
 import { useCalendarRecurringScheduleChange } from "./calendar-recurring-schedule-change-context";
+import { useRegisterCalendarPendingDropSettle } from "./calendar-pending-drop-settle-context";
 import {
   parseCalendarDateNavigationAnchor,
   useApplyCalendarDateNavigationRestore,
@@ -176,6 +177,7 @@ type CalendarMultiDayViewProps = {
   onSelectTask: (taskId: string) => void;
   onCloseTaskEditor?: () => void;
   onToggleTask: (taskId: string) => void;
+  onRequestCalendarTaskComplete?: import("@/lib/calendar-recurring-occurrence-action").CalendarRecurringOccurrenceActionRequest;
   completingTaskIds?: Set<string>;
   checkAnimatingTaskIds?: Set<string>;
   onSetTaskDueDate?: (taskId: string, dateValue: string | null) => void;
@@ -289,6 +291,7 @@ export function CalendarMultiDayView({
   onSelectTask,
   onCloseTaskEditor,
   onToggleTask,
+  onRequestCalendarTaskComplete,
   completingTaskIds,
   checkAnimatingTaskIds,
   onSetTaskDueDateAndTime,
@@ -365,10 +368,9 @@ export function CalendarMultiDayView({
     markTaskJustDropped,
     clearAllDayDropRevealMask,
   } = useCalendarTaskDropRevealMask();
-  const { dropSettle, beginDropSettle } = useCalendarTaskDropSettle(
-    tasks,
-    clearAllDayDropRevealMask,
-  );
+  const { dropSettle, beginDropSettle, clearDropSettle } =
+    useCalendarTaskDropSettle(tasks, clearAllDayDropRevealMask);
+  useRegisterCalendarPendingDropSettle(clearDropSettle);
   const {
     postDropHoverFontTaskId,
     markPostDropHoverFont,
@@ -778,7 +780,8 @@ export function CalendarMultiDayView({
     event.stopPropagation();
     bindCalendarTaskDrag(event, {
       task,
-      sourceDateKey: toDateKey(day),
+      sourceDateKey:
+        getCalendarTaskDisplayDateKey(task) ?? toDateKey(day),
       hourStart: GRID_HOUR_START,
       hourHeightPx,
       onSetTaskDueDate,
@@ -803,15 +806,22 @@ export function CalendarMultiDayView({
       },
       onDragEnd: (didMove, payload, options?: CalendarTaskDragEndOptions) => {
         endDragPreview?.();
-        if (shouldCommitCalendarTaskDropPreview(didMove, payload, options)) {
-          beginDropSettle({
-            taskId: payload.dragState.taskId,
-            sourceDateKey: payload.dragState.sourceDateKey,
-            sourceTimeMinutes: payload.dragState.sourceTimeMinutes,
-            targetDateKey: payload.targetSlot.dateKey,
-            targetTimeMinutes: payload.targetSlot.dueTimeMinutes,
-          });
-          markTaskJustDropped(payload.dragState.taskId);
+        if (didMove && payload) {
+          const shouldSettle =
+            options?.deferRecurringSchedulePrompt ||
+            shouldCommitCalendarTaskDropPreview(didMove, payload, options);
+          if (shouldSettle) {
+            beginDropSettle({
+              taskId: payload.dragState.taskId,
+              sourceDateKey: payload.dragState.sourceDateKey,
+              sourceTimeMinutes: payload.dragState.sourceTimeMinutes,
+              targetDateKey: payload.targetSlot.dateKey,
+              targetTimeMinutes: payload.targetSlot.dueTimeMinutes,
+            });
+          }
+          if (shouldCommitCalendarTaskDropPreview(didMove, payload, options)) {
+            markTaskJustDropped(payload.dragState.taskId);
+          }
         }
         setDraggingTaskPreview(null);
       },
@@ -1209,6 +1219,13 @@ export function CalendarMultiDayView({
                                 <CalendarTaskCompletionCheckbox
                                   task={task}
                                   onToggleTask={onToggleTask}
+                                  onRequestCalendarTaskComplete={
+                                    onRequestCalendarTaskComplete
+                                  }
+                                  occurrenceDateKey={
+                                    getCalendarTaskDisplayDateKey(task) ??
+                                    toDateKey(day)
+                                  }
                                   isCompleting={completingTaskIds?.has(
                                     task.id,
                                   )}
@@ -1497,6 +1514,9 @@ export function CalendarMultiDayView({
                           onResizeStart={setResizingTaskId}
                           onResizeEnd={() => setResizingTaskId(null)}
                           onToggleTask={onToggleTask}
+                          onRequestCalendarTaskComplete={
+                            onRequestCalendarTaskComplete
+                          }
                           isCompleting={completingTaskIds?.has(task.id)}
                           isCheckAnimating={checkAnimatingTaskIds?.has(task.id)}
                           isPast={
@@ -1512,23 +1532,35 @@ export function CalendarMultiDayView({
                             clearPostDropHoverFont(task.id)
                           }
                           onDragComplete={(didMove, payload, options) => {
-                            if (
-                              shouldCommitCalendarTaskDropPreview(
-                                didMove,
-                                payload,
-                                options,
-                              )
-                            ) {
-                              markPostDropHoverFont(payload.dragState.taskId);
-                              beginDropSettle({
-                                taskId: payload.dragState.taskId,
-                                sourceDateKey: payload.dragState.sourceDateKey,
-                                sourceTimeMinutes:
-                                  payload.dragState.sourceTimeMinutes,
-                                targetDateKey: payload.targetSlot.dateKey,
-                                targetTimeMinutes:
-                                  payload.targetSlot.dueTimeMinutes,
-                              });
+                            if (didMove && payload) {
+                              const shouldSettle =
+                                options?.deferRecurringSchedulePrompt ||
+                                shouldCommitCalendarTaskDropPreview(
+                                  didMove,
+                                  payload,
+                                  options,
+                                );
+                              if (shouldSettle) {
+                                beginDropSettle({
+                                  taskId: payload.dragState.taskId,
+                                  sourceDateKey:
+                                    payload.dragState.sourceDateKey,
+                                  sourceTimeMinutes:
+                                    payload.dragState.sourceTimeMinutes,
+                                  targetDateKey: payload.targetSlot.dateKey,
+                                  targetTimeMinutes:
+                                    payload.targetSlot.dueTimeMinutes,
+                                });
+                              }
+                              if (
+                                shouldCommitCalendarTaskDropPreview(
+                                  didMove,
+                                  payload,
+                                  options,
+                                )
+                              ) {
+                                markPostDropHoverFont(payload.dragState.taskId);
+                              }
                             }
                             setDraggingTaskPreview(null);
                           }}

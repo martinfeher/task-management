@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type RefObject,
 } from "react";
 import { BiChevronLeft, BiChevronRight } from "react-icons/bi";
 // import { IoMdPricetag } from "react-icons/io";
@@ -36,6 +37,8 @@ import {
   TASK_CONTEXT_MENU_ITEM_TEXT_COLOR,
   taskContextMenuTextColor,
 } from "@/lib/task-context-menu-colors";
+import { CalendarRecurrenceScopePopover } from "./calendar-recurrence-scope-popover";
+import { parseRecurrenceRule } from "@/lib/task-recurrence";
 
 const TASK_ROW_CONTEXT_MENU_ICON_HOVER_COLOR = "#5F5F74";
 
@@ -94,6 +97,10 @@ type TaskRowContextMenuProps = {
   onAddSubtask: () => void;
   onDuplicateTask: () => void;
   onDeleteTask: () => void;
+  recurrenceOccurrenceDateKey?: string;
+  onDeleteRecurringOccurrence?: (
+    occurrenceDateKey: string,
+  ) => void | Promise<void>;
   hasDownloadPdfActions?: boolean;
   downloadPdfLabel?: string;
   onDownloadPdf?: () => void;
@@ -221,6 +228,8 @@ function MainMenuItems({
   onAddSubtask,
   onDuplicateTask,
   onDeleteTask,
+  onDeleteClick,
+  deleteScopeAnchorRef,
   hasDownloadPdfActions = false,
   downloadPdfLabel = "Download PDF",
   onDownloadPdf,
@@ -263,6 +272,8 @@ function MainMenuItems({
   onMoveMouseEnter?: () => void;
   onMoveMouseLeave?: () => void;
   moveSubmenuSide?: MoveSubmenuSide;
+  onDeleteClick?: () => void;
+  deleteScopeAnchorRef?: RefObject<HTMLButtonElement | null>;
   surfacePresentationStyle: ReturnType<
     typeof getTaskListContextMenuSurfacePresentationStyle
   >;
@@ -522,12 +533,17 @@ function MainMenuItems({
             className="task-list-context-menu-delete-divider border-t"
           />
           <button
+            ref={deleteScopeAnchorRef}
             type="button"
             role="menuitem"
             className={`${deleteMenuItemClassName} group -ml-[3px] cursor-pointer`}
             style={taskContextMenuTextColor("deleteText")}
             onClick={(event) => {
               event.stopPropagation();
+              if (onDeleteClick) {
+                onDeleteClick();
+                return;
+              }
               onDeleteTask();
             }}
           >
@@ -579,6 +595,8 @@ export function TaskRowContextMenu({
   onAddSubtask,
   onDuplicateTask,
   onDeleteTask,
+  recurrenceOccurrenceDateKey,
+  onDeleteRecurringOccurrence,
   hasDownloadPdfActions = false,
   downloadPdfLabel = "Download PDF",
   onDownloadPdf,
@@ -599,6 +617,23 @@ export function TaskRowContextMenu({
   const surfacePresentationStyle = getTaskListContextMenuSurfacePresentationStyle(
     surfaceOverrides,
   );
+  const deleteScopeAnchorRef = useRef<HTMLButtonElement>(null);
+  const [recurringDeleteScopeOpen, setRecurringDeleteScopeOpen] =
+    useState(false);
+  const hasRecurringDeleteScope = Boolean(
+    recurrenceOccurrenceDateKey &&
+      onDeleteRecurringOccurrence &&
+      parseRecurrenceRule(task.recurrenceRule),
+  );
+
+  function handleDeleteClick() {
+    onClose();
+    if (hasRecurringDeleteScope) {
+      setRecurringDeleteScopeOpen(true);
+      return;
+    }
+    onDeleteTask();
+  }
 
   const [isMoveHoverPreviewOpen, setIsMoveHoverPreviewOpen] = useState(false);
   const [moveSubmenuSide, setMoveSubmenuSide] =
@@ -727,6 +762,8 @@ export function TaskRowContextMenu({
     onAddSubtask,
     onDuplicateTask,
     onDeleteTask,
+    onDeleteClick: handleDeleteClick,
+    deleteScopeAnchorRef,
     dateShortcutVariant,
     taskListPanelPopover,
     surfacePresentationStyle,
@@ -794,22 +831,53 @@ export function TaskRowContextMenu({
     </div>
   );
 
+  const recurringDeleteScopePopover = (
+    <CalendarRecurrenceScopePopover
+      open={recurringDeleteScopeOpen}
+      anchorRef={deleteScopeAnchorRef}
+      title="Delete repeating task"
+      primaryLabel="Delete this occurrence"
+      secondaryLabel="Delete all repeating tasks"
+      onPrimary={() => {
+        setRecurringDeleteScopeOpen(false);
+        if (recurrenceOccurrenceDateKey && onDeleteRecurringOccurrence) {
+          void Promise.resolve(
+            onDeleteRecurringOccurrence(recurrenceOccurrenceDateKey),
+          );
+        }
+      }}
+      onSecondary={() => {
+        setRecurringDeleteScopeOpen(false);
+        onDeleteTask();
+      }}
+      onDismiss={() => setRecurringDeleteScopeOpen(false)}
+    />
+  );
+
   if (fixedPosition) {
     return (
-      <TaskRowMenuTransition
-        solid
-        stable
-        className="fixed z-[100]"
-        style={{
-          left: fixedPosition.x + fixedLeftOffset,
-          top: fixedPosition.y,
-          bottom: fixedPosition.bottom,
-        }}
-      >
-        {menu}
-      </TaskRowMenuTransition>
+      <>
+        <TaskRowMenuTransition
+          solid
+          stable
+          className="fixed z-[100]"
+          style={{
+            left: fixedPosition.x + fixedLeftOffset,
+            top: fixedPosition.y,
+            bottom: fixedPosition.bottom,
+          }}
+        >
+          {menu}
+        </TaskRowMenuTransition>
+        {recurringDeleteScopePopover}
+      </>
     );
   }
 
-  return menu;
+  return (
+    <>
+      {menu}
+      {recurringDeleteScopePopover}
+    </>
+  );
 }

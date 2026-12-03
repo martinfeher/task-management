@@ -127,6 +127,7 @@ type CalendarDayViewProps = {
   onSelectTask: (taskId: string) => void;
   onCloseTaskEditor?: () => void;
   onToggleTask?: (taskId: string) => void;
+  onRequestCalendarTaskComplete?: import("@/lib/calendar-recurring-occurrence-action").CalendarRecurringOccurrenceActionRequest;
   onSetTaskDueDate?: (taskId: string, dateValue: string | null) => void;
   onSetTaskDueTime?: (taskId: string, dueTime: TaskDueTime) => void;
   onSetTaskDueDateAndTime?: (
@@ -189,6 +190,7 @@ export function CalendarDayView({
   onSelectTask,
   onCloseTaskEditor,
   onToggleTask,
+  onRequestCalendarTaskComplete,
   onSetTaskDueDateAndTime,
   onSetTaskDueDate,
   onSetTaskDueTime,
@@ -842,6 +844,12 @@ export function CalendarDayView({
                   <CalendarTaskCompletionCheckbox
                     task={task}
                     onToggleTask={onToggleTask}
+                    onRequestCalendarTaskComplete={
+                      onRequestCalendarTaskComplete
+                    }
+                    occurrenceDateKey={
+                      getCalendarTaskDisplayDateKey(task) ?? dateKey
+                    }
                     isCompleting={completingTaskIds?.has(task.id)}
                     isCheckAnimating={checkAnimatingTaskIds?.has(task.id)}
                     className="calendar-task-checkbox"
@@ -1062,6 +1070,9 @@ export function CalendarDayView({
                       onResizeStart={setResizingTaskId}
                       onResizeEnd={() => setResizingTaskId(null)}
                       onToggleTask={onToggleTask}
+                      onRequestCalendarTaskComplete={
+                        onRequestCalendarTaskComplete
+                      }
                       isCompleting={completingTaskIds?.has(task.id)}
                       isCheckAnimating={checkAnimatingTaskIds?.has(task.id)}
                       isPast={

@@ -93,6 +93,7 @@ import {
 } from "./calendar-task-hover-preview";
 import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
 import { useCalendarRecurringScheduleChange } from "./calendar-recurring-schedule-change-context";
+import { useRegisterCalendarPendingDropSettle } from "./calendar-pending-drop-settle-context";
 import {
   parseCalendarDateNavigationAnchor,
   useApplyCalendarDateNavigationRestore,
@@ -161,6 +162,7 @@ type CalendarWeekViewProps = {
   onSelectTask: (taskId: string) => void;
   onCloseTaskEditor?: () => void;
   onToggleTask?: (taskId: string) => void;
+  onRequestCalendarTaskComplete?: import("@/lib/calendar-recurring-occurrence-action").CalendarRecurringOccurrenceActionRequest;
   onSetTaskDueDate?: (taskId: string, dateValue: string | null) => void;
   onSetTaskDueTime?: (taskId: string, dueTime: TaskDueTime) => void;
   onSetTaskDueDateAndTime?: (
@@ -300,6 +302,7 @@ export function CalendarWeekView({
   onSelectTask,
   onCloseTaskEditor,
   onToggleTask,
+  onRequestCalendarTaskComplete,
   onSetTaskDueDate,
   onSetTaskDueTime,
   onSetTaskDueDateAndTime,
@@ -350,10 +353,9 @@ export function CalendarWeekView({
     markTaskJustDropped,
     clearAllDayDropRevealMask,
   } = useCalendarTaskDropRevealMask();
-  const { dropSettle, beginDropSettle } = useCalendarTaskDropSettle(
-    tasks,
-    clearAllDayDropRevealMask,
-  );
+  const { dropSettle, beginDropSettle, clearDropSettle } =
+    useCalendarTaskDropSettle(tasks, clearAllDayDropRevealMask);
+  useRegisterCalendarPendingDropSettle(clearDropSettle);
   const {
     postDropHoverFontTaskId,
     markPostDropHoverFont,
@@ -627,7 +629,8 @@ export function CalendarWeekView({
     event.stopPropagation();
     bindCalendarTaskDrag(event, {
       task,
-      sourceDateKey: toDateKey(day),
+      sourceDateKey:
+        getCalendarTaskDisplayDateKey(task) ?? toDateKey(day),
       hourStart: gridHourStart,
       hourHeightPx: hourHeightPx,
       onSetTaskDueDate,
@@ -651,15 +654,22 @@ export function CalendarWeekView({
       },
       onDragEnd: (didMove, payload, options?: CalendarTaskDragEndOptions) => {
         endDragPreview?.();
-        if (shouldCommitCalendarTaskDropPreview(didMove, payload, options)) {
-          beginDropSettle({
-            taskId: payload.dragState.taskId,
-            sourceDateKey: payload.dragState.sourceDateKey,
-            sourceTimeMinutes: payload.dragState.sourceTimeMinutes,
-            targetDateKey: payload.targetSlot.dateKey,
-            targetTimeMinutes: payload.targetSlot.dueTimeMinutes,
-          });
-          markTaskJustDropped(payload.dragState.taskId);
+        if (didMove && payload) {
+          const shouldSettle =
+            options?.deferRecurringSchedulePrompt ||
+            shouldCommitCalendarTaskDropPreview(didMove, payload, options);
+          if (shouldSettle) {
+            beginDropSettle({
+              taskId: payload.dragState.taskId,
+              sourceDateKey: payload.dragState.sourceDateKey,
+              sourceTimeMinutes: payload.dragState.sourceTimeMinutes,
+              targetDateKey: payload.targetSlot.dateKey,
+              targetTimeMinutes: payload.targetSlot.dueTimeMinutes,
+            });
+          }
+          if (shouldCommitCalendarTaskDropPreview(didMove, payload, options)) {
+            markTaskJustDropped(payload.dragState.taskId);
+          }
         }
         setDraggingTaskPreview(null);
       },
@@ -1025,6 +1035,13 @@ export function CalendarWeekView({
                                     <CalendarTaskCompletionCheckbox
                                       task={task}
                                       onToggleTask={onToggleTask}
+                                      onRequestCalendarTaskComplete={
+                                        onRequestCalendarTaskComplete
+                                      }
+                                      occurrenceDateKey={
+                                        getCalendarTaskDisplayDateKey(task) ??
+                                        toDateKey(day)
+                                      }
                                       isCompleting={completingTaskIds?.has(
                                         task.id,
                                       )}
@@ -1319,6 +1336,9 @@ export function CalendarWeekView({
                           onResizeStart={setResizingTaskId}
                           onResizeEnd={() => setResizingTaskId(null)}
                           onToggleTask={onToggleTask}
+                          onRequestCalendarTaskComplete={
+                            onRequestCalendarTaskComplete
+                          }
                           isCompleting={completingTaskIds?.has(task.id)}
                           isCheckAnimating={checkAnimatingTaskIds?.has(task.id)}
                           isPast={
@@ -1334,23 +1354,35 @@ export function CalendarWeekView({
                             clearPostDropHoverFont(task.id)
                           }
                           onDragComplete={(didMove, payload, options) => {
-                            if (
-                              shouldCommitCalendarTaskDropPreview(
-                                didMove,
-                                payload,
-                                options,
-                              )
-                            ) {
-                              markPostDropHoverFont(payload.dragState.taskId);
-                              beginDropSettle({
-                                taskId: payload.dragState.taskId,
-                                sourceDateKey: payload.dragState.sourceDateKey,
-                                sourceTimeMinutes:
-                                  payload.dragState.sourceTimeMinutes,
-                                targetDateKey: payload.targetSlot.dateKey,
-                                targetTimeMinutes:
-                                  payload.targetSlot.dueTimeMinutes,
-                              });
+                            if (didMove && payload) {
+                              const shouldSettle =
+                                options?.deferRecurringSchedulePrompt ||
+                                shouldCommitCalendarTaskDropPreview(
+                                  didMove,
+                                  payload,
+                                  options,
+                                );
+                              if (shouldSettle) {
+                                beginDropSettle({
+                                  taskId: payload.dragState.taskId,
+                                  sourceDateKey:
+                                    payload.dragState.sourceDateKey,
+                                  sourceTimeMinutes:
+                                    payload.dragState.sourceTimeMinutes,
+                                  targetDateKey: payload.targetSlot.dateKey,
+                                  targetTimeMinutes:
+                                    payload.targetSlot.dueTimeMinutes,
+                                });
+                              }
+                              if (
+                                shouldCommitCalendarTaskDropPreview(
+                                  didMove,
+                                  payload,
+                                  options,
+                                )
+                              ) {
+                                markPostDropHoverFont(payload.dragState.taskId);
+                              }
                             }
                             setDraggingTaskPreview(null);
                           }}

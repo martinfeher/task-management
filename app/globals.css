@@ -3783,14 +3783,72 @@ body {
   min-width: 0;
   min-height: 100%;
   height: auto;
+  padding-top: 5px;
+  padding-left: 7px;
+  padding-right: 7px;
+  padding-bottom: 7px;
+  background-color: #efeff9 !important;
   overflow-x: clip;
   overflow-y: visible;
   background-color: inherit;
   border-bottom-left-radius: 15px;
   border-bottom-right-radius: 15px;
   box-shadow:
-    0 4px 14px rgb(0 0 0 / 0.08),
-    0 0 0 1px rgb(0 0 0 / 0.04);
+  0 7px 15px -8px rgba(15, 23, 42, 0.2),
+  0 2px 8px rgba(15, 23, 42, 0.07);
+}
+
+/* Dim task chrome while the overflow flyout is open (preview, not committed layout). */
+.calendar-all-day-cell[data-calendar-all-day-overflow="true"]:hover
+  .calendar-all-day-cell-content
+  .calendar-task-item.calendar-task-item-background:not(.calendar-timed-task-block):not(
+    .calendar-task-drop-preview
+  ):not(.calendar-task-drag-source-placeholder) {
+  background-color: color-mix(
+    in srgb,
+    var(--calendar-task-item-background, --calendar-task-item-background) 65%,
+    transparent
+  ) !important;
+}
+
+/* Overflow all-day flyout: no hover title/time font bump while previewing hidden tasks. */
+.calendar-all-day-cell[data-calendar-all-day-overflow="true"]:hover
+  .calendar-all-day-cell-content
+  .calendar-task-item:not(.calendar-timed-task-block):not(
+    .calendar-task-drop-preview
+  ):not(.calendar-task-drag-source-placeholder),
+.calendar-all-day-cell[data-calendar-all-day-overflow="true"]:hover
+  .calendar-all-day-cell-content
+  .calendar-task-item:not(.calendar-timed-task-block):not(
+    .calendar-task-drop-preview
+  ):not(.calendar-task-drag-source-placeholder):hover:not(
+    .calendar-task-dragging
+  ) {
+  --calendar-task-base-font-size: var(--calendar-task-title-font-size-rest);
+  transition: width var(--calendar-task-hover-font-duration) ease;
+}
+
+.calendar-all-day-cell[data-calendar-all-day-overflow="true"]:hover
+  .calendar-all-day-cell-content
+  .calendar-task-time-text {
+  font-size: var(--calendar-task-time-font-size-rest);
+}
+
+[data-calendar-grid-view="day"]
+  .calendar-all-day-cell[data-calendar-all-day-overflow="true"]:hover
+  .calendar-all-day-cell-content
+  .calendar-task-item:not(.calendar-timed-task-block):not(
+    .calendar-task-drop-preview
+  ):not(.calendar-task-drag-source-placeholder),
+[data-calendar-grid-view="day"]
+  .calendar-all-day-cell[data-calendar-all-day-overflow="true"]:hover
+  .calendar-all-day-cell-content
+  .calendar-task-item:not(.calendar-timed-task-block):not(
+    .calendar-task-drop-preview
+  ):not(.calendar-task-drag-source-placeholder):hover:not(
+    .calendar-task-dragging
+  ) {
+  --calendar-task-base-font-size: var(--calendar-task-day-title-font-size);
 }
 
 /* Task bars normally grow wider on hover; keep column width fixed in overflow all-day cells. */

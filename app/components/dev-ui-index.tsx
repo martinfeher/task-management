@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LuCalendarClock, LuListTree } from "react-icons/lu";
+import { LuCalendarClock, LuListTree, LuRepeat } from "react-icons/lu";
 
 const labs = [
   {
@@ -17,6 +17,14 @@ const labs = [
       "More-options menu on list rows (due shortcuts, labels, move, delete). Single component shared with production.",
     source: "app/components/task-row-context-menu.tsx",
     icon: LuListTree,
+  },
+  {
+    href: "/dev/ui/recurrence-scope",
+    title: "Repeating task scope popover",
+    description:
+      "This event vs this and following when moving, completing, or deleting repeating tasks.",
+    source: "app/components/calendar-recurrence-scope-popover.tsx",
+    icon: LuRepeat,
   },
 ] as const;
 

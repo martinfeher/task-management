@@ -1,4 +1,6 @@
 import type { CSSProperties } from "react";
+import { peekCalendarTaskEditorSession } from "@/lib/calendar-task-editor-context";
+import { parseRecurrenceRule } from "@/lib/task-recurrence";
 
 export const CALENDAR_TASK_MODAL_GAP_PX = 8;
 export const CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX = 24;
@@ -217,6 +219,29 @@ export function findCalendarTaskCloseTarget(
   }
 
   return null;
+}
+
+/**
+ * Recurring task editor shown beside the calendar grid (no backdrop). The grid
+ * still receives clicks; the first click should dismiss this popup, not create
+ * a new task.
+ */
+export function isCalendarRecurringSidePopupOpen(
+  openTaskId: string | null,
+  task: { recurrenceRule?: string | null } | null | undefined,
+  options: { isNewTaskDraft?: boolean } = {},
+): boolean {
+  if (!openTaskId || !task || options.isNewTaskDraft) {
+    return false;
+  }
+  if (!parseRecurrenceRule(task.recurrenceRule)) {
+    return false;
+  }
+
+  const session = peekCalendarTaskEditorSession(openTaskId);
+  const occurrenceKey = session?.occurrenceDateKey;
+  const liveTarget = findCalendarTaskCloseTarget(openTaskId, occurrenceKey);
+  return Boolean(liveTarget?.rect ?? session?.anchorRect);
 }
 
 export function getCalendarTaskClickAnchorRect(

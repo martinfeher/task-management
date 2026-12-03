@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -83,10 +84,15 @@ export function CalendarRecurrenceScopePopover({
   onDismiss,
 }: CalendarRecurrenceScopePopoverProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(false);
   const [position, setPosition] = useState<{
     top: number;
     left: number;
   } | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -176,7 +182,7 @@ export function CalendarRecurrenceScopePopover({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onDismiss, open]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!open || !mounted) return null;
 
   const style: CSSProperties = position
     ? { top: position.top, left: position.left }
