@@ -1,10 +1,5 @@
-import { notFound } from "next/navigation";
-import { DevDateTimeContextLab } from "@/app/components/dev-date-time-context-lab";
+import { DevUiIndex } from "@/app/components/dev-ui-index";
 
 export default function DevUiPage() {
-  if (process.env.NODE_ENV !== "development") {
-    notFound();
-  }
-
-  return <DevDateTimeContextLab />;
+  return <DevUiIndex />;
 }

@@ -136,7 +136,8 @@ export function resolveTaskListPanelDefaultWidth(isNarrowDesktop: boolean) {
     : TASK_LIST_PANEL_DEFAULT_WIDTH;
 }
 
-const TASK_LIST_TITLE_ICON_BASE_CLASS = "mt-[1px] shrink-0";
+const TASK_LIST_TITLE_ICON_BASE_CLASS = "shrink-0";
+const TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS = "h-[29px]";
 
 function getTaskListTitleIconClassName(kind: TaskListTitleIconKind) {
   if (kind === "label") {
@@ -3692,12 +3693,14 @@ export function TaskListPanel({
         >
           {showHeader && (
             <header className="flex items-center justify-between gap-2 border-b border-zinc-200 py-[6px] pl-[8px]! pr-4 dark:border-zinc-800">
-              <div className="flex min-w-0 items-center gap-[5px]">
+              <div
+                className={`flex min-w-0 items-center gap-[5px] ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS}`}
+              >
                 {showSidebarMenu && onOpenSidebar ? (
                   <button
                     type="button"
                     aria-label="Open menu"
-                    className="-ml-2 mt-[3px] flex size-9 shrink-0 items-center justify-center rounded-lg ptxt-600 hover:bg-zinc-100 dark:ptxt-300 dark:hover:bg-zinc-800 lg:hidden cursor-pointer"
+                    className={`-ml-2 flex ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS} w-9 shrink-0 items-center justify-center rounded-lg ptxt-600 hover:bg-zinc-100 dark:ptxt-300 dark:hover:bg-zinc-800 lg:hidden cursor-pointer`}
                     onClick={onOpenSidebar}
                   >
                     <LuMenu className="size-5" aria-hidden="true" />
@@ -3705,7 +3708,7 @@ export function TaskListPanel({
                 ) : null}
                 {titleIconKind ? (
                   titleIconKind === "label" ? (
-                    <div className="flex shrink-0 flex-col items-center gap-px">
+                    <div className="flex shrink-0 flex-col items-center justify-center gap-px self-center">
                       <TaskListTitleIcon
                         kind={titleIconKind}
                         className={getTaskListTitleIconClassName(titleIconKind)}
@@ -3715,20 +3718,26 @@ export function TaskListPanel({
                       </div>
                     </div>
                   ) : (
-                    <TaskListTitleIcon
-                      kind={titleIconKind}
-                      className={getTaskListTitleIconClassName(titleIconKind)}
-                    />
+                    <span
+                      className={`flex shrink-0 items-center justify-center ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS}`}
+                    >
+                      <TaskListTitleIcon
+                        kind={titleIconKind}
+                        className={getTaskListTitleIconClassName(titleIconKind)}
+                      />
+                    </span>
                   )
                 ) : null}
                 <h1
-                  className="min-w-0 ml-[2px] mr-1 truncate text-[19px] font-semibold ptxt-task-list-title"
+                  className={`min-w-0 ml-[2px] mr-1 truncate text-[19px] font-semibold leading-none ptxt-task-list-title ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS} flex items-center`}
                   style={taskListTitleGradientTextStyle}
                 >
                   {title}
                 </h1>
                 {showListCalendarButton && hasListCalendarItems ? (
-                  <div className="list-calendar-button ml-1 shrink-0 rounded-lg">
+                  <div
+                    className={`list-calendar-button ml-1 flex shrink-0 items-center rounded-lg ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS}`}
+                  >
                     <button
                       ref={listCalendarButtonRef}
                       type="button"
@@ -3737,7 +3746,7 @@ export function TaskListPanel({
                       onMouseLeave={() => onListCalendarHoverEnd?.()}
                       aria-pressed={isListCalendarToggleActive}
                       aria-label={`Calendar - ${title}`}
-                      className={`group flex w-full items-center overflow-hidden rounded-lg py-[4px] pl-[9px] pr-[9px] transition-[background-color,padding,max-width,opacity] cursor-pointer ${
+                      className={`group flex ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS} items-center overflow-hidden rounded-lg pl-[9px] pr-[9px] transition-[background-color,padding,max-width,opacity] cursor-pointer ${
                         isListCalendarToggleActive
                           ? "bg-[#4873c7] text-white"
                           : "bg-[#f4f6f8] ptxt-700 hover:bg-zinc-250 dark:bg-zinc-800 dark:ptxt-200 dark:hover:bg-zinc-700 border border-[#d9dbe0]"
@@ -3760,10 +3769,12 @@ export function TaskListPanel({
                   </div>
                 ) : null}
               </div>
-              <div className="flex shrink-0 items-center gap-1">
+              <div
+                className={`flex shrink-0 items-center gap-1 ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS}`}
+              >
               {showSortButton && orderedTasks.length >= 2 ? (
                 <div
-                  className="relative flex size-[29px] shrink-0 items-center justify-center rounded-[6px] bg-[#fbfbfc] border border-[#e7e7eb] shadow-[0_7px_17px_rgba(0,0,0,0.06)]"
+                  className={`relative flex shrink-0 items-center justify-center rounded-[6px] bg-[#fbfbfc] border border-[#e7e7eb] shadow-[0_7px_17px_rgba(0,0,0,0.06)] ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS} w-[29px]`}
                   ref={sortMenuRef}
                   onMouseEnter={() => {
                     setSortMenuView("main");
