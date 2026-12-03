@@ -1,11 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, type CSSProperties } from "react";
 import { BiSearch } from "react-icons/bi";
 import { LuCheck, LuInbox, LuList } from "react-icons/lu";
 import type { TodoList } from "./todo-app";
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
 import { TASK_MODAL_CONTEXT_SURFACE_CLASS } from "@/lib/task-modal-context-surface";
+import {
+  TASK_LIST_CONTEXT_MENU_SURFACE_CLASS,
+  getTaskListContextMenuShellClassName,
+} from "@/lib/task-list-context-menu-surface";
 import { taskContextMenuTextColor } from "@/lib/task-context-menu-colors";
 
 type TaskMoveToSelectorProps = {
@@ -19,7 +23,10 @@ type TaskMoveToSelectorProps = {
   autoFocus?: boolean;
   tone?: "default" | "contextMenu";
   /** Calendar task modal: match sidebar task preview frosted surface. */
-  surface?: "solid" | "frosted" | "modalContext";
+  surface?: "solid" | "frosted" | "modalContext" | "taskListContextMenu";
+  /** Matches task row context menu frosted tokens (`--task-list-context-menu-*`). */
+  surfacePresentationStyle?: CSSProperties;
+  taskListPanelPopover?: boolean;
 };
 
 const MOVE_TO_SURFACE_CLASS = {
@@ -48,10 +55,13 @@ export function TaskMoveToSelector({
   autoFocus = true,
   tone = "default",
   surface = "frosted",
+  surfacePresentationStyle,
+  taskListPanelPopover = false,
 }: TaskMoveToSelectorProps) {
   const isContextMenuTone = tone === "contextMenu";
+  const isTaskListContextMenuSurface = surface === "taskListContextMenu";
   const isFrostedSurface =
-    surface === "frosted" || surface === "modalContext";
+    surface === "frosted" || surface === "modalContext" || isTaskListContextMenuSurface;
   const inputRef = useRef<HTMLInputElement>(null);
   const trimmedQuery = query.trim();
 
@@ -75,15 +85,31 @@ export function TaskMoveToSelector({
     );
   }, [currentListId, lists, showCurrentList, trimmedQuery]);
 
+  const rootClassName = isTaskListContextMenuSurface
+    ? `w-[240px] ${getTaskListContextMenuShellClassName(taskListPanelPopover)}`
+    : `w-[240px] overflow-visible rounded-3xl ${MOVE_TO_SURFACE_CLASS[surface]}`;
+
+  const rootStyle = isTaskListContextMenuSurface
+    ? surfacePresentationStyle
+    : undefined;
+
   return (
     <div
       role="dialog"
       aria-label="Move to list"
-      className={`w-[240px] overflow-visible rounded-3xl ${MOVE_TO_SURFACE_CLASS[surface]}`}
+      className={rootClassName}
+      style={rootStyle}
       onMouseDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="overflow-hidden rounded-[inherit]">
+      <div
+        className={`overflow-hidden rounded-[inherit] ${
+          isTaskListContextMenuSurface
+            ? `relative z-1 ${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS}`
+            : ""
+        }`}
+        style={isTaskListContextMenuSurface ? surfacePresentationStyle : undefined}
+      >
       <div
         className={`border-b px-3 py-2.5 ${
           isFrostedSurface

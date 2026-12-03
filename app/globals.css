@@ -4259,8 +4259,8 @@ body {
   --calendar-task-block-radius-drag: 24px;
   --calendar-task-block-inner-radius: 22px;
   --calendar-task-block-inner-radius-drag: 24px;
-  --calendar-task-all-day-radius: 7px;
-  --calendar-task-all-day-radius-drag: 7px;
+  --calendar-task-all-day-radius: 8px;
+  --calendar-task-all-day-radius-drag: 8px;
 }
 
 [data-calendar-grid-view="day"] .calendar-task-item {

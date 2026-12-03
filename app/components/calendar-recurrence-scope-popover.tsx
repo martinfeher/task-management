@@ -19,7 +19,8 @@ import {
 
 const RECURRENCE_SCOPE_POPOVER_GAP_PX = 8;
 const RECURRENCE_SCOPE_POPOVER_VIEWPORT_PADDING_PX = 12;
-const RECURRENCE_SCOPE_POPOVER_Z_CLASS = "z-[10120]";
+const RECURRENCE_SCOPE_POPOVER_BACKDROP_Z_CLASS = "z-[10120]";
+const RECURRENCE_SCOPE_POPOVER_MENU_Z_CLASS = "z-[10121]";
 const RECURRENCE_SCOPE_POPOVER_ESTIMATED_WIDTH_PX = 288;
 const RECURRENCE_SCOPE_POPOVER_ESTIMATED_HEIGHT_PX = 120;
 
@@ -70,6 +71,8 @@ type CalendarRecurrenceScopePopoverProps = {
   onPrimary: () => void;
   onSecondary: () => void;
   onDismiss: () => void;
+  /** Dev lab: anchor menu beside a `relative` parent instead of portaling to the viewport. */
+  presentation?: "portal" | "inline";
 };
 
 export function CalendarRecurrenceScopePopover({
@@ -86,7 +89,9 @@ export function CalendarRecurrenceScopePopover({
   onPrimary,
   onSecondary,
   onDismiss,
+  presentation = "portal",
 }: CalendarRecurrenceScopePopoverProps) {
+  const isPortalPresentation = presentation === "portal";
   const menuRef = useRef<HTMLDivElement>(null);
   const openedAtMsRef = useRef(0);
   const [mounted, setMounted] = useState(false);
@@ -128,7 +133,7 @@ export function CalendarRecurrenceScopePopover({
   }, []);
 
   useLayoutEffect(() => {
-    if (!open || !mounted) {
+    if (!isPortalPresentation || !open || !mounted) {
       setPosition(null);
       return;
     }
@@ -157,19 +162,30 @@ export function CalendarRecurrenceScopePopover({
         }
       }
 
-      const anchorElementRect = anchorRefValue?.current?.getBoundingClientRect();
-      if (anchorElementRect) {
-        return {
-          top: anchorElementRect.top,
-          left: anchorElementRect.left,
-          right: anchorElementRect.right,
-          bottom: anchorElementRect.bottom,
-          width: anchorElementRect.width,
-          height: anchorElementRect.height,
-        };
+      const anchorElement = anchorRefValue?.current;
+      if (anchorElement) {
+        const anchorElementRect = anchorElement.getBoundingClientRect();
+        if (anchorElementRect.width > 0 && anchorElementRect.height > 0) {
+          return {
+            top: anchorElementRect.top,
+            left: anchorElementRect.left,
+            right: anchorElementRect.right,
+            bottom: anchorElementRect.bottom,
+            width: anchorElementRect.width,
+            height: anchorElementRect.height,
+          };
+        }
       }
 
-      return anchorRectValue;
+      if (
+        anchorRectValue &&
+        anchorRectValue.width > 0 &&
+        anchorRectValue.height > 0
+      ) {
+        return anchorRectValue;
+      }
+
+      return null;
     }
 
     function placeMenu(
@@ -241,7 +257,7 @@ export function CalendarRecurrenceScopePopover({
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [mounted, open, positionLayoutKey]);
+  }, [isPortalPresentation, mounted, open, positionLayoutKey]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -255,6 +271,64 @@ export function CalendarRecurrenceScopePopover({
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onDismiss, open]);
+
+  const menuSurfaceClassName = `w-[min(288px,calc(100vw-24px))] rounded-[14px] p-2 shadow-[0_10px_23px_rgba(0,0,0,0.09)] ${TASK_MODAL_CONTEXT_SURFACE_CLASS}`;
+
+  const menuBody = (
+    <>
+      <p className="px-2 pb-1 pt-0.5 text-[11px] font-medium text-[#7e7e85]">
+        {title}
+      </p>
+      <button
+        type="button"
+        role="menuitem"
+        className="flex w-full cursor-pointer rounded-[10px] px-2.5 py-2 text-left text-[13px] text-[#333] transition-colors hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
+        onClick={() => {
+          onPrimary();
+        }}
+      >
+        {primaryLabel}
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        className="mt-0.5 flex w-full cursor-pointer rounded-[10px] px-2.5 py-2 text-left text-[13px] text-[#333] transition-colors hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
+        onClick={() => {
+          onSecondary();
+        }}
+      >
+        {secondaryLabel}
+      </button>
+    </>
+  );
+
+  if (!isPortalPresentation) {
+    if (!open) return null;
+
+    const inlineStyle: CSSProperties =
+      preferSide === "left"
+        ? {
+            right: "calc(100% + 8px)",
+            top: "50%",
+            transform: "translateY(-50%)",
+          }
+        : {
+            left: "calc(100% + 8px)",
+            top: "50%",
+            transform: "translateY(-50%)",
+          };
+
+    return (
+      <div
+        role="menu"
+        aria-label={title}
+        className={`absolute z-20 ${menuSurfaceClassName}`}
+        style={inlineStyle}
+      >
+        {menuBody}
+      </div>
+    );
+  }
 
   if (!open || !mounted) return null;
 
@@ -274,7 +348,7 @@ export function CalendarRecurrenceScopePopover({
       <button
         type="button"
         aria-label="Dismiss"
-        className={`fixed inset-0 ${RECURRENCE_SCOPE_POPOVER_Z_CLASS} cursor-default bg-transparent`}
+        className={`fixed inset-0 ${RECURRENCE_SCOPE_POPOVER_BACKDROP_Z_CLASS} cursor-default bg-transparent`}
         onPointerDown={(event) => {
           event.preventDefault();
           handleBackdropDismiss();
@@ -284,32 +358,10 @@ export function CalendarRecurrenceScopePopover({
         ref={menuRef}
         role="menu"
         aria-label={title}
-        className={`fixed w-[min(288px,calc(100vw-24px))] rounded-[14px] p-2 shadow-[0_10px_23px_rgba(0,0,0,0.09)] ${TASK_MODAL_CONTEXT_SURFACE_CLASS} ${RECURRENCE_SCOPE_POPOVER_Z_CLASS}`}
+        className={`fixed! ${menuSurfaceClassName} ${RECURRENCE_SCOPE_POPOVER_MENU_Z_CLASS}`}
         style={style}
       >
-        <p className="px-2 pb-1 pt-0.5 text-[11px] font-medium text-[#7e7e85]">
-          {title}
-        </p>
-        <button
-          type="button"
-          role="menuitem"
-          className="flex w-full cursor-pointer rounded-[10px] px-2.5 py-2 text-left text-[13px] text-[#333] transition-colors hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
-          onClick={() => {
-            onPrimary();
-          }}
-        >
-          {primaryLabel}
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          className="mt-0.5 flex w-full cursor-pointer rounded-[10px] px-2.5 py-2 text-left text-[13px] text-[#333] transition-colors hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
-          onClick={() => {
-            onSecondary();
-          }}
-        >
-          {secondaryLabel}
-        </button>
+        {menuBody}
       </div>
     </>,
     document.body,

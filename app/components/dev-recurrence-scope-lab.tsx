@@ -53,7 +53,7 @@ const PRESET_TABS: { id: RecurrenceScopeCopyPresetId; label: string }[] = [
 
 export function DevRecurrenceScopeLab() {
   const anchorRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [darkPreview, setDarkPreview] = useState(false);
   const [presetId, setPresetId] =
     useState<RecurrenceScopeCopyPresetId>("scheduleChange");
@@ -69,7 +69,7 @@ export function DevRecurrenceScopeLab() {
 
   const fixtureNote = useMemo(
     () =>
-      `open · title · primaryLabel · secondaryLabel · preferSide=${preferSide} · positionMode=viewport`,
+      `open · presentation=inline · preferSide=${preferSide}`,
     [preferSide],
   );
 
@@ -173,46 +173,48 @@ export function DevRecurrenceScopeLab() {
         </DevLabFixtureCard>
 
         <DevLabFixtureCard
-          title="Anchored next to calendar task (viewport mode)"
-          description="Same portal menu as after moving a repeating task on the calendar. Click the mock task to re-open after a choice."
+          title="Anchored next to calendar task"
+          description="Same menu surface as production, pinned beside the mock task (inline in the fixture). Toggle Portal in code to exercise viewport positioning."
           propsNote={fixtureNote}
           darkPreview={darkPreview}
           minHeightClass="min-h-[420px]"
         >
-          <div className="relative flex min-h-[380px] items-center justify-center rounded-lg border border-dashed border-zinc-200 bg-[#f4f6f9] p-8 dark:border-zinc-700 dark:bg-zinc-900/40">
-            <div
-              ref={anchorRef}
-              className="flex min-w-[140px] max-w-[200px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#c8d4f0] bg-[#d4dcff] px-2 py-1 text-left text-xs font-medium text-[#3d3d55] shadow-sm transition-shadow hover:shadow-md dark:border-indigo-900/50 dark:bg-indigo-950/60 dark:text-zinc-200"
-              role="button"
-              tabIndex={0}
-              onClick={() => setOpen(true)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  setOpen(true);
+          <div className="relative flex min-h-[380px] items-center justify-center overflow-visible rounded-lg border border-dashed border-zinc-200 bg-[#f4f6f9] p-8 dark:border-zinc-700 dark:bg-zinc-900/40">
+            <div className="relative">
+              <div
+                ref={anchorRef}
+                className="flex min-w-[140px] max-w-[200px] cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#c8d4f0] bg-[#d4dcff] px-2 py-1 text-left text-xs font-medium text-[#3d3d55] shadow-sm transition-shadow hover:shadow-md dark:border-indigo-900/50 dark:bg-indigo-950/60 dark:text-zinc-200"
+                role="button"
+                tabIndex={0}
+                onClick={() => setOpen(true)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setOpen(true);
+                  }
+                }}
+              >
+                <LuRepeat
+                  className="size-3.5 shrink-0 opacity-70"
+                  aria-hidden
+                />
+                <span className="truncate">Weekly standup</span>
+              </div>
+              <CalendarRecurrenceScopePopover
+                presentation="inline"
+                open={open}
+                preferSide={preferSide}
+                title={copy.title}
+                primaryLabel={copy.primaryLabel}
+                secondaryLabel={copy.secondaryLabel}
+                onPrimary={() => logAction(`Primary: ${copy.primaryLabel}`)}
+                onSecondary={() =>
+                  logAction(`Secondary: ${copy.secondaryLabel}`)
                 }
-              }}
-            >
-              <LuRepeat
-                className="size-3.5 shrink-0 opacity-70"
-                aria-hidden
+                onDismiss={() => setOpen(false)}
               />
-              <span className="truncate">Weekly standup</span>
             </div>
           </div>
-
-          <CalendarRecurrenceScopePopover
-            open={open}
-            anchorRef={anchorRef}
-            preferSide={preferSide}
-            positionMode="viewport"
-            title={copy.title}
-            primaryLabel={copy.primaryLabel}
-            secondaryLabel={copy.secondaryLabel}
-            onPrimary={() => logAction(`Primary: ${copy.primaryLabel}`)}
-            onSecondary={() => logAction(`Secondary: ${copy.secondaryLabel}`)}
-            onDismiss={() => setOpen(false)}
-          />
         </DevLabFixtureCard>
       </div>
     </DevUiLabShell>

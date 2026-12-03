@@ -26,10 +26,10 @@ import type { Label } from "./task-label-selector";
 import { TaskLabelSelector } from "./task-label-selector";
 import { TaskPrioritySelector } from "./task-priority-selector";
 import type { TaskListItem, TodoList } from "./todo-app";
-import { TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS } from "@/lib/task-detail-context-popover-shadow";
 import {
   TASK_LIST_CONTEXT_MENU_SURFACE_CLASS,
   getTaskListContextMenuSurfacePresentationStyle,
+  getTaskListContextMenuShellClassName,
   type TaskListContextMenuSurfaceOverrides,
 } from "@/lib/task-list-context-menu-surface";
 import {
@@ -123,10 +123,7 @@ type TaskRowContextMenuProps = {
 };
 
 function getMenuShellClassName(taskListPanelPopover: boolean) {
-  const shadowClass = taskListPanelPopover
-    ? "task-list-context-menu-popover"
-    : TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS;
-  return `overflow-hidden rounded-[26px]! border border-[#e7e9ef] dark:border-zinc-700 ${shadowClass}`;
+  return getTaskListContextMenuShellClassName(taskListPanelPopover);
 }
 
 const menuRegionClassName = `${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS}`;
@@ -157,15 +154,25 @@ const menuItemLabelClassName =
   "tcm-menu-item-label inline-flex flex-col items-start transition-all duration-200 group-hover:scale-101 group-[.tcm-menu-item--active]:font-semibold group-[.tcm-menu-item--active]:scale-101 after:content-[attr(data-text)] after:h-0 after:invisible after:overflow-hidden after:select-none after:font-semibold";
   // "tcm-menu-item-label inline-flex flex-col items-start transition-all duration-200 group-hover:font-semibold group-hover:scale-103 group-[.tcm-menu-item--active]:font-semibold group-[.tcm-menu-item--active]:scale-103 after:content-[attr(data-text)] after:h-0 after:invisible after:overflow-hidden after:select-none after:font-semibold";
 
+/** Move to: keep label at normal weight when hovered / submenu open. */
+const menuItemLabelMoveToClassName =
+  "tcm-menu-item-label inline-flex flex-col items-start font-normal transition-colors duration-200 after:content-[attr(data-text)] after:h-0 after:invisible after:overflow-hidden after:select-none after:font-normal";
+
 function TaskContextMenuItemLabel({
   children,
   className = "",
+  noHoverEmphasis = false,
 }: {
   children: string;
   className?: string;
+  noHoverEmphasis?: boolean;
 }) {
+  const labelClassName = noHoverEmphasis
+    ? menuItemLabelMoveToClassName
+    : menuItemLabelClassName;
+
   return (
-    <span data-text={children} className={`${menuItemLabelClassName} ${className}`}>
+    <span data-text={children} className={`${labelClassName} ${className}`}>
       {children}
     </span>
   );
@@ -356,10 +363,12 @@ function MainMenuItems({
             <span className={menuItemIconSlotClassName}>
               <LuListVideo
                 className="tcm-icon size-[19px]! mb-[1.5px] dark:text-zinc-400"
-                style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon350)}
+                style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon350, {
+                  ["--tcm-icon-hover" as string]: "var(--color-zinc-650)",
+                })}
               />
             </span>
-            <TaskContextMenuItemLabel className="text-[15px]">
+            <TaskContextMenuItemLabel className="text-[15px]" noHoverEmphasis>
               Move to
             </TaskContextMenuItemLabel>
           </span>
@@ -794,6 +803,9 @@ export function TaskRowContextMenu({
           onCancel={onClose}
           autoFocus={moveFlyoutAutoFocus}
           tone="contextMenu"
+          surface="taskListContextMenu"
+          surfacePresentationStyle={surfacePresentationStyle}
+          taskListPanelPopover={taskListPanelPopover}
         />
       </div>
     </div>

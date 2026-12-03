@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS } from "@/lib/task-detail-context-popover-shadow";
 
 /** Base fill before brighten step (hex). */
 const TASK_LIST_CONTEXT_MENU_SURFACE_BASE_HEX = "#fafafc";
@@ -46,6 +47,17 @@ export type TaskListContextMenuSurfaceOverrides = {
 
 export const TASK_LIST_CONTEXT_MENU_SURFACE_CLASS =
   "task-list-context-menu-surface";
+
+/** Border, radius, and shadow for task row context menu shells (main menu + flyouts). */
+export function getTaskListContextMenuShellClassName(
+  taskListPanelPopover = false,
+) {
+  const shadowClass = taskListPanelPopover
+    ? "task-list-context-menu-popover"
+    : TASK_DETAIL_CONTEXT_POPOVER_SHADOW_CLASS;
+
+  return `overflow-hidden rounded-[26px]! border border-[#e7e9ef] dark:border-zinc-700 ${shadowClass}`;
+}
 
 /** Turns `#RRGGBB` into `"R G B"` for CSS variables used with `rgb(R G B / opacity)` (see globals). */
 function hexToRgbChannels(hex: string) {
