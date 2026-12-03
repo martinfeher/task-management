@@ -54,6 +54,73 @@ import {
   REMINDER_MENU_ENTRIES,
   type TaskReminderOptionId,
 } from "@/lib/task-reminder";
+import {
+  PICKER_ACCENT,
+  PICKER_ACCENT_SOFT,
+  PICKER_BORDER,
+  PICKER_DURATION_SCROLL_THUMB,
+  PICKER_DURATION_SCROLL_THUMB_DARK,
+  PICKER_DURATION_SCROLL_THUMB_HOVER,
+  PICKER_DURATION_SCROLL_TRACK,
+  PICKER_DURATION_SCROLL_TRACK_DARK,
+  PICKER_FOOTER_BUTTON_BORDER,
+  PICKER_FOOTER_BUTTON_EMPTY_BG,
+  PICKER_FOREGROUND,
+  PICKER_MUTED,
+  PICKER_MUTED_FG,
+  PICKER_POPOVER_SHADOW,
+  PICKER_WEEKEND,
+  TASK_DATE_PICKER_DESIGN_HEIGHT,
+  TASK_DATE_PICKER_DESIGN_WIDTH,
+  TASK_DATE_PICKER_GAP,
+  TASK_DATE_PICKER_HEIGHT,
+  TASK_DATE_PICKER_LIST_PANEL_BESIDE_GAP,
+  TASK_DATE_PICKER_LIST_PANEL_DESIGN_WIDTH,
+  TASK_DATE_PICKER_LIST_PANEL_HEIGHT,
+  TASK_DATE_PICKER_LIST_PANEL_SCALE,
+  TASK_DATE_PICKER_LIST_PANEL_SHELL_BORDER_RADIUS_PX,
+  TASK_DATE_PICKER_LIST_PANEL_WIDTH,
+  TASK_DATE_PICKER_SCALE,
+  TASK_DATE_PICKER_SHELL_BORDER_COLOR,
+  TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX,
+  TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX,
+  TASK_DATE_PICKER_WIDTH,
+  TASK_TIME_MENU_BORDER_RADIUS_PX,
+  TASK_PICKER_FOOTER_HOVER_CLOSE_DELAY_MS,
+  TASK_PICKER_FOOTER_SUBMENU_SCALE,
+  TASK_PICKER_FOOTER_SUBMENU_SELECTED_OPTION_BG,
+  TASK_PICKER_FOOTER_SUBMENU_VIEWPORT_PADDING_PX,
+  TASK_PICKER_QUICK_OPTION_ICON_COLOR,
+  TASK_PICKER_QUICK_OPTION_ICON_SIZE_PX,
+  TASK_PICKER_RECURRENCE_MENU_ABOVE_NUDGE_DOWN_SCREEN_PX,
+  TASK_PICKER_RECURRENCE_MENU_ABOVE_RIGHT_SHIFT_LAYOUT_PX,
+  TASK_PICKER_RECURRENCE_MENU_BELOW_NUDGE_LEFT_SCREEN_PX,
+  TASK_PICKER_RECURRENCE_MENU_BELOW_NUDGE_UP_SCREEN_PX,
+  TASK_PICKER_RECURRENCE_MENU_BELOW_RIGHT_SHIFT_LAYOUT_PX,
+  TASK_PICKER_RECURRENCE_MENU_ESTIMATED_HEIGHT_PX,
+  TASK_PICKER_RECURRENCE_MENU_FONT_SIZE_PX,
+  TASK_PICKER_RECURRENCE_MENU_LEFT_OFFSET_LAYOUT_PX,
+  TASK_PICKER_RECURRENCE_MENU_UP_OFFSET_LAYOUT_PX,
+  TASK_PICKER_RECURRENCE_MENU_WIDTH_DECREASE_SCREEN_PX,
+  TASK_PICKER_REMINDER_MENU_BELOW_GAP_LAYOUT_PX,
+  TASK_PICKER_REMINDER_MENU_BELOW_NUDGE_LEFT_SCREEN_PX,
+  TASK_PICKER_REMINDER_MENU_BELOW_NUDGE_UP_SCREEN_PX,
+  TASK_PICKER_REMINDER_MENU_ESTIMATED_HEIGHT_PX,
+  TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX,
+  TASK_PICKER_REMINDER_MENU_FONT_SIZE_PX,
+  TASK_TIME_MENU_HEIGHT,
+  TASK_TIME_MENU_LIST_PANEL_BESIDE_GAP_PX,
+  TASK_TIME_MENU_LIST_PANEL_DESIGN_WIDTH,
+  TASK_TIME_MENU_LIST_PANEL_INPUT_FONT_PX,
+  TASK_TIME_MENU_LIST_PANEL_INPUT_MIN_HEIGHT_PX,
+  TASK_TIME_MENU_LIST_PANEL_LEFT_NUDGE_PX,
+  TASK_TIME_MENU_LIST_PANEL_TIME_LIST_FONT_PX,
+  TASK_TIME_MENU_LIST_PANEL_TIME_LIST_MAX_HEIGHT_PX,
+  TASK_TIME_MENU_OFFSET,
+  TASK_TIME_MENU_RIGHT_SHIFT_PX,
+  TASK_TIME_MENU_TOP_SHIFT_PX,
+  type TaskDatePickerDevPinnedPanels,
+} from "@/lib/task-date-picker-tokens";
 type TaskDueTimeSaveOptions = {
   keepOpen?: boolean;
 };
@@ -90,98 +157,9 @@ type TaskDatePickerProps = {
   fromCalendarTaskModal?: boolean;
   /** Default false — hover-opened pickers should not grab focus (allows dismiss on mouse leave). */
   autoFocusDateInput?: boolean;
+  /** Development lab only — keeps sub-panels open without hover. Ignored in production. */
+  devPinnedPanels?: TaskDatePickerDevPinnedPanels;
 };
-
-/** Uniform scale for the date/time context window (15% smaller). */
-const TASK_DATE_PICKER_SCALE = 0.85;
-/** Extra shrink when the picker opens from the task list panel (12% smaller). */
-const TASK_DATE_PICKER_LIST_PANEL_SCALE_FACTOR = 0.88;
-const TASK_DATE_PICKER_LIST_PANEL_SCALE =
-  TASK_DATE_PICKER_SCALE * TASK_DATE_PICKER_LIST_PANEL_SCALE_FACTOR;
-/** On-screen corner radius; pre-zoom layout value divides by picker scale. */
-const TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX = 26;
-const TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX = 26;
-const TASK_DATE_PICKER_LIST_PANEL_SHELL_BORDER_RADIUS_PX = 26;
-/** Extra layout width for the task list panel date/time menu. */
-const TASK_DATE_PICKER_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX = 8;
-const TASK_DATE_PICKER_SHELL_BORDER_COLOR = "#e7e9ef";
-/** Repeat flyout — slightly larger than the trigger, anchored to its edge. */
-const TASK_PICKER_FOOTER_SUBMENU_SCALE = 1.15;
-/** Reminder flyout is 12px wider than its trigger (layout px; picker uses zoom). */
-/** Wider than the Reminder trigger (on-screen px). */
-const TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX = 25;
-/** When the repeat flyout opens below the trigger, shift it right (layout px; picker uses zoom). */
-const TASK_PICKER_RECURRENCE_MENU_ABOVE_RIGHT_SHIFT_LAYOUT_PX = 20;
-const TASK_PICKER_RECURRENCE_MENU_BELOW_RIGHT_SHIFT_LAYOUT_PX = 140;
-/** Nudge repeat flyout up / left on screen (layout px inside the zoomed picker). */
-const TASK_PICKER_RECURRENCE_MENU_UP_OFFSET_LAYOUT_PX = 10;
-const TASK_PICKER_RECURRENCE_MENU_LEFT_OFFSET_LAYOUT_PX = 8;
-/** Repeat flyout — narrower than the trigger (on-screen px; accounts for flyout scale + picker zoom). */
-const TASK_PICKER_RECURRENCE_MENU_WIDTH_DECREASE_SCREEN_PX = 6;
-/** Repeat flyout position nudges (on-screen px; converted to layout via picker zoom on root). */
-const TASK_PICKER_RECURRENCE_MENU_BELOW_NUDGE_LEFT_SCREEN_PX = 12;
-const TASK_PICKER_RECURRENCE_MENU_BELOW_NUDGE_UP_SCREEN_PX = 9;
-const TASK_PICKER_RECURRENCE_MENU_ABOVE_NUDGE_DOWN_SCREEN_PX = 5;
-const TASK_PICKER_FOOTER_SUBMENU_SELECTED_OPTION_BG = "#e8e8ef";
-/** Reminder flyout below trigger (on-screen px; picker zoom on root). */
-const TASK_PICKER_REMINDER_MENU_BELOW_GAP_LAYOUT_PX = 4;
-const TASK_PICKER_REMINDER_MENU_BELOW_NUDGE_LEFT_SCREEN_PX = 10;
-const TASK_PICKER_REMINDER_MENU_BELOW_NUDGE_UP_SCREEN_PX = 8;
-const TASK_PICKER_REMINDER_MENU_FONT_SIZE_PX = 14.5;
-const TASK_PICKER_RECURRENCE_MENU_FONT_SIZE_PX = 14;
-const TASK_PICKER_FOOTER_SUBMENU_VIEWPORT_PADDING_PX = 12;
-const TASK_PICKER_RECURRENCE_MENU_ESTIMATED_HEIGHT_PX = 320;
-const TASK_PICKER_REMINDER_MENU_ESTIMATED_HEIGHT_PX = 300;
-const TASK_PICKER_FOOTER_HOVER_CLOSE_DELAY_MS = 120;
-/** Today / Tomorrow / Weekend / Next week row — Lucide icons (16px + 6px). */
-const TASK_PICKER_QUICK_OPTION_ICON_SIZE_PX = 22;
-const TASK_PICKER_QUICK_OPTION_ICON_COLOR = "#9090a9";
-const TASK_DATE_PICKER_DESIGN_WIDTH = 340;
-/** Conservative max height for flip/clamp before the menu is measured (pre-scale). */
-const TASK_DATE_PICKER_DESIGN_HEIGHT = 520;
-/** Layout footprint after scaling — used for viewport positioning. */
-const TASK_DATE_PICKER_WIDTH = Math.round(
-  TASK_DATE_PICKER_DESIGN_WIDTH * TASK_DATE_PICKER_SCALE,
-);
-const TASK_DATE_PICKER_GAP = 4;
-/** Task list row: horizontal gap from the date icon when the picker opens beside it. */
-const TASK_DATE_PICKER_LIST_PANEL_BESIDE_GAP = 30;
-const TASK_DATE_PICKER_HEIGHT = Math.round(
-  TASK_DATE_PICKER_DESIGN_HEIGHT * TASK_DATE_PICKER_SCALE,
-);
-const TASK_DATE_PICKER_LIST_PANEL_WIDTH =
-  Math.round(TASK_DATE_PICKER_DESIGN_WIDTH * TASK_DATE_PICKER_LIST_PANEL_SCALE) +
-  TASK_DATE_PICKER_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX;
-const TASK_DATE_PICKER_LIST_PANEL_DESIGN_WIDTH =
-  TASK_DATE_PICKER_DESIGN_WIDTH +
-  TASK_DATE_PICKER_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX /
-    TASK_DATE_PICKER_LIST_PANEL_SCALE;
-const TASK_DATE_PICKER_LIST_PANEL_HEIGHT = Math.round(
-  TASK_DATE_PICKER_DESIGN_HEIGHT * TASK_DATE_PICKER_LIST_PANEL_SCALE,
-);
-const TASK_TIME_MENU_OFFSET = 6;
-const TASK_TIME_MENU_RIGHT_SHIFT_PX = 172;
-const TASK_TIME_MENU_TOP_SHIFT_PX = 25;
-/** Gap between the date picker shell and the time menu in the task list panel. */
-const TASK_TIME_MENU_LIST_PANEL_BESIDE_GAP_PX = 30;
-/** Nudge time menu left (screen px) when beside the task-list date picker. */
-const TASK_TIME_MENU_LIST_PANEL_LEFT_NUDGE_PX = -35;
-/** Typed-time field in the task-list time menu (font / shell vs default). */
-const TASK_TIME_MENU_LIST_PANEL_INPUT_MIN_HEIGHT_PX = Math.round(40 * 1.08 * 1.1);
-const TASK_TIME_MENU_LIST_PANEL_INPUT_FONT_PX = 16;
-const TASK_TIME_MENU_LIST_PANEL_TIME_LIST_MAX_HEIGHT_PX = Math.round(144 * 1.08);
-const TASK_TIME_MENU_LIST_PANEL_TIME_LIST_FONT_PX = 16;
-/** Extra on-screen width for the task-list time flyout (layout px ÷ list-panel scale). */
-const TASK_TIME_MENU_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX = 8;
-const TASK_TIME_MENU_LIST_PANEL_DESIGN_WIDTH =
-  TASK_DATE_PICKER_DESIGN_WIDTH +
-  TASK_TIME_MENU_LIST_PANEL_LAYOUT_WIDTH_EXTRA_PX /
-    TASK_DATE_PICKER_LIST_PANEL_SCALE;
-const TASK_TIME_MENU_BORDER_RADIUS_PX = 26;
-const TASK_TIME_MENU_DESIGN_HEIGHT = 420;
-const TASK_TIME_MENU_HEIGHT = Math.round(
-  TASK_TIME_MENU_DESIGN_HEIGHT * TASK_DATE_PICKER_SCALE,
-);
 
 export {
   TASK_DATE_PICKER_WIDTH,
@@ -190,7 +168,9 @@ export {
   TASK_DATE_PICKER_HEIGHT,
   TASK_DATE_PICKER_LIST_PANEL_WIDTH,
   TASK_DATE_PICKER_LIST_PANEL_HEIGHT,
-};
+} from "@/lib/task-date-picker-tokens";
+
+export type { TaskDatePickerDevPinnedPanels } from "@/lib/task-date-picker-tokens";
 
 export { TASK_DATE_PICKER_HOVER_BUFFER_PX } from "@/lib/task-date-picker-hover-zone";
 
@@ -350,42 +330,6 @@ export function computeTaskDatePickerMenuPosition(
     left,
   };
 }
-
-function lightenHexColor(hex: string, amount: number) {
-  const normalized = hex.replace("#", "");
-  const channels = [
-    Number.parseInt(normalized.slice(0, 2), 16),
-    Number.parseInt(normalized.slice(2, 4), 16),
-    Number.parseInt(normalized.slice(4, 6), 16),
-  ];
-
-  return `#${channels
-    .map((channel) =>
-      Math.round(channel + (255 - channel) * amount)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-}
-
-/** Time context window design tokens (external_data/time-context-window) */
-const PICKER_ACCENT = "#5b84b1";
-const PICKER_ACCENT_SOFT = lightenHexColor(PICKER_ACCENT, 0.9);
-const PICKER_BORDER = "#ebecef";
-const PICKER_MUTED = "#f4f5f7";
-const PICKER_FOOTER_BUTTON_EMPTY_BG = "#f4f4fa";
-const PICKER_FOOTER_BUTTON_BORDER = "#efeff6";
-const PICKER_MUTED_FG = "#71717a";
-const PICKER_FOREGROUND = "#27272a";
-const PICKER_WEEKEND = "#5b84b1";
-const PICKER_POPOVER_SHADOW =
-  "0 11px 40px 0 rgba(15, 23, 42, 0.18), 0 2px 8px rgba(15, 23, 42, 0.1)";
-
-const PICKER_DURATION_SCROLL_THUMB = lightenHexColor("#a1a1aa", 0.15);
-const PICKER_DURATION_SCROLL_THUMB_HOVER = lightenHexColor("#71717a", 0.15);
-const PICKER_DURATION_SCROLL_TRACK = lightenHexColor("#f4f4f5", 0.15);
-const PICKER_DURATION_SCROLL_THUMB_DARK = lightenHexColor("#71717a", 0.15);
-const PICKER_DURATION_SCROLL_TRACK_DARK = lightenHexColor("#27272a", 0.15);
 
 const WEEKDAY_LABELS = ["M", "T", "W", "T", "F", "S", "S"];
 
@@ -731,19 +675,6 @@ function getMonthDays(year: number, month: number) {
   }
 
   return cells;
-}
-
-function getOffsetTopWithinAncestor(
-  element: HTMLElement,
-  ancestor: HTMLElement,
-): number {
-  let offset = 0;
-  let current: HTMLElement | null = element;
-  while (current && current !== ancestor) {
-    offset += current.offsetTop;
-    current = current.parentElement;
-  }
-  return offset;
 }
 
 function getVisiblePickerCalendarRange(
@@ -1847,7 +1778,10 @@ export function TaskDatePicker({
   timeMenuExtraRightOffsetPx = 0,
   fromTaskDetails = false,
   fromCalendarTaskModal = false,
+  devPinnedPanels: devPinnedPanelsProp,
 }: TaskDatePickerProps) {
+  const devPinnedPanels =
+    process.env.NODE_ENV === "development" ? devPinnedPanelsProp : undefined;
   const { timeFormatPreference } = useTimeFormatPreference();
   const pickerScale = compactForTaskList
     ? TASK_DATE_PICKER_LIST_PANEL_SCALE
@@ -1888,12 +1822,18 @@ export function TaskDatePicker({
     useState<DateInputFormat>("european");
   const activeFormat = getDateFormatConfig(dateInputFormat);
   const [viewMonth, setViewMonth] = useState(todayMonth);
-  const [isTimeMenuOpen, setIsTimeMenuOpen] = useState(false);
+  const [isTimeMenuOpen, setIsTimeMenuOpen] = useState(
+    () => Boolean(devPinnedPanels?.timeMenu),
+  );
   const [displayReminder, setDisplayReminder] =
     useState<TaskReminderOptionId | null>(reminderOptionId);
   const [openFooterSubmenu, setOpenFooterSubmenu] = useState<
     "reminder" | "recurrence" | null
-  >(null);
+  >(() => {
+    if (devPinnedPanels?.recurrence) return "recurrence";
+    if (devPinnedPanels?.reminder) return "reminder";
+    return null;
+  });
   const activeRecurrence = parseRecurrenceRule(recurrenceRule);
   const [displayRecurrence, setDisplayRecurrence] =
     useState<TaskRecurrenceRule | null>(activeRecurrence);
@@ -1909,8 +1849,10 @@ export function TaskDatePicker({
     left: number;
   } | null>(null);
   const hasAutoFocusedDateInputRef = useRef(false);
+  const [isTimeMenuPortalMounted, setIsTimeMenuPortalMounted] = useState(false);
 
   useEffect(() => {
+    setIsTimeMenuPortalMounted(true);
     return () => {
       if (timeMenuCloseTimerRef.current !== null) {
         window.clearTimeout(timeMenuCloseTimerRef.current);
@@ -1932,51 +1874,17 @@ export function TaskDatePicker({
     );
   }, [compactForTaskList, pickerScale, timeMenuExtraRightOffsetPx]);
 
-  const scrollCalendarToFocusDay = useCallback(() => {
+  const resetCalendarScroll = useCallback(() => {
     const container = calendarScrollRef.current;
     if (!container) return;
-
-    const focusDay = today;
-    const focusDayKey = toDateValue(focusDay);
-    let dayCell = container.querySelector<HTMLElement>(
-      `[data-task-date-picker-day="${focusDayKey}"]`,
-    );
-    if (!dayCell) {
-      dayCell = container.querySelector<HTMLElement>(
-        "[data-task-date-picker-today-cell]",
-      );
-    }
-    if (!dayCell) {
-      container.scrollTop = 0;
-      return;
-    }
-
-    const weekdayRow = container.querySelector<HTMLElement>(
-      ".task-date-picker-weekday-row",
-    );
-    const stickyHeaderHeight = weekdayRow?.offsetHeight ?? 0;
-    const dayGrid = dayCell.parentElement;
-    if (!(dayGrid instanceof HTMLElement)) {
-      container.scrollTop = 0;
-      return;
-    }
-
-    const gridTop = getOffsetTopWithinAncestor(dayGrid, container);
-    const weekRowTop = gridTop + dayCell.offsetTop;
-    container.scrollTop = Math.max(0, weekRowTop - stickyHeaderHeight);
-  }, [today]);
+    container.scrollTop = 0;
+  }, []);
 
   useLayoutEffect(() => {
-    scrollCalendarToFocusDay();
-    const frame = window.requestAnimationFrame(scrollCalendarToFocusDay);
-    const frame2 = window.requestAnimationFrame(() => {
-      scrollCalendarToFocusDay();
-    });
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.cancelAnimationFrame(frame2);
-    };
-  }, [viewMonth, dueDate, scrollCalendarToFocusDay]);
+    resetCalendarScroll();
+    const frame = window.requestAnimationFrame(resetCalendarScroll);
+    return () => window.cancelAnimationFrame(frame);
+  }, [viewMonth, dueDate, resetCalendarScroll]);
 
   useLayoutEffect(() => {
     if (!isTimeMenuOpen) {
@@ -2042,6 +1950,21 @@ export function TaskDatePicker({
   useEffect(() => {
     onTimeMenuOpenChange?.(isTimeMenuOpen);
   }, [isTimeMenuOpen, onTimeMenuOpenChange]);
+
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development" || !devPinnedPanels) return;
+
+    if (devPinnedPanels.timeMenu !== undefined) {
+      setIsTimeMenuOpen(devPinnedPanels.timeMenu);
+    }
+    if (devPinnedPanels.recurrence) {
+      setOpenFooterSubmenu("recurrence");
+    } else if (devPinnedPanels.reminder) {
+      setOpenFooterSubmenu("reminder");
+    } else if (!devPinnedPanels.recurrence && !devPinnedPanels.reminder) {
+      setOpenFooterSubmenu(null);
+    }
+  }, [devPinnedPanels]);
 
   function handleReminderMenuOpenChange(open: boolean) {
     if (open) {
@@ -2276,7 +2199,7 @@ export function TaskDatePicker({
   const hasActiveTime = normalizeDueTimeMinutes(dueTimeMinutes) !== null;
 
   const timeMenuPortal =
-    isTimeMenuOpen && onSaveDueTime && typeof document !== "undefined"
+    isTimeMenuPortalMounted && isTimeMenuOpen && onSaveDueTime
       ? createPortal(
           <div
             ref={timeMenuPortalRef}

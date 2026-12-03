@@ -1,8 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { LuLayoutTemplate } from "react-icons/lu";
 import { GiSettingsKnobs } from "react-icons/gi";
+
+const isDevelopmentBuild = process.env.NODE_ENV === "development";
 import {
   CALENDAR_TASK_BACKGROUND_OPTIONS,
   getCalendarTaskBackgroundPresentation,
@@ -41,6 +44,7 @@ import { TemplateStylesSection } from "./template-styles-section";
 import { TemplateDataBackupSection } from "./template-data-backup-section";
 import { TemplateBrowserNotificationSection } from "./template-browser-notification-section";
 import { TemplateKeyboardPlatformSection } from "./template-keyboard-platform-section";
+import { TemplateDevUiLabSection } from "./template-dev-ui-lab-section";
 import {
   areTemplateSettingsSnapshotsEqual,
   cloneTemplateSettingsSnapshot,
@@ -883,6 +887,8 @@ export function TemplateOptionsDrawer() {
 
           <TemplateKeyboardPlatformSection />
 
+          <TemplateDevUiLabSection />
+
           <TemplateDataBackupSection />
         </div>
 
@@ -915,20 +921,50 @@ export function TemplateOptionsDrawer() {
         </div>
       </aside>
 
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={drawerId}
-        aria-label={open ? "Close template settings" : "Open template settings"}
-        onClick={() => setOpen((previous) => !previous)}
-        className={`fixed bottom-[70px]! right-0 z-[60] flex size-8 items-center justify-center rounded-md transition-colors cursor-pointer ${
-          open
-            ? "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
-            : "text-zinc-400/80 hover:bg-zinc-100/80 hover:text-zinc-600 dark:text-zinc-500/80 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-300"
-        }`}
-      >
-        <GiSettingsKnobs className="size-4" aria-hidden="true" />
-      </button>
+      {isDevelopmentBuild ? (
+        <div
+          data-dev-bottom-right-controls
+          className="fixed bottom-[40px]! right-0 z-[60] flex flex-col overflow-hidden rounded-l-[10px] border border-r-0 border-zinc-200/90 bg-white/92 shadow-[0_4px_18px_rgba(15,23,42,0.08)] backdrop-blur-[6px] dark:border-zinc-700/90 dark:bg-zinc-950/92"
+        >
+          <Link
+            href="/dev/ui"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="border-b border-zinc-200/80 px-3 py-1.5 text-center text-[10.5px] font-medium tracking-wide text-zinc-500 transition-colors hover:bg-zinc-100/90 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-200"
+          >
+            Dev UI
+          </Link>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={drawerId}
+            aria-label={open ? "Close template settings" : "Open template settings"}
+            onClick={() => setOpen((previous) => !previous)}
+            className={`flex size-8 w-full items-center justify-center transition-colors cursor-pointer ${
+              open
+                ? "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+                : "text-zinc-400/80 hover:bg-zinc-100/80 hover:text-zinc-600 dark:text-zinc-500/80 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-300"
+            }`}
+          >
+            <GiSettingsKnobs className="size-[15px]" aria-hidden="true" />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={drawerId}
+          aria-label={open ? "Close template settings" : "Open template settings"}
+          onClick={() => setOpen((previous) => !previous)}
+          className={`fixed bottom-[70px]! right-0 z-[60] flex size-8 items-center justify-center rounded-md transition-colors cursor-pointer ${
+            open
+              ? "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              : "text-zinc-400/80 hover:bg-zinc-100/80 hover:text-zinc-600 dark:text-zinc-500/80 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-300"
+          }`}
+        >
+          <GiSettingsKnobs className="size-4" aria-hidden="true" />
+        </button>
+      )}
     </>
   );
 }

@@ -46,6 +46,7 @@ import {
   highlightSearchMatch,
   SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS,
   SEARCH_MODAL_HIGHLIGHT_CLASS,
+  SEARCH_MODAL_LIST_CONTENT_HIGHLIGHT_CLASS,
 } from "@/lib/highlight-search-match";
 import {
   getLabelColor,
@@ -547,7 +548,7 @@ function getSearchResultSecondaryLine(
           {highlightSearchMatch(
             contentSnippet,
             highlightQuery,
-            SEARCH_MODAL_HIGHLIGHT_CLASS,
+            SEARCH_MODAL_LIST_CONTENT_HIGHLIGHT_CLASS,
           )}
         </>
       );

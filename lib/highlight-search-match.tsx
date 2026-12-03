@@ -6,6 +6,10 @@ import type { ReactNode } from "react";
 export const SEARCH_MODAL_HIGHLIGHT_CLASS =
   "rounded-[2px] bg-[#8282A0]/25 text-[#444444] dark:bg-[#9494A2]/20 dark:text-[#adadba]";
 
+/** Content snippet matches in the search modal results list (left pane). */
+export const SEARCH_MODAL_LIST_CONTENT_HIGHLIGHT_CLASS =
+  "rounded-[2px] bg-[#e2e2e6] text-[#444444] dark:bg-[#9494A2]/20 dark:text-[#adadba]";
+
 /** Query matches in the search modal preview (right pane). */
 export const SEARCH_MODAL_CONTEXT_HIGHLIGHT_CLASS =
   "rounded-[2px] bg-[#A5A5C6]/20 text-[#444444] dark:bg-[#787890]/25 dark:text-[#787890]";
