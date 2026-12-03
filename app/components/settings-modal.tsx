@@ -34,8 +34,18 @@ import {
   TIME_FORMAT_PREFERENCE_OPTIONS,
   useTimeFormatPreference,
 } from "@/lib/time-format-settings";
+import type { RestoredTaskItem } from "@/app/actions/todo";
+import {
+  TaskStorageManager,
+  type TaskStorageManagerProps,
+} from "./task-storage-manager";
 
-export type SettingsSection = "account" | "general" | "tasks" | "calendar";
+export type SettingsSection =
+  | "account"
+  | "general"
+  | "tasks"
+  | "calendar"
+  | "storage";
 
 type SettingsModalProps = {
   open: boolean;
@@ -43,6 +53,10 @@ type SettingsModalProps = {
   /** Which sidebar opens when the modal opens (e.g. from profile menu). */
   initialSection?: SettingsSection;
   onClose: () => void;
+  onArchiveTask?: TaskStorageManagerProps["onArchiveTask"];
+  onUncompleteTask?: TaskStorageManagerProps["onUncompleteTask"];
+  onTasksRestored?: (tasks: RestoredTaskItem[]) => void;
+  onPermanentDeleteTask?: TaskStorageManagerProps["onPermanentDeleteTask"];
 };
 
 const SETTINGS_SECTIONS: { id: SettingsSection; label: string }[] = [
@@ -50,6 +64,7 @@ const SETTINGS_SECTIONS: { id: SettingsSection; label: string }[] = [
   { id: "general", label: "General" },
   { id: "tasks", label: "Tasks" },
   { id: "calendar", label: "Calendar" },
+  { id: "storage", label: "Storage" },
 ];
 
 function getDefaultSettingsRevealOrigin() {
@@ -519,6 +534,37 @@ function CalendarSettingsContent() {
   );
 }
 
+function StorageSettingsContent({
+  onArchiveTask,
+  onUncompleteTask,
+  onTasksRestored,
+  onPermanentDeleteTask,
+}: {
+  onArchiveTask?: TaskStorageManagerProps["onArchiveTask"];
+  onUncompleteTask?: TaskStorageManagerProps["onUncompleteTask"];
+  onTasksRestored?: (tasks: RestoredTaskItem[]) => void;
+  onPermanentDeleteTask?: TaskStorageManagerProps["onPermanentDeleteTask"];
+}) {
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <h3 className="text-sm font-semibold text-zinc-900 dark:text-zinc-50">
+          Storage
+        </h3>
+        <p className={SETTINGS_SECTION_DESCRIPTION_CLASS}>
+          Find large tasks and notes and free space.
+        </p>
+      </div>
+      <TaskStorageManager
+        onArchiveTask={onArchiveTask}
+        onUncompleteTask={onUncompleteTask}
+        onTasksRestored={onTasksRestored}
+        onPermanentDeleteTask={onPermanentDeleteTask}
+      />
+    </div>
+  );
+}
+
 function TasksSettingsContent() {
   const { subtasksEnabled, setSubtasksEnabled } = useSubtasksEnabled();
   const {
@@ -566,7 +612,19 @@ function TasksSettingsContent() {
   );
 }
 
-function SettingsSectionContent({ section }: { section: SettingsSection }) {
+function SettingsSectionContent({
+  section,
+  onArchiveTask,
+  onUncompleteTask,
+  onTasksRestored,
+  onPermanentDeleteTask,
+}: {
+  section: SettingsSection;
+  onArchiveTask?: TaskStorageManagerProps["onArchiveTask"];
+  onUncompleteTask?: TaskStorageManagerProps["onUncompleteTask"];
+  onTasksRestored?: (tasks: RestoredTaskItem[]) => void;
+  onPermanentDeleteTask?: TaskStorageManagerProps["onPermanentDeleteTask"];
+}) {
   switch (section) {
     case "account":
       return <AccountSettingsContent />;
@@ -576,6 +634,15 @@ function SettingsSectionContent({ section }: { section: SettingsSection }) {
       return <TasksSettingsContent />;
     case "calendar":
       return <CalendarSettingsContent />;
+    case "storage":
+      return (
+        <StorageSettingsContent
+          onArchiveTask={onArchiveTask}
+          onUncompleteTask={onUncompleteTask}
+          onTasksRestored={onTasksRestored}
+          onPermanentDeleteTask={onPermanentDeleteTask}
+        />
+      );
   }
 }
 
@@ -584,11 +651,21 @@ export function SettingsModal({
   revealOrigin = null,
   initialSection = "account",
   onClose,
+  onArchiveTask,
+  onUncompleteTask,
+  onTasksRestored,
+  onPermanentDeleteTask,
 }: SettingsModalProps) {
   const [isMounted, setIsMounted] = useState(open);
   const [isEntered, setIsEntered] = useState(false);
   const [activeSection, setActiveSection] =
     useState<SettingsSection>(initialSection);
+
+  useEffect(() => {
+    if (open) {
+      setActiveSection(initialSection);
+    }
+  }, [initialSection, open]);
 
   useEffect(() => {
     if (open) {
@@ -697,7 +774,13 @@ export function SettingsModal({
             </nav>
 
             <div className="min-w-0 flex-1 overflow-y-auto px-4 py-4">
-              <SettingsSectionContent section={activeSection} />
+              <SettingsSectionContent
+                section={activeSection}
+                onArchiveTask={onArchiveTask}
+                onUncompleteTask={onUncompleteTask}
+                onTasksRestored={onTasksRestored}
+                onPermanentDeleteTask={onPermanentDeleteTask}
+              />
             </div>
           </div>
         </div>

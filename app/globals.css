@@ -2321,7 +2321,11 @@ body {
 .task-list-context-menu-surface {
   position: relative;
   isolation: isolate;
-  background-color: rgb(247 249 252 / 0.72);
+  background-color: rgb(
+    var(--task-list-context-menu-surface-bg) /
+      /* var(--task-list-context-menu-surface-opacity, 1) */
+      var(--task-list-context-menu-surface-opacity, 0.72)
+  );
 }
 
 .task-list-context-menu-surface::before {
@@ -2331,14 +2335,10 @@ body {
   z-index: 0;
   border-radius: inherit;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(8px) saturate(1.12);
-  backdrop-filter: blur(8px) saturate(1.12);
-  background-image: linear-gradient(
-    145deg,
-    #fafcfe62 0%,
-    #f7fafd62 48%,
-    #f1f4f962 100%
-  );
+  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
+    saturate(1.12);
+  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
+    saturate(1.12);
 }
 
 .task-list-context-menu-surface > .task-context-window-header,
@@ -2364,14 +2364,10 @@ body {
   z-index: 0;
   border-radius: inherit;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(8px) saturate(1.12);
-  backdrop-filter: blur(8px) saturate(1.12);
-  background-image: linear-gradient(
-    145deg,
-    #fafcfe62 0%,
-    #f7fafd62 48%,
-    #f1f4f962 100%
-  );
+  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
+    saturate(1.12);
+  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
+    saturate(1.12);
 }
 
 .task-context-window-header > *,
@@ -2382,6 +2378,7 @@ body {
 }
 
 .dark .task-list-context-menu-surface {
+  /* background-color: rgb(28 31 38 / 1); */
   background-color: rgb(28 31 38 / 0.78);
 }
 
@@ -2389,12 +2386,10 @@ body {
 .dark .task-context-window-header::before,
 .dark .task-context-window-body::before,
 .dark .task-context-window-footer::before {
-  background-image: linear-gradient(
-    145deg,
-    rgb(36 39 48 / 0.94) 0%,
-    rgb(28 31 38 / 0.92) 55%,
-    rgb(24 27 34 / 0.9) 100%
-  );
+  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
+    saturate(1.12);
+  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
+    saturate(1.12);
 }
 
 .add-task-form .frosted-popover-surface,

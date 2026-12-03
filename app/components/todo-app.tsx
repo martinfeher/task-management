@@ -20,6 +20,7 @@ import {
   createTodoList,
   deleteListFolder,
   deleteTask as deleteTaskInDb,
+  permanentlyDeleteOwnedTask,
   restoreArchivedTask,
   type ArchivedTaskItem,
   deleteLabel as deleteLabelInDb,
@@ -3375,6 +3376,42 @@ export function TodoApp({
     }));
   }
 
+  const uncompleteTaskFromStorage = useCallback(
+    async (taskId: string) => {
+      for (const listTasks of Object.values(tasksByList)) {
+        if (listTasks.some((item) => item.id === taskId && item.completed)) {
+          await toggleTask(taskId);
+          return;
+        }
+      }
+
+      await toggleTaskInDb(taskId, false);
+    },
+    [tasksByList],
+  );
+
+  const permanentlyDeleteTaskFromStorage = useCallback(
+    async (taskId: string) => {
+      const removedIds = new Set<string>([taskId]);
+
+      for (const listTasks of Object.values(tasksByList)) {
+        for (const item of listTasks) {
+          if (item.parentId === taskId) {
+            removedIds.add(item.id);
+          }
+        }
+      }
+
+      if (selectedTaskId && removedIds.has(selectedTaskId)) {
+        await detailsSaveControllerRef.current?.flushSave();
+      }
+
+      const deletedIds = await permanentlyDeleteOwnedTask(taskId);
+      removeTasksFromAllLists(deletedIds);
+    },
+    [removeTasksFromAllLists, selectedTaskId, tasksByList],
+  );
+
   const handleDetailsSaved = useCallback((taskId: string, details: string) => {
     const hasDetails = taskDetailsHasContent(details);
     const imageSrcs = extractTaskDetailImageSrcs(details);
@@ -5075,6 +5112,8 @@ export function TodoApp({
           onReorderLabels={reorderLabels}
           onArchivedTasksRestored={restoreArchivedTasks}
           onPurgeEmptyTasks={removeTasksFromAllLists}
+          onPermanentDeleteTaskFromStorage={permanentlyDeleteTaskFromStorage}
+          onUncompleteTaskFromStorage={uncompleteTaskFromStorage}
           onSidebarHoverStart={handleSidebarHoverStart}
           onSidebarHoverEnd={handleSidebarHoverEnd}
           sidebarHoverPreview={sidebarHoverPreview}
@@ -5147,6 +5186,8 @@ export function TodoApp({
               onReorderLabels={reorderLabels}
               onArchivedTasksRestored={restoreArchivedTasks}
               onPurgeEmptyTasks={removeTasksFromAllLists}
+              onPermanentDeleteTaskFromStorage={permanentlyDeleteTaskFromStorage}
+              onUncompleteTaskFromStorage={uncompleteTaskFromStorage}
               onSidebarHoverStart={handleSidebarHoverStart}
               onSidebarHoverEnd={handleSidebarHoverEnd}
               sidebarHoverPreview={sidebarHoverPreview}

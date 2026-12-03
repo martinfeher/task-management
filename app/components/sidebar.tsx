@@ -130,7 +130,8 @@ type SettingsModalSection =
   | "account"
   | "general"
   | "tasks"
-  | "calendar";
+  | "calendar"
+  | "storage";
 
 function getTotalActiveTaskCount(taskCountByListId: Record<string, number>) {
   return Object.values(taskCountByListId).reduce((sum, count) => sum + count, 0);
@@ -255,6 +256,8 @@ type SidebarProps = {
     tasks: import("@/app/actions/todo").RestoredTaskItem[],
   ) => void;
   onPurgeEmptyTasks?: (taskIds: string[]) => void;
+  onPermanentDeleteTaskFromStorage?: (taskId: string) => void | Promise<void>;
+  onUncompleteTaskFromStorage?: (taskId: string) => void | Promise<void>;
   onSidebarHoverStart?: (preview: SidebarHoverPreview) => void;
   onSidebarHoverEnd?: () => void;
   sidebarHoverPreview?: SidebarHoverPreview | null;
@@ -474,6 +477,8 @@ export function Sidebar({
   onReorderLabels,
   onArchivedTasksRestored,
   onPurgeEmptyTasks,
+  onPermanentDeleteTaskFromStorage,
+  onUncompleteTaskFromStorage,
   onSidebarHoverStart,
   onSidebarHoverEnd,
   sidebarHoverPreview = null,
@@ -2677,6 +2682,10 @@ export function Sidebar({
         revealOrigin={settingsRevealOrigin}
         initialSection={settingsInitialSection}
         onClose={() => setIsSettingsOpen(false)}
+        onArchiveTask={onArchiveTask}
+        onUncompleteTask={onUncompleteTaskFromStorage}
+        onTasksRestored={onArchivedTasksRestored}
+        onPermanentDeleteTask={onPermanentDeleteTaskFromStorage}
       />
 
       <KeyboardShortcutsModal

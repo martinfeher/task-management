@@ -1550,37 +1550,153 @@ async function resolvePermanentDeleteTaskIds(
   return [task.id, ...childIds];
 }
 
-export async function getCompletedTasksStorageBytes(
-  tasks: { id: string; parentId: string | null }[],
+export type StorageManagedTaskLifecycle = "active" | "completed" | "archived";
+
+export type StorageManagedTask = {
+  id: string;
+  name: string;
+  isNote: boolean;
+  listId: string;
+  listName: string;
+  parentId: null;
+  completed: boolean;
+  deletedAt: string | null;
+  /** ISO timestamp for recent sort. */
+  sortTimestamp: string;
+};
+
+const storageManagedTaskSelect = {
+  id: true,
+  name: true,
+  isNote: true,
+  parentId: true,
+  completed: true,
+  deletedAt: true,
+  updatedAt: true,
+  list: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
+} as const;
+
+function mapStorageManagedTask(
+  task: {
+    id: string;
+    name: string;
+    isNote: boolean;
+    parentId: string | null;
+    completed: boolean;
+    deletedAt: Date | null;
+    updatedAt: Date;
+    list: { id: string; name: string };
+  },
+): StorageManagedTask | null {
+  if (task.parentId !== null) return null;
+
+  const sortTimestamp = task.deletedAt
+    ? task.deletedAt.toISOString()
+    : task.updatedAt.toISOString();
+
+  return {
+    id: task.id,
+    name: task.name,
+    isNote: task.isNote,
+    listId: task.list.id,
+    listName: task.list.name,
+    parentId: null,
+    completed: task.completed,
+    deletedAt: task.deletedAt ? task.deletedAt.toISOString() : null,
+    sortTimestamp,
+  };
+}
+
+export async function listStorageManagedTasks(
+  lifecycle: StorageManagedTaskLifecycle,
+): Promise<StorageManagedTask[]> {
+  const { id: userId } = await requireUser();
+
+  const lifecycleWhere =
+    lifecycle === "active"
+      ? { deletedAt: null, completed: false }
+      : lifecycle === "completed"
+        ? { deletedAt: null, completed: true }
+        : { deletedAt: { not: null } };
+
+  const tasks = await prisma.task.findMany({
+    where: {
+      userId,
+      parentId: null,
+      ...lifecycleWhere,
+    },
+    orderBy:
+      lifecycle === "archived"
+        ? [{ deletedAt: "desc" }, { name: "asc" }]
+        : [{ updatedAt: "desc" }, { name: "asc" }],
+    select: storageManagedTaskSelect,
+  });
+
+  return tasks
+    .map((task) => mapStorageManagedTask(task))
+    .filter((item): item is StorageManagedTask => item !== null);
+}
+
+type StorageRootTaskRef = { id: string; parentId: string | null };
+
+async function storageTaskIdsForRoot(
+  userId: string,
+  task: StorageRootTaskRef,
+  includeArchivedChildren: boolean,
+) {
+  if (task.parentId) return [task.id];
+
+  const childIds = (
+    await prisma.task.findMany({
+      where: {
+        parentId: task.id,
+        userId,
+        ...(includeArchivedChildren
+          ? { deletedAt: { not: null } }
+          : { deletedAt: null }),
+      },
+      select: { id: true },
+    })
+  ).map((child) => child.id);
+
+  return [task.id, ...childIds];
+}
+
+export async function getTasksStorageBytes(
+  tasks: StorageRootTaskRef[],
+  options?: { includeArchivedChildren?: boolean },
 ): Promise<Record<string, number>> {
   if (tasks.length === 0) return {};
 
   const { id: userId } = await requireUser();
+  const includeArchivedChildren = options?.includeArchivedChildren ?? false;
   const unique = new Map(tasks.map((task) => [task.id, task] as const));
 
   const entries = await Promise.all(
     [...unique.values()].map(async (task) => {
       await requireOwnedTask(task.id, userId);
-
-      let storageTaskIds: string[];
-      if (task.parentId) {
-        storageTaskIds = [task.id];
-      } else {
-        const childIds = (
-          await prisma.task.findMany({
-            where: { parentId: task.id, deletedAt: null, userId },
-            select: { id: true },
-          })
-        ).map((child) => child.id);
-        storageTaskIds = [task.id, ...childIds];
-      }
-
+      const storageTaskIds = await storageTaskIdsForRoot(
+        userId,
+        task,
+        includeArchivedChildren,
+      );
       const storageBytes = await getTaskStoredBytes(storageTaskIds);
       return [task.id, storageBytes] as const;
     }),
   );
 
   return Object.fromEntries(entries);
+}
+
+export async function getCompletedTasksStorageBytes(
+  tasks: StorageRootTaskRef[],
+): Promise<Record<string, number>> {
+  return getTasksStorageBytes(tasks, { includeArchivedChildren: false });
 }
 
 async function attachArchivedTaskStorageBytes(
@@ -2079,6 +2195,29 @@ export async function permanentlyDeleteArchivedTask(taskId: string) {
   await permanentlyDeleteTaskIds(userId, idsToDelete);
 
   revalidatePath("/");
+}
+
+/** Permanent delete for any owned task (active, completed, or archived). */
+export async function permanentlyDeleteOwnedTask(taskId: string): Promise<string[]> {
+  const { id: userId } = await requireUser();
+
+  const task = await prisma.task.findFirst({
+    where: { id: taskId, userId },
+    select: { id: true, parentId: true, deletedAt: true },
+  });
+
+  if (!task) {
+    throw new Error("Task not found");
+  }
+
+  const idsToDelete = await collectPermanentDeleteIds(userId, taskId, {
+    archivedChildrenOnly: Boolean(task.deletedAt),
+  });
+
+  await permanentlyDeleteTaskIds(userId, idsToDelete);
+  revalidatePath("/");
+
+  return idsToDelete;
 }
 
 export async function createSubtask(

@@ -22,7 +22,7 @@ const labs = [
 
 export function DevUiIndex() {
   return (
-    <div className="min-h-dvh bg-zinc-50 px-4 py-8 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
+    <div className="min-h-dvh bg-zinc-50 px-4 py-8  text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100">
       <div className="mx-auto max-w-2xl space-y-6">
         <header className="space-y-2">
           <div className="flex flex-wrap items-center gap-3">
