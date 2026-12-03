@@ -3805,7 +3805,7 @@ export function TaskListPanel({
                   </button>
 
                   {isSortMenuOpen && (
-                    <div className="absolute right-0 top-full z-50 min-w-[231px] pt-1">
+                    <div className="absolute right-0 top-full z-50 min-w-[219px] pt-1">
                       {(() => {
                         const current = activeSort ?? DEFAULT_SORT_OPTION;
                         const isManual = isManualSortOption(current);
@@ -3956,7 +3956,7 @@ export function TaskListPanel({
                             </div>
 
                             {isGroupSubmenuOpen ? (
-                              <div className="absolute right-full top-0 z-50 min-w-[164px] pr-1">
+                              <div className="absolute right-full top-0 z-50 min-w-[152px] pr-1">
                                 <div
                                   role="menu"
                                   aria-label="Group by"

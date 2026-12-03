@@ -24,6 +24,7 @@ import {
   shouldPromptRecurringScheduleChange,
   type CalendarRecurringScheduleChangeRequest,
 } from "@/lib/calendar-recurring-schedule-change";
+import { parseRecurrenceRule } from "@/lib/task-recurrence";
 import { getCalendarTaskClickAnchorRect } from "@/lib/calendar-task-modal-position";
 import {
   buildCalendarTaskMoveSnapshot,
@@ -510,26 +511,29 @@ export function applyCalendarTaskDrop(
     };
   }
 
-  const timeChanged = shouldPromptRecurringScheduleChange(
+  const needsRecurringSchedulePrompt = shouldPromptRecurringScheduleChange(
     task,
     dragState.sourceDateKey,
     dragState.sourceTimeMinutes,
     targetSlot,
     nextDueTime,
   );
-  if (timeChanged && onRecurringScheduleChange && dragSurface) {
+  const isRecurringTask = Boolean(parseRecurrenceRule(task.recurrenceRule));
+  if (needsRecurringSchedulePrompt && isRecurringTask && dragSurface) {
     const anchorRect = getCalendarTaskClickAnchorRect(dragSurface);
-    const deferred = onRecurringScheduleChange({
+    const scheduleRequest: CalendarRecurringScheduleChangeRequest = {
       task,
       sourceDateKey: dragState.sourceDateKey,
       sourceTimeMinutes: dragState.sourceTimeMinutes,
       targetSlot,
       nextDueTime,
       anchorRect,
-    });
+    };
+    const deferred = onRecurringScheduleChange?.(scheduleRequest) ?? false;
     if (deferred) {
       return true;
     }
+    return true;
   }
 
   // When both the date and the time change together, apply them in a single

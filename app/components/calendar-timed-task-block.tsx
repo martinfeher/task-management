@@ -939,6 +939,36 @@ export function getTaskTiming(
   };
 }
 
+/** Pending recurring drag: show target slot time on the block before the user confirms scope. */
+export function getTaskTimingWithPendingScheduleChange(
+  task: TaskListItem,
+  dateKey: string,
+  resizePreview: CalendarTaskResizePreview | null,
+  dropSettle: import("@/lib/calendar-task-drag").CalendarTaskDropSettleState | null,
+) {
+  const base = getTaskTiming(task, resizePreview);
+  if (!dropSettle || dropSettle.taskId !== task.id) {
+    return base;
+  }
+
+  const occurrenceKey = getCalendarTaskDisplayDateKey(task);
+  if (occurrenceKey !== dropSettle.sourceDateKey) {
+    return base;
+  }
+
+  if (
+    dateKey === dropSettle.targetDateKey &&
+    dropSettle.targetTimeMinutes !== null
+  ) {
+    return {
+      dueTimeMinutes: dropSettle.targetTimeMinutes,
+      dueDurationMinutes: base.dueDurationMinutes,
+    };
+  }
+
+  return base;
+}
+
 export function formatCalendarTaskTimeRange(
   startMinutes: number,
   durationMinutes: number,
@@ -1036,7 +1066,6 @@ function commitTimedTaskDueTimeChange(
     onRecurringScheduleChange,
   });
   if (deferred) {
-    setResizePreview(null);
     return true;
   }
 

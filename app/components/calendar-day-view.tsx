@@ -48,7 +48,10 @@ import {
 } from "@/lib/calendar-time-grid";
 import { buildCalendarTimedTaskOverlapLayout } from "@/lib/calendar-timed-task-overlap-layout";
 import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
-import { useCalendarRecurringScheduleChange } from "./calendar-recurring-schedule-change-context";
+import {
+  useCalendarRecurringScheduleChange,
+  useCalendarRecurringSchedulePromptOpen,
+} from "./calendar-recurring-schedule-change-context";
 import {
   parseCalendarDateNavigationAnchor,
   useApplyCalendarDateNavigationRestore,
@@ -258,6 +261,14 @@ export function CalendarDayView({
   const recordCalendarDateNavigation = useRecordCalendarDateNavigation();
   const recurringScheduleChangeFromContext =
     useCalendarRecurringScheduleChange();
+  const recurringSchedulePromptOpen = useCalendarRecurringSchedulePromptOpen();
+  const wasSchedulePromptOpenRef = useRef(false);
+  useEffect(() => {
+    if (wasSchedulePromptOpenRef.current && !recurringSchedulePromptOpen) {
+      setResizePreview(null);
+    }
+    wasSchedulePromptOpenRef.current = Boolean(recurringSchedulePromptOpen);
+  }, [recurringSchedulePromptOpen]);
   const resolveRecurringScheduleChange =
     onRecurringScheduleChange ??
     recurringScheduleChangeFromContext ??

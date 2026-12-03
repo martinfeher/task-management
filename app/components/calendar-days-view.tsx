@@ -57,7 +57,10 @@ import {
 import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-settings";
 import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
-import { useCalendarRecurringScheduleChange } from "./calendar-recurring-schedule-change-context";
+import {
+  useCalendarRecurringScheduleChange,
+  useCalendarRecurringSchedulePromptOpen,
+} from "./calendar-recurring-schedule-change-context";
 import { useRegisterCalendarPendingDropSettle } from "./calendar-pending-drop-settle-context";
 import {
   parseCalendarDateNavigationAnchor,
@@ -121,6 +124,7 @@ import {
   CalendarTaskDragSourcePlaceholder,
   getCalendarTaskDragPreviewTop,
   getTaskTiming,
+  getTaskTimingWithPendingScheduleChange,
   CALENDAR_TASK_GRID_EXTRA_PADDING_START_PX,
   CALENDAR_TASK_HORIZONTAL_PADDING_START_PX,
   type CalendarTaskResizePreview,
@@ -388,6 +392,14 @@ export function CalendarMultiDayView({
   const recordCalendarDateNavigation = useRecordCalendarDateNavigation();
   const recurringScheduleChangeFromContext =
     useCalendarRecurringScheduleChange();
+  const recurringSchedulePromptOpen = useCalendarRecurringSchedulePromptOpen();
+  const wasSchedulePromptOpenRef = useRef(false);
+  useEffect(() => {
+    if (wasSchedulePromptOpenRef.current && !recurringSchedulePromptOpen) {
+      setResizePreview(null);
+    }
+    wasSchedulePromptOpenRef.current = Boolean(recurringSchedulePromptOpen);
+  }, [recurringSchedulePromptOpen]);
   const resolveRecurringScheduleChange =
     onRecurringScheduleChange ??
     recurringScheduleChangeFromContext ??
@@ -721,6 +733,10 @@ export function CalendarMultiDayView({
   ) {
     if (suppressTaskClickRef.current) {
       suppressTaskClickRef.current = false;
+      return;
+    }
+
+    if (recurringSchedulePromptOpen) {
       return;
     }
 
@@ -1395,7 +1411,12 @@ export function CalendarMultiDayView({
                       );
 
                     return timedTasks.map((task) => {
-                    const timing = getTaskTiming(task, resizePreview);
+                    const timing = getTaskTimingWithPendingScheduleChange(
+                      task,
+                      dateKey,
+                      resizePreview,
+                      dropSettle,
+                    );
                     const consecutiveHeightAdjustment =
                       consecutiveTimedTaskHeightAdjustments.get(task.id) ?? 0;
                     const baseTop = getTopForMinutes(timing.dueTimeMinutes);

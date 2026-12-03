@@ -4259,8 +4259,8 @@ body {
   --calendar-task-block-radius-drag: 24px;
   --calendar-task-block-inner-radius: 22px;
   --calendar-task-block-inner-radius-drag: 24px;
-  --calendar-task-all-day-radius: 22px;
-  --calendar-task-all-day-radius-drag: 24px;
+  --calendar-task-all-day-radius: 7px;
+  --calendar-task-all-day-radius-drag: 7px;
 }
 
 [data-calendar-grid-view="day"] .calendar-task-item {
@@ -4398,12 +4398,23 @@ body {
 
 [data-calendar-grid-view="day"] .calendar-timed-task-block,
 [data-calendar-grid-view="day"]
+  [data-calendar-time-grid]
   .calendar-task-item:not(.calendar-task-drop-preview):not(
     .calendar-task-drag-source-placeholder
   ) {
   border-radius: var(--calendar-task-block-radius) !important;
   border-color: #efeff5;
   box-shadow: var(--calendar-task-day-item-shadow);
+}
+
+[data-calendar-grid-view="day"]
+  [data-calendar-all-day="true"]
+  .calendar-task-item:not(.calendar-timed-task-block):not(
+    .calendar-task-drop-preview
+  ):not(.calendar-task-drag-source-placeholder),
+[data-calendar-grid-view="day"]
+  .calendar-task-dragging:not(.calendar-timed-task-block):not(.absolute) {
+  border-radius: var(--calendar-task-all-day-radius) !important;
 }
 
 [data-calendar-grid-view="day"]

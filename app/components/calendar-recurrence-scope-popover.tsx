@@ -20,6 +20,8 @@ import {
 const RECURRENCE_SCOPE_POPOVER_GAP_PX = 8;
 const RECURRENCE_SCOPE_POPOVER_VIEWPORT_PADDING_PX = 12;
 const RECURRENCE_SCOPE_POPOVER_Z_CLASS = "z-[10120]";
+const RECURRENCE_SCOPE_POPOVER_ESTIMATED_WIDTH_PX = 288;
+const RECURRENCE_SCOPE_POPOVER_ESTIMATED_HEIGHT_PX = 120;
 
 function computeSidePopoverPosition(
   anchorRect: DOMRect,
@@ -59,6 +61,7 @@ type CalendarRecurrenceScopePopoverProps = {
   anchorRect?: Pick<DOMRect, "top" | "left" | "right" | "bottom" | "width" | "height"> | null;
   /** When set, keeps the popover beside the task in the calendar grid. */
   taskId?: string | null;
+  occurrenceDateKey?: string | null;
   positionMode?: "viewport" | "calendar";
   preferSide?: "left" | "right";
   title: string;
@@ -74,6 +77,7 @@ export function CalendarRecurrenceScopePopover({
   anchorRef,
   anchorRect = null,
   taskId = null,
+  occurrenceDateKey = null,
   positionMode = "viewport",
   preferSide,
   title,
@@ -84,33 +88,76 @@ export function CalendarRecurrenceScopePopover({
   onDismiss,
 }: CalendarRecurrenceScopePopoverProps) {
   const menuRef = useRef<HTMLDivElement>(null);
+  const openedAtMsRef = useRef(0);
   const [mounted, setMounted] = useState(false);
   const [position, setPosition] = useState<{
     top: number;
     left: number;
   } | null>(null);
+  const positionLayoutRef = useRef({
+    anchorRect,
+    anchorRef,
+    taskId,
+    occurrenceDateKey,
+    positionMode,
+    preferSide,
+  });
+
+  positionLayoutRef.current = {
+    anchorRect,
+    anchorRef,
+    taskId,
+    occurrenceDateKey,
+    positionMode,
+    preferSide,
+  };
+
+  const positionLayoutKey = [
+    taskId ?? "",
+    occurrenceDateKey ?? "",
+    positionMode,
+    preferSide ?? "",
+    anchorRect?.top ?? "",
+    anchorRect?.left ?? "",
+    anchorRect?.width ?? "",
+    anchorRect?.height ?? "",
+  ].join("|");
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
   useLayoutEffect(() => {
-    if (!open) {
+    if (!open || !mounted) {
       setPosition(null);
       return;
     }
 
+    openedAtMsRef.current = Date.now();
+
     let frameId = 0;
+    let cancelled = false;
 
     function resolveAnchorRect(): CalendarTaskModalAnchorRect | null {
-      if (positionMode === "calendar" && taskId) {
-        const liveTarget = findCalendarTaskCloseTarget(taskId);
+      const {
+        anchorRect: anchorRectValue,
+        anchorRef: anchorRefValue,
+        taskId: taskIdValue,
+        occurrenceDateKey: occurrenceDateKeyValue,
+        positionMode: positionModeValue,
+      } = positionLayoutRef.current;
+
+      if (positionModeValue === "calendar" && taskIdValue) {
+        const liveTarget = findCalendarTaskCloseTarget(
+          taskIdValue,
+          occurrenceDateKeyValue,
+        );
         if (liveTarget?.rect) {
           return liveTarget.rect;
         }
       }
 
-      const anchorElementRect = anchorRef?.current?.getBoundingClientRect();
+      const anchorElementRect = anchorRefValue?.current?.getBoundingClientRect();
       if (anchorElementRect) {
         return {
           top: anchorElementRect.top,
@@ -122,40 +169,66 @@ export function CalendarRecurrenceScopePopover({
         };
       }
 
-      return anchorRect;
+      return anchorRectValue;
+    }
+
+    function placeMenu(
+      anchor: CalendarTaskModalAnchorRect,
+      menuWidth: number,
+      menuHeight: number,
+    ) {
+      const { positionMode: positionModeValue, preferSide: preferSideValue } =
+        positionLayoutRef.current;
+
+      const side =
+        preferSideValue ??
+        (anchor.left + anchor.width / 2 < window.innerWidth / 2
+          ? "right"
+          : "left");
+
+      return positionModeValue === "calendar"
+        ? computeCalendarRecurrenceScopePopoverPosition(
+            anchor,
+            menuWidth,
+            menuHeight,
+            resolveCalendarGridContentBounds(),
+          )
+        : computeSidePopoverPosition(
+            DOMRect.fromRect(anchor),
+            menuWidth,
+            menuHeight,
+            side,
+          );
     }
 
     function updatePosition() {
+      if (cancelled) return;
+
       const anchor = resolveAnchorRect();
-      const menu = menuRef.current;
-      if (!anchor || !menu) {
+      if (!anchor) {
         frameId = window.requestAnimationFrame(updatePosition);
         return;
       }
 
-      const menuRect = menu.getBoundingClientRect();
-      const next =
-        positionMode === "calendar"
-          ? computeCalendarRecurrenceScopePopoverPosition(
-              anchor,
-              menuRect.width,
-              menuRect.height,
-              resolveCalendarGridContentBounds(),
-            )
-          : computeSidePopoverPosition(
-              DOMRect.fromRect(anchor),
-              menuRect.width,
-              menuRect.height,
-              preferSide ??
-                (anchor.left + anchor.width / 2 < window.innerWidth / 2
-                  ? "right"
-                  : "left"),
-            );
+      const menu = menuRef.current;
+      const menuRect = menu?.getBoundingClientRect();
+      const menuWidth = menuRect?.width
+        ? menuRect.width
+        : RECURRENCE_SCOPE_POPOVER_ESTIMATED_WIDTH_PX;
+      const menuHeight = menuRect?.height
+        ? menuRect.height
+        : RECURRENCE_SCOPE_POPOVER_ESTIMATED_HEIGHT_PX;
+
+      const next = placeMenu(anchor, menuWidth, menuHeight);
       setPosition((current) =>
         current?.top === next.top && current.left === next.left
           ? current
           : next,
       );
+
+      if (!menu || !menuRect?.width) {
+        frameId = window.requestAnimationFrame(updatePosition);
+      }
     }
 
     updatePosition();
@@ -163,11 +236,12 @@ export function CalendarRecurrenceScopePopover({
     window.addEventListener("scroll", updatePosition, true);
 
     return () => {
+      cancelled = true;
       window.cancelAnimationFrame(frameId);
       window.removeEventListener("resize", updatePosition);
       window.removeEventListener("scroll", updatePosition, true);
     };
-  }, [anchorRect, open, positionMode, preferSide, anchorRef, taskId]);
+  }, [mounted, open, positionLayoutKey]);
 
   useLayoutEffect(() => {
     if (!open) return;
@@ -188,13 +262,23 @@ export function CalendarRecurrenceScopePopover({
     ? { top: position.top, left: position.left }
     : { top: -9999, left: -9999 };
 
+  function handleBackdropDismiss() {
+    if (Date.now() - openedAtMsRef.current < 450) {
+      return;
+    }
+    onDismiss();
+  }
+
   return createPortal(
     <>
       <button
         type="button"
         aria-label="Dismiss"
         className={`fixed inset-0 ${RECURRENCE_SCOPE_POPOVER_Z_CLASS} cursor-default bg-transparent`}
-        onClick={onDismiss}
+        onPointerDown={(event) => {
+          event.preventDefault();
+          handleBackdropDismiss();
+        }}
       />
       <div
         ref={menuRef}

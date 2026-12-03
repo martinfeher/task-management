@@ -27,7 +27,10 @@ import {
   type CalendarTaskEditorCallbacks,
 } from "./calendar-task-modal";
 import { rememberCalendarTaskEditorSession } from "@/lib/calendar-task-editor-context";
-import { isCalendarRecurringSidePopupOpen } from "@/lib/calendar-task-modal-position";
+import {
+  findCalendarTaskCloseTarget,
+  isCalendarRecurringSidePopupOpen,
+} from "@/lib/calendar-task-modal-position";
 import type { CalendarRecurringScheduleChangeRequest } from "@/lib/calendar-recurring-schedule-change";
 import type {
   CalendarRecurringOccurrenceActionContext,
@@ -1515,19 +1518,31 @@ export function CalendarViewsPanel({
 
   const handleRecurringScheduleChange = useCallback(
     (request: CalendarRecurringScheduleChangeRequest) => {
-      if (
-        !onApplyRecurringScheduleChangeThisOnly &&
-        !onApplyRecurringScheduleChangeFollowing
-      ) {
-        return false;
-      }
       setRecurringScheduleChangeRequest(request);
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          const live = findCalendarTaskCloseTarget(
+            request.task.id,
+            request.sourceDateKey,
+          );
+          if (!live?.rect) return;
+
+          setRecurringScheduleChangeRequest((current) => {
+            if (!current || current.task.id !== request.task.id) {
+              return current;
+            }
+            if (current.sourceDateKey !== request.sourceDateKey) {
+              return current;
+            }
+            return { ...current, anchorRect: live.rect };
+          });
+        });
+      });
+
       return true;
     },
-    [
-      onApplyRecurringScheduleChangeFollowing,
-      onApplyRecurringScheduleChangeThisOnly,
-    ],
+    [],
   );
 
   const calendarTaskModalActions = useMemo(
@@ -1621,8 +1636,8 @@ export function CalendarViewsPanel({
     if (!request) {
       return {
         title: "Change repeating task",
-        primaryLabel: "This event",
-        secondaryLabel: "This and following events",
+        primaryLabel: "This specific task",
+        secondaryLabel: "This and the following tasks",
       };
     }
 
@@ -1641,8 +1656,8 @@ export function CalendarViewsPanel({
         : sameDay && nextTime !== null
           ? "Change time for repeating task"
           : "Change repeating task",
-      primaryLabel: "This event",
-      secondaryLabel: "This and following events",
+      primaryLabel: "This specific task",
+      secondaryLabel: "This and the following tasks",
     };
   }, [recurringScheduleChangeRequest]);
 
@@ -1690,7 +1705,6 @@ export function CalendarViewsPanel({
   const handleStartCalendarTask = useCallback(
     async (options: CalendarStartTaskOptions) => {
       if (recurringScheduleChangeRequest) {
-        setRecurringScheduleChangeRequest(null);
         return;
       }
 
@@ -2075,6 +2089,7 @@ export function CalendarViewsPanel({
           ? handleRecurringScheduleChange
           : null
       }
+      schedulePromptOpen={Boolean(recurringScheduleChangeRequest)}
     >
     <div
       ref={calendarPanelRootRef}
@@ -2317,7 +2332,8 @@ export function CalendarViewsPanel({
       open={Boolean(recurringScheduleChangeRequest)}
       anchorRect={recurringScheduleChangeRequest?.anchorRect ?? null}
       taskId={recurringScheduleChangeRequest?.task.id ?? null}
-      positionMode="calendar"
+      occurrenceDateKey={recurringScheduleChangeRequest?.sourceDateKey ?? null}
+      positionMode="viewport"
       preferSide="right"
       title={recurringScheduleChangePopoverCopy.title}
       primaryLabel={recurringScheduleChangePopoverCopy.primaryLabel}
