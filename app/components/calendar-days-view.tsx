@@ -30,6 +30,7 @@ import {
 import {
   calendarAllDayLabelCellClassName,
   calendarAllDayCellClassName,
+  CALENDAR_ALL_DAY_CELL_CONTENT_CLASS,
   calendarAllDayTaskClassName,
   calendarAllDayCellHasOverflowingTasks,
   getCalendarAllDayCellSlotCount,
@@ -56,6 +57,7 @@ import {
 import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-settings";
 import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
+import { useCalendarRecurringScheduleChange } from "./calendar-recurring-schedule-change-context";
 import {
   parseCalendarDateNavigationAnchor,
   useApplyCalendarDateNavigationRestore,
@@ -382,6 +384,12 @@ export function CalendarMultiDayView({
   } = useCalendarTaskDragPreview();
   const recordCalendarTaskMove = useRecordCalendarTaskMove();
   const recordCalendarDateNavigation = useRecordCalendarDateNavigation();
+  const recurringScheduleChangeFromContext =
+    useCalendarRecurringScheduleChange();
+  const resolveRecurringScheduleChange =
+    onRecurringScheduleChange ??
+    recurringScheduleChangeFromContext ??
+    undefined;
 
   useSyncCalendarDateNavigationAnchor(rangeStart);
 
@@ -776,7 +784,7 @@ export function CalendarMultiDayView({
       onSetTaskDueDate,
       onSetTaskDueTime,
       onSetTaskDueDateAndTime,
-      onRecurringScheduleChange,
+      onRecurringScheduleChange: resolveRecurringScheduleChange,
       dragStateRef,
       suppressTaskClickRef,
       setDropTargetSlot: handleSetDropTargetSlot,
@@ -1116,7 +1124,7 @@ export function CalendarMultiDayView({
                         )}`}
                         style={{ height: allDayRowHeightPx }}
                       >
-                        <div className="space-y-1">
+                        <div className={CALENDAR_ALL_DAY_CELL_CONTENT_CLASS}>
                           {dayTasks.map((task) => {
                             const hideDuringDrag =
                               shouldHideCalendarAllDayTaskDuringInternalDrag(
@@ -1480,7 +1488,7 @@ export function CalendarMultiDayView({
                           onSetTaskDueDate={onSetTaskDueDate}
                           onSetTaskDueTime={onSetTaskDueTime}
                           onSetTaskDueDateAndTime={onSetTaskDueDateAndTime}
-                          onRecurringScheduleChange={onRecurringScheduleChange}
+                          onRecurringScheduleChange={resolveRecurringScheduleChange}
                           dragStateRef={dragStateRef}
                           suppressTaskClickRef={suppressTaskClickRef}
                           setDropTargetSlot={handleSetDropTargetSlot}

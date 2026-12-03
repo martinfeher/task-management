@@ -48,6 +48,7 @@ import {
 } from "@/lib/calendar-time-grid";
 import { buildCalendarTimedTaskOverlapLayout } from "@/lib/calendar-timed-task-overlap-layout";
 import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
+import { useCalendarRecurringScheduleChange } from "./calendar-recurring-schedule-change-context";
 import {
   parseCalendarDateNavigationAnchor,
   useApplyCalendarDateNavigationRestore,
@@ -74,6 +75,7 @@ import {
 import { CalendarAllDayTaskPreview } from "./calendar-all-day-task-preview";
 import {
   calendarAllDayCellClassName,
+  CALENDAR_ALL_DAY_CELL_CONTENT_CLASS,
   calendarAllDayLabelCellClassName,
   calendarAllDayTaskClassName,
   getCalendarTaskItemStyle,
@@ -252,6 +254,12 @@ export function CalendarDayView({
   } = useCalendarTaskDragPreview();
   const recordCalendarTaskMove = useRecordCalendarTaskMove();
   const recordCalendarDateNavigation = useRecordCalendarDateNavigation();
+  const recurringScheduleChangeFromContext =
+    useCalendarRecurringScheduleChange();
+  const resolveRecurringScheduleChange =
+    onRecurringScheduleChange ??
+    recurringScheduleChangeFromContext ??
+    undefined;
   const canDragTasks = Boolean(onSetTaskDueDate || onSetTaskDueTime);
 
   useSyncCalendarDateNavigationAnchor(selectedDay);
@@ -482,7 +490,7 @@ export function CalendarDayView({
       onSetTaskDueDate,
       onSetTaskDueTime,
       onSetTaskDueDateAndTime,
-      onRecurringScheduleChange,
+      onRecurringScheduleChange: resolveRecurringScheduleChange,
       dragStateRef,
       suppressTaskClickRef,
       setDropTargetSlot: handleSetDropTargetSlot,
@@ -764,6 +772,7 @@ export function CalendarDayView({
             )}
             style={{ height: allDayRowHeightPx }}
           >
+            <div className={CALENDAR_ALL_DAY_CELL_CONTENT_CLASS}>
             {dayTasks.allDay.map((task) => {
               const hideDuringDrag = shouldHideCalendarAllDayTaskDuringInternalDrag(
                 task,
@@ -856,6 +865,7 @@ export function CalendarDayView({
                 recurrenceRule={externalDraggingTask?.recurrenceRule}
               />
             ) : null}
+            </div>
           </div>
         </div>
 
@@ -1043,7 +1053,7 @@ export function CalendarDayView({
                       onSetTaskDueDate={onSetTaskDueDate}
                       onSetTaskDueTime={onSetTaskDueTime}
                       onSetTaskDueDateAndTime={onSetTaskDueDateAndTime}
-                      onRecurringScheduleChange={onRecurringScheduleChange}
+                      onRecurringScheduleChange={resolveRecurringScheduleChange}
                       dragStateRef={dragStateRef}
                       suppressTaskClickRef={suppressTaskClickRef}
                       setDropTargetSlot={handleSetDropTargetSlot}

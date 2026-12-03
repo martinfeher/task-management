@@ -18,7 +18,7 @@ import {
 
 const RECURRENCE_SCOPE_POPOVER_GAP_PX = 8;
 const RECURRENCE_SCOPE_POPOVER_VIEWPORT_PADDING_PX = 12;
-const RECURRENCE_SCOPE_POPOVER_Z_CLASS = "z-[10070]";
+const RECURRENCE_SCOPE_POPOVER_Z_CLASS = "z-[10120]";
 
 function computeSidePopoverPosition(
   anchorRect: DOMRect,

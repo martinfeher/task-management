@@ -28,6 +28,7 @@ import {
 import { rememberCalendarTaskEditorSession } from "@/lib/calendar-task-editor-context";
 import type { CalendarRecurringScheduleChangeRequest } from "@/lib/calendar-recurring-schedule-change";
 import { CalendarRecurrenceScopePopover } from "./calendar-recurrence-scope-popover";
+import { CalendarRecurringScheduleChangeProvider } from "./calendar-recurring-schedule-change-context";
 import { CalendarTaskModalActionsProvider } from "./calendar-task-modal-actions";
 import { CalendarDayView } from "./calendar-day-view";
 import { CalendarPeriodNavigation } from "./calendar-period-navigation";
@@ -95,7 +96,10 @@ import { CalendarTaskTitle } from "./calendar-task-title";
 import { CalendarTaskCompletionCheckbox } from "./calendar-timed-task-block";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
 import type { SearchTask, TaskLabel, TaskListItem, TodoList } from "./todo-app";
-import type { TaskDueTime } from "@/lib/task-due-time";
+import {
+  normalizeDueTimeMinutes,
+  type TaskDueTime,
+} from "@/lib/task-due-time";
 import { resolveCalendarDayFromPoint } from "@/lib/calendar-drag";
 import {
   CALENDAR_TASK_DRAGGING_CLASS,
@@ -1528,14 +1532,21 @@ export function CalendarViewsPanel({
       };
     }
 
-    const timeOnly =
-      request.targetSlot.dateKey === request.sourceDateKey &&
-      request.nextDueTime !== null;
+    const sameDay = request.targetSlot.dateKey === request.sourceDateKey;
+    const nextTime = request.nextDueTime;
+  const startUnchanged =
+      nextTime !== null &&
+      normalizeDueTimeMinutes(nextTime.dueTimeMinutes) ===
+        normalizeDueTimeMinutes(request.sourceTimeMinutes);
+    const durationOnly =
+      sameDay && nextTime !== null && startUnchanged;
 
     return {
-      title: timeOnly
-        ? "Change time for repeating task"
-        : "Change repeating task",
+      title: durationOnly
+        ? "Change duration for repeating task"
+        : sameDay && nextTime !== null
+          ? "Change time for repeating task"
+          : "Change repeating task",
       primaryLabel: "This event",
       secondaryLabel: "This and following events",
     };
@@ -1927,6 +1938,14 @@ export function CalendarViewsPanel({
       recordRef={recordCalendarDateNavigationRef}
       onActiveAnchorDateKeyChange={handleActiveViewAnchorDateKeyChange}
     >
+    <CalendarRecurringScheduleChangeProvider
+      onPrompt={
+        onApplyRecurringScheduleChangeThisOnly ||
+        onApplyRecurringScheduleChangeFollowing
+          ? handleRecurringScheduleChange
+          : null
+      }
+    >
     <div
       ref={calendarPanelRootRef}
       className={`calendar-panel flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden pt-0.5 pb-3 pl-2 z-50! ${
@@ -2154,6 +2173,7 @@ export function CalendarViewsPanel({
       </div>
     </div>
 
+    </CalendarRecurringScheduleChangeProvider>
     </CalendarDateNavigationUndoProvider>
     </CalendarTaskMoveUndoProvider>
     </CalendarTaskModalActionsProvider>
@@ -2161,8 +2181,8 @@ export function CalendarViewsPanel({
     <CalendarRecurrenceScopePopover
       open={Boolean(recurringScheduleChangeRequest)}
       anchorRect={recurringScheduleChangeRequest?.anchorRect ?? null}
-      taskId={recurringScheduleChangeRequest?.task.id ?? null}
-      positionMode="calendar"
+      positionMode="viewport"
+      preferSide="right"
       title={recurringScheduleChangePopoverCopy.title}
       primaryLabel={recurringScheduleChangePopoverCopy.primaryLabel}
       secondaryLabel={recurringScheduleChangePopoverCopy.secondaryLabel}

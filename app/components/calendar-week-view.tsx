@@ -29,6 +29,7 @@ import {
 } from "@/lib/calendar-recurring-tasks";
 import {
   calendarAllDayCellClassName,
+  CALENDAR_ALL_DAY_CELL_CONTENT_CLASS,
   calendarAllDayLabelCellClassName,
   calendarAllDayTaskClassName,
   getCalendarTaskItemStyle,
@@ -91,6 +92,7 @@ import {
   useCalendarTaskDragPreview,
 } from "./calendar-task-hover-preview";
 import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
+import { useCalendarRecurringScheduleChange } from "./calendar-recurring-schedule-change-context";
 import {
   parseCalendarDateNavigationAnchor,
   useApplyCalendarDateNavigationRestore,
@@ -386,6 +388,12 @@ export function CalendarWeekView({
   } = useCalendarTaskDragPreview();
   const recordCalendarTaskMove = useRecordCalendarTaskMove();
   const recordCalendarDateNavigation = useRecordCalendarDateNavigation();
+  const recurringScheduleChangeFromContext =
+    useCalendarRecurringScheduleChange();
+  const resolveRecurringScheduleChange =
+    onRecurringScheduleChange ??
+    recurringScheduleChangeFromContext ??
+    undefined;
   const canDragTasks = Boolean(onSetTaskDueDate || onSetTaskDueTime);
 
   useSyncCalendarDateNavigationAnchor(weekStart);
@@ -625,7 +633,7 @@ export function CalendarWeekView({
       onSetTaskDueDate,
       onSetTaskDueTime,
       onSetTaskDueDateAndTime,
-      onRecurringScheduleChange,
+      onRecurringScheduleChange: resolveRecurringScheduleChange,
       dragStateRef,
       suppressTaskClickRef,
       setDropTargetSlot: handleSetDropTargetSlot,
@@ -932,6 +940,7 @@ export function CalendarWeekView({
                               )}
                               style={{ height: allDayRowHeightPx }}
                             >
+                              <div className={CALENDAR_ALL_DAY_CELL_CONTENT_CLASS}>
                               {dayTasks.map((task) => {
                                 const hideDuringDrag =
                                   shouldHideCalendarAllDayTaskDuringInternalDrag(
@@ -1048,6 +1057,7 @@ export function CalendarWeekView({
                                   }
                                 />
                               ) : null}
+                              </div>
                             </div>
                           );
                         })}
@@ -1300,7 +1310,7 @@ export function CalendarWeekView({
                           onSetTaskDueDate={onSetTaskDueDate}
                           onSetTaskDueTime={onSetTaskDueTime}
                           onSetTaskDueDateAndTime={onSetTaskDueDateAndTime}
-                          onRecurringScheduleChange={onRecurringScheduleChange}
+                          onRecurringScheduleChange={resolveRecurringScheduleChange}
                           dragStateRef={dragStateRef}
                           suppressTaskClickRef={suppressTaskClickRef}
                           setDropTargetSlot={handleSetDropTargetSlot}

@@ -136,8 +136,11 @@ export function calendarAllDayLabelCellClassName(extra = "") {
   return `flex items-center justify-center text-center ${CALENDAR_ALL_DAY_CELL_PADDING_CLASS} text-[11px] text-zinc-400 ${extra}`.trim();
 }
 
+export const CALENDAR_ALL_DAY_CELL_CONTENT_CLASS =
+  "calendar-all-day-cell-content flex min-w-0 w-full flex-col items-stretch gap-1";
+
 export function calendarAllDayCellClassName(extra = "") {
-  return `calendar-all-day-cell flex flex-col items-stretch gap-1 overflow-x-hidden overflow-y-hidden ${CALENDAR_ALL_DAY_CELL_PADDING_CLASS} ${extra}`.trim();
+  return `calendar-all-day-cell overflow-x-hidden overflow-y-hidden ${CALENDAR_ALL_DAY_CELL_PADDING_CLASS} ${extra}`.trim();
 }
 
 export function calendarAllDayTaskClassName(

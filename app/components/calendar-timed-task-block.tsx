@@ -38,6 +38,7 @@ import {
 import { calendarTaskItemClassName, calendarTaskTimeRangeClassName, CALENDAR_OVERLAP_SHORTER_TASK_BACKGROUND_OPACITY, CALENDAR_TASK_FONT_CLASS, CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS, getCalendarTaskItemStyle, getCalendarTaskPastStyleOptions } from "@/lib/calendar-layout";
 import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-settings";
 import { parseRecurrenceRule } from "@/lib/task-recurrence";
+import { useCalendarRecurringScheduleChange } from "./calendar-recurring-schedule-change-context";
 import {
   getTaskPreviewDescriptionLines,
   useCalendarTaskDragPreview,
@@ -987,24 +988,32 @@ function commitTimedTaskDueTimeChange(
     block: HTMLElement;
     nextDueTime: TaskDueTime;
   },
-) {
-  const { task, nextDueTime, block, onSetTaskDueTime, onRecurringScheduleChange, sourceDateKey } =
-    options;
-  if (!onSetTaskDueTime) return;
+): boolean {
+  const {
+    task,
+    nextDueTime,
+    block,
+    onSetTaskDueTime,
+    onRecurringScheduleChange,
+    sourceDateKey,
+    setResizePreview,
+  } = options;
+  if (!onSetTaskDueTime) return false;
 
-  if (
-    tryPromptRecurringDueTimeChange({
-      task,
-      sourceDateKey,
-      nextDueTime,
-      anchorElement: block,
-      onRecurringScheduleChange,
-    })
-  ) {
-    return;
+  const deferred = tryPromptRecurringDueTimeChange({
+    task,
+    sourceDateKey,
+    nextDueTime,
+    anchorElement: block,
+    onRecurringScheduleChange,
+  });
+  if (deferred) {
+    setResizePreview(null);
+    return true;
   }
 
   onSetTaskDueTime(task.id, nextDueTime);
+  return false;
 }
 
 function getCalendarTaskBlock(element: HTMLElement) {
@@ -1084,8 +1093,9 @@ function bindCalendarTaskResizeBottom(
       getMinutesFromPointerOnGrid(clientY, grid) - dueStart,
     );
 
+    let deferredRecurringPrompt = false;
     if (duration !== initialDuration) {
-      commitTimedTaskDueTimeChange({
+      deferredRecurringPrompt = commitTimedTaskDueTimeChange({
         task,
         sourceDateKey,
         onSetTaskDueTime,
@@ -1107,9 +1117,11 @@ function bindCalendarTaskResizeBottom(
     onResizeEnd?.();
     endCalendarTaskResize(anchorBlock);
 
-    requestAnimationFrame(() => {
-      setResizePreview(null);
-    });
+    if (!deferredRecurringPrompt) {
+      requestAnimationFrame(() => {
+        setResizePreview(null);
+      });
+    }
   }
 
   function onPointerMove(moveEvent: PointerEvent) {
@@ -1197,8 +1209,9 @@ function bindCalendarTaskResizeTop(
     );
     const newDuration = snapDuration(endMinutes - clampedStart);
 
+    let deferredRecurringPrompt = false;
     if (clampedStart !== dueStart || newDuration !== initialDuration) {
-      commitTimedTaskDueTimeChange({
+      deferredRecurringPrompt = commitTimedTaskDueTimeChange({
         task,
         sourceDateKey,
         onSetTaskDueTime,
@@ -1220,9 +1233,11 @@ function bindCalendarTaskResizeTop(
     onResizeEnd?.();
     endCalendarTaskResize(anchorBlock);
 
-    requestAnimationFrame(() => {
-      setResizePreview(null);
-    });
+    if (!deferredRecurringPrompt) {
+      requestAnimationFrame(() => {
+        setResizePreview(null);
+      });
+    }
   }
 
   function onPointerMove(moveEvent: PointerEvent) {
@@ -1323,7 +1338,7 @@ export function CalendarTimedTaskBlock({
   onSetTaskDueDate,
   onSetTaskDueTime,
   onSetTaskDueDateAndTime,
-  onRecurringScheduleChange,
+  onRecurringScheduleChange: onRecurringScheduleChangeProp,
   dragStateRef,
   suppressTaskClickRef,
   setDropTargetSlot,
@@ -1347,6 +1362,10 @@ export function CalendarTimedTaskBlock({
   keepHoverFont = false,
   onClearKeepHoverFont,
 }: CalendarTimedTaskBlockProps) {
+  const recurringScheduleChangeFromContext =
+    useCalendarRecurringScheduleChange();
+  const onRecurringScheduleChange =
+    onRecurringScheduleChangeProp ?? recurringScheduleChangeFromContext ?? undefined;
   const canResize = canInteract && Boolean(onSetTaskDueTime);
   const occurrenceDateKey = getCalendarTaskDisplayDateKey(task) ?? toDateKey(day);
   const {

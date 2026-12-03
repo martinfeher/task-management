@@ -12,6 +12,19 @@ import {
 } from "@/lib/task-due-time";
 import { parseRecurrenceRule } from "@/lib/task-recurrence";
 
+const DEFAULT_CALENDAR_TASK_DURATION_MINUTES = 60;
+
+export function resolveCalendarTaskDurationMinutes(task: {
+  dueDurationMinutes?: number | null;
+}): number {
+  const stored = normalizeDueDurationMinutes(task.dueDurationMinutes);
+  if (stored !== null && stored > 0) {
+    return stored;
+  }
+
+  return DEFAULT_CALENDAR_TASK_DURATION_MINUTES;
+}
+
 export type CalendarRecurringScheduleChangeRequest = {
   task: TaskListItem;
   sourceDateKey: string;
@@ -37,7 +50,7 @@ export function shouldPromptRecurringScheduleChange(
     nextDueTime !== undefined &&
     nextDueTime !== null &&
     normalizeDueDurationMinutes(nextDueTime.dueDurationMinutes) !==
-      normalizeDueDurationMinutes(task.dueDurationMinutes);
+      resolveCalendarTaskDurationMinutes(task);
 
   return dateChanged || startChanged || durationChanged;
 }
