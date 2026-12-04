@@ -43,3 +43,7 @@ export const TASK_COMPLETION_CHECKBOX_CATALOG: TaskCompletionCheckboxCatalogEntr
 
 export const DEV_TASK_COMPLETION_CHECKBOX_STORAGE_KEY =
   "dev-task-completion-checkbox-variant";
+
+/** Task list rows (active + completed sections). */
+export const TASK_LIST_COMPLETION_CHECKBOX_VARIANT = "soft" as const satisfies
+  TaskCompletionCheckboxCatalogId;

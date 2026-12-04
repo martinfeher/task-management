@@ -10,6 +10,7 @@ import {
 import { TaskRowMenuTransition } from "./task-row-menu-transition";
 import { createPortal } from "react-dom";
 import { useIsTaskRestoredForFade } from "@/lib/task-restore-fade";
+import { TASK_LIST_COMPLETION_CHECKBOX_VARIANT } from "@/lib/task-completion-checkbox-catalog";
 import { InteractIcon } from "./line-control-icons";
 import { TaskSetDateIcon } from "./task-set-date-icon";
 import {
@@ -902,9 +903,7 @@ export function TaskListTaskRow({
         </span>
       ) : (
         <TaskCompletionCheckbox
-          variant="box"
-          checkKey={task.id}
-          animateCheck={isCheckAnimating}
+          variant={TASK_LIST_COMPLETION_CHECKBOX_VARIANT}
           checked={task.completed || isCheckAnimating || isCompleting}
           className={`task-list-checkbox shrink-0${
             depth > 0 ? " task-list-subtask-checkbox" : ""

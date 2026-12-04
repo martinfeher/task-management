@@ -5996,6 +5996,33 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
   --task-list-item-icon-color: #9e9ead;
 }
 
+.task-list-checkbox.task-animated-check-root.task-list-subtask-checkbox .check-control {
+  width: 26px;
+  height: 26px;
+  flex-basis: 26px;
+}
+
+.task-list-checkbox.task-animated-check-root.task-list-subtask-checkbox .check-shape {
+  width: 16px;
+  height: 16px;
+}
+
+.task-list-checkbox.task-animated-check-root.task-list-subtask-checkbox
+  .check-control
+  .check-shape
+  svg {
+  width: 12px;
+  height: 12px;
+}
+
+.task-list-completed-checkbox.task-animated-check-root .check-soft {
+  --tone: #c4cec7;
+}
+
+.group:hover .task-list-completed-checkbox.task-animated-check-root .check-soft.is-checked {
+  --tone: #6b9676;
+}
+
 .task-list-note-icon {
   color: #b4b4bf;
   transition: color 150ms ease;

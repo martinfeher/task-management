@@ -35,6 +35,7 @@ import {
   disarmTaskDatePickerHoverDismiss,
 } from "@/lib/task-date-picker-hover-zone";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
+import { TASK_LIST_COMPLETION_CHECKBOX_VARIANT } from "@/lib/task-completion-checkbox-catalog";
 import { TaskDetailsRestoreIcon } from "./task-details-restore-icon";
 import { APP_HOVER_TOOLTIP_ABOVE_CENTER } from "@/lib/app-hover-tooltip-classes";
 import {
@@ -347,7 +348,7 @@ function shouldStartRowDrag(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return true;
 
   return !target.closest(
-    "input, button, textarea, select, a, [role='menu'], [role='menuitem'], [role='checkbox'], .checkbox-wrapper-29, label.checkbox",
+    "input, button, textarea, select, a, [role='menu'], [role='menuitem'], [role='checkbox'], .checkbox-wrapper-29, label.checkbox, .task-animated-check-root .check-control",
   );
 }
 
@@ -4282,10 +4283,8 @@ export function TaskListPanel({
                         }`}
                       >
                         <TaskCompletionCheckbox
-                          variant="box"
-                          checkKey={task.id}
+                          variant={TASK_LIST_COMPLETION_CHECKBOX_VARIANT}
                           checked
-                          persistCheckmark
                           className="task-list-checkbox task-list-completed-checkbox self-center"
                           onChange={() => onToggleTask(task.id)}
                           onClick={(event) => event.stopPropagation()}

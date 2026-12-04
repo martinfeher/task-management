@@ -1,6 +1,8 @@
 "use client";
 
 import type { CSSProperties, MouseEvent, SVGProps } from "react";
+import { TaskAnimatedCheck } from "./task-animated-check";
+import "./task-animated-check.css";
 
 const CHECKMARK_OUTLINE_CHECK_PATH =
   "m14 21.414l-5-5.001L10.413 15L14 18.586L21.585 11L23 12.415z";
@@ -55,7 +57,7 @@ type TaskCompletionCheckboxProps = {
   onChange: () => void;
   onClick?: (event: MouseEvent<HTMLButtonElement | HTMLInputElement>) => void;
   className?: string;
-  variant?: "outline" | "box";
+  variant?: "outline" | "box" | "soft";
   outlineClassName?: string;
   checkKey?: string;
   /** Only the actively checking box should animate (avoids animating the next row). */
@@ -77,6 +79,24 @@ export function TaskCompletionCheckbox({
   persistCheckmark = false,
   "aria-label": ariaLabel,
 }: TaskCompletionCheckboxProps) {
+  if (variant === "soft") {
+    return (
+      <span
+        className={`task-animated-check-root inline-flex shrink-0 items-center justify-center ${className}`}
+        onClick={(event) => event.stopPropagation()}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        <TaskAnimatedCheck
+          style="soft"
+          checked={checked}
+          onChange={onChange}
+          label={ariaLabel ?? "Mark task complete"}
+          onClick={onClick}
+        />
+      </span>
+    );
+  }
+
   if (variant === "box") {
     if (checkKey) {
       if (checked) {

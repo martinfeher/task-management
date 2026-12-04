@@ -12,10 +12,26 @@ import {
   TaskAnimatedCheck,
   type TaskAnimatedCheckStyle,
 } from "./task-animated-check";
+import {
+  getTaskListItemDividerClass,
+  getTaskRowLeftBorderClass,
+} from "./task-list-task-row";
 import { DevLabFixtureCard, DevUiLabShell } from "./dev-ui-lab-shell";
 import "./task-animated-check.css";
 
 const SAMPLE_TASK = "Make a little progress";
+
+const TASK_PANEL_ROW_FIXTURES = [
+  { id: "progress", name: SAMPLE_TASK, dueDate: null as string | null },
+  {
+    id: "plan",
+    name: "Plan the week ahead",
+    dueDate: "2026-12-10",
+  },
+  { id: "celebrate", name: "Celebrate a small win", dueDate: null },
+] as const;
+
+const TASK_PANEL_SELECTED_ROW_INDEX = 1;
 
 /** Default / Hover preview / Checked columns (matches import/checkmarks studio). */
 const initialTriState = () => [false, false, true];
@@ -66,6 +82,71 @@ function CatalogCheckbox({
   );
 }
 
+function TaskListRowCheckbox({
+  variantId,
+  checked,
+  onChange,
+  label,
+  taskKey,
+  completedRow,
+}: {
+  variantId: TaskCompletionCheckboxCatalogId;
+  checked: boolean;
+  onChange: () => void;
+  label: string;
+  taskKey: string;
+  completedRow?: boolean;
+}) {
+  const className = `task-list-checkbox shrink-0${
+    completedRow ? " task-list-completed-checkbox" : ""
+  }`;
+
+  if (variantId === "production-box") {
+    return (
+      <TaskCompletionCheckbox
+        variant="box"
+        checkKey={taskKey}
+        checked={checked}
+        onChange={onChange}
+        animateCheck={checked && !completedRow}
+        persistCheckmark={completedRow && checked}
+        className={className}
+        onClick={(event) => event.stopPropagation()}
+        aria-label={label}
+      />
+    );
+  }
+
+  if (variantId === "soft") {
+    return (
+      <TaskCompletionCheckbox
+        variant="soft"
+        checked={checked}
+        onChange={onChange}
+        className={className}
+        onClick={(event) => event.stopPropagation()}
+        aria-label={label}
+      />
+    );
+  }
+
+  return (
+    <span
+      className={`task-animated-check-root inline-flex shrink-0 items-center justify-center ${className}`}
+      onClick={(event) => event.stopPropagation()}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <TaskAnimatedCheck
+        style="ripple"
+        checked={checked}
+        onChange={onChange}
+        label={label}
+        onClick={(event) => event.stopPropagation()}
+      />
+    </span>
+  );
+}
+
 export function DevTaskCompletionCheckboxesLab() {
   const [darkPreview, setDarkPreview] = useState(false);
   const [motion, setMotion] = useState(true);
@@ -83,6 +164,13 @@ export function DevTaskCompletionCheckboxesLab() {
     false,
     true,
   ]);
+  const [panelRowChecked, setPanelRowChecked] = useState<
+    Record<TaskCompletionCheckboxCatalogId, boolean[]>
+  >(() => ({
+    "production-box": [false, false, true],
+    soft: [false, false, true],
+    ripple: [false, false, true],
+  }));
 
   useEffect(() => {
     try {
@@ -114,6 +202,18 @@ export function DevTaskCompletionCheckboxesLab() {
     setTriState((current) => ({
       ...current,
       [id]: current[id].map((value, i) => (i === index ? !value : value)),
+    }));
+  }
+
+  function togglePanelRow(
+    variantId: TaskCompletionCheckboxCatalogId,
+    rowIndex: number,
+  ) {
+    setPanelRowChecked((current) => ({
+      ...current,
+      [variantId]: current[variantId].map((value, index) =>
+        index === rowIndex ? !value : value,
+      ),
     }));
   }
 
@@ -267,6 +367,95 @@ export function DevTaskCompletionCheckboxesLab() {
             );
           })}
         </div>
+
+        <DevLabFixtureCard
+          title="Task list panel rows"
+          description="Full task-item chrome from the list panel — same padding, typography, selection, and hover. Each column uses one checkbox style; toggle to compare in context."
+          propsNote="group/tasklist · panel-text-scope · task-list-task-row"
+          darkPreview={darkPreview}
+          minHeightClass="min-h-0"
+        >
+          <div className="grid gap-5 lg:grid-cols-3">
+            {TASK_COMPLETION_CHECKBOX_CATALOG.map((entry) => {
+              const checkedByRow = panelRowChecked[entry.id];
+
+              return (
+                <section
+                  key={entry.id}
+                  className="panel-text-scope group/tasklist flex min-h-[220px] min-w-0 flex-col overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-950"
+                >
+                  <header className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200 px-2 py-[6px] pr-3 dark:border-zinc-800">
+                    <span className="truncate text-[17px] font-semibold leading-none ptxt-task-list-title">
+                      {entry.name}
+                    </span>
+                    <span className="shrink-0 text-[10px] uppercase tracking-wide text-zinc-400">
+                      Checkbox
+                    </span>
+                  </header>
+                  <ul className="flex min-h-0 flex-1 flex-col overflow-hidden">
+                    {TASK_PANEL_ROW_FIXTURES.map((task, rowIndex) => {
+                      const checked = checkedByRow[rowIndex] ?? false;
+                      const isSelected =
+                        rowIndex === TASK_PANEL_SELECTED_ROW_INDEX;
+                      const mockTask = {
+                        isNote: false,
+                        dueDate: task.dueDate,
+                      };
+                      const taskKey = `lab-${entry.id}-${task.id}`;
+
+                      return (
+                        <li
+                          key={task.id}
+                          className={`group flex min-h-[35px] min-w-0 items-center py-1 pr-2 pl-[5px] ml-[10px] cursor-pointer ${getTaskListItemDividerClass(
+                            mockTask,
+                          )} ${getTaskRowLeftBorderClass(
+                            isSelected ? taskKey : "other",
+                            isSelected ? taskKey : null,
+                          )} ${
+                            isSelected
+                              ? "relative z-[1] bg-[#E7ECF3]/30 shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-[#E7ECF3]/40"
+                              : "hover:bg-[#faf6ff]"
+                          }`}
+                          onClick={() =>
+                            togglePanelRow(entry.id, rowIndex)
+                          }
+                        >
+                          <div className="flex min-w-0 flex-1 items-center overflow-hidden">
+                            <TaskListRowCheckbox
+                              variantId={entry.id}
+                              taskKey={taskKey}
+                              checked={checked}
+                              onChange={() =>
+                                togglePanelRow(entry.id, rowIndex)
+                              }
+                              completedRow={checked}
+                              label={
+                                checked
+                                  ? `${task.name} completed`
+                                  : `Mark ${task.name} complete`
+                              }
+                            />
+                            <div className="ml-[7px] flex min-w-0 flex-1 flex-col justify-center overflow-hidden">
+                              <span
+                                className={`block w-full min-w-0 truncate text-left text-[15px] leading-[20px] transition-colors ${
+                                  checked
+                                    ? "ptxt-completed-tasks"
+                                    : "ptxt-task-title"
+                                }`}
+                              >
+                                {task.name}
+                              </span>
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
+        </DevLabFixtureCard>
 
         <DevLabFixtureCard
           title="Playground task list"
