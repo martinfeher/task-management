@@ -860,7 +860,7 @@ function rebuildKanbanListTasks(
 export type AddTaskOptions = {
   dueDate?: string | null;
   dueTime?: TaskDueTime | null;
-  /** Keep the list add field active; does not move selection to the new item. */
+  /** Keep the list add field focused; selects the new task without focusing details. */
   keepFormOpen?: boolean;
   priority?: number | null;
   label?: string | null;
@@ -3163,6 +3163,7 @@ export function TodoApp({
     }));
 
     if (options?.keepFormOpen) {
+      await selectNewTaskInList(task.id);
       return;
     }
 
