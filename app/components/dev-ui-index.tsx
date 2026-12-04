@@ -1,8 +1,23 @@
 import Link from "next/link";
 import { BiSortAlt2 } from "react-icons/bi";
-import { LuCalendarClock, LuCircleCheck, LuListTree, LuRepeat } from "react-icons/lu";
+import {
+  LuCalendarClock,
+  LuCircleCheck,
+  LuListTree,
+  LuRepeat,
+  LuSparkles,
+} from "react-icons/lu";
 
 const labs = [
+  {
+    href: "/dev/ui/context-window-motion",
+    title: "Context window motion",
+    description:
+      "Scale & Fade, Focus Blur, and Instant Fade on production TaskDatePicker. CSS from import/context window open transition.",
+    source:
+      "app/styles/context-window-open-transition.css · app/components/dev-context-window-motion-lab.tsx",
+    icon: LuSparkles,
+  },
   {
     href: "/dev/ui/date-time",
     title: "Date & time UI lab",

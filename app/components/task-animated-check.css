@@ -3,17 +3,23 @@
 .task-animated-check-root {
   --tac-card: #ffffff;
   --tac-check-border: oklch(0.77 0.013 160);
+  /* 70% ring + 30% #fff — matches color-mix on --tac-check-border */
+  --tac-check-border-hover-hex: #c6cdc9;
   --tac-green: oklch(0.57 0.135 161);
   --tac-teal: oklch(0.58 0.115 193);
+  /* Soft circle: SVG check path draw + fade on hover (see .check-shape path). */
+  --tac-soft-swoosh-ms: 300;
+  --tac-soft-swoosh-opacity-ms: 150;
 }
 
 .dark .task-animated-check-root {
   --tac-card: oklch(0.208 0.042 265.755);
   --tac-check-border: oklch(0.45 0.02 160);
+  --tac-check-border-hover-hex: #828b86;
 }
 
 .task-animated-check-root .check-soft {
-  --tone: var(--tac-green);
+  --tone: #2d9668;
 }
 
 .task-animated-check-root .check-ripple {
@@ -98,11 +104,30 @@
   transform: scale(1.07);
 }
 
+.task-animated-check-root .check-control.check-soft:hover:not(.is-checked) .check-shape,
+.task-animated-check-root .check-control.check-soft.is-preview:not(.is-checked) .check-shape {
+  border-color: var(--tac-check-border-hover-hex);
+  background: var(--tac-card);
+}
+
 .task-animated-check-root .check-control:hover:not(.is-checked) path,
 .task-animated-check-root .check-control.is-preview:not(.is-checked) path {
+  /* stroke: #000000; */
   stroke: var(--tone);
   opacity: 0.42;
   stroke-dashoffset: 0;
+}
+
+.task-animated-check-root .check-control.check-soft .check-shape path {
+  transition:
+    stroke-dashoffset calc(var(--tac-soft-swoosh-ms) * 1ms) ease,
+    opacity calc(var(--tac-soft-swoosh-opacity-ms) * 1ms);
+}
+
+.task-animated-check-root .check-control.check-soft:hover:not(.is-checked) path,
+.task-animated-check-root .check-control.check-soft.is-preview:not(.is-checked) path {
+  stroke: var(--tone);
+  opacity: 0.32;
 }
 
 .task-animated-check-root .check-control.is-checked .check-shape {

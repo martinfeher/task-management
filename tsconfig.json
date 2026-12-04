@@ -41,7 +41,8 @@
     "mobile",
     "scripts",
     "external",
-    "external_data"
+    "external_data",
+    "import"
   ],
   "extends": "expo/tsconfig.base"
 }

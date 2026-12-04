@@ -6020,7 +6020,13 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
 }
 
 .group:hover .task-list-completed-checkbox.task-animated-check-root .check-soft.is-checked {
+  /* --tone: #55aa6cb5; */
+  /* --tone: #1eab49b5; */
+  /* --tone: #88cda0ed; */
+  /* --tone: #42d75dbf; */
+  /* --tone: #83b790; */
   --tone: #6b9676;
+  /* --tone: #000000; */
 }
 
 .task-list-note-icon {

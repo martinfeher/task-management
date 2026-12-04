@@ -43,7 +43,7 @@ export function TaskAnimatedCheck({
         preview ? "is-preview" : ""
       } ${large ? "check-large" : ""} ${className}`.trim()}
     >
-      <span className="check-halo" />
+      <span />
       <span className="check-shape">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="m6 12 4 4 8-8" pathLength={1} />

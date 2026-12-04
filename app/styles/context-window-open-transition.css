@@ -1,0 +1,143 @@
+/* Context window open/close motion (from import/context window open transition). */
+
+:root {
+  --cw-slow: 1;
+  --cw-ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --cw-ease-in-quick: cubic-bezier(0.4, 0, 1, 1);
+  --cw-shadow-popover:
+    0 1px 2px oklch(0.2 0.03 260 / 6%),
+    0 12px 32px -8px oklch(0.2 0.03 260 / 22%),
+    0 0 0 1px oklch(0.2 0.03 260 / 6%);
+}
+
+.cw {
+  animation-fill-mode: both;
+  will-change: transform, opacity;
+}
+
+.cw[data-state="closed"] {
+  pointer-events: none;
+}
+
+.cw-scale {
+  --cw-open-ms: 160;
+  --cw-close-ms: 110;
+}
+
+.cw-blur {
+  --cw-open-ms: 200;
+  --cw-close-ms: 130;
+}
+
+.cw-fade {
+  --cw-open-ms: 100;
+  --cw-close-ms: 80;
+}
+
+.cw-scale[data-state="open"] {
+  transform-origin: top right;
+  animation: cw-scale-in calc(var(--cw-open-ms) * 1ms * var(--cw-slow))
+    var(--cw-ease-out-quint) both;
+}
+
+.cw-scale[data-state="closed"] {
+  transform-origin: top right;
+  animation: cw-scale-in-out calc(var(--cw-close-ms) * 1ms * var(--cw-slow))
+    var(--cw-ease-in-quick) reverse both;
+}
+
+.cw-blur[data-state="open"] {
+  animation: cw-blur-in calc(var(--cw-open-ms) * 1ms * var(--cw-slow))
+    var(--cw-ease-out-quint) both;
+}
+
+.cw-blur[data-state="closed"] {
+  animation: cw-blur-in-out calc(var(--cw-close-ms) * 1ms * var(--cw-slow))
+    var(--cw-ease-in-quick) reverse both;
+}
+
+.cw-fade[data-state="open"] {
+  animation: cw-op calc(var(--cw-open-ms) * 1ms * var(--cw-slow)) linear both;
+}
+
+.cw-fade[data-state="closed"] {
+  animation: cw-op-out calc(var(--cw-close-ms) * 1ms * var(--cw-slow)) linear
+    reverse both;
+}
+
+@keyframes cw-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cw-scale-in-out {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cw-blur-in {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+
+@keyframes cw-blur-in-out {
+  from {
+    opacity: 0;
+    filter: blur(6px);
+    transform: scale(0.98);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: none;
+  }
+}
+
+@keyframes cw-op {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cw-op-out {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cw[data-state="open"],
+  .cw > * {
+    animation-name: cw-op !important;
+  }
+
+  .cw[data-state="closed"] {
+    animation-name: cw-op-out !important;
+  }
+}
