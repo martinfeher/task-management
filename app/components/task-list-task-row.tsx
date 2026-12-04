@@ -45,7 +45,7 @@ import {
 } from "./task-label-pills";
 import { TaskListImageThumbs } from "./task-list-image-thumbs";
 
-export const TASK_LIST_ROW_TITLE_MIN_WIDTH_PX = 75;
+export const TASK_LIST_ROW_TITLE_MIN_WIDTH_PX = 50;
 import { TaskPriorityMenu } from "./task-priority-menu";
 import { TaskPriorityPill } from "./task-priority-pill";
 import { TaskPriorityFlagIcon } from "./task-priority-icon";
@@ -182,10 +182,6 @@ type TaskListTaskRowProps = {
 const TASK_LABEL_SELECTOR_GAP = 4;
 const TASK_LABEL_SELECTOR_MAX_HEIGHT = 360;
 const TASK_ROW_LABEL_PILL_GAP_PX = 4;
-
-function isTaskRowTitleTruncated(el: HTMLElement) {
-  return el.scrollWidth - el.clientWidth > 1;
-}
 
 function computeTaskRowLabelPillTruncateAtPx(
   containerWidth: number,
@@ -538,8 +534,6 @@ export function TaskListTaskRow({
   const labelHoverTriggerRef = useRef<HTMLButtonElement>(null);
   const labelMenuAnchorRef = useRef<HTMLElement | null>(null);
   const rowRef = useRef<HTMLLIElement>(null);
-  const titleMeasureRef = useRef<HTMLSpanElement>(null);
-  const [titleIsTruncated, setTitleIsTruncated] = useState(true);
   const [labelTruncateAtPx, setLabelTruncateAtPx] = useState(
     TASK_ITEM_LABEL_MAX_WIDTH_PX,
   );
@@ -783,26 +777,11 @@ export function TaskListTaskRow({
     };
   }, [isPriorityMenuOpen]);
 
-  const expandLabelLayout =
-    task.labels.length > 0 &&
-    !titleIsTruncated &&
-    editingTaskId !== task.id;
+  const hasLabelPills = task.labels.length > 0;
 
   useLayoutEffect(() => {
     function measureTaskRowLabelLayout() {
-      if (editingTaskId === task.id || task.labels.length === 0) {
-        setTitleIsTruncated(true);
-        setLabelTruncateAtPx(TASK_ITEM_LABEL_MAX_WIDTH_PX);
-        return;
-      }
-
-      const titleEl = titleMeasureRef.current;
-      if (!titleEl) return;
-
-      const truncated = isTaskRowTitleTruncated(titleEl);
-      setTitleIsTruncated(truncated);
-
-      if (truncated) {
+      if (editingTaskId === task.id || !hasLabelPills) {
         setLabelTruncateAtPx(TASK_ITEM_LABEL_MAX_WIDTH_PX);
         return;
       }
@@ -822,19 +801,23 @@ export function TaskListTaskRow({
     measureTaskRowLabelLayout();
 
     const row = rowRef.current;
-    if (!row || typeof ResizeObserver === "undefined") return;
+    const labelContainer = labelPillsAnchorRef.current;
+    if (typeof ResizeObserver === "undefined") return;
 
     const observer = new ResizeObserver(measureTaskRowLabelLayout);
-    observer.observe(row);
+    if (row) observer.observe(row);
+    if (labelContainer) observer.observe(labelContainer);
 
     return () => observer.disconnect();
   }, [
     editingTaskId,
-    expandLabelLayout,
+    hasLabelPills,
     showSublineRow,
     task.id,
     task.labels.length,
     task.name,
+    taskRowMetaMarginRightPx,
+    taskRowTrailingMinWidthPx,
   ]);
 
   return (
@@ -890,9 +873,7 @@ export function TaskListTaskRow({
       ) : null}
 
       <div
-        className={`flex min-w-0 items-center overflow-hidden ${
-          expandLabelLayout ? "flex-initial" : "flex-1"
-        }`}
+        className="flex min-w-0 flex-1 items-center overflow-hidden"
         style={
           rowContentPaddingLeft > 0
             ? { paddingLeft: rowContentPaddingLeft }
@@ -941,9 +922,7 @@ export function TaskListTaskRow({
       )}
 
       <div
-        className={`${task.isNote ? "ml-0" : "ml-[7px]"} flex min-w-0 flex-col justify-center overflow-hidden ${checkedContentDim} ${
-          expandLabelLayout ? "flex-none" : "flex-1"
-        }`}
+        className={`${task.isNote ? "ml-0" : "ml-[7px]"} flex min-w-0 flex-1 flex-col justify-center overflow-hidden ${checkedContentDim}`}
         style={{
           transition: dimTransition,
           minWidth: TASK_LIST_ROW_TITLE_MIN_WIDTH_PX,
@@ -965,7 +944,6 @@ export function TaskListTaskRow({
           />
         ) : (
           <span
-            ref={titleMeasureRef}
             data-task-truncate-measure
             className={`block w-full min-w-0 truncate text-left ${taskTitleTextClass} transition-colors ${checkedTextStyle}${
               hasSubtasksWithoutSchedule ? " relative top-[6px]" : ""
@@ -1158,8 +1136,8 @@ export function TaskListTaskRow({
 
       {!hideDueDate ? (
       <div
-        className={`relative ml-auto flex min-h-[22px] min-w-0 max-w-[52%] self-center items-center justify-end gap-1.5 overflow-visible pl-2 ${
-          expandLabelLayout ? "min-w-0 flex-1" : "shrink"
+        className={`relative ml-auto flex min-h-[22px] min-w-0 self-center items-center justify-end gap-1.5 overflow-visible pl-2 ${
+          hasLabelPills ? "min-w-0 flex-1" : "shrink-0"
         }`}
         style={
           taskRowTrailingMinWidthPx > 0
@@ -1174,8 +1152,6 @@ export function TaskListTaskRow({
             className={checkedContentDim}
             style={{
               transition: dimTransition,
-              // Clear the absolutely positioned hover actions (date, label,
-              // priority, ⋮) so they never sit on top of the previews.
               marginRight:
                 task.labels.length > 0 ? undefined : taskRowImageMarginRightPx,
             }}

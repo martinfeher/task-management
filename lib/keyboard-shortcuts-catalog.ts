@@ -37,7 +37,7 @@ export function getKeyboardShortcutCatalog(): KeyboardShortcutGroup[] {
       title: "General",
       shortcuts: [
         { description: "Search", keys: [mod, "K"] },
-        { description: "Open settings", keys: [mod, ","] },
+        { description: "Open general settings", keys: [mod, ","] },
         { description: "Open calendar quick view", keys: ["Alt", "+", "Alt"] },
         { description: "Close modal, menu, or dialog", keys: ["Esc"] },
       ],
@@ -77,12 +77,18 @@ export function getKeyboardShortcutCatalog(): KeyboardShortcutGroup[] {
         { description: "Redo", keys: [mod, "Y"] },
         { description: "Redo", keys: [mod, "Shift", "Z"] },
         { description: "Add link (when editor is focused)", keys: [mod, "K"] },
+        {
+          description: "Add or remove link (when editor is focused)",
+          keys: [mod, "Alt", "K"],
+        },
         { description: "Select all body text", keys: [mod, "A"] },
         { description: "Indent list item", keys: ["Tab"] },
         { description: "Outdent list item", keys: ["Shift", "Tab"] },
         { description: "New line or list item", keys: ["Enter"] },
         { description: "Bold (format menu)", keys: [mod, "B"] },
         { description: "Italic (format menu)", keys: [mod, "I"] },
+        { description: "Strikethrough", keys: [mod, "Shift", "X"] },
+        { description: "Remove formatting", keys: [mod, "\\"] },
         {
           description: "Navigate slash command menu",
           keys: ["↑", "↓", "Enter", "Esc"],

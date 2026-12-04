@@ -19,7 +19,7 @@ export const CALENDAR_DESKTOP_VISIBLE_HOUR_COUNT =
   CALENDAR_DESKTOP_VISIBLE_HOUR_END - CALENDAR_DESKTOP_VISIBLE_HOUR_START + 1;
 
 export const CALENDAR_FALLBACK_HOUR_HEIGHT_PX = 52;
-export const CALENDAR_MIN_HOUR_HEIGHT_PX = 28;
+export const CALENDAR_MIN_HOUR_HEIGHT_PX = 48;
 export const CALENDAR_MAX_HOUR_HEIGHT_PX = 120;
 const CALENDAR_DESKTOP_MIN_WIDTH_PX = 1024;
 
@@ -62,6 +62,7 @@ export function useCalendarViewportHourHeight(
   ready = true,
   /** When true, keep the current hour height (e.g. while dragging a task). */
   lock = false,
+  visibleHourCount = CALENDAR_DESKTOP_VISIBLE_HOUR_COUNT,
 ): CalendarViewportHourHeight {
   const [hourHeightPx, setHourHeightPx] = useState(CALENDAR_FALLBACK_HOUR_HEIGHT_PX);
   const [isHourHeightMeasured, setIsHourHeightMeasured] = useState(false);
@@ -114,8 +115,11 @@ export function useCalendarViewportHourHeight(
         return;
       }
 
-      const nextHourHeight =
-        availableHeight / CALENDAR_DESKTOP_VISIBLE_HOUR_COUNT;
+      const hourCount =
+        visibleHourCount > 0
+          ? visibleHourCount
+          : CALENDAR_DESKTOP_VISIBLE_HOUR_COUNT;
+      const nextHourHeight = availableHeight / hourCount;
       const clamped = Math.max(
         CALENDAR_MIN_HOUR_HEIGHT_PX,
         Math.min(CALENDAR_MAX_HOUR_HEIGHT_PX, nextHourHeight),
@@ -152,7 +156,7 @@ export function useCalendarViewportHourHeight(
       observer.disconnect();
       mediaQuery.removeEventListener("change", handleMediaQueryChange);
     };
-  }, [hourColumnRef, lock, ready, scrollRef]);
+  }, [hourColumnRef, lock, ready, scrollRef, visibleHourCount]);
 
   return { hourHeightPx, isHourHeightMeasured };
 }

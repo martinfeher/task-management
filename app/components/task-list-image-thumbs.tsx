@@ -4,6 +4,9 @@ import { useState } from "react";
 
 const MAX_VISIBLE_THUMBS = 3;
 
+/** Default in globals.css is 20px; list rows use 20% smaller previews. */
+const TASK_LIST_IMAGE_THUMB_SIZE_PX = 20;
+
 type TaskListImageThumbsProps = {
   srcs: string[];
   className?: string;
@@ -35,7 +38,10 @@ export function TaskListImageThumbs({
       className={`task-list-image-thumbs flex shrink-0 items-center ${
         searchModalPreview ? "task-list-image-thumbs--search-modal" : ""
       } ${className}`}
-      style={style}
+      style={{
+        ...style,
+        ["--task-list-image-thumb-size" as string]: `${TASK_LIST_IMAGE_THUMB_SIZE_PX}px`,
+      }}
       title={
         availableSrcs.length === 1
           ? "1 image"

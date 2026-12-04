@@ -11,7 +11,10 @@ import type {
   CalendarDropSlot,
   CalendarGridMetrics,
 } from "@/lib/calendar-time-grid";
-import { startOfLocalDay, toDateKey } from "@/lib/task-due-date";
+import {
+  getCalendarTaskDisplayDateKey,
+  getTaskDueDateKey,
+} from "@/lib/calendar-task-date-key";
 import { getDefaultTaskDurationMinutes } from "@/app/components/calendar-timed-task-block";
 import {
   normalizeDueDurationMinutes,
@@ -225,30 +228,7 @@ export function useCalendarTaskDropSettle(
   return { dropSettle, beginDropSettle, clearDropSettle };
 }
 
-export function getTaskDueDateKey(dueDate: string | null | undefined) {
-  if (!dueDate) return null;
-
-  const date = new Date(dueDate);
-  if (Number.isNaN(date.getTime())) return null;
-
-  return toDateKey(startOfLocalDay(date));
-}
-
-export function getCalendarTaskDisplayDateKey(
-  task: {
-    dueDate?: string | null;
-    calendarOccurrenceDateKey?: string;
-  },
-) {
-  if (
-    "calendarOccurrenceDateKey" in task &&
-    typeof task.calendarOccurrenceDateKey === "string"
-  ) {
-    return task.calendarOccurrenceDateKey;
-  }
-
-  return getTaskDueDateKey(task.dueDate ?? null);
-}
+export { getCalendarTaskDisplayDateKey, getTaskDueDateKey } from "@/lib/calendar-task-date-key";
 
 export function isCalendarTaskAtDragSource(
   task: Pick<TaskListItem, "dueDate" | "dueTimeMinutes"> & {

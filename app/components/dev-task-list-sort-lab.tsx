@@ -25,7 +25,7 @@ export function DevTaskListSortLab() {
       description={
         <>
           Same production menu as the sort button in the task list panel header.
-          Group submenu opens to the right of the main menu.
+          Group submenu opens to the left of the main menu.
         </>
       }
       controls={
@@ -78,7 +78,7 @@ export function DevTaskListSortLab() {
               <BiSortAlt2 className="size-[15px] shrink-0" aria-hidden />
             </button>
             {isMenuOpen ? (
-              <div className="absolute right-0 top-full z-50 min-w-[219px] pt-1">
+              <div className="absolute right-0 top-full z-50 min-w-[209px] pt-1">
                 <TaskListSortMenu
                   activeSort={activeSort}
                   sortMenuView={sortMenuView}

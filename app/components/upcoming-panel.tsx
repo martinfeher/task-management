@@ -10,7 +10,7 @@ import {
 } from "react";
 import { LuCalendarDays, LuChevronDown, LuMenu } from "react-icons/lu";
 import { buildTasksByDateForRange } from "@/lib/calendar-recurring-tasks";
-import { getTaskDueDateKey } from "@/lib/calendar-task-drag";
+import { getTaskDueDateKey } from "@/lib/calendar-task-date-key";
 import { addDays, startOfLocalDay, toDateKey } from "@/lib/task-due-date";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
 import { parseRecurrenceRule } from "@/lib/task-recurrence";

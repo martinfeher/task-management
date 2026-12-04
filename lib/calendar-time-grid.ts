@@ -64,6 +64,11 @@ export function getConsecutiveTimedTaskHeightAdjustments(
 /** Default timed block floor: vertical padding (5px×2) + one 16px title line. */
 export const CALENDAR_TIMED_TASK_MIN_BLOCK_HEIGHT_PX = 26;
 
+/** Timed blocks at 30+ minutes size strictly from the grid (duration / hour height). */
+export function getCalendarTimedTaskBlockMinHeightPx(durationMinutes: number) {
+  return durationMinutes >= 30 ? 0 : CALENDAR_TIMED_TASK_MIN_BLOCK_HEIGHT_PX;
+}
+
 export function getCalendarTimedTaskBlockHeight(
   durationMinutes: number,
   hourHeightPx: number,

@@ -40,7 +40,7 @@ const MODAL_FOOTER_ACTION_COLOR = "#a4a4a4";
 const MODAL_FOOTER_DELETE_TOOLTIP_ID = "task-modal-footer-delete-tooltip";
 const MODAL_FOOTER_COPY_LINK_TOOLTIP_ID = "task-modal-footer-copy-link-tooltip";
 /** Space between copy-link and delete in the calendar task modal footer. */
-const MODAL_FOOTER_COPY_LINK_BEFORE_DELETE_GAP_PX = 25;
+const MODAL_FOOTER_COPY_LINK_BEFORE_DELETE_GAP_PX = 18;
 const MODAL_FOOTER_PRIORITY_TOOLTIP_ID = "task-modal-footer-priority-tooltip";
 
 const MODAL_FOOTER_ICON_TOOLTIP_GAP_PX = 8;
@@ -199,6 +199,8 @@ type TaskModalFooterProps = {
   openMenusOnHover?: boolean;
   /** Calendar task modal: pin copy link on the right, before the delete control. */
   fixCopyLinkAtTwoThirds?: boolean;
+  /** Rendered after the list / move control in the footer row (e.g. recurring Mark complete). */
+  afterMoveActions?: ReactNode;
 };
 
 const FOOTER_MENU_HOVER_CLOSE_MS = 120;
@@ -376,6 +378,7 @@ export function TaskModalFooter({
   deleteButtonVariant = "text",
   openMenusOnHover = false,
   fixCopyLinkAtTwoThirds = false,
+  afterMoveActions = null,
 }: TaskModalFooterProps) {
   const [isPriorityMenuOpen, setIsPriorityMenuOpen] = useState(false);
   const [isLabelMenuOpen, setIsLabelMenuOpen] = useState(false);
@@ -893,6 +896,8 @@ export function TaskModalFooter({
           </ModalFooterPortaledContextMenu>
         </div>
       ) : null}
+
+      {afterMoveActions}
 
       {!fixCopyLinkAtTwoThirds ? copyLinkControl : null}
 

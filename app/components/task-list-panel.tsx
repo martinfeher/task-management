@@ -15,7 +15,11 @@ import { createPortal } from "react-dom";
 import { TaskSetDateIcon } from "./task-set-date-icon";
 import { BiChevronDown, BiSortAlt2 } from "react-icons/bi";
 import { LuCalendarCheck2, LuCheck, LuMenu, LuPlus, LuX } from "react-icons/lu";
-import { MdOutlineKeyboardDoubleArrowRight } from "react-icons/md";
+import {
+  MdKeyboardArrowDown,
+  MdOutlineKeyboardDoubleArrowRight,
+} from "react-icons/md";
+import { RiArrowDropRightLine } from "react-icons/ri";
 import { createLabel, getLabels } from "@/app/actions/todo";
 import { taskListTitleGradientTextStyle } from "@/lib/task-list-title-gradient";
 import {
@@ -43,7 +47,6 @@ import {
 import { TaskLabelSelector, type Label } from "./task-label-selector";
 import { TaskPriorityMenu } from "./task-priority-menu";
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
-import { TASK_LIST_METADATA_POPOVER_SHADOW_CLASS } from "@/lib/task-list-metadata-popover-shadow";
 import { TaskPriorityFlagIcon } from "./task-priority-icon";
 import {
   AddItemKindGlyphSwitch,
@@ -770,6 +773,7 @@ export function TaskListPanel({
   const activeSortRef = useRef(activeSort);
   activeSortRef.current = activeSort;
   const [isCompletedOpen, setIsCompletedOpen] = useState(false);
+  const [isTodayOverdueExpanded, setIsTodayOverdueExpanded] = useState(true);
   const [entityScope, setEntityScope] = useState<TaskListEntityScope>("all");
   const [openDatePickerTaskId, setOpenDatePickerTaskId] = useState<string | null>(
     null,
@@ -3784,7 +3788,7 @@ export function TaskListPanel({
                   </button>
 
                   {isSortMenuOpen ? (
-                    <div className="absolute right-0 top-full z-50 min-w-[219px] pt-1">
+                    <div className="absolute right-0 top-full z-50 min-w-[209px] pt-1">
                       <TaskListSortMenu
                         activeSort={activeSort}
                         sortMenuView={sortMenuView}
@@ -3821,12 +3825,6 @@ export function TaskListPanel({
                   }`}
                 >
                   <div className="relative flex min-w-0 flex-1 items-center gap-1.5">
-                    {newTaskName ? (
-                      <AddItemKindGlyphSwitch
-                        kind={addItemKind}
-                        onKindChange={setAddItemKind}
-                      />
-                    ) : null}
                     <input
                       ref={newTaskInputRef}
                       type="text"
@@ -3903,6 +3901,13 @@ export function TaskListPanel({
                           <span className="shrink-0"> — @label p1</span>
                         )}
                       </span>
+                    ) : null}
+                    {newTaskName ? (
+                      <AddItemKindGlyphSwitch
+                        kind={addItemKind}
+                        onKindChange={setAddItemKind}
+                        className="pointer-events-auto absolute left-[3px] top-[2px] z-[3] !h-[15px] !w-[15px]"
+                      />
                     ) : null}
                   </div>
 
@@ -4004,8 +4009,7 @@ export function TaskListPanel({
                       <div className="absolute left-1/2 top-full z-[10050] mt-1 w-max -translate-x-1/2">
                         <div className="w-fit shrink-0">
                         <TaskLabelSelector
-                          surface="frosted"
-                          className={TASK_LIST_METADATA_POPOVER_SHADOW_CLASS}
+                          surface="solid"
                           labels={addTaskAvailableLabels}
                           assignedLabelIds={addTaskLabelIds}
                           query={addTaskLabelQuery}
@@ -4144,15 +4148,40 @@ export function TaskListPanel({
 
           {showTodayOverdueSection ? (
             <div className="shrink-0 border-b border-zinc-200 dark:border-zinc-700">
-              <p className="px-4 pb-[6.5px] pt-1 text-[10px] font-semibold uppercase tracking-wide text-[#bebec7] dark:ptxt-400">
-              Overdue ({filteredOverdueVisibleTasks.length})
-              </p>
-              <ul
-                className="relative flex max-h-[min(40vh,290px)] flex-col overflow-y-auto overflow-x-hidden"
-                onContextMenu={handleTaskListContextMenu}
+              <button
+                type="button"
+                className="flex w-full cursor-pointer items-center gap-0 border-0 bg-transparent px-4 pb-[6.5px] pt-1 text-left text-[10px] font-semibold uppercase tracking-wide text-[#bebec7] outline-none transition-colors hover:text-[#9e9eaf] dark:ptxt-400 dark:hover:ptxt-300"
+                aria-expanded={isTodayOverdueExpanded}
+                aria-label={
+                  isTodayOverdueExpanded
+                    ? "Collapse overdue tasks"
+                    : "Expand overdue tasks"
+                }
+                onClick={() => setIsTodayOverdueExpanded((expanded) => !expanded)}
               >
-                {renderTaskItems(filteredOverdueVisibleTasks, "unpinned")}
-              </ul>
+                {isTodayOverdueExpanded ? (
+                  <MdKeyboardArrowDown
+                    className="size-4 shrink-0 text-[#bebec7] dark:ptxt-400"
+                    aria-hidden
+                  />
+                ) : (
+                  <RiArrowDropRightLine
+                    className="-ml-0.5 size-5 shrink-0 text-[#bebec7] dark:ptxt-400"
+                    aria-hidden
+                  />
+                )}
+                <span>
+                  Overdue ({filteredOverdueVisibleTasks.length})
+                </span>
+              </button>
+              {isTodayOverdueExpanded ? (
+                <ul
+                  className="relative flex max-h-[min(40vh,290px)] flex-col overflow-y-auto overflow-x-hidden"
+                  onContextMenu={handleTaskListContextMenu}
+                >
+                  {renderTaskItems(filteredOverdueVisibleTasks, "unpinned")}
+                </ul>
+              ) : null}
             </div>
           ) : null}
 

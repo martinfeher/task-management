@@ -215,6 +215,151 @@ function unwrapElement(element: HTMLElement) {
   parent.removeChild(element);
 }
 
+function isStrikeElement(
+  element: Element | null,
+): element is HTMLElement & { tagName: "S" | "STRIKE" } {
+  return (
+    element instanceof HTMLElement &&
+    (element.tagName === "S" || element.tagName === "STRIKE")
+  );
+}
+
+function applyStrikethroughDecorationToColoredSpan(span: HTMLSpanElement) {
+  span.style.setProperty("text-decoration-line", "line-through");
+  span.style.setProperty("text-decoration-color", "currentColor");
+}
+
+function strikeSubtreeTextIsWithinSpan(
+  strike: HTMLElement,
+  span: HTMLSpanElement,
+) {
+  const walker = document.createTreeWalker(
+    strike,
+    NodeFilter.SHOW_TEXT,
+    null,
+  );
+
+  while (walker.nextNode()) {
+    const text = walker.currentNode;
+    const value = text.textContent ?? "";
+    if (!value.trim()) continue;
+    if (!span.contains(text)) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function splitStrikeElementAroundColoredSpan(
+  strike: HTMLElement,
+  span: HTMLSpanElement,
+) {
+  if (!strike.contains(span) || strike === span) return;
+
+  const parent = strike.parentNode;
+  if (!parent) return;
+
+  const doc = strike.ownerDocument;
+  const beforeRange = doc.createRange();
+  beforeRange.setStart(strike, 0);
+  beforeRange.setEndBefore(span);
+
+  const afterRange = doc.createRange();
+  afterRange.setStartAfter(span);
+  afterRange.setEnd(strike, strike.childNodes.length);
+
+  const beforeStrike = strike.cloneNode(false) as HTMLElement;
+  const afterStrike = strike.cloneNode(false) as HTMLElement;
+
+  if (!beforeRange.collapsed) {
+    beforeStrike.appendChild(beforeRange.extractContents());
+  }
+  if (!afterRange.collapsed) {
+    afterStrike.appendChild(afterRange.extractContents());
+  }
+
+  applyStrikethroughDecorationToColoredSpan(span);
+  span.remove();
+
+  if (beforeStrike.childNodes.length > 0) {
+    parent.insertBefore(beforeStrike, strike);
+  }
+  parent.insertBefore(span, strike);
+  if (afterStrike.childNodes.length > 0) {
+    parent.insertBefore(afterStrike, strike);
+  }
+
+  parent.removeChild(strike);
+}
+
+/**
+ * When text color is applied inside <s>/<strike>, the line-through on the
+ * strike element uses the strike's inherited color, not the inner span.
+ * Move decoration onto the colored span (and split mixed strike runs).
+ */
+function reconcileStrikethroughTextColor(span: HTMLSpanElement) {
+  const color = span.style.color.trim();
+  if (!color) return;
+
+  let strike: HTMLElement | null = span.parentElement;
+  while (strike && !isStrikeElement(strike)) {
+    strike = strike.parentElement;
+  }
+  if (!strike) return;
+
+  applyStrikethroughDecorationToColoredSpan(span);
+
+  if (strikeSubtreeTextIsWithinSpan(strike, span)) {
+    unwrapElement(strike);
+    return;
+  }
+
+  splitStrikeElementAroundColoredSpan(strike, span);
+}
+
+export function reconcileStrikethroughTextColorsInRange(
+  editor: HTMLElement,
+  range: Range,
+) {
+  const spans = new Set<HTMLSpanElement>();
+
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_ELEMENT, {
+    acceptNode(node) {
+      if (!(node instanceof HTMLSpanElement)) {
+        return NodeFilter.FILTER_SKIP;
+      }
+      if (!node.style.color.trim()) {
+        return NodeFilter.FILTER_SKIP;
+      }
+      if (!range.intersectsNode(node)) {
+        return NodeFilter.FILTER_SKIP;
+      }
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+
+  while (walker.nextNode()) {
+    spans.add(walker.currentNode as HTMLSpanElement);
+  }
+
+  for (const span of spans) {
+    reconcileStrikethroughTextColor(span);
+  }
+}
+
+/** Fix saved HTML where <s> wraps colored <span>s (strikethrough line color). */
+export function reconcileAllStrikethroughTextColorsInEditor(editor: HTMLElement) {
+  const spans = editor.querySelectorAll<HTMLSpanElement>(
+    "s span[style], strike span[style]",
+  );
+
+  for (const span of spans) {
+    if (!span.style.color.trim()) continue;
+    reconcileStrikethroughTextColor(span);
+  }
+}
+
 export function isDefaultAppFont(fontFamily: string) {
   if (!fontFamily.trim()) return true;
 
@@ -1167,6 +1312,12 @@ function applyStyleToSelection(
   }
 
   if (wrappedSpans.length === 0) return false;
+
+  if (styles.color) {
+    for (const wrapped of wrappedSpans) {
+      reconcileStrikethroughTextColor(wrapped);
+    }
+  }
 
   const selectionRange = document.createRange();
   selectionRange.setStartBefore(wrappedSpans[wrappedSpans.length - 1]);

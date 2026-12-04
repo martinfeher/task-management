@@ -40,6 +40,7 @@ import {
   getCalendarTimedGridScrollTop,
   getCalendarTaskPreviewHeight,
   getCalendarTimedTaskBlockHeight,
+  getCalendarTimedTaskBlockMinHeightPx,
   getConsecutiveTimedTaskHeightAdjustments,
   getMinutesFromCalendarGridY,
   getTopForCalendarMinutes,
@@ -110,10 +111,11 @@ import {
   readStoredCalendarTimedGridScrollTop,
   useCalendarTimedGridScrollSession,
 } from "@/lib/use-calendar-timed-grid-scroll-session";
+import { useCalendarViewportHourHeight } from "@/lib/use-calendar-viewport-hour-height";
 
 const HOUR_START = CALENDAR_HOUR_START;
 const HOUR_END = CALENDAR_HOUR_END;
-const HOUR_HEIGHT_PX = Math.round(52 * 1.2 * 0.85);
+const DAY_VIEW_VISIBLE_HOUR_COUNT = HOUR_END - HOUR_START + 1;
 const GRID_TOP_OFFSET_PX = 0;
 
 export type CalendarDayNavigation = {
@@ -252,6 +254,7 @@ export function CalendarDayView({
   const suppressTaskClickRef = useRef(false);
   const timeGridRef = useRef<HTMLDivElement>(null);
   const timeScrollRef = useRef<HTMLDivElement>(null);
+  const hourColumnRef = useRef<HTMLDivElement>(null);
   const lastScrollToNowDayKeyRef = useRef<string | null>(null);
   const {
     startDragPreview,
@@ -301,6 +304,15 @@ export function CalendarDayView({
   useCalendarTimedGridScrollSession(timeScrollRef, "day", isTimedGridReady, {
     restoreScroll: !isSelectedToday,
   });
+  const { hourHeightPx } = useCalendarViewportHourHeight(
+    timeScrollRef,
+    hourColumnRef,
+    isTimedGridReady,
+    draggingTaskPreview !== null ||
+      resizingTaskId !== null ||
+      resizePreview !== null,
+    DAY_VIEW_VISIBLE_HOUR_COUNT,
+  );
 
   useEffect(() => {
     const current = startOfDay(new Date());
@@ -345,7 +357,7 @@ export function CalendarDayView({
   const currentTimeTop =
     now === null
       ? null
-      : (now.getHours() + now.getMinutes() / 60 - HOUR_START) * HOUR_HEIGHT_PX;
+      : (now.getHours() + now.getMinutes() / 60 - HOUR_START) * hourHeightPx;
 
   const goToPreviousDay = useCallback(() => {
     recordCalendarDateNavigation?.();
@@ -441,18 +453,18 @@ export function CalendarDayView({
     const dueTimeMinutes = getMinutesFromCalendarGridY(
       y,
       HOUR_START,
-      HOUR_HEIGHT_PX,
+      hourHeightPx,
       CALENDAR_TIME_SLOT_MINUTES,
       GRID_TOP_OFFSET_PX,
     );
     const top = getTopForCalendarMinutes(
       dueTimeMinutes,
       HOUR_START,
-      HOUR_HEIGHT_PX,
+      hourHeightPx,
       GRID_TOP_OFFSET_PX,
     );
 
-    if (top < GRID_TOP_OFFSET_PX || top > GRID_TOP_OFFSET_PX + hours.length * HOUR_HEIGHT_PX) {
+    if (top < GRID_TOP_OFFSET_PX || top > GRID_TOP_OFFSET_PX + hours.length * hourHeightPx) {
       return;
     }
 
@@ -500,7 +512,7 @@ export function CalendarDayView({
       task,
       sourceDateKey: toDateKey(day),
       hourStart: HOUR_START,
-      hourHeightPx: HOUR_HEIGHT_PX,
+      hourHeightPx: hourHeightPx,
       onSetTaskDueDate,
       onSetTaskDueTime,
       onSetTaskDueDateAndTime,
@@ -538,10 +550,10 @@ export function CalendarDayView({
     return getTopForCalendarMinutes(
       timing.dueTimeMinutes,
       HOUR_START,
-      HOUR_HEIGHT_PX,
+      hourHeightPx,
       GRID_TOP_OFFSET_PX,
     );
-  }, [dayTasks.timed, selectedDay]);
+  }, [dayTasks.timed, hourHeightPx, selectedDay]);
 
   useLayoutEffect(() => {
     const scrollEl = timeScrollRef.current;
@@ -564,10 +576,10 @@ export function CalendarDayView({
     const scrollNow = new Date();
     const currentTimeTop =
       (scrollNow.getHours() + scrollNow.getMinutes() / 60 - HOUR_START) *
-      HOUR_HEIGHT_PX;
+      hourHeightPx;
     const gridHeightPx = getCalendarTimedGridHeightPx(
       hours.length,
-      HOUR_HEIGHT_PX,
+      hourHeightPx,
       GRID_TOP_OFFSET_PX,
     );
 
@@ -598,7 +610,14 @@ export function CalendarDayView({
     }
 
     applyScrollTop();
-  }, [firstTimedTaskTopPx, hours.length, isTimedGridReady, selectedDay, today]);
+  }, [
+    firstTimedTaskTopPx,
+    hourHeightPx,
+    hours.length,
+    isTimedGridReady,
+    selectedDay,
+    today,
+  ]);
 
   const dimNowLineOverTasks = useMemo(() => {
     if (currentTimeTop === null) return false;
@@ -620,13 +639,13 @@ export function CalendarDayView({
           timing.dueTimeMinutes,
           timing.dueDurationMinutes,
           HOUR_START,
-          HOUR_HEIGHT_PX,
+          hourHeightPx,
           GRID_TOP_OFFSET_PX,
         );
       });
 
     return calendarNowLineIntersectsAnyBlock(currentTimeTop, blocks);
-  }, [currentTimeTop, dayTasks.timed, draggingTaskPreview, resizePreview]);
+  }, [currentTimeTop, dayTasks.timed, draggingTaskPreview, hourHeightPx, resizePreview]);
 
   if (!selectedDay || !today || !now) {
     return (
@@ -680,7 +699,7 @@ export function CalendarDayView({
     isCalendarSlotWithinTimedGrid(
       activeDropSlot.dueTimeMinutes,
       HOUR_START,
-      HOUR_HEIGHT_PX,
+      hourHeightPx,
       hours.length,
       GRID_TOP_OFFSET_PX,
     );
@@ -694,7 +713,7 @@ export function CalendarDayView({
       : getTopForCalendarMinutes(
           selectedSlotMinutes,
           HOUR_START,
-          HOUR_HEIGHT_PX,
+          hourHeightPx,
           GRID_TOP_OFFSET_PX,
         );
   const showDragSlotMarker =
@@ -707,31 +726,31 @@ export function CalendarDayView({
     resizingTaskId === null &&
     selectedSlotTop !== null &&
     selectedSlotTop >= GRID_TOP_OFFSET_PX &&
-    selectedSlotTop <= GRID_TOP_OFFSET_PX + hours.length * HOUR_HEIGHT_PX &&
+    selectedSlotTop <= GRID_TOP_OFFSET_PX + hours.length * hourHeightPx &&
     showDragSlotMarker;
   const showNowLine =
     isToday &&
     currentTimeTop !== null &&
     currentTimeTop >= 0 &&
-    currentTimeTop <= hours.length * HOUR_HEIGHT_PX;
+    currentTimeTop <= hours.length * hourHeightPx;
 
   const timedGridMinMinutes = getMinutesFromCalendarGridY(
     GRID_TOP_OFFSET_PX,
     HOUR_START,
-    HOUR_HEIGHT_PX,
+    hourHeightPx,
     CALENDAR_TIME_SLOT_MINUTES,
     GRID_TOP_OFFSET_PX,
   );
   const timedGridMaxMinutes = getMinutesFromCalendarGridY(
-    GRID_TOP_OFFSET_PX + hours.length * HOUR_HEIGHT_PX,
+    GRID_TOP_OFFSET_PX + hours.length * hourHeightPx,
     HOUR_START,
-    HOUR_HEIGHT_PX,
+    hourHeightPx,
     CALENDAR_TIME_SLOT_MINUTES,
     GRID_TOP_OFFSET_PX,
   );
   const allDayStackCount = dayTasks.allDay.length;
   const timedGridHeightPx = getCalendarTimedGridContentHeightPx(
-    HOUR_HEIGHT_PX,
+    hourHeightPx,
     hours.length,
   );
   const allDayRowHeightPx = getCalendarAllDayRowHeightPx(allDayStackCount, {
@@ -909,12 +928,12 @@ export function CalendarDayView({
             className="relative grid w-full min-w-[420px]"
             style={{ gridTemplateColumns: getCalendarSingleDayGridTemplateColumns() }}
           >
-            <div className="relative">
+            <div ref={hourColumnRef} className="relative">
               {hours.map((hour) => (
                 <div
                   key={hour}
                   className={calendarHourLabelCellClassName()}
-                  style={{ height: HOUR_HEIGHT_PX }}
+                  style={{ height: hourHeightPx }}
                 >
                   {shouldShowCalendarHourLabel(hour) ? (
                     <div className={calendarHourLabelClassName()}>
@@ -931,7 +950,7 @@ export function CalendarDayView({
               data-calendar-day={dateKey}
               data-calendar-time-grid="true"
               data-hour-start={HOUR_START}
-              data-hour-height={HOUR_HEIGHT_PX}
+              data-hour-height={hourHeightPx}
               data-grid-top-offset={GRID_TOP_OFFSET_PX}
               className="relative"
               onClick={handleTimeGridClick}
@@ -940,7 +959,7 @@ export function CalendarDayView({
                 <div
                   key={hour}
                   className="border-b border-zinc-200 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-900/40"
-                  style={{ height: HOUR_HEIGHT_PX }}
+                  style={{ height: hourHeightPx }}
                 />
               ))}
 
@@ -974,7 +993,7 @@ export function CalendarDayView({
                 const baseTop = getTopForCalendarMinutes(
                   timing.dueTimeMinutes,
                   HOUR_START,
-                  HOUR_HEIGHT_PX,
+                  hourHeightPx,
                   GRID_TOP_OFFSET_PX,
                 );
                 const isDraggingTask = draggingTaskPreview?.taskId === task.id;
@@ -987,8 +1006,11 @@ export function CalendarDayView({
                   );
                 const height = getCalendarTimedTaskBlockHeight(
                   timing.dueDurationMinutes,
-                  HOUR_HEIGHT_PX,
+                  hourHeightPx,
                   consecutiveHeightAdjustment,
+                  getCalendarTimedTaskBlockMinHeightPx(
+                    timing.dueDurationMinutes,
+                  ),
                 );
                 const sourcePlaceholderTop =
                   draggingTaskPreview?.sourceTimeMinutes == null
@@ -996,7 +1018,7 @@ export function CalendarDayView({
                     : getTopForCalendarMinutes(
                         draggingTaskPreview.sourceTimeMinutes,
                         HOUR_START,
-                        HOUR_HEIGHT_PX,
+                        hourHeightPx,
                         GRID_TOP_OFFSET_PX,
                       );
                 const sourcePlaceholderDuration =
@@ -1017,8 +1039,11 @@ export function CalendarDayView({
                     top={sourcePlaceholderTop}
                     height={getCalendarTimedTaskBlockHeight(
                       sourcePlaceholderDuration,
-                      HOUR_HEIGHT_PX,
+                      hourHeightPx,
                       consecutiveHeightAdjustment,
+                      getCalendarTimedTaskBlockMinHeightPx(
+                        sourcePlaceholderDuration,
+                      ),
                     )}
                     taskName={task.name}
                     startMinutes={
@@ -1052,13 +1077,13 @@ export function CalendarDayView({
                   dropTimeMinutes: activeDropSlot?.dueTimeMinutes,
                   dayDateKey: dateKey,
                   hourStart: HOUR_START,
-                  hourHeightPx: HOUR_HEIGHT_PX,
+                  hourHeightPx: hourHeightPx,
                   gridTopOffsetPx: GRID_TOP_OFFSET_PX,
                 });
 
                 if (
                   top < GRID_TOP_OFFSET_PX ||
-                  top > GRID_TOP_OFFSET_PX + hours.length * HOUR_HEIGHT_PX
+                  top > GRID_TOP_OFFSET_PX + hours.length * hourHeightPx
                 ) {
                   return null;
                 }
@@ -1078,7 +1103,7 @@ export function CalendarDayView({
                         timedTaskOverlapLayout.get(getCalendarTaskKey(task))
                       }
                       hourStart={HOUR_START}
-                      hourHeightPx={HOUR_HEIGHT_PX}
+                      hourHeightPx={hourHeightPx}
                       selected={task.id === selectedTaskId}
                       canInteract={canDragTasks}
                       onTaskClick={(event, timedTask) =>
@@ -1148,7 +1173,7 @@ export function CalendarDayView({
                       top={selectedSlotTop}
                       height={getCalendarTaskPreviewHeight(
                         dragPreviewDuration,
-                        HOUR_HEIGHT_PX,
+                        hourHeightPx,
                       )}
                       taskName={draggingTask.name}
                       startMinutes={selectedSlotMinutes}
@@ -1168,7 +1193,7 @@ export function CalendarDayView({
                       top={selectedSlotTop}
                       height={getCalendarTaskPreviewHeight(
                         CALENDAR_ALL_DAY_TO_TIMED_DEFAULT_DURATION_MINUTES,
-                        HOUR_HEIGHT_PX,
+                        hourHeightPx,
                       )}
                       taskName={externalDraggingTaskName}
                       startMinutes={selectedSlotMinutes}

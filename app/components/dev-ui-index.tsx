@@ -23,7 +23,7 @@ const labs = [
     href: "/dev/ui/task-list-sort",
     title: "Task list sort & group",
     description:
-      "Sort / group / order menu from the list panel header. Group submenu opens to the right.",
+      "Sort / group / order menu from the list panel header. Group submenu opens to the left.",
     source: "app/components/task-list-sort-menu.tsx",
     icon: BiSortAlt2,
   },

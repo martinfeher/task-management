@@ -1666,7 +1666,7 @@ function TaskTimeMenu({
         }}
       >
         <BiTimeFive
-          className="size-4 shrink-0 text-[#5f5f5f]"
+          className="size-[18px] mt-[2px] shrink-0 text-[#90a1b9]"
           aria-hidden="true"
         />
         <input
@@ -1687,7 +1687,7 @@ function TaskTimeMenu({
           onPointerDown={(event) => event.stopPropagation()}
           placeholder="Type a time — 9, 930, 6pm"
           aria-invalid={timeInputError}
-          className={`min-w-0 flex-1 bg-transparent outline-none placeholder:text-zinc-300 ${
+          className={`min-w-0 flex-1 bg-transparent outline-none placeholder:text-slate-400 ${
             compactForTaskList ? "" : "text-[16px]"
           }`}
           style={{
@@ -1738,7 +1738,7 @@ function TaskTimeMenu({
                 {preset.label}
               </span>
               <span
-                className={`block ${compactForTaskList ? "text-[14.5px]" : "text-[12.5px]"}`}
+                className={`block ${compactForTaskList ? "text-[14.5px]" : "text-[13.5px]"}`}
                 style={{ color: PICKER_MUTED_FG }}
               >
                 {formatPickerTime(preset.minutes)}
@@ -2598,7 +2598,7 @@ export function TaskDatePicker({
                 : "next monday or dd/mm/yyyy"
             }
             aria-invalid={dateInputError}
-            className={`min-w-0 flex-1 ml-[2px] bg-transparent text-[16px] placeholder:text-[17.5px] outline-none placeholder:text-zinc-400 ${
+            className={`min-w-0 flex-1 ml-[2px] mt-[2px] bg-transparent text-[16px] placeholder:text-[17.5px] outline-none placeholder:text-zinc-400 ${
               dateInputError
                 ? "text-red-600 placeholder:text-red-300"
                 : "text-zinc-900 dark:text-zinc-50"

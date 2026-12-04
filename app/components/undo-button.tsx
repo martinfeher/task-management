@@ -64,7 +64,7 @@ export function UndoButton({
       <span className="min-w-0 flex-1 truncate text-left">{message}</span>
       {icon === "revision" ? (
         <BiRevision
-          className="size-3 shrink-0 text-[#b3b3c5]"
+          className="size-[17px] pb-[2px] shrink-0 text-[#b3b3c5]"
           aria-hidden
         />
       ) : (

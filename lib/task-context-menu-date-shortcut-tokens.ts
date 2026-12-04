@@ -83,6 +83,12 @@ function resolveStrokeWidth(shortcutId: TaskContextMenuDateShortcutId): number {
   );
 }
 
+function resolveIconClassName(shortcutId: TaskContextMenuDateShortcutId): string {
+  const classNames: Partial<Record<TaskContextMenuDateShortcutId, string>> =
+    TASK_CONTEXT_MENU_DATE_SHORTCUT_ICON_CLASS_NAME;
+  return classNames[shortcutId] ?? "";
+}
+
 function buildTaskContextMenuDateShortcutResolved(
   shortcutId: TaskContextMenuDateShortcutId,
 ): TaskContextMenuDateShortcutResolved {
@@ -92,8 +98,7 @@ function buildTaskContextMenuDateShortcutResolved(
     iconSizePx: TASK_CONTEXT_MENU_DATE_SHORTCUT_ICON_SIZE_PX[shortcutId],
     slotSizePx: resolveSlotSizePx(shortcutId),
     strokeWidth: resolveStrokeWidth(shortcutId),
-    iconClassName:
-      TASK_CONTEXT_MENU_DATE_SHORTCUT_ICON_CLASS_NAME[shortcutId] ?? "",
+    iconClassName: resolveIconClassName(shortcutId),
   };
 }
 

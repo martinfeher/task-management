@@ -18,7 +18,7 @@ import { readCalendarDefaultViewPreferenceFromStorage } from "@/lib/calendar-def
 import { resolveCalendarEntryActiveView } from "@/lib/resolve-calendar-entry-view";
 import type { TaskListItem } from "./todo-app";
 import { CalendarPanel } from "./calendar-panel";
-import { CalendarExpandIcon } from "./calendar-expand-icon";
+import { VscScreenFull } from "react-icons/vsc";
 import type { ComponentProps } from "react";
 
 type CalendarPanelProps = ComponentProps<typeof CalendarPanel>;
@@ -156,9 +156,11 @@ export function CalendarShortcutModal({
                   aria-label="Open calendar full page"
                   title="Open calendar full page"
                   onClick={handleExpandToFullPage}
-                  className="flex size-8 items-center justify-center rounded-md text-zinc-500 transition-colors hover:bg-zinc-200/80 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
+                  className="flex size-[30px] ml-[5px] items-center justify-center rounded-full text-zinc-500 transition-colors bg-[#efeff5] hover:bg-[#dcdce4] cursor-pointer hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100"
                 >
-                  <CalendarExpandIcon className="size-[18px]" />
+                  <VscScreenFull
+                    className="size-[16px] text-[#a2a2b2]"
+                  />
                 </button>
               ) : undefined
             }

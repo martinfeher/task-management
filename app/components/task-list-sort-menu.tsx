@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BiChevronLeft } from "react-icons/bi";
-import { LuCheck, LuChevronRight, LuLayoutList } from "react-icons/lu";
+import { LuCheck, LuLayoutList } from "react-icons/lu";
 const GROUP_SUBMENU_MIN_WIDTH = 152;
 const GROUP_SUBMENU_GAP_PX = 4;
 const GROUP_SUBMENU_EDGE_PADDING = 8;
@@ -100,11 +100,9 @@ export function TaskListSortMenu({
   className = "",
 }: TaskListSortMenuProps) {
   const menuRootRef = useRef<HTMLDivElement>(null);
+  const mainMenuRef = useRef<HTMLDivElement>(null);
   const groupItemRef = useRef<HTMLButtonElement>(null);
   const groupSubmenuMeasureRef = useRef<HTMLDivElement>(null);
-  const [groupSubmenuSide, setGroupSubmenuSide] = useState<"left" | "right">(
-    "right",
-  );
   const [groupFlyoutStyle, setGroupFlyoutStyle] = useState<{
     top: number;
     left: number;
@@ -128,48 +126,26 @@ export function TaskListSortMenu({
 
     function updateGroupFlyoutPlacement() {
       const groupItem = groupItemRef.current;
+      const mainMenu = mainMenuRef.current;
       const menuRoot = menuRootRef.current;
-      if (!groupItem || !menuRoot) return;
+      if (!groupItem || !mainMenu || !menuRoot) return;
 
       const itemRect = groupItem.getBoundingClientRect();
+      const mainMenuRect = mainMenu.getBoundingClientRect();
       const flyoutWidth =
         groupSubmenuMeasureRef.current?.getBoundingClientRect().width ??
         GROUP_SUBMENU_MIN_WIDTH;
       const gap = GROUP_SUBMENU_GAP_PX;
       const pad = GROUP_SUBMENU_EDGE_PADDING;
 
-      const panel =
-        menuRoot.closest("section.group\\/tasklist") ?? menuRoot.closest("section");
-      const regionLeft = (panel?.getBoundingClientRect().left ?? 0) + pad;
-      const regionRight =
-        (panel?.getBoundingClientRect().right ?? window.innerWidth) - pad;
-
-      const spaceRight = regionRight - itemRect.right - gap;
-      const spaceLeft = itemRect.left - regionLeft - gap;
-
-      let side: "left" | "right" = "right";
-      if (spaceRight >= flyoutWidth) {
-        side = "right";
-      } else if (spaceLeft >= flyoutWidth) {
-        side = "left";
-      } else {
-        side = spaceLeft >= spaceRight ? "left" : "right";
-      }
-
-      setGroupSubmenuSide(side);
-
-      const centerY = itemRect.top + itemRect.height / 2;
-      let left =
-        side === "right"
-          ? itemRect.right + gap
-          : itemRect.left - gap - flyoutWidth;
+      let left = itemRect.right + gap;
 
       left = Math.max(
         pad,
         Math.min(left, window.innerWidth - flyoutWidth - pad),
       );
 
-      setGroupFlyoutStyle({ top: centerY, left });
+      setGroupFlyoutStyle({ top: mainMenuRect.top, left });
     }
 
     updateGroupFlyoutPlacement();
@@ -179,6 +155,7 @@ export function TaskListSortMenu({
         ? new ResizeObserver(updateGroupFlyoutPlacement)
         : null;
 
+    if (mainMenuRef.current) resizeObserver?.observe(mainMenuRef.current);
     if (menuRootRef.current) resizeObserver?.observe(menuRootRef.current);
     if (groupSubmenuMeasureRef.current) {
       resizeObserver?.observe(groupSubmenuMeasureRef.current);
@@ -282,7 +259,7 @@ export function TaskListSortMenu({
 
   return (
     <div ref={menuRootRef} className={`relative ${className}`}>
-      <div role="menu" className="task-list-sort-menu p-1.5">
+      <div ref={mainMenuRef} role="menu" className="task-list-sort-menu p-1.5">
         <button
           ref={groupItemRef}
           type="button"
@@ -310,17 +287,10 @@ export function TaskListSortMenu({
           <span className="shrink-0 text-[12px] font-normal ptxt-500 dark:ptxt-400">
             {groupValue}
           </span>
-          {groupSubmenuSide === "left" ? (
-            <BiChevronLeft
-              className="size-[14px] shrink-0 ptxt-400 dark:ptxt-500"
-              aria-hidden="true"
-            />
-          ) : (
-            <LuChevronRight
-              className="size-[14px] shrink-0 ptxt-400 dark:ptxt-500"
-              aria-hidden="true"
-            />
-          )}
+          <BiChevronLeft
+            className="size-[14px] shrink-0 ptxt-400 dark:ptxt-500"
+            aria-hidden="true"
+          />
         </button>
         <div
           role="separator"
@@ -354,7 +324,6 @@ export function TaskListSortMenu({
               style={{
                 top: groupFlyoutStyle.top,
                 left: groupFlyoutStyle.left,
-                transform: "translateY(-50%)",
               }}
               onMouseEnter={() => onSortMenuViewChange("group")}
               onMouseLeave={(event) => {

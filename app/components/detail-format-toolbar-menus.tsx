@@ -206,16 +206,35 @@ export const FORMAT_TOOLBAR_TOOLTIP_CLASS =
 export const FORMAT_TOOLBAR_TOOLTIP_SHORTCUT_CLASS =
   "format-toolbar-tooltip-shortcut mt-0.5 block font-normal leading-none";
 
-export function getFormatToolbarShortcut(key: string) {
-  const isApple =
+function resolveFormatToolbarIsApple() {
+  return (
     typeof navigator !== "undefined" &&
-    /Mac|iPhone|iPad/i.test(navigator.userAgent);
+    /Mac|iPhone|iPad/i.test(navigator.userAgent)
+  );
+}
+
+export function getFormatToolbarShortcut(key: string) {
+  const isApple = resolveFormatToolbarIsApple();
 
   const mod = isApple ? "⌘" : "Ctrl+";
   if (key.length === 1 && /[a-z]/i.test(key)) {
     return `${mod}${key.toUpperCase()}`;
   }
   return `${mod}${key}`;
+}
+
+/** e.g. strikethrough: ⌘⇧X / Ctrl+Shift+X */
+export function getFormatToolbarModShiftShortcut(key: string) {
+  const isApple = resolveFormatToolbarIsApple();
+  const letter = key.length === 1 ? key.toUpperCase() : key;
+  return isApple ? `⌘⇧${letter}` : `Ctrl+Shift+${letter}`;
+}
+
+/** e.g. link toggle: ⌘⌥K / Ctrl+Alt+K */
+export function getFormatToolbarModAltShortcut(key: string) {
+  const isApple = resolveFormatToolbarIsApple();
+  const letter = key.length === 1 ? key.toUpperCase() : key;
+  return isApple ? `⌘⌥${letter}` : `Ctrl+Alt+${letter}`;
 }
 
 type FormatToolbarTooltipWrapProps = {
@@ -2013,7 +2032,7 @@ export function DetailFormatOverflowMenu({
         <button
           type="button"
           role="menuitem"
-          className={FORMAT_TOOLBAR_OVERFLOW_MENU_ITEM_CLASS}
+          className={`${FORMAT_TOOLBAR_OVERFLOW_MENU_ITEM_CLASS} flex items-center gap-2`}
           style={{ fontSize: "13px" }}
           onClick={() => {
             onStrikethrough();
@@ -2025,7 +2044,10 @@ export function DetailFormatOverflowMenu({
           >
             S
           </span>
-          Strikethrough
+          <span className="min-w-0 flex-1 truncate text-left">Strikethrough</span>
+          <span className="ml-auto shrink-0 text-[11px] font-normal text-zinc-400 dark:text-zinc-500">
+            {getFormatToolbarModShiftShortcut("x")}
+          </span>
         </button>
         <button
           type="button"

@@ -331,6 +331,7 @@ function KindMenuRow({
 type AddItemKindGlyphSwitchProps = {
   kind: AddItemKind;
   onKindChange: (kind: AddItemKind) => void;
+  className?: string;
 };
 
 const ADD_ITEM_KIND_GLYPH_SWITCH_TOOLTIP =
@@ -339,29 +340,32 @@ const ADD_ITEM_KIND_GLYPH_SWITCH_TOOLTIP =
 export function AddItemKindGlyphSwitch({
   kind,
   onKindChange,
+  className,
 }: AddItemKindGlyphSwitchProps) {
   const tooltipId = useId();
 
   return (
-    <span className="group/add-item-kind-glyph relative inline-flex shrink-0">
+    <span
+      className={`group/add-item-kind-glyph relative inline-flex h-6 w-6 shrink-0 items-center justify-center ${className ?? ""}`}
+    >
       <button
         type="button"
         aria-label={ADD_ITEM_KIND_GLYPH_SWITCH_TOOLTIP}
         aria-describedby={tooltipId}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => onKindChange(kind === "task" ? "note" : "task")}
-        className={`flex h-[22px] w-[22px] shrink-0 cursor-pointer items-center justify-start rounded-md transition-colors ${
+        className={`flex h-[15px] w-[15px] bg-none!  shrink-0 cursor-pointer items-center justify-center rounded-[3px] transition-colors ${
           kind === "note"
             ? "text-zinc-500 hover:text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
             : "bg-zinc-100/90 text-zinc-500 hover:text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
         }`}
       >
         {kind === "task" ? (
-          <LuCircle className="size-[14px] shrink-0 text-[#d2d2e2]" aria-hidden="true" />
+          <LuCircle className="size-[9px] shrink-0 text-[#d2d2e2]" aria-hidden="true" />
         ) : (
           <PiNoteLight
             aria-hidden="true"
-            className="task-list-note-icon shrink-0 size-[15px]"
+            className="task-list-note-icon shrink-0 size-[9px]"
             style={{ transform: "scaleX(0.785)" }}
             strokeWidth={0.2}
           />

@@ -1,4 +1,8 @@
-import { getTopForCalendarMinutes } from "@/lib/calendar-time-grid";
+import {
+  getCalendarTimedTaskBlockHeight,
+  getCalendarTimedTaskBlockMinHeightPx,
+  getTopForCalendarMinutes,
+} from "@/lib/calendar-time-grid";
 
 export const CALENDAR_NOW_LINE_OPACITY = 0.5;
 export const CALENDAR_NOW_LINE_OVER_TASK_OPACITY = 0.3;
@@ -26,7 +30,12 @@ export function getCalendarTimedBlockBounds(
     hourHeightPx,
     gridTopOffsetPx,
   );
-  const height = Math.max(24, (dueDurationMinutes / 60) * hourHeightPx);
+  const height = getCalendarTimedTaskBlockHeight(
+    dueDurationMinutes,
+    hourHeightPx,
+    0,
+    getCalendarTimedTaskBlockMinHeightPx(dueDurationMinutes),
+  );
 
   return { top, height };
 }

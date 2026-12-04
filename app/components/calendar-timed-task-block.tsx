@@ -177,6 +177,24 @@ export function getCalendarTimedTaskBlockContentPadding({
   const contentPaddingRight =
     dayViewContentPadding ?? CALENDAR_TASK_HORIZONTAL_PADDING_END_PX;
 
+  if (
+    showInlineDetailsPreview &&
+    durationMinutes !== undefined &&
+    durationMinutes >= 30 &&
+    canResize
+  ) {
+    const cappedHandlePx = Math.min(
+      resizeHandleHeightPx,
+      Math.max(3, Math.floor(height * 0.15)),
+    );
+    return {
+      contentPaddingTop: cappedHandlePx,
+      contentPaddingBottom: cappedHandlePx,
+      contentPaddingLeft,
+      contentPaddingRight,
+    };
+  }
+
   return {
     contentPaddingTop,
     contentPaddingBottom,
@@ -327,6 +345,7 @@ function CalendarTaskTimedTitleSection({
   detailsLines = [],
   stabilizeTimeLayout = false,
   isDayView = false,
+  disallowInlineTaskTime = false,
 }: {
   title: string;
   timeLabel: string;
@@ -339,6 +358,8 @@ function CalendarTaskTimedTitleSection({
   detailsLines?: string[];
   stabilizeTimeLayout?: boolean;
   isDayView?: boolean;
+  /** Week / weeks grid: never show time beside the title; use the line below only. */
+  disallowInlineTaskTime?: boolean;
 }) {
   const repeats = Boolean(parseRecurrenceRule(recurrenceRule));
   const rowRef = useRef<HTMLSpanElement>(null);
@@ -347,10 +368,11 @@ function CalendarTaskTimedTitleSection({
   const hasDetails = detailsLines.length > 0;
   const pinTimeBelow = showTimeBelow || hasDetails;
   const canTryInlineTime = !pinTimeBelow && timeLabel.length > 0;
-  const forceInlineTime = compactSingleLine && canTryInlineTime;
+  const forceInlineTime =
+    !disallowInlineTaskTime && compactSingleLine && canTryInlineTime;
 
   const updateInlineTimeVisibility = useCallback(() => {
-    if (stabilizeTimeLayout) {
+    if (disallowInlineTaskTime || stabilizeTimeLayout) {
       return;
     }
 
@@ -364,10 +386,18 @@ function CalendarTaskTimedTitleSection({
     if (!row || !measure) return;
 
     setShowInlineTime(measure.offsetWidth <= row.clientWidth);
-  }, [canTryInlineTime, repeats, stabilizeTimeLayout, title, timeLabel, priority]);
+  }, [
+    canTryInlineTime,
+    disallowInlineTaskTime,
+    repeats,
+    stabilizeTimeLayout,
+    title,
+    timeLabel,
+    priority,
+  ]);
 
   useLayoutEffect(() => {
-    if (stabilizeTimeLayout) {
+    if (disallowInlineTaskTime || stabilizeTimeLayout) {
       return;
     }
 
@@ -381,12 +411,13 @@ function CalendarTaskTimedTitleSection({
     });
     observer.observe(row);
     return () => observer.disconnect();
-  }, [stabilizeTimeLayout, updateInlineTimeVisibility]);
+  }, [disallowInlineTaskTime, stabilizeTimeLayout, updateInlineTimeVisibility]);
 
   const inlineTimeVisible =
-    forceInlineTime ||
-    (canTryInlineTime &&
-      (stabilizeTimeLayout && compactSingleLine ? true : showInlineTime));
+    !disallowInlineTaskTime &&
+    (forceInlineTime ||
+      (canTryInlineTime &&
+        (stabilizeTimeLayout && compactSingleLine ? true : showInlineTime)));
   const isSingleLineRow =
     !pinTimeBelow && (titleMaxLines === 1 || compactSingleLine);
 
@@ -488,6 +519,7 @@ export function CalendarTaskDropPreview({
   imageSrcs = null,
   showInlineDetailsPreview = false,
   isNote = false,
+  disallowInlineTaskTime = false,
 }: {
   top: number;
   height: number;
@@ -502,6 +534,7 @@ export function CalendarTaskDropPreview({
   imageSrcs?: string[] | null;
   showInlineDetailsPreview?: boolean;
   isNote?: boolean;
+  disallowInlineTaskTime?: boolean;
 }) {
   const { defaultColor: calendarTaskDefaultColor } =
     useCalendarTaskDefaultColor();
@@ -613,8 +646,9 @@ export function CalendarTaskDropPreview({
               showTimeBelow={showTimeBelow}
               priority={priority}
               compactSingleLine={isSingleLineOnly}
-              stabilizeTimeLayout
+              stabilizeTimeLayout={!disallowInlineTaskTime}
               isDayView={showInlineDetailsPreview}
+              disallowInlineTaskTime={disallowInlineTaskTime}
             />
             {!isNote ? (
               <div className="pointer-events-none shrink-0" aria-hidden>
@@ -660,6 +694,7 @@ export function CalendarTaskDragSourcePlaceholder({
   imageSrcs = null,
   showInlineDetailsPreview = false,
   isNote = false,
+  disallowInlineTaskTime = false,
 }: {
   top: number;
   height: number;
@@ -673,6 +708,7 @@ export function CalendarTaskDragSourcePlaceholder({
   imageSrcs?: string[] | null;
   showInlineDetailsPreview?: boolean;
   isNote?: boolean;
+  disallowInlineTaskTime?: boolean;
 }) {
   return (
     <CalendarTaskDropPreview
@@ -689,6 +725,7 @@ export function CalendarTaskDragSourcePlaceholder({
       imageSrcs={imageSrcs}
       showInlineDetailsPreview={showInlineDetailsPreview}
       isNote={isNote}
+      disallowInlineTaskTime={disallowInlineTaskTime}
     />
   );
 }
@@ -779,6 +816,7 @@ type CalendarTimedTaskContentProps = {
   hideImageThumbs?: boolean;
   showInlineDetailsPreview?: boolean;
   stabilizeTimeLayout?: boolean;
+  disallowInlineTaskTime?: boolean;
 };
 
 export function CalendarTimedTaskContent({
@@ -796,6 +834,7 @@ export function CalendarTimedTaskContent({
   hideImageThumbs = false,
   showInlineDetailsPreview = false,
   stabilizeTimeLayout = false,
+  disallowInlineTaskTime = false,
 }: CalendarTimedTaskContentProps) {
   const { timeFormatPreference } = useTimeFormatPreference();
   const availableHeight = height - contentPaddingTop - contentPaddingBottom;
@@ -886,6 +925,7 @@ export function CalendarTimedTaskContent({
             showInlineDetailsPreview ? descriptionLines : []
           }
           isDayView={showInlineDetailsPreview}
+          disallowInlineTaskTime={disallowInlineTaskTime}
         />
         <CalendarTaskCompletionCheckbox
           task={task}
@@ -1379,6 +1419,8 @@ type CalendarTimedTaskBlockProps = {
   /** Parent-owned: keep +0.5px title/time after drop (survives remount). */
   keepHoverFont?: boolean;
   onClearKeepHoverFont?: () => void;
+  /** Week / weeks views: time on its own line when the block is tall enough. */
+  disallowInlineTaskTime?: boolean;
 };
 
 export function CalendarTimedTaskBlock({
@@ -1420,6 +1462,7 @@ export function CalendarTimedTaskBlock({
   isDragging = false,
   keepHoverFont = false,
   onClearKeepHoverFont,
+  disallowInlineTaskTime = false,
 }: CalendarTimedTaskBlockProps) {
   const recurringScheduleChangeFromContext =
     useCalendarRecurringScheduleChange();
@@ -1634,7 +1677,8 @@ export function CalendarTimedTaskBlock({
             isCheckAnimating={isCheckAnimating}
             hideImageThumbs={hideImageThumbs}
             showInlineDetailsPreview={showInlineDetailsPreview}
-            stabilizeTimeLayout={isDragging}
+            stabilizeTimeLayout={isDragging && !disallowInlineTaskTime}
+            disallowInlineTaskTime={disallowInlineTaskTime}
           />
         </div>
       </div>

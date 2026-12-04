@@ -593,7 +593,7 @@ function getFirstVisibleTaskId(
         listName,
       }),
     );
-    return overdue[0]?.id ?? today[0]?.id ?? null;
+    return today[0]?.id ?? overdue[0]?.id ?? null;
   }
 
   return getVisibleTasks(
@@ -4973,6 +4973,9 @@ export function TodoApp({
     (snapshot: AppNavigationSnapshot) => {
       isApplyingAppNavigationRef.current = true;
 
+      setIsCalendarShortcutModalOpen(false);
+      setSidebarHoverPreview(null);
+
       setActiveView(snapshot.activeView);
       setSelectedListId(snapshot.selectedListId);
       setSelectedLabelId(snapshot.selectedLabelId);
@@ -5046,10 +5049,14 @@ export function TodoApp({
     [],
   );
 
+  const isCalendarShortcutModalOpenRef = useRef(isCalendarShortcutModalOpen);
+  isCalendarShortcutModalOpenRef.current = isCalendarShortcutModalOpen;
+
   const appNavigation = useAppNavigationHistory({
     getCurrentSnapshot: getAppNavigationSnapshot,
     applySnapshot: applyAppNavigationSnapshot,
     isApplyingRef: isApplyingAppNavigationRef,
+    shouldSkipRecording: () => isCalendarShortcutModalOpenRef.current,
   });
 
   const calendarPanelSharedProps = {

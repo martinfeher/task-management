@@ -309,6 +309,8 @@ import {
   removeDetailBackgroundColor,
   removeDetailTextColor,
   sanitizePastedHtml,
+  reconcileAllStrikethroughTextColorsInEditor,
+  reconcileStrikethroughTextColorsInRange,
   stripDefaultAppFontFamiliesInEditor,
   stripFormattingInSelection,
   type DetailFontFamilyId,
@@ -334,6 +336,8 @@ import {
   FormatToolbarAnchorPlacementProvider,
   FormatToolbarTooltipWrap,
   getFormatToolbarShortcut,
+  getFormatToolbarModAltShortcut,
+  getFormatToolbarModShiftShortcut,
   FORMAT_TOOLBAR_ICON_COLOR,
   FORMAT_TOOLBAR_UTILITY_ICON_COLOR,
   FORMAT_TOOLBAR_ICON_SIZE_CLASS,
@@ -3790,7 +3794,12 @@ export function TaskDetailsPanel({
     useState(true);
   const [recurringCompleteScopeOpen, setRecurringCompleteScopeOpen] =
     useState(false);
+  const [recurringContentSaveScopeOpen, setRecurringContentSaveScopeOpen] =
+    useState(false);
+  const [recurringContentDirty, setRecurringContentDirty] = useState(false);
   const markCompleteScopeAnchorRef = useRef<HTMLButtonElement>(null);
+  const recurringContentUpdateAnchorRef = useRef<HTMLButtonElement>(null);
+  const deferRecurringModalContentAutoSaveRef = useRef(false);
   const markCompleteButtonRef = useRef<HTMLButtonElement>(null);
   const [recentFormatColors, setRecentFormatColors] = useState<RecentFormatColor[]>(
     () => readRecentFormatColors(),
@@ -4109,6 +4118,22 @@ export function TaskDetailsPanel({
     return normalizeDetails(detailsRef.current);
   }, []);
 
+  const deferRecurringModalContentAutoSave = useMemo(
+    () =>
+      isModalLayout &&
+      isRecurringCalendarModal &&
+      Boolean(task && parseRecurrenceRule(task.recurrenceRule)),
+    [isModalLayout, isRecurringCalendarModal, task],
+  );
+
+  useEffect(() => {
+    deferRecurringModalContentAutoSaveRef.current =
+      deferRecurringModalContentAutoSave;
+    if (!deferRecurringModalContentAutoSave) {
+      setRecurringContentDirty(false);
+    }
+  }, [deferRecurringModalContentAutoSave]);
+
   const readCurrentSplitContent = useCallback(() => {
     const editorHtml = readEditorContent();
     detailsRef.current = editorHtml;
@@ -4122,6 +4147,28 @@ export function TaskDetailsPanel({
       }),
     [],
   );
+
+  const syncRecurringContentDirtyFlag = useCallback(() => {
+    if (
+      !deferRecurringModalContentAutoSaveRef.current ||
+      !isReadyRef.current
+    ) {
+      setRecurringContentDirty(false);
+      return;
+    }
+
+    const content = readCurrentSplitContent();
+    const resolvedDetails = resolveDetailsForPersistence(
+      content.details,
+      savedDetailsRef.current,
+    );
+    const dirty =
+      resolvedDetails !== savedDetailsRef.current ||
+      (Boolean(content.title.trim()) &&
+        content.title.trim() !== taskNameRef.current.trim());
+
+    setRecurringContentDirty(dirty);
+  }, [readCurrentSplitContent, resolveDetailsForPersistence]);
 
   const resolveEditableTitle = useCallback((rawTitle: string) => {
     const trimmed = rawTitle.trim();
@@ -4261,6 +4308,7 @@ export function TaskDetailsPanel({
       taskIdRef.current = loadedTask.id;
       isReadyRef.current = true;
       detailsUserModifiedRef.current = false;
+      setRecurringContentDirty(false);
       hydratedTaskIdRef.current = null;
       setSaveStatus("idle");
       saveStatusRef.current = "idle";
@@ -4304,8 +4352,15 @@ export function TaskDetailsPanel({
       detailsUserModifiedRef.current = true;
     }
     rememberPendingLocalSave();
+    if (deferRecurringModalContentAutoSaveRef.current) {
+      syncRecurringContentDirtyFlag();
+    }
     return html;
-  }, [readEditorContent, rememberPendingLocalSave]);
+  }, [
+    readEditorContent,
+    rememberPendingLocalSave,
+    syncRecurringContentDirtyFlag,
+  ]);
 
   const syncTitleToTaskList = useCallback(() => {
     const currentTaskId = taskIdRef.current;
@@ -4714,6 +4769,7 @@ export function TaskDetailsPanel({
         setSaveErrorMessage(null);
           lastSaveCompletedAtRef.current = Date.now();
           setLastSavedAt(new Date());
+        setRecurringContentDirty(false);
       }
 
       return savedSomething;
@@ -4855,8 +4911,12 @@ export function TaskDetailsPanel({
   );
 
   const scheduleAutoSave = useCallback(() => {
-    markSavePending();
     rememberPendingLocalSave();
+    if (deferRecurringModalContentAutoSaveRef.current) {
+      syncRecurringContentDirtyFlag();
+    }
+
+    markSavePending();
 
     if (saveTimerRef.current !== null) {
       window.clearTimeout(saveTimerRef.current);
@@ -4869,7 +4929,12 @@ export function TaskDetailsPanel({
     saveTimerRef.current = window.setTimeout(() => {
       runPendingAutoSave();
     }, debounceMs);
-  }, [markSavePending, rememberPendingLocalSave, runPendingAutoSave]);
+  }, [
+    markSavePending,
+    rememberPendingLocalSave,
+    runPendingAutoSave,
+    syncRecurringContentDirtyFlag,
+  ]);
 
   useEffect(() => {
     function onAppFontChange() {
@@ -5459,6 +5524,7 @@ export function TaskDetailsPanel({
           editor,
         );
         normalizeLinks(editor);
+        reconcileAllStrikethroughTextColorsInEditor(editor);
         syncEditorLineEmptyState(editor);
         logEditorEnterDebug("runEditorNormalization: after sync", editor);
       }
@@ -6981,7 +7047,11 @@ export function TaskDetailsPanel({
 
       const selection = window.getSelection();
       if (selection?.rangeCount) {
-        rememberFormatSelection(editor, selection.getRangeAt(0));
+        const appliedRange = selection.getRangeAt(0);
+        rememberFormatSelection(editor, appliedRange);
+        if (command === "strikeThrough") {
+          reconcileStrikethroughTextColorsInRange(editor, appliedRange);
+        }
       }
 
       syncEditorContent();
@@ -7234,6 +7304,28 @@ export function TaskDetailsPanel({
     scheduleAutoSave,
     syncEditorContent,
   ]);
+
+  const toggleLinkFromEditorShortcut = useCallback(() => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    if (!editor || !selection) return;
+
+    const activeLine = getActiveLineElement(editor);
+    if (isCodeLine(activeLine)) return;
+
+    if (selection.rangeCount > 0) {
+      savedLinkSelectionRef.current = selection.getRangeAt(0).cloneRange();
+    } else {
+      savedLinkSelectionRef.current = null;
+    }
+
+    if (getLinkFromSelection(selection, editor)) {
+      unlinkSelection();
+      return;
+    }
+
+    openLinkMenu();
+  }, [openLinkMenu, unlinkSelection]);
 
   const applyTextColor = useCallback(
     (color: string) => {
@@ -8686,6 +8778,12 @@ export function TaskDetailsPanel({
         if (!isEditorTarget) return;
 
         event.preventDefault();
+
+        if (event.altKey) {
+          toggleLinkFromEditorShortcut();
+          return;
+        }
+
         openLinkMenu();
         return;
       }
@@ -8693,7 +8791,7 @@ export function TaskDetailsPanel({
 
     document.addEventListener("keydown", handleShortcut, true);
     return () => document.removeEventListener("keydown", handleShortcut, true);
-  }, [handleUndo, handleRedo, openLinkMenu]);
+  }, [handleUndo, handleRedo, openLinkMenu, toggleLinkFromEditorShortcut]);
 
   function updateSlashCommandMenu() {
     const editor = editorRef.current;
@@ -10196,15 +10294,32 @@ export function TaskDetailsPanel({
       return;
     }
 
+    if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey) {
+      if (event.key.toLowerCase() === "x") {
+        const editor = editorRef.current;
+        if (editor && !editorSelectionIsWithinTitleLine(editor)) {
+          const activeLine = getActiveLineElement(editor);
+          if (!isCodeLine(activeLine)) {
+            event.preventDefault();
+            applyFormat("strikeThrough");
+          }
+        }
+        return;
+      }
+    }
+
     if ((event.metaKey || event.ctrlKey) && !event.shiftKey && !event.altKey) {
       const formatKey = event.key.toLowerCase();
       const isBulletListShortcut = event.key === ".";
       const isChecklistShortcut = event.key === "1";
+      const isClearFormattingShortcut =
+        event.key === "\\" || event.code === "Backslash";
       if (
         formatKey === "b" ||
         formatKey === "i" ||
         isBulletListShortcut ||
-        isChecklistShortcut
+        isChecklistShortcut ||
+        isClearFormattingShortcut
       ) {
         const editor = editorRef.current;
         if (editor && !editorSelectionIsWithinTitleLine(editor)) {
@@ -10213,6 +10328,9 @@ export function TaskDetailsPanel({
             event.preventDefault();
             if (formatKey === "b" || formatKey === "i") {
               applyFormat(formatKey === "b" ? "bold" : "italic");
+            } else if (isClearFormattingShortcut) {
+              captureFormatSelectionFromEditor();
+              clearFormatting();
             } else if (isBulletListShortcut) {
               captureFormatSelectionFromEditor();
               applyLineBlockType("bullet");
@@ -12734,6 +12852,30 @@ export function TaskDetailsPanel({
     void onMarkTaskComplete(task.id);
   }
 
+  const showRecurringContentUpdateButton = Boolean(
+    deferRecurringModalContentAutoSave &&
+      recurringContentDirty &&
+      !modalCreateAction &&
+      task &&
+      !task.isNote,
+  );
+
+  function handleRecurringContentUpdateClick() {
+    if (!showRecurringContentUpdateButton) return;
+
+    if (deferRecurringModalContentAutoSave && recurrenceOccurrenceDateKey) {
+      setRecurringContentSaveScopeOpen(true);
+      return;
+    }
+
+    requestSave("immediate");
+  }
+
+  function commitRecurringContentSave() {
+    setRecurringContentSaveScopeOpen(false);
+    requestSave("immediate");
+  }
+
   function renderModalHeaderActions() {
     if (!isModalLayout || !task) return null;
 
@@ -12742,6 +12884,19 @@ export function TaskDetailsPanel({
       <div
         className={`task-details-modal-header-actions flex ${TASK_DETAILS_HEADER_BAR_HEIGHT_CLASS} items-center gap-1`}
       >
+        {showRecurringContentUpdateButton && !isRecurringCalendarModal ? (
+          <button
+            ref={recurringContentUpdateAnchorRef}
+            type="button"
+            aria-label="Save changes to repeating task"
+            title="Save changes to repeating task"
+            disabled={saveStatus === "loading"}
+            onClick={handleRecurringContentUpdateClick}
+            className={`calendar-recurring-content-update-button mr-0.5 flex h-7 shrink-0 cursor-pointer items-center justify-center rounded-full border border-zinc-200/90 bg-white/70 px-2.5 text-[11.5px] font-medium text-zinc-600 transition-[color,background-color,border-color,opacity,transform] hover:border-zinc-300 hover:bg-white hover:text-zinc-800 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-600/80 dark:bg-zinc-900/50 dark:text-zinc-300 dark:hover:border-zinc-500 dark:hover:bg-zinc-900 dark:hover:text-zinc-100`}
+          >
+            {saveStatus === "pending" ? "Saving…" : "Update"}
+          </button>
+        ) : null}
         {modalCreateAction ? (
           <button
             type="button"
@@ -12758,7 +12913,7 @@ export function TaskDetailsPanel({
           >
             {modalCreateAction.label}
           </button>
-        ) : showModalMarkComplete ? (
+        ) : showModalMarkComplete && !isRecurringCalendarModal ? (
           <button
             ref={markCompleteScopeAnchorRef}
             type="button"
@@ -12948,6 +13103,17 @@ export function TaskDetailsPanel({
         onSecondary={handleCompleteAllFollowingRecurringTasks}
         onDismiss={() => setRecurringCompleteScopeOpen(false)}
       />
+      <CalendarRecurrenceScopePopover
+        open={recurringContentSaveScopeOpen}
+        anchorRef={recurringContentUpdateAnchorRef}
+        preferSide="left"
+        title="Save changes to repeating task"
+        primaryLabel="This occurrence only"
+        secondaryLabel="This and following events"
+        onPrimary={commitRecurringContentSave}
+        onSecondary={commitRecurringContentSave}
+        onDismiss={() => setRecurringContentSaveScopeOpen(false)}
+      />
       </>
     );
   }
@@ -13040,9 +13206,26 @@ export function TaskDetailsPanel({
   function renderModalLayoutFooterBar() {
     if (!isModalLayout || !task || !modalFooterConfig) return null;
 
+    const recurringModalMarkCompleteButton =
+      isRecurringCalendarModal && showModalMarkComplete ? (
+        <button
+          ref={markCompleteScopeAnchorRef}
+          type="button"
+          aria-label="Mark complete"
+          onClick={handleModalMarkCompleteClick}
+          className="flex h-[27px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#c8e8de]/90 bg-[#eff9f5]/80 px-3 text-[11px] font-medium text-[#5f9d88] shadow-[0_1px_0_rgba(255,255,255,0.65)_inset] transition-[color,background-color,border-color] hover:border-[#b5ddd0] hover:bg-[#e4f5ee] hover:text-[#4a8774] dark:border-emerald-800/50 dark:bg-emerald-950/35 dark:text-emerald-300/90 dark:hover:border-emerald-700/60 dark:hover:bg-emerald-950/55 dark:hover:text-emerald-200"
+        >
+          Mark complete
+        </button>
+      ) : null;
+
     return (
       <>
-        <TaskModalFooter taskId={task.id} {...modalFooterConfig} />
+        <TaskModalFooter
+          taskId={task.id}
+          {...modalFooterConfig}
+          afterMoveActions={recurringModalMarkCompleteButton}
+        />
         {modalCreateAction ? (
           <div className="flex shrink-0 flex-col items-end gap-1">
             {metadataError ? (
@@ -13448,6 +13631,10 @@ export function TaskDetailsPanel({
                           className={TASK_DETAILS_TOOLTIP_CLASS}
                         >
                           Remove formatting
+                          <span className="format-toolbar-tooltip-shortcut">
+                            {" "}
+                            {getFormatToolbarShortcut("\\")}
+                          </span>
                         </span>
                       </div>
                     </>
@@ -13686,6 +13873,16 @@ export function TaskDetailsPanel({
                 }`}
               />
             ) : null}
+            {isModalLayout &&
+            isRecurringCalendarModal &&
+            (saveStatus === "pending" || saveStatus === "loading") ? (
+              <span
+                className="pointer-events-none absolute right-3 bottom-3 z-20 text-[14px] text-[#9a9aa3] dark:text-[#acacb4]"
+                aria-live="polite"
+              >
+                Saving…
+              </span>
+            ) : null}
             {editorDropKind && (
               <div
                 className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center rounded-[30px] border-2 border-dashed border-blue-400 bg-blue-50/50 p-4 dark:border-blue-500 dark:bg-blue-950/30"
@@ -13758,9 +13955,11 @@ export function TaskDetailsPanel({
               onKeyUp={handleEditorKeyUp}
               onMouseMove={handleEditorWrapperMouseMove}
               onScroll={handleEditorScroll}
-              className={`task-details-editor relative w-full resize-none rounded-xl pt-[7px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[28px] [&_.detail-line[data-line-type=h1]]:leading-[38px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_strike]:line-through [&_u]:underline ${
+              className={`task-details-editor relative w-full resize-none rounded-xl pt-[7px] pl-[25px] pr-3 pb-4! text-[#555555] outline-none transition-colors focus:border-[#7f7f7f] dark:text-zinc-300 [&_.detail-line[data-line-type=bullet]]:pl-1 [&_.detail-line[data-line-type=checklist]]:pl-1 [&_.detail-line[data-line-type=h1]]:text-[28px] [&_.detail-line[data-line-type=h1]]:leading-[38px] [&_.detail-line[data-line-type=h1]]:text-[#4B4B4B] dark:[&_.detail-line[data-line-type=h1]]:text-[#F5F5F5] [&_.detail-line[data-line-type=h2]]:text-[23px] [&_.detail-line[data-line-type=h2]]:leading-[30px] [&_.detail-line[data-line-type=h3]]:text-[19px] [&_.detail-line[data-line-type=h3]]:leading-[26px] [&_.detail-line[data-line-type=numbered]]:pl-1 [&_mark]:bg-yellow-200 dark:[&_mark]:bg-yellow-300/30 [&_s]:line-through [&_s]:decoration-current [&_strike]:line-through [&_strike]:decoration-current [&_u]:underline ${
                 isModalLayout
-                  ? "task-details-editor--calendar-modal z-[1] min-h-0 flex-1 rounded-[20px]! border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! overflow-x-hidden overflow-y-auto"
+                  ? `task-details-editor--calendar-modal z-[1] min-h-0 flex-1 border-0! bg-[#ffffff]! shadow-none! dark:bg-zinc-950! overflow-x-hidden overflow-y-auto ${
+                      isRecurringCalendarModal ? "rounded-[10px]!" : "rounded-[20px]!"
+                    }`
                   : "task-details-editor--selection-layer z-[1] border-0! bg-transparent! shadow-none! min-h-[85vh] min-h-0 overflow-auto"
               }`}
             />
@@ -14266,7 +14465,8 @@ export function TaskDetailsPanel({
                 <div aria-hidden="true" className={FORMAT_TOOLBAR_DIVIDER_CLASS} />
 
                 <FormatToolbarTooltipWrap
-                  label="Add link (⌘K / Ctrl+K)"
+                  label="Add link · remove with Alt"
+                  shortcut={`${getFormatToolbarShortcut("k")} / ${getFormatToolbarModAltShortcut("k")}`}
                   tooltipId="format-toolbar-link-tooltip"
                 >
                 <button
@@ -14283,6 +14483,7 @@ export function TaskDetailsPanel({
 
                 <FormatToolbarTooltipWrap
                   label="Remove formatting"
+                  shortcut={getFormatToolbarShortcut("\\")}
                   tooltipId="format-toolbar-clear-tooltip"
                 >
                   <button

@@ -1286,6 +1286,7 @@ export function CalendarWeekView({
                         activeDropSlot,
                       ) ? (
                         <CalendarTaskDragSourcePlaceholder
+                          disallowInlineTaskTime
                           top={sourcePlaceholderTop}
                           height={getCalendarTimedTaskBlockHeight(
                             sourcePlaceholderDuration,
@@ -1427,6 +1428,7 @@ export function CalendarWeekView({
                             });
                           }}
                           toDateKey={toDateKey}
+                          disallowInlineTaskTime
                         />
                       </Fragment>
                     );
@@ -1441,6 +1443,7 @@ export function CalendarWeekView({
                       draggingTask &&
                       dragPreviewDuration !== null ? (
                         <CalendarTaskDropPreview
+                          disallowInlineTaskTime
                           top={selectedSlotTop}
                           height={getCalendarTaskPreviewHeight(
                             dragPreviewDuration,
@@ -1461,6 +1464,7 @@ export function CalendarWeekView({
                         externalDraggingTaskName &&
                         selectedSlotMinutes !== null ? (
                         <CalendarTaskDropPreview
+                          disallowInlineTaskTime
                           top={selectedSlotTop}
                           height={getCalendarTaskPreviewHeight(
                             CALENDAR_ALL_DAY_TO_TIMED_DEFAULT_DURATION_MINUTES,

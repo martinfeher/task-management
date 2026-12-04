@@ -53,6 +53,24 @@ export type AppNavigationSnapshot = {
 
 const MAX_APP_NAVIGATION_HISTORY = 50;
 
+/** Same sidebar destination (list / note / label / calendar page), ignoring calendar period prefs. */
+export function appNavigationSnapshotsShareSameRoute(
+  left: AppNavigationSnapshot,
+  right: AppNavigationSnapshot,
+) {
+  return (
+    left.activeView === right.activeView &&
+    left.selectedListId === right.selectedListId &&
+    left.selectedTaskId === right.selectedTaskId &&
+    left.selectedLabelId === right.selectedLabelId &&
+    left.isListCalendarOpen === right.isListCalendarOpen &&
+    left.isListCalendarPreview === right.isListCalendarPreview &&
+    left.listCalendarShowingDetails === right.listCalendarShowingDetails &&
+    left.kanbanModalTaskId === right.kanbanModalTaskId &&
+    left.taskDetailsFullscreen === right.taskDetailsFullscreen
+  );
+}
+
 export function areAppNavigationSnapshotsEqual(
   left: AppNavigationSnapshot,
   right: AppNavigationSnapshot,
@@ -97,12 +115,51 @@ type UseAppNavigationHistoryOptions = {
   getCurrentSnapshot: () => AppNavigationSnapshot;
   applySnapshot: (snapshot: AppNavigationSnapshot) => void;
   isApplyingRef: MutableRefObject<boolean>;
+  /** e.g. calendar shortcut modal — overlay must not create history steps */
+  shouldSkipRecording?: () => boolean;
 };
+
+function resolveNavigationIndexSkippingDuplicateRouteSteps(
+  stack: AppNavigationSnapshot[],
+  startIndex: number,
+  direction: -1 | 1,
+) {
+  if (direction === -1) {
+    let index = Math.max(0, startIndex - 1);
+    while (index > 0) {
+      const current = stack[index];
+      const previous = stack[index - 1];
+      if (
+        current &&
+        previous &&
+        appNavigationSnapshotsShareSameRoute(current, previous)
+      ) {
+        index -= 1;
+        continue;
+      }
+      break;
+    }
+    return index;
+  }
+
+  let index = Math.min(stack.length - 1, startIndex + 1);
+  const origin = stack[startIndex];
+  while (index < stack.length - 1 && origin) {
+    const at = stack[index];
+    if (at && appNavigationSnapshotsShareSameRoute(origin, at)) {
+      index += 1;
+      continue;
+    }
+    break;
+  }
+  return index;
+}
 
 export function useAppNavigationHistory({
   getCurrentSnapshot,
   applySnapshot,
   isApplyingRef,
+  shouldSkipRecording,
 }: UseAppNavigationHistoryOptions) {
   const stackRef = useRef<AppNavigationSnapshot[]>([]);
   const indexRef = useRef(-1);
@@ -117,6 +174,10 @@ export function useAppNavigationHistory({
   const recordSnapshot = useCallback(() => {
     if (isApplyingRef.current) {
       isApplyingRef.current = false;
+      return;
+    }
+
+    if (shouldSkipRecording?.()) {
       return;
     }
 
@@ -138,7 +199,12 @@ export function useAppNavigationHistory({
     stackRef.current = truncated;
     indexRef.current = truncated.length - 1;
     syncNavAvailability();
-  }, [getCurrentSnapshot, isApplyingRef, syncNavAvailability]);
+  }, [
+    getCurrentSnapshot,
+    isApplyingRef,
+    shouldSkipRecording,
+    syncNavAvailability,
+  ]);
 
   const historySignature = JSON.stringify(getCurrentSnapshot());
 
@@ -150,7 +216,11 @@ export function useAppNavigationHistory({
     if (indexRef.current <= 0) return;
 
     isApplyingRef.current = true;
-    indexRef.current -= 1;
+    indexRef.current = resolveNavigationIndexSkippingDuplicateRouteSteps(
+      stackRef.current,
+      indexRef.current,
+      -1,
+    );
     applySnapshot(stackRef.current[indexRef.current]!);
     syncNavAvailability();
   }, [applySnapshot, isApplyingRef, syncNavAvailability]);
@@ -159,7 +229,11 @@ export function useAppNavigationHistory({
     if (indexRef.current >= stackRef.current.length - 1) return;
 
     isApplyingRef.current = true;
-    indexRef.current += 1;
+    indexRef.current = resolveNavigationIndexSkippingDuplicateRouteSteps(
+      stackRef.current,
+      indexRef.current,
+      1,
+    );
     applySnapshot(stackRef.current[indexRef.current]!);
     syncNavAvailability();
   }, [applySnapshot, isApplyingRef, syncNavAvailability]);

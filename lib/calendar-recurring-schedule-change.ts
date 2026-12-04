@@ -1,5 +1,5 @@
 import type { TaskListItem } from "@/app/components/todo-app";
-import { getCalendarTaskDisplayDateKey } from "@/lib/calendar-task-drag";
+import { getCalendarTaskDisplayDateKey } from "@/lib/calendar-task-date-key";
 import type { CalendarDropSlot } from "@/lib/calendar-time-grid";
 import {
   getCalendarTaskClickAnchorRect,

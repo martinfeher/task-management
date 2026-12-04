@@ -1,4 +1,4 @@
-import { getTaskDueDateKey } from "@/lib/calendar-task-drag";
+import { getTaskDueDateKey } from "@/lib/calendar-task-date-key";
 import { getTodayDateKey, isDueDateToday } from "@/lib/task-due-date";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
 
@@ -32,6 +32,21 @@ export function compareTasksForTodayOverdueSection<
   return aTime - bTime;
 }
 
+/** Today-due section: timed tasks first (ascending), then all-day tasks. */
+export function compareTasksForTodayDaySection<
+  T extends TodayViewTaskLike,
+>(a: T, b: T): number {
+  const aTime = normalizeDueTimeMinutes(a.dueTimeMinutes ?? null);
+  const bTime = normalizeDueTimeMinutes(b.dueTimeMinutes ?? null);
+
+  if (aTime !== null && bTime !== null) {
+    return aTime - bTime;
+  }
+  if (aTime !== null) return -1;
+  if (bTime !== null) return 1;
+  return 0;
+}
+
 export function splitTasksForTodayView<T extends TodayViewTaskLike>(
   tasks: readonly T[],
   todayKey: string = getTodayDateKey(),
@@ -53,6 +68,7 @@ export function splitTasksForTodayView<T extends TodayViewTaskLike>(
   }
 
   overdue.sort(compareTasksForTodayOverdueSection);
+  today.sort(compareTasksForTodayDaySection);
   return { overdue, today };
 }
 

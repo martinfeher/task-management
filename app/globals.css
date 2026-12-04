@@ -12,6 +12,7 @@
 @source inline("rounded-[14px]");
 @source inline("rounded-[15px]");
 @source inline("rounded-[18px]");
+@source inline("rounded-[19px]");
 @source inline("rounded-[26px]");
 @source inline("rounded-[40px]");
 @source inline("rounded-t-[40px]");
@@ -3882,12 +3883,11 @@ body {
   padding-left: 7px;
   padding-right: 7px;
   padding-bottom: 7px;
-  background-color: #efeff9 !important;
+  background-color: #f3f3f8 !important;
   overflow-x: clip;
   overflow-y: visible;
   background-color: inherit;
-  border-bottom-left-radius: 15px;
-  border-bottom-right-radius: 15px;
+  border-radius: 15px;
   box-shadow:
   0 7px 15px -8px rgba(15, 23, 42, 0.2),
   0 2px 8px rgba(15, 23, 42, 0.07);
@@ -4895,7 +4895,7 @@ body {
 
 .calendar-task-modal--recurring-popup,
 .calendar-task-modal--recurring {
-  border-radius: 28px;
+  border-radius: 17px;
 }
 
 .calendar-task-modal--recurring-popup
@@ -4904,8 +4904,8 @@ body {
 .calendar-task-modal--recurring
   .task-details-editor--calendar-modal
   .detail-line[data-line-type="h1"] {
-  font-size: 24.5px;
-  line-height: 34.5px;
+  font-size: 25px;
+  line-height: 35px;
 }
 
 .calendar-task-modal--recurring-popup {
@@ -4956,6 +4956,36 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .calendar-task-modal-editor-scroll-fade-top {
     transition: none;
+  }
+}
+
+.calendar-recurring-mark-complete-button {
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.7) inset;
+}
+
+.dark .calendar-recurring-mark-complete-button {
+  box-shadow: none;
+}
+
+.calendar-recurring-content-update-button {
+  animation: calendar-recurring-content-update-in 160ms ease-out;
+}
+
+@keyframes calendar-recurring-content-update-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-recurring-content-update-button {
+    animation: none;
   }
 }
 

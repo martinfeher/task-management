@@ -218,7 +218,7 @@ export function TaskListEntityFilter({
                 ) : (
                   <Icon className="size-3.5 shrink-0" aria-hidden="true" />
                 )}
-                <span className="whitespace-nowrap">{tab.label}</span>
+                <div className="mt-[1px] whitespace-nowrap">{tab.label}</div>
               </button>
             </div>
           </span>
