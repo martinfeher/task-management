@@ -860,6 +860,7 @@ function rebuildKanbanListTasks(
 export type AddTaskOptions = {
   dueDate?: string | null;
   dueTime?: TaskDueTime | null;
+  /** Keep the list add field active; does not move selection to the new item. */
   keepFormOpen?: boolean;
   priority?: number | null;
   label?: string | null;
@@ -3162,10 +3163,10 @@ export function TodoApp({
     }));
 
     if (options?.keepFormOpen) {
-      await selectNewTaskInList(task.id);
-    } else {
-      await selectNewTaskAndFocusDetails(task.id);
+      return;
     }
+
+    await selectNewTaskAndFocusDetails(task.id);
   }
 
   async function addCalendarTask(payload: {
@@ -5480,6 +5481,7 @@ export function TodoApp({
                   onAddSubtask={subtasksEnabled ? addSubtask : undefined}
                   onDuplicateTask={duplicateTaskById}
                   onDeleteTask={deleteTaskById}
+                  onPermanentDeleteTask={permanentlyDeleteTaskFromStorage}
                   onToggleTaskLabel={toggleTaskLabel}
                   onLabelsChanged={refreshLabels}
                   onMoveTaskToList={moveTaskToList}
@@ -5723,6 +5725,7 @@ export function TodoApp({
                 onAddSubtask={subtasksEnabled ? addSubtask : undefined}
                 onDuplicateTask={duplicateTaskById}
                 onDeleteTask={deleteTaskById}
+                onPermanentDeleteTask={permanentlyDeleteTaskFromStorage}
                 onToggleTaskLabel={toggleTaskLabel}
                 onLabelsChanged={refreshLabels}
                 onMoveTaskToList={moveTaskToList}

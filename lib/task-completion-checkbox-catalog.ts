@@ -47,3 +47,16 @@ export const DEV_TASK_COMPLETION_CHECKBOX_STORAGE_KEY =
 /** Task list rows (active + completed sections). */
 export const TASK_LIST_COMPLETION_CHECKBOX_VARIANT = "soft" as const satisfies
   TaskCompletionCheckboxCatalogId;
+
+/** Soft circle hover SVG path draw (`--tac-soft-swoosh-ms` in task list). */
+export const TASK_LIST_SOFT_HOVER_SWOOSH_MS = 80;
+
+/** Unchecked hover check path stroke (`--tac-soft-swoosh-stroke`). */
+export const TASK_LIST_SOFT_HOVER_SWOOSH_STROKE = "#abcabd";
+// export const TASK_LIST_SOFT_HOVER_SWOOSH_STROKE = "#b8d6c8";
+
+/** Checked circle fill for active rows and completed-row hover. */
+export const TASK_LIST_SOFT_CHECKED_TONE = "#55aa6cb5";
+
+/** Resting tone for tasks in the completed section. */
+export const TASK_LIST_SOFT_COMPLETED_TONE = "#c4cec7";

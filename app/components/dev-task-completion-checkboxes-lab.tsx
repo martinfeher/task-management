@@ -16,6 +16,12 @@ import {
   getTaskListItemDividerClass,
   getTaskRowLeftBorderClass,
 } from "./task-list-task-row";
+import {
+  CHECKED_ROW_DIM_MS,
+  getCompletionAnimationMs,
+  TASK_COMPLETE_ANIMATION_MS,
+} from "./task-completion-checkbox";
+import { useDevTaskListCompletionToggle } from "@/lib/dev-task-list-completion-toggle";
 import { DevLabFixtureCard, DevUiLabShell } from "./dev-ui-lab-shell";
 import "./task-animated-check.css";
 
@@ -33,7 +39,7 @@ const TASK_PANEL_ROW_FIXTURES = [
 
 const TASK_PANEL_SELECTED_ROW_INDEX = 1;
 
-const SOFT_HOVER_SWOOSH_MS_DEFAULT = 300;
+const SOFT_HOVER_SWOOSH_MS_DEFAULT = 80;
 
 function clampSoftHoverSwooshMs(value: number) {
   if (!Number.isFinite(value)) return SOFT_HOVER_SWOOSH_MS_DEFAULT;
@@ -96,6 +102,8 @@ function TaskListRowCheckbox({
   label,
   taskKey,
   completedRow,
+  isCheckAnimating = false,
+  disabled,
 }: {
   variantId: TaskCompletionCheckboxCatalogId;
   checked: boolean;
@@ -103,6 +111,8 @@ function TaskListRowCheckbox({
   label: string;
   taskKey: string;
   completedRow?: boolean;
+  isCheckAnimating?: boolean;
+  disabled?: boolean;
 }) {
   const className = `task-list-checkbox shrink-0${
     completedRow ? " task-list-completed-checkbox" : ""
@@ -114,8 +124,8 @@ function TaskListRowCheckbox({
         variant="box"
         checkKey={taskKey}
         checked={checked}
-        onChange={onChange}
-        animateCheck={checked && !completedRow}
+        onChange={disabled ? () => {} : onChange}
+        animateCheck={isCheckAnimating}
         persistCheckmark={completedRow && checked}
         className={className}
         onClick={(event) => event.stopPropagation()}
@@ -129,7 +139,7 @@ function TaskListRowCheckbox({
       <TaskCompletionCheckbox
         variant="soft"
         checked={checked}
-        onChange={onChange}
+        onChange={disabled ? () => {} : onChange}
         className={className}
         onClick={(event) => event.stopPropagation()}
         aria-label={label}
@@ -146,11 +156,155 @@ function TaskListRowCheckbox({
       <TaskAnimatedCheck
         style="ripple"
         checked={checked}
-        onChange={onChange}
+        onChange={disabled ? () => {} : onChange}
         label={label}
         onClick={(event) => event.stopPropagation()}
       />
     </span>
+  );
+}
+
+type DevPanelRowTask = {
+  id: string;
+  name: string;
+  dueDate: string | null;
+};
+
+function DevTaskListPanelRow({
+  variantId,
+  task,
+  taskKey,
+  isSelected,
+  onSelect,
+}: {
+  variantId: TaskCompletionCheckboxCatalogId;
+  task: DevPanelRowTask;
+  taskKey: string;
+  isSelected?: boolean;
+  onSelect?: () => void;
+}) {
+  const {
+    completed,
+    isCheckAnimating,
+    isCompleting,
+    useFastCompletionAnimation,
+    showCompletionBackground,
+    toggle,
+    reset,
+  } = useDevTaskListCompletionToggle(taskKey);
+
+  const mockTask = { isNote: false, dueDate: task.dueDate };
+  const checkboxChecked = completed || isCheckAnimating || isCompleting;
+  const hideDueDate = isCheckAnimating || isCompleting;
+  const checkedContentDim = hideDueDate ? "opacity-50" : "opacity-100";
+  const completionAnimationMs = getCompletionAnimationMs(
+    TASK_COMPLETE_ANIMATION_MS,
+    useFastCompletionAnimation,
+  );
+  const checkedRowDimMs = getCompletionAnimationMs(
+    CHECKED_ROW_DIM_MS,
+    useFastCompletionAnimation,
+  );
+  const dimTransition = `color ${checkedRowDimMs}ms ease-out, opacity ${checkedRowDimMs}ms ease-out`;
+  const completeDurationStyle = {
+    "--task-complete-duration": `${completionAnimationMs}ms`,
+  } as CSSProperties;
+
+  if (completed) {
+    return (
+      <li
+        className={`group ${getTaskListItemDividerClass(mockTask)} flex min-h-[35px] items-center py-1 pr-2 pl-[5px] ml-[10px] cursor-pointer ${getTaskRowLeftBorderClass(
+          taskKey,
+          isSelected ? taskKey : null,
+        )} ${
+          isSelected
+            ? "relative z-[1] bg-[#e9ebee]/50 shadow-[0_2px_3px_rgba(0,0,0,0.03)] hover:bg-[#e9ebee]/80"
+            : "hover:bg-[#faf6ff]"
+        }`}
+      >
+        <TaskListRowCheckbox
+          variantId={variantId}
+          taskKey={taskKey}
+          checked
+          completedRow
+          onChange={toggle}
+          label={`Reopen ${task.name}`}
+        />
+        <button
+          type="button"
+          onClick={onSelect}
+          className="min-w-0 flex-1 ml-[9px] text-left"
+        >
+          <span className="block truncate text-sm leading-[19px] ptxt-completed-tasks">
+            {task.name}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            reset();
+          }}
+          className="mr-1 shrink-0 rounded-md border border-zinc-200 px-2 py-0.5 text-[10px] font-medium text-zinc-500 transition-colors hover:bg-zinc-50 dark:border-zinc-600 dark:text-zinc-400 dark:hover:bg-zinc-800"
+          title="Reset row for another completion run"
+        >
+          Reset
+        </button>
+      </li>
+    );
+  }
+
+  return (
+    <li
+      className={`group ${getTaskListItemDividerClass(mockTask)} flex min-h-[35px] min-w-0 items-center py-1 pr-2 pl-[5px] ml-[10px] ${getTaskRowLeftBorderClass(
+        isSelected ? taskKey : "other",
+        isSelected ? taskKey : null,
+      )} ${
+        isCompleting
+          ? showCompletionBackground
+            ? "task-row-completing"
+            : "task-row-completing task-row-completing-no-bg"
+          : "cursor-pointer"
+      } ${
+        isCompleting
+          ? ""
+          : isSelected
+            ? "relative z-[1] bg-[#E7ECF3]/30 shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-[#E7ECF3]/40"
+            : "hover:bg-[#faf6ff]"
+      }`}
+      style={isCompleting ? completeDurationStyle : undefined}
+      onClick={isCompleting ? undefined : onSelect}
+      aria-label={isCompleting ? `${task.name} completed` : undefined}
+    >
+      <div
+        className={`flex min-w-0 flex-1 items-center overflow-hidden ${checkedContentDim}`}
+        style={{ transition: dimTransition }}
+      >
+        <TaskListRowCheckbox
+          variantId={variantId}
+          taskKey={taskKey}
+          checked={checkboxChecked}
+          isCheckAnimating={isCheckAnimating}
+          disabled={isCompleting}
+          onChange={toggle}
+          label={
+            isCompleting
+              ? `${task.name} completed`
+              : `Mark ${task.name} complete`
+          }
+        />
+        <div className="ml-[7px] flex min-w-0 flex-1 flex-col justify-center overflow-hidden">
+          <span
+            className={`block w-full min-w-0 truncate text-left text-[15px] leading-[20px] transition-colors ${
+              hideDueDate ? "ptxt-completed-tasks" : "ptxt-task-title"
+            }`}
+            style={{ transition: dimTransition }}
+          >
+            {task.name}
+          </span>
+        </div>
+      </div>
+    </li>
   );
 }
 
@@ -174,14 +328,6 @@ export function DevTaskCompletionCheckboxesLab() {
     false,
     true,
   ]);
-  const [panelRowChecked, setPanelRowChecked] = useState<
-    Record<TaskCompletionCheckboxCatalogId, boolean[]>
-  >(() => ({
-    "production-box": [false, false, true],
-    soft: [false, false, true],
-    ripple: [false, false, true],
-  }));
-
   useEffect(() => {
     try {
       const saved = localStorage.getItem(DEV_TASK_COMPLETION_CHECKBOX_STORAGE_KEY);
@@ -212,18 +358,6 @@ export function DevTaskCompletionCheckboxesLab() {
     setTriState((current) => ({
       ...current,
       [id]: current[id].map((value, i) => (i === index ? !value : value)),
-    }));
-  }
-
-  function togglePanelRow(
-    variantId: TaskCompletionCheckboxCatalogId,
-    rowIndex: number,
-  ) {
-    setPanelRowChecked((current) => ({
-      ...current,
-      [variantId]: current[variantId].map((value, index) =>
-        index === rowIndex ? !value : value,
-      ),
     }));
   }
 
@@ -395,22 +529,23 @@ export function DevTaskCompletionCheckboxesLab() {
                     </div>
                   ) : null}
 
-                  <div className="mx-4 mb-4 flex min-h-[42px] items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-2 text-xs dark:border-zinc-700 dark:bg-zinc-900/50">
-                    <CatalogCheckbox
-                      variantId={entry.id}
-                      checked={states[0] ?? false}
-                      onChange={() => toggleTriState(entry.id, 0)}
-                      label={`${entry.name}: ${SAMPLE_TASK}`}
-                    />
-                    <span
-                      className={
-                        states[0]
-                          ? "text-zinc-400 line-through"
-                          : "text-zinc-800 dark:text-zinc-100"
-                      }
-                    >
-                      {SAMPLE_TASK}
-                    </span>
+                  <div className="panel-text-scope group/tasklist mx-4 mb-4 overflow-hidden rounded-md border border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-950">
+                    <div className="border-b border-zinc-100 px-3 py-1.5 text-[10px] text-zinc-500 dark:border-zinc-800">
+                      Task list row — same completion flow as the panel (
+                      checkmark → completing row → completed). Uncheck or Reset
+                      to run again; 2nd+ completion uses fast timing.
+                    </div>
+                    <ul>
+                      <DevTaskListPanelRow
+                        variantId={entry.id}
+                        taskKey={`catalog-row-${entry.id}`}
+                        task={{
+                          id: "sample",
+                          name: SAMPLE_TASK,
+                          dueDate: null,
+                        }}
+                      />
+                    </ul>
                   </div>
 
                   <div className="flex items-center justify-between border-t border-zinc-100 px-4 py-3 dark:border-zinc-800">
@@ -451,8 +586,6 @@ export function DevTaskCompletionCheckboxesLab() {
         >
           <div className="grid gap-5 lg:grid-cols-3">
             {TASK_COMPLETION_CHECKBOX_CATALOG.map((entry) => {
-              const checkedByRow = panelRowChecked[entry.id];
-
               return (
                 <section
                   key={entry.id}
@@ -468,60 +601,18 @@ export function DevTaskCompletionCheckboxesLab() {
                   </header>
                   <ul className="flex min-h-0 flex-1 flex-col overflow-hidden">
                     {TASK_PANEL_ROW_FIXTURES.map((task, rowIndex) => {
-                      const checked = checkedByRow[rowIndex] ?? false;
                       const isSelected =
                         rowIndex === TASK_PANEL_SELECTED_ROW_INDEX;
-                      const mockTask = {
-                        isNote: false,
-                        dueDate: task.dueDate,
-                      };
                       const taskKey = `lab-${entry.id}-${task.id}`;
 
                       return (
-                        <li
+                        <DevTaskListPanelRow
                           key={task.id}
-                          className={`group flex min-h-[35px] min-w-0 items-center py-1 pr-2 pl-[5px] ml-[10px] cursor-pointer ${getTaskListItemDividerClass(
-                            mockTask,
-                          )} ${getTaskRowLeftBorderClass(
-                            isSelected ? taskKey : "other",
-                            isSelected ? taskKey : null,
-                          )} ${
-                            isSelected
-                              ? "relative z-[1] bg-[#E7ECF3]/30 shadow-[0_1px_2px_rgba(0,0,0,0.06)] hover:bg-[#E7ECF3]/40"
-                              : "hover:bg-[#faf6ff]"
-                          }`}
-                          onClick={() =>
-                            togglePanelRow(entry.id, rowIndex)
-                          }
-                        >
-                          <div className="flex min-w-0 flex-1 items-center overflow-hidden">
-                            <TaskListRowCheckbox
-                              variantId={entry.id}
-                              taskKey={taskKey}
-                              checked={checked}
-                              onChange={() =>
-                                togglePanelRow(entry.id, rowIndex)
-                              }
-                              completedRow={checked}
-                              label={
-                                checked
-                                  ? `${task.name} completed`
-                                  : `Mark ${task.name} complete`
-                              }
-                            />
-                            <div className="ml-[7px] flex min-w-0 flex-1 flex-col justify-center overflow-hidden">
-                              <span
-                                className={`block w-full min-w-0 truncate text-left text-[15px] leading-[20px] transition-colors ${
-                                  checked
-                                    ? "ptxt-completed-tasks"
-                                    : "ptxt-task-title"
-                                }`}
-                              >
-                                {task.name}
-                              </span>
-                            </div>
-                          </div>
-                        </li>
+                          variantId={entry.id}
+                          taskKey={taskKey}
+                          task={task}
+                          isSelected={isSelected}
+                        />
                       );
                     })}
                   </ul>

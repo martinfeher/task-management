@@ -20,6 +20,7 @@
 
 .task-animated-check-root .check-soft {
   --tone: #2d9668;
+  --tac-soft-swoosh-stroke: #abcabd;
 }
 
 .task-animated-check-root .check-ripple {
@@ -27,14 +28,10 @@
 }
 
 .task-animated-check-root .check-control {
-  flex: 0 0 30px;
-  width: 30px;
-  height: 30px;
   padding: 0;
   position: relative;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   border: 0;
   border-radius: 50%;
   background: transparent;
@@ -47,8 +44,8 @@
 }
 
 .task-animated-check-root .check-shape {
-  width: 19px;
-  height: 19px;
+  width: 18px;
+  height: 18px;
   border: 1.4px solid var(--tac-check-border);
   border-radius: 50%;
   display: grid;
@@ -126,8 +123,8 @@
 
 .task-animated-check-root .check-control.check-soft:hover:not(.is-checked) path,
 .task-animated-check-root .check-control.check-soft.is-preview:not(.is-checked) path {
-  stroke: var(--tone);
-  opacity: 0.32;
+  stroke: var(--tac-soft-swoosh-stroke);
+  opacity: 1;
 }
 
 .task-animated-check-root .check-control.is-checked .check-shape {

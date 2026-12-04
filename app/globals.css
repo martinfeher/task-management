@@ -777,7 +777,8 @@ body {
   clear: both;
 }
 
-.task-details-editor .detail-line[data-line-type="h1"][data-empty="true"]::before {
+.task-details-editor
+  > .detail-line:first-child[data-line-type="h1"][data-empty="true"]::before {
   position: absolute;
   left: 0;
   top: 0;
@@ -874,7 +875,9 @@ body {
   font-size: var(--detail-list-marker-font-size, 1em);
 }
 
-.dark .task-details-editor .detail-line[data-line-type="h1"][data-empty="true"]::before,
+.dark
+  .task-details-editor
+  > .detail-line:first-child[data-line-type="h1"][data-empty="true"]::before,
 .dark .task-details-editor
   .detail-line[data-empty="true"]:last-child:not([data-line-type="h1"]):not([data-line-type="code"]):not(
     :has(.detail-image-wrapper)
@@ -964,7 +967,8 @@ body {
   margin-top: -2px;
 }
 
-.detail-line[data-line-type="h1"][data-empty="true"]::before {
+.task-details-editor
+  > .detail-line:first-child[data-line-type="h1"][data-empty="true"]::before {
   content: "Title";
   color: #a3a3a9;
   pointer-events: none;
@@ -5996,6 +6000,17 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
   --task-list-item-icon-color: #9e9ead;
 }
 
+/* Soft circle in task list — see lib/task-completion-checkbox-catalog.ts */
+.task-list-checkbox.task-animated-check-root {
+  --tac-soft-swoosh-ms: 80;
+  --tac-soft-swoosh-opacity-ms: 40;
+}
+
+.task-list-checkbox.task-animated-check-root .check-soft {
+  --tone: #55aa6cb5;
+  --tac-soft-swoosh-stroke: #abcabd;
+}
+
 .task-list-checkbox.task-animated-check-root.task-list-subtask-checkbox .check-control {
   width: 26px;
   height: 26px;
@@ -6020,13 +6035,7 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
 }
 
 .group:hover .task-list-completed-checkbox.task-animated-check-root .check-soft.is-checked {
-  /* --tone: #55aa6cb5; */
-  /* --tone: #1eab49b5; */
-  /* --tone: #88cda0ed; */
-  /* --tone: #42d75dbf; */
-  /* --tone: #83b790; */
-  --tone: #6b9676;
-  /* --tone: #000000; */
+  --tone: #55aa6cb5;
 }
 
 .task-list-note-icon {

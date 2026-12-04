@@ -14,7 +14,14 @@ import {
 import { createPortal } from "react-dom";
 import { TaskSetDateIcon } from "./task-set-date-icon";
 import { BiChevronDown, BiSortAlt2 } from "react-icons/bi";
-import { LuCalendarCheck2, LuCheck, LuMenu, LuPlus, LuX } from "react-icons/lu";
+import {
+  LuCalendarCheck2,
+  LuCheck,
+  LuMenu,
+  LuPlus,
+  LuTrash2,
+  LuX,
+} from "react-icons/lu";
 import {
   MdKeyboardArrowDown,
   MdOutlineKeyboardDoubleArrowRight,
@@ -36,6 +43,7 @@ import {
 } from "@/lib/task-date-picker-hover-zone";
 import { TaskCompletionCheckbox } from "./task-completion-checkbox";
 import { TASK_LIST_COMPLETION_CHECKBOX_VARIANT } from "@/lib/task-completion-checkbox-catalog";
+import { ConfirmModal } from "./confirm-modal";
 import { TaskDetailsRestoreIcon } from "./task-details-restore-icon";
 import { APP_HOVER_TOOLTIP_ABOVE_CENTER } from "@/lib/app-hover-tooltip-classes";
 import {
@@ -586,6 +594,7 @@ type TaskListPanelProps = {
     options?: { insertAfterTaskId?: string | null },
   ) => void | Promise<void>;
   onDeleteTask?: (taskId: string) => void | Promise<void>;
+  onPermanentDeleteTask?: (taskId: string) => void | Promise<void>;
   onToggleTaskLabel?: (
     taskId: string,
     labelId: string,
@@ -665,6 +674,7 @@ export function TaskListPanel({
   onAddSubtask,
   onDuplicateTask,
   onDeleteTask,
+  onPermanentDeleteTask,
   onToggleTaskLabel,
   onLabelsChanged,
   onMoveTaskToList,
@@ -752,6 +762,7 @@ export function TaskListPanel({
   const [isAddTaskPriorityMenuOpen, setIsAddTaskPriorityMenuOpen] =
     useState(false);
   const [isAddTaskFormResetting, setIsAddTaskFormResetting] = useState(false);
+  const [addTaskRefocusRequest, setAddTaskRefocusRequest] = useState(0);
   const [subtasksExpandedByTaskId, setSubtasksExpandedByTaskId] = useState<
     Record<string, boolean>
   >(() => readSubtasksExpandedByTask());
@@ -774,6 +785,8 @@ export function TaskListPanel({
   const activeSortRef = useRef(activeSort);
   activeSortRef.current = activeSort;
   const [isCompletedOpen, setIsCompletedOpen] = useState(false);
+  const [pendingCompletedPermanentDelete, setPendingCompletedPermanentDelete] =
+    useState<{ id: string; name: string } | null>(null);
   const [isTodayOverdueExpanded, setIsTodayOverdueExpanded] = useState(true);
   const [entityScope, setEntityScope] = useState<TaskListEntityScope>("all");
   const [openDatePickerTaskId, setOpenDatePickerTaskId] = useState<string | null>(
@@ -856,6 +869,9 @@ export function TaskListPanel({
   const isTaskListDateInputFocusedRef = useRef(false);
   const isAddTaskDatePickerOpenRef = useRef(false);
   const keepAddTaskOpenRef = useRef(false);
+  const isAddTaskFormResettingRef = useRef(false);
+  const addTaskRefocusClearTimerRef = useRef<number | null>(null);
+  const addTaskSubmitInFlightRef = useRef(false);
   const titleEditReadyRef = useRef(false);
   const editingTaskIdRef = useRef<string | null>(null);
   editingTaskIdRef.current = editingTaskId;
@@ -1862,9 +1878,68 @@ export function TaskListPanel({
     }, TASK_ROW_PRIORITY_MENU_HOVER_CLOSE_MS);
   }
 
+  useEffect(() => {
+    isAddTaskFormResettingRef.current = isAddTaskFormResetting;
+  }, [isAddTaskFormResetting]);
+
+  const scheduleRefocusAddTaskInput = useCallback(() => {
+    if (addTaskRefocusClearTimerRef.current !== null) {
+      window.clearTimeout(addTaskRefocusClearTimerRef.current);
+      addTaskRefocusClearTimerRef.current = null;
+    }
+
+    keepAddTaskOpenRef.current = true;
+
+    const focusInput = () => {
+      if (!showAddTask) return;
+      const input = newTaskInputRef.current;
+      if (!input) return;
+
+      input.focus({ preventScroll: true });
+      const end = input.value.length;
+      try {
+        input.setSelectionRange(end, end);
+      } catch {
+        /* ignore */
+      }
+    };
+
+    focusInput();
+    requestAnimationFrame(focusInput);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(focusInput);
+    });
+
+    for (const delay of [0, 16, 50, 120, 200, 350, 500]) {
+      window.setTimeout(focusInput, delay);
+    }
+
+    addTaskRefocusClearTimerRef.current = window.setTimeout(() => {
+      addTaskRefocusClearTimerRef.current = null;
+      if (document.activeElement !== newTaskInputRef.current) {
+        focusInput();
+      }
+      keepAddTaskOpenRef.current = false;
+    }, 550);
+  }, [showAddTask]);
+
+  useLayoutEffect(() => {
+    if (addTaskRefocusRequest === 0) return;
+    scheduleRefocusAddTaskInput();
+  }, [addTaskRefocusRequest, scheduleRefocusAddTaskInput]);
+
+  useEffect(
+    () => () => {
+      if (addTaskRefocusClearTimerRef.current !== null) {
+        window.clearTimeout(addTaskRefocusClearTimerRef.current);
+      }
+    },
+    [],
+  );
+
   function focusAddTaskInput() {
     requestAnimationFrame(() => {
-      newTaskInputRef.current?.focus();
+      newTaskInputRef.current?.focus({ preventScroll: true });
     });
   }
 
@@ -1931,6 +2006,8 @@ export function TaskListPanel({
   }
 
   async function submitNewTask() {
+    if (addTaskSubmitInFlightRef.current) return;
+
     const rawInput = newTaskName.trim();
     if (!rawInput) {
       newTaskInputRef.current?.focus();
@@ -1985,6 +2062,7 @@ export function TaskListPanel({
         : {}),
     };
 
+    addTaskSubmitInFlightRef.current = true;
     keepAddTaskOpenRef.current = true;
     setNewTaskName("");
     resetNewTaskSchedule();
@@ -1995,17 +2073,8 @@ export function TaskListPanel({
     try {
       await onAddTask(taskName, addOptions);
     } finally {
-      const refocusAddTaskInput = () => {
-        newTaskInputRef.current?.focus();
-      };
-
-      refocusAddTaskInput();
-      requestAnimationFrame(() => {
-        refocusAddTaskInput();
-        requestAnimationFrame(() => {
-          keepAddTaskOpenRef.current = false;
-        });
-      });
+      addTaskSubmitInFlightRef.current = false;
+      setAddTaskRefocusRequest((current) => current + 1);
     }
   }
 
@@ -3818,6 +3887,7 @@ export function TaskListPanel({
                   onAnimationEnd={(event) => {
                     if (event.animationName !== "add-task-form-reset") return;
                     setIsAddTaskFormResetting(false);
+                    setAddTaskRefocusRequest((current) => current + 1);
                   }}
                   className={`add-task-form add-task-form-enter flex min-w-0 w-full items-center rounded-[9px] border border-[#dfe3ea] bg-[#f8f9fb] py-[3px] pl-3 dark:border-zinc-600 dark:bg-zinc-900 ${
                     hasTaskListVerticalScrollbar ? "pr-1" : "pr-0.5"
@@ -3841,6 +3911,16 @@ export function TaskListPanel({
                       title="Natural language dates, @labels, p1–p3, and times work here (Ctrl+Enter / Cmd+Enter)"
                       className="add-task-input min-w-0 flex-1 bg-transparent py-1.5 text-sm ptxt-700 outline-none dark:ptxt-50 placeholder:text-[14px]"
                       onKeyDown={(event) => {
+                        if (
+                          event.key === "Enter" &&
+                          !event.nativeEvent.isComposing &&
+                          !event.shiftKey
+                        ) {
+                          event.preventDefault();
+                          void submitNewTask();
+                          return;
+                        }
+
                         if (event.key === "Escape") {
                           event.preventDefault();
                           if (isAddTaskDatePickerOpenRef.current) {
@@ -3861,10 +3941,11 @@ export function TaskListPanel({
                       onBlur={() => {
                         window.setTimeout(() => {
                           if (keepAddTaskOpenRef.current) return;
+                          if (isAddTaskFormResettingRef.current) return;
                           if (isFocusWithinAddTaskForm()) return;
 
                           cancelAddTask();
-                        }, 0);
+                        }, 180);
                       }}
                     />
                     {!newTaskName ? (
@@ -4302,25 +4383,57 @@ export function TaskListPanel({
                             {task.name}
                           </span>
                         </button>
-                        <span className="group/restore relative mr-0.5 inline-flex shrink-0">
-                          <button
-                            type="button"
-                            aria-label={`Restore ${task.name}`}
-                            aria-describedby={`completed-restore-tooltip-${task.id}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              onToggleTask(task.id);
-                            }}
-                            className="flex size-[22px] cursor-pointer items-center justify-center rounded-full text-[#a1a1a7] transition-colors hover:text-[#8e8e94]"
-                          >
-                            <TaskDetailsRestoreIcon className="size-[13.5px]" />
-                          </button>
-                          <span
-                            id={`completed-restore-tooltip-${task.id}`}
-                            role="tooltip"
-                            className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${APP_HOVER_TOOLTIP_ABOVE_CENTER}`}
-                          >
-                            {task.isNote ? "Restore note" : "Restore task"}
+                        <span className="mr-0.5 flex shrink-0 items-center gap-0.5">
+                          {onPermanentDeleteTask ? (
+                            <span className="group/delete relative inline-flex shrink-0 opacity-0 transition-opacity group-hover:opacity-100">
+                              <button
+                                type="button"
+                                aria-label={`Delete ${task.name} permanently`}
+                                aria-describedby={`completed-delete-tooltip-${task.id}`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setPendingCompletedPermanentDelete({
+                                    id: task.id,
+                                    name: task.name,
+                                  });
+                                }}
+                                className="flex size-[22px] cursor-pointer items-center justify-center rounded-full text-[#b8b8be] transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                              >
+                                <LuTrash2
+                                  className="size-[12.5px]"
+                                  strokeWidth={2}
+                                  aria-hidden="true"
+                                />
+                              </button>
+                              <span
+                                id={`completed-delete-tooltip-${task.id}`}
+                                role="tooltip"
+                                className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${APP_HOVER_TOOLTIP_ABOVE_CENTER}`}
+                              >
+                                Delete permanently
+                              </span>
+                            </span>
+                          ) : null}
+                          <span className="group/restore relative inline-flex shrink-0">
+                            <button
+                              type="button"
+                              aria-label={`Restore ${task.name}`}
+                              aria-describedby={`completed-restore-tooltip-${task.id}`}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                onToggleTask(task.id);
+                              }}
+                              className="flex size-[22px] cursor-pointer items-center justify-center rounded-full text-[#a1a1a7] transition-colors hover:text-[#8e8e94]"
+                            >
+                              <TaskDetailsRestoreIcon className="size-[13.5px]" />
+                            </button>
+                            <span
+                              id={`completed-restore-tooltip-${task.id}`}
+                              role="tooltip"
+                              className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${APP_HOVER_TOOLTIP_ABOVE_CENTER}`}
+                            >
+                              {task.isNote ? "Restore note" : "Restore task"}
+                            </span>
                           </span>
                         </span>
                       </li>
@@ -4349,6 +4462,26 @@ export function TaskListPanel({
       ) : null}
 
       {pointerContextMenuPortal}
+
+      <ConfirmModal
+        open={pendingCompletedPermanentDelete !== null}
+        title="Delete permanently?"
+        message={
+          pendingCompletedPermanentDelete
+            ? `"${pendingCompletedPermanentDelete.name || "Untitled"}" will be removed forever and cannot be restored.`
+            : ""
+        }
+        confirmLabel="Delete permanently"
+        overlayClassName="z-[10020]"
+        onConfirm={() => {
+          const pending = pendingCompletedPermanentDelete;
+          setPendingCompletedPermanentDelete(null);
+          if (pending) {
+            void onPermanentDeleteTask?.(pending.id);
+          }
+        }}
+        onCancel={() => setPendingCompletedPermanentDelete(null)}
+      />
     </section>
   );
 }
