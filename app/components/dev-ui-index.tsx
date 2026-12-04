@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { BiSortAlt2 } from "react-icons/bi";
-import { LuCalendarClock, LuListTree, LuRepeat } from "react-icons/lu";
+import { LuCalendarClock, LuCircleCheck, LuListTree, LuRepeat } from "react-icons/lu";
 
 const labs = [
   {
@@ -34,6 +34,14 @@ const labs = [
       "This event vs this and following when moving, completing, or deleting repeating tasks.",
     source: "app/components/calendar-recurrence-scope-popover.tsx",
     icon: LuRepeat,
+  },
+  {
+    href: "/dev/ui/task-completion-checkboxes",
+    title: "Task completion checkboxes",
+    description:
+      "Production morph checkbox vs Soft circle & Ripple from import/checkmarks. Store a default in localStorage.",
+    source: "app/components/dev-task-completion-checkboxes-lab.tsx",
+    icon: LuCircleCheck,
   },
 ] as const;
 

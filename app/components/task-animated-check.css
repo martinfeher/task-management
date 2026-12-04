@@ -1,0 +1,183 @@
+/* Ported from import/checkmarks/src/styles.css (Soft circle + Ripple effect). */
+
+.task-animated-check-root {
+  --tac-card: #ffffff;
+  --tac-check-border: oklch(0.77 0.013 160);
+  --tac-green: oklch(0.57 0.135 161);
+  --tac-teal: oklch(0.58 0.115 193);
+}
+
+.dark .task-animated-check-root {
+  --tac-card: oklch(0.208 0.042 265.755);
+  --tac-check-border: oklch(0.45 0.02 160);
+}
+
+.task-animated-check-root .check-soft {
+  --tone: var(--tac-green);
+}
+
+.task-animated-check-root .check-ripple {
+  --tone: var(--tac-teal);
+}
+
+.task-animated-check-root .check-control {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  isolation: isolate;
+  cursor: pointer;
+}
+
+.task-animated-check-root .check-control:hover {
+  background: transparent;
+}
+
+.task-animated-check-root .check-shape {
+  width: 19px;
+  height: 19px;
+  border: 1.4px solid var(--tac-check-border);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  transition:
+    background 220ms,
+    border-color 220ms,
+    transform 220ms;
+  z-index: 1;
+  background: var(--tac-card);
+}
+
+.task-animated-check-root .check-large {
+  width: 49px;
+  height: 49px;
+  flex-basis: 49px;
+}
+
+.task-animated-check-root .check-large .check-shape {
+  width: 30px;
+  height: 30px;
+  border-width: 1.6px;
+}
+
+.task-animated-check-root .check-control .check-shape svg {
+  width: 15px;
+  height: 15px;
+  overflow: visible;
+}
+
+.task-animated-check-root .check-large .check-shape svg {
+  width: 22px;
+  height: 22px;
+}
+
+.task-animated-check-root .check-shape path {
+  stroke: var(--tac-card);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  transition:
+    stroke-dashoffset 300ms ease,
+    opacity 150ms;
+}
+
+.task-animated-check-root .check-control:hover .check-shape,
+.task-animated-check-root .check-control.is-preview .check-shape {
+  border-color: var(--tone);
+  background: color-mix(in oklch, var(--tone) 8%, var(--tac-card));
+  transform: scale(1.07);
+}
+
+.task-animated-check-root .check-control:hover:not(.is-checked) path,
+.task-animated-check-root .check-control.is-preview:not(.is-checked) path {
+  stroke: var(--tone);
+  opacity: 0.42;
+  stroke-dashoffset: 0;
+}
+
+.task-animated-check-root .check-control.is-checked .check-shape {
+  border-color: var(--tone);
+  background: var(--tone);
+}
+
+.task-animated-check-root .check-control.is-checked path {
+  opacity: 1;
+  stroke-dashoffset: 0;
+}
+
+.task-animated-check-root .check-halo {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  background: color-mix(in oklch, var(--tone) 8%, transparent);
+  border-radius: 50%;
+  transform: scale(0.65);
+  opacity: 0;
+  transition:
+    opacity 220ms,
+    transform 220ms;
+  z-index: -1;
+}
+
+.task-animated-check-root .check-control:hover .check-halo,
+.task-animated-check-root .is-preview .check-halo {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.task-animated-check-root .check-soft.is-checked .check-shape {
+  animation: task-animated-check-soft 350ms both;
+}
+
+.task-animated-check-root .check-ripple.is-checked .check-halo {
+  animation: task-animated-check-ripple 650ms ease-out;
+}
+
+.task-animated-check-root.motion-off *,
+.task-animated-check-root.motion-off *::before,
+.task-animated-check-root.motion-off *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@keyframes task-animated-check-soft {
+  0% {
+    transform: scale(0.85);
+  }
+  70% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes task-animated-check-ripple {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.5);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-animated-check-root .check-control .check-shape,
+  .task-animated-check-root .check-halo,
+  .task-animated-check-root .check-shape path {
+    animation: none !important;
+    transition: none !important;
+  }
+}

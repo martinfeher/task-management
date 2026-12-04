@@ -28,6 +28,3 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
-
-## UI architecture
-- Keep checkmark behaviors in a reusable controlled AnimatedCheck component, with animation and palette tokens in the global stylesheet, so the gallery and task preview stay consistent.
