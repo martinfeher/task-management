@@ -14,15 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import { TaskSetDateIcon } from "./task-set-date-icon";
 import { BiChevronDown, BiSortAlt2 } from "react-icons/bi";
-import {
-  LuCalendarCheck2,
-  LuCheck,
-  LuChevronRight,
-  LuLayoutList,
-  LuMenu,
-  LuPlus,
-  LuX,
-} from "react-icons/lu";
+import { LuCalendarCheck2, LuCheck, LuMenu, LuPlus, LuX } from "react-icons/lu";
 import { MdOutlineKeyboardDoubleArrowRight } from "react-icons/md";
 import { createLabel, getLabels } from "@/app/actions/todo";
 import { taskListTitleGradientTextStyle } from "@/lib/task-list-title-gradient";
@@ -67,6 +59,19 @@ import {
 import {
   TaskRowContextMenu,
 } from "./task-row-context-menu";
+import {
+  TaskListSortMenu,
+  MANUAL_SORT_OPTION,
+  describeSortOption,
+  isManualSortOption,
+  sortOptionsEqual,
+  type SortDirection,
+  type SortField,
+  type GroupField,
+  type SortMenuView,
+  type SortOption,
+} from "./task-list-sort-menu";
+import { isTaskListSortGroupFlyoutElement } from "@/lib/task-list-sort-group-flyout";
 import type { TaskListItem, TodoList, AddTaskOptions } from "./todo-app";
 import type { TaskDueTime } from "@/lib/task-due-time";
 import type { TaskRecurrenceRule } from "@/lib/task-recurrence";
@@ -165,25 +170,6 @@ function measureTaskListTruncationOverflow(root: HTMLElement | null) {
   return maxOverflow;
 }
 
-type SortField = "date" | "title" | "manual";
-type SortDirection = "asc" | "desc";
-type GroupField =
-  | "none"
-  | "kindNotes"
-  | "kindTasks"
-  | "list"
-  | "groupDate"
-  | "priority";
-
-/** Combined list ordering: group first, then sort within each group. */
-type SortOption = {
-  group: GroupField;
-  field: SortField;
-  direction: SortDirection;
-};
-
-type SortMenuView = "main" | "group";
-
 type SortOrderHistoryEntry = {
   activeSort: SortOption | null;
   pinnedIds: string[];
@@ -191,76 +177,6 @@ type SortOrderHistoryEntry = {
 };
 
 const MAX_SORT_ORDER_HISTORY = 50;
-
-function sortOptionsEqual(a: SortOption | null, b: SortOption | null) {
-  if (a === null && b === null) return true;
-  if (a === null || b === null) return false;
-  return (
-    a.group === b.group && a.field === b.field && a.direction === b.direction
-  );
-}
-
-const DEFAULT_SORT_OPTION: SortOption = {
-  group: "none",
-  field: "date",
-  direction: "asc",
-};
-
-/** After drag-reorder, list order matches saved positions — not an automatic sort. */
-const MANUAL_SORT_OPTION: SortOption = {
-  group: "none",
-  field: "manual",
-  direction: "asc",
-};
-
-function isManualSortOption(option: SortOption | null | undefined) {
-  return option?.field === "manual";
-}
-
-const GROUP_BY_OPTIONS: { value: GroupField; label: string }[] = [
-  { value: "none", label: "None" },
-  { value: "kindNotes", label: "Type: Notes first" },
-  { value: "kindTasks", label: "Type: Tasks first" },
-  { value: "list", label: "List" },
-  { value: "groupDate", label: "Due date" },
-  { value: "priority", label: "Priority" },
-];
-
-const SORT_BY_OPTIONS: { value: SortField; label: string }[] = [
-  { value: "manual", label: "Custom" },
-  { value: "date", label: "Date" },
-  { value: "title", label: "Title" },
-];
-
-const ORDER_LABELS: Record<SortField, Record<SortDirection, string>> = {
-  date: { asc: "Oldest First", desc: "Newest First" },
-  title: { asc: "A to Z", desc: "Z to A" },
-  manual: { asc: "Manual", desc: "Manual" },
-};
-
-function getSortByMenuLabel(field: SortField) {
-  return (
-    SORT_BY_OPTIONS.find((item) => item.value === field)?.label ??
-    (field === "manual" ? "Custom" : "Date")
-  );
-}
-
-function getOrderMenuLabel(option: SortOption) {
-  if (option.field === "manual") {
-    return "Manual";
-  }
-  return ORDER_LABELS[option.field][option.direction];
-}
-
-function describeSortOption(option: SortOption) {
-  if (isManualSortOption(option)) {
-    return "custom manual order";
-  }
-
-  const group = GROUP_BY_OPTIONS.find((item) => item.value === option.group);
-  const sort = SORT_BY_OPTIONS.find((item) => item.value === option.field);
-  return `${group?.value === "none" ? "No grouping" : `grouped by ${group?.label}`}, sorted by ${sort?.label} (${ORDER_LABELS[option.field][option.direction]})`;
-}
 
 type DropIndicatorState = {
   top: number;
@@ -606,6 +522,8 @@ type TaskListPanelProps = {
   titleIconKind?: TaskListTitleIconKind | null;
   viewResetKey: string;
   tasks: TaskListItem[];
+  /** Past-due tasks for the Today view (rendered above today-due tasks). */
+  overdueTasks?: TaskListItem[];
   completedTasks?: TaskListItem[];
   lists: TodoList[];
   moveTargetLists?: TodoList[];
@@ -698,6 +616,7 @@ export function TaskListPanel({
   titleIconKind = null,
   viewResetKey,
   tasks,
+  overdueTasks = [],
   completedTasks = [],
   lists,
   moveTargetLists = lists,
@@ -1064,23 +983,42 @@ export function TaskListPanel({
     ],
   );
 
+  const overdueVisibleTasks = useMemo(() => {
+    if (overdueTasks.length === 0) return [];
+
+    if (subtasksEnabled) {
+      return buildVisibleTasks(
+        overdueTasks,
+        false,
+        true,
+        collapsedSubtasksParentIds,
+      );
+    }
+
+    return overdueTasks.map((task) => ({ ...task, depth: 0 }));
+  }, [collapsedSubtasksParentIds, overdueTasks, subtasksEnabled]);
+
   const tasksById = useMemo(
-    () => new Map(orderedTasks.map((task) => [task.id, task])),
-    [orderedTasks],
+    () =>
+      new Map(
+        [...overdueTasks, ...orderedTasks].map((task) => [task.id, task]),
+      ),
+    [orderedTasks, overdueTasks],
   );
 
   const showEntityFilter = useMemo(() => {
-    if (orderedTasks.length === 0) return false;
+    const scopedTasks = [...overdueTasks, ...orderedTasks];
+    if (scopedTasks.length === 0) return false;
 
-    const hasIncompleteNote = orderedTasks.some(
+    const hasIncompleteNote = scopedTasks.some(
       (task) => task.isNote && !task.completed,
     );
-    const hasIncompleteTask = orderedTasks.some(
+    const hasIncompleteTask = scopedTasks.some(
       (task) => !task.isNote && !task.completed,
     );
 
     return hasIncompleteNote && hasIncompleteTask;
-  }, [orderedTasks]);
+  }, [orderedTasks, overdueTasks]);
 
   const filterTaskByEntityScope = useCallback(
     (task: TaskListItem) => taskMatchesEntityScope(task.isNote, entityScope),
@@ -1127,6 +1065,25 @@ export function TaskListPanel({
     [entityScope, filterTaskByEntityScope, listTasks],
   );
 
+  const filteredOverdueVisibleTasks = useMemo(
+    () =>
+      entityScope === "all"
+        ? overdueVisibleTasks
+        : overdueVisibleTasks.filter((task) => {
+            const resolved = tasksById.get(task.id) ?? task;
+            return filterTaskByEntityScope(resolved);
+          }),
+    [
+      entityScope,
+      filterTaskByEntityScope,
+      overdueVisibleTasks,
+      tasksById,
+    ],
+  );
+
+  const showTodayOverdueSection =
+    title === "Today" && filteredOverdueVisibleTasks.length > 0;
+
   const filteredCompletedTasks = useMemo(
     () =>
       entityScope === "all"
@@ -1144,6 +1101,12 @@ export function TaskListPanel({
       }
     }
 
+    if (showTodayOverdueSection) {
+      for (const task of filteredOverdueVisibleTasks) {
+        items.push(tasksById.get(task.id) ?? task);
+      }
+    }
+
     const unpinnedItems = canReorder
       ? filteredUnpinnedVisibleTasks
       : filteredListTasks.map((task) => ({ ...task, depth: 0 }));
@@ -1156,9 +1119,11 @@ export function TaskListPanel({
   }, [
     canReorder,
     filteredListTasks,
+    filteredOverdueVisibleTasks,
     filteredPinnedVisibleTasks,
     filteredUnpinnedVisibleTasks,
     showAddTask,
+    showTodayOverdueSection,
     tasksById,
   ]);
 
@@ -1466,7 +1431,11 @@ export function TaskListPanel({
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (!sortMenuRef.current?.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        !sortMenuRef.current?.contains(target) &&
+        !isTaskListSortGroupFlyoutElement(target)
+      ) {
         setIsSortMenuOpen(false);
       }
     }
@@ -3785,7 +3754,17 @@ export function TaskListPanel({
                     setSortMenuView("main");
                     setIsSortMenuOpen(true);
                   }}
-                  onMouseLeave={() => setIsSortMenuOpen(false)}
+                  onMouseLeave={(event) => {
+                    const next = event.relatedTarget;
+                    if (
+                      next instanceof Node &&
+                      (sortMenuRef.current?.contains(next) ||
+                        isTaskListSortGroupFlyoutElement(next))
+                    ) {
+                      return;
+                    }
+                    setIsSortMenuOpen(false);
+                  }}
                 >
                   <button
                     type="button"
@@ -3804,183 +3783,17 @@ export function TaskListPanel({
                     />
                   </button>
 
-                  {isSortMenuOpen && (
+                  {isSortMenuOpen ? (
                     <div className="absolute right-0 top-full z-50 min-w-[219px] pt-1">
-                      {(() => {
-                        const current = activeSort ?? DEFAULT_SORT_OPTION;
-                        const isManual = isManualSortOption(current);
-                        const rowClass =
-                          "flex h-[34px] w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-[13px] ptxt-700 transition-colors hover:bg-zinc-100 hover:ptxt-900 dark:ptxt-200 dark:hover:bg-zinc-800/80";
-                        const activeRowClass =
-                          "bg-[#e6f4ff] font-medium ptxt-900 dark:bg-sky-950/55 dark:ptxt-100";
-                        const sectionLabelClass =
-                          "px-3 pb-0.5 pt-1.5 text-[10px] font-medium uppercase tracking-wide ptxt-400 dark:ptxt-500";
-                        const isGroupSubmenuOpen = sortMenuView === "group";
-
-                        const sortItems = SORT_BY_OPTIONS.map((item) => ({
-                          key: item.value,
-                          label: item.label,
-                          isActive: current.field === item.value,
-                          next:
-                            item.value === "manual"
-                              ? { ...MANUAL_SORT_OPTION }
-                              : {
-                                  ...current,
-                                  field: item.value as Exclude<
-                                    SortField,
-                                    "manual"
-                                  >,
-                                },
-                        }));
-
-                        const orderItems = isManual
-                          ? [
-                              {
-                                key: "manual",
-                                label: "Manual",
-                                isActive: true,
-                                next: { ...MANUAL_SORT_OPTION },
-                              },
-                            ]
-                          : (["asc", "desc"] as const).map((direction) => ({
-                              key: direction,
-                              label: ORDER_LABELS[current.field][direction],
-                              isActive: current.direction === direction,
-                              next: { ...current, direction },
-                            }));
-
-                        const renderOptionRow = (
-                          item: {
-                            key: string;
-                            label: string;
-                            isActive: boolean;
-                            next: SortOption;
-                          },
-                          inGroupSubmenu = false,
-                        ) => (
-                          <button
-                            key={item.key}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={item.isActive}
-                            onMouseEnter={() => {
-                              if (!inGroupSubmenu) setSortMenuView("main");
-                            }}
-                            onClick={() => applySort(item.next)}
-                            className={`${rowClass} ${
-                              item.isActive ? activeRowClass : ""
-                            }`}
-                          >
-                            <span className="min-w-0 flex-1 truncate">
-                              {item.label}
-                            </span>
-                            <span className="flex size-[14px] shrink-0 items-center justify-center">
-                              {item.isActive ? (
-                                <LuCheck
-                                  className="size-[14px] text-[#00d500]"
-                                  aria-hidden="true"
-                                />
-                              ) : null}
-                            </span>
-                          </button>
-                        );
-
-                        const groupValue =
-                          GROUP_BY_OPTIONS.find(
-                            (item) => item.value === current.group,
-                          )?.label ?? "None";
-
-                        return (
-                          <div className="relative">
-                            <div
-                              role="menu"
-                              className="task-list-sort-menu p-1.5"
-                            >
-                              <button
-                                type="button"
-                                role="menuitem"
-                                aria-haspopup="menu"
-                                aria-expanded={isGroupSubmenuOpen}
-                                aria-label={`Group by: ${groupValue}`}
-                                onClick={() =>
-                                  setSortMenuView(
-                                    isGroupSubmenuOpen ? "main" : "group",
-                                  )
-                                }
-                                onMouseEnter={() => setSortMenuView("group")}
-                                className={`${rowClass} h-[38px] ${
-                                  isGroupSubmenuOpen
-                                    ? "bg-[#e6f4ff] ptxt-900 dark:bg-sky-950/55"
-                                    : ""
-                                }`}
-                              >
-                                <span
-                                  className="flex size-[18px] shrink-0 items-center justify-center ptxt-600 dark:ptxt-300"
-                                  aria-hidden="true"
-                                >
-                                  <LuLayoutList className="size-[17px]" />
-                                </span>
-                                <span className="min-w-0 flex-1 truncate">
-                                  Group by
-                                </span>
-                                <span className="shrink-0 text-[12px] font-normal ptxt-500 dark:ptxt-400">
-                                  {groupValue}
-                                </span>
-                                <LuChevronRight
-                                  className="size-[14px] shrink-0 ptxt-400 dark:ptxt-500"
-                                  aria-hidden="true"
-                                />
-                              </button>
-                              <div
-                                role="separator"
-                                className="mx-2 my-1 border-t border-zinc-200 dark:border-zinc-700"
-                              />
-                              <div
-                                className={sectionLabelClass}
-                                onMouseEnter={() => setSortMenuView("main")}
-                              >
-                                Sort by
-                              </div>
-                              {sortItems.map((item) => renderOptionRow(item))}
-                              <div
-                                role="separator"
-                                className="mx-2 my-1 border-t border-zinc-200 dark:border-zinc-700"
-                              />
-                              <div
-                                className={sectionLabelClass}
-                                onMouseEnter={() => setSortMenuView("main")}
-                              >
-                                Order
-                              </div>
-                              {orderItems.map((item) => renderOptionRow(item))}
-                            </div>
-
-                            {isGroupSubmenuOpen ? (
-                              <div className="absolute right-full top-0 z-50 min-w-[152px] pr-1">
-                                <div
-                                  role="menu"
-                                  aria-label="Group by"
-                                  className="task-list-sort-menu p-1.5"
-                                >
-                                  {GROUP_BY_OPTIONS.map((item) =>
-                                    renderOptionRow(
-                                      {
-                                        key: item.value,
-                                        label: item.label,
-                                        isActive: current.group === item.value,
-                                        next: { ...current, group: item.value },
-                                      },
-                                      true,
-                                    ),
-                                  )}
-                                </div>
-                              </div>
-                            ) : null}
-                          </div>
-                        );
-                      })()}
+                      <TaskListSortMenu
+                        activeSort={activeSort}
+                        sortMenuView={sortMenuView}
+                        onSortMenuViewChange={setSortMenuView}
+                        onApplySort={applySort}
+                        onInteractionEnd={() => setIsSortMenuOpen(false)}
+                      />
                     </div>
-                  )}
+                  ) : null}
                 </div>
               ) : null}
               </div>
@@ -4293,9 +4106,11 @@ export function TaskListPanel({
             ref={taskListScrollRef}
             className={
               panelWidth != null || title
-                ? `list-panel-scroll list-panel-scroll--tooltip-clearance min-h-0 flex-1 overflow-y-auto overflow-x-hidden${
-                    showEntityFilter ? " pb-14" : ""
-                  }`
+                ? `list-panel-scroll list-panel-scroll--tooltip-clearance min-h-0 flex-1 ${
+                    showTodayOverdueSection
+                      ? "flex flex-col overflow-hidden"
+                      : "overflow-y-auto overflow-x-hidden"
+                  }${showEntityFilter ? " pb-14" : ""}`
                 : undefined
             }
           >
@@ -4308,7 +4123,7 @@ export function TaskListPanel({
 
           {showAddTask && filteredPinnedVisibleTasks.length > 0 && (
             <div className="mb-2 border-b border-zinc-200 bg-zinc-50/40 dark:border-zinc-700 dark:bg-zinc-900/40">
-              <p className="px-4 pb-1 pt-2.5 text-[10px] font-semibold uppercase tracking-wide ptxt-300 dark:ptxt-400">
+              <p className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wide text-[#bebec7] dark:ptxt-400">
                 Pinned
               </p>
               <ul
@@ -4327,48 +4142,82 @@ export function TaskListPanel({
             </div>
           )}
 
-          <ul
-            ref={listRef}
-            className={`relative flex flex-col ${
-              showAddTask && filteredPinnedVisibleTasks.length > 0
-                ? "border-t border-zinc-200 dark:border-zinc-700"
-                : ""
-            }`}
-            onContextMenu={handleTaskListContextMenu}
-          >
-            {dropIndicator?.section === "unpinned" && (
-              <TaskListDropIndicator
-                top={dropIndicator.top}
-                left={16 + dropIndicator.indent}
-              />
-            )}
+          {showTodayOverdueSection ? (
+            <div className="shrink-0 border-b border-zinc-200 dark:border-zinc-700">
+              <p className="px-4 pb-[6.5px] pt-1 text-[10px] font-semibold uppercase tracking-wide text-[#bebec7] dark:ptxt-400">
+              Overdue ({filteredOverdueVisibleTasks.length})
+              </p>
+              <ul
+                className="relative flex max-h-[min(40vh,290px)] flex-col overflow-y-auto overflow-x-hidden"
+                onContextMenu={handleTaskListContextMenu}
+              >
+                {renderTaskItems(filteredOverdueVisibleTasks, "unpinned")}
+              </ul>
+            </div>
+          ) : null}
 
-            {listTasks.length === 0 && pinnedVisibleTasks.length === 0 ? (
-              <li className="pl-[33px] pr-4 py-3 text-sm ptxt-500 dark:ptxt-400">
-                {title === "Today"
-                  ? "No tasks for today"
-                  // : title === "Next 7 days"
-                  //   ? "No tasks in the next 7 days"
-                  : title === "Important"
-                    ? "No important tasks"
-                    : title === "Calendar"
-                      ? "No scheduled tasks"
-                      : isLabelFilter
-                        ? "No tasks with this label"
-                        : "No tasks"}
-              </li>
-            ) : filteredListTasks.length === 0 &&
-              filteredPinnedVisibleTasks.length === 0 ? (
-              <li className="pl-[33px] pr-4 py-3 text-sm ptxt-500 dark:ptxt-400">
-                {entityScope === "notes" ? "No notes" : "No tasks"}
-              </li>
-            ) : (
-              renderTaskItems(
-                canReorder ? filteredUnpinnedVisibleTasks : filteredListTasks,
-                "unpinned",
-              )
-            )}
-          </ul>
+          <div
+            className={
+              showTodayOverdueSection
+                ? "flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden"
+                : undefined
+            }
+          >
+            {showTodayOverdueSection ? (
+              <p className="px-4 pt-[7px] text-[10.5px] font-semibold uppercase tracking-wide text-[#afafd4] dark:ptxt-400">
+                Today
+              </p>
+            ) : null}
+
+            <ul
+              ref={listRef}
+              className={`relative flex flex-col ${
+                showAddTask && filteredPinnedVisibleTasks.length > 0
+                  ? "border-t border-zinc-200 dark:border-zinc-700"
+                  : ""
+              }`}
+              onContextMenu={handleTaskListContextMenu}
+            >
+              {dropIndicator?.section === "unpinned" && (
+                <TaskListDropIndicator
+                  top={dropIndicator.top}
+                  left={16 + dropIndicator.indent}
+                />
+              )}
+
+              {listTasks.length === 0 &&
+              pinnedVisibleTasks.length === 0 &&
+              !showTodayOverdueSection ? (
+                <li className="pl-[33px] pr-4 py-3 text-sm ptxt-500 dark:ptxt-400">
+                  {title === "Today"
+                    ? "No tasks for today"
+                    // : title === "Next 7 days"
+                    //   ? "No tasks in the next 7 days"
+                    : title === "Important"
+                      ? "No important tasks"
+                      : title === "Calendar"
+                        ? "No scheduled tasks"
+                        : isLabelFilter
+                          ? "No tasks with this label"
+                          : "No tasks"}
+                </li>
+              ) : filteredListTasks.length === 0 &&
+                filteredPinnedVisibleTasks.length === 0 ? (
+                <li className="pl-[33px] pr-4 py-3 text-sm ptxt-500 dark:ptxt-400">
+                  {title === "Today" && showTodayOverdueSection
+                    ? "No tasks for today"
+                    : entityScope === "notes"
+                      ? "No notes"
+                      : "No tasks"}
+                </li>
+              ) : (
+                renderTaskItems(
+                  canReorder ? filteredUnpinnedVisibleTasks : filteredListTasks,
+                  "unpinned",
+                )
+              )}
+            </ul>
+          </div>
 
           {showAddTask && listId && filteredCompletedTasks.length > 0 ? (
             <div className="border-t border-zinc-200 dark:border-zinc-700">

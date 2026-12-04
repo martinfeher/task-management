@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BiSortAlt2 } from "react-icons/bi";
 import { LuCalendarClock, LuListTree, LuRepeat } from "react-icons/lu";
 
 const labs = [
@@ -17,6 +18,14 @@ const labs = [
       "More-options menu on list rows (due shortcuts, labels, move, delete). Single component shared with production.",
     source: "app/components/task-row-context-menu.tsx",
     icon: LuListTree,
+  },
+  {
+    href: "/dev/ui/task-list-sort",
+    title: "Task list sort & group",
+    description:
+      "Sort / group / order menu from the list panel header. Group submenu opens to the right.",
+    source: "app/components/task-list-sort-menu.tsx",
+    icon: BiSortAlt2,
   },
   {
     href: "/dev/ui/recurrence-scope",

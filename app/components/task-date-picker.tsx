@@ -30,6 +30,7 @@ import {
   generateTimeListOptions,
   DEFAULT_TIME_PICKER_DURATION_MINUTES,
   isPresetDurationMinutes,
+  normalizeDueDurationMinutes,
   normalizeDueTimeMinutes,
   normalizeDueTimeZone,
   parseTypedDuration,
@@ -38,6 +39,7 @@ import {
   TIME_PRESETS,
   type TaskDueTime,
 } from "@/lib/task-due-time";
+import { formatDueTimeRangeForDisplay } from "@/lib/display-time-format";
 import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import {
   formatRecurrenceLabel,
@@ -737,6 +739,7 @@ function formatPickerSummary(
   today: Date,
   tomorrow: Date,
   dueTimeMinutes: number | null,
+  dueDurationMinutes: number | null,
   timeFormatPreference: import("@/lib/time-format-preference").TimeFormatPreference,
 ) {
   let dateLabel = "No date";
@@ -750,7 +753,12 @@ function formatPickerSummary(
     }
   }
 
-  const timeLabel = formatDueTimeLabel(dueTimeMinutes, timeFormatPreference);
+  const timeLabel =
+    formatDueTimeRangeForDisplay(
+      dueTimeMinutes,
+      dueDurationMinutes,
+      timeFormatPreference,
+    ) ?? formatDueTimeLabel(dueTimeMinutes, timeFormatPreference);
   if (timeLabel && selectedDate) {
     return `${dateLabel}, ${timeLabel}`;
   }
@@ -2332,6 +2340,7 @@ export function TaskDatePicker({
     today,
     tomorrow,
     normalizeDueTimeMinutes(dueTimeMinutes),
+    normalizeDueDurationMinutes(dueDurationMinutes),
     timeFormatPreference,
   );
 
@@ -2636,7 +2645,7 @@ export function TaskDatePicker({
               key={option.key}
               type="button"
               onClick={() => selectDate(option.date)}
-              className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl px-1 py-2 rounded-[9px] transition-colors ${
+              className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl px-1 py-[5px] rounded-[9px] transition-colors ${
                 isSelected
                   ? "bg-[#e6ebf4]/80 text-zinc-800"
                   : "text-zinc-800 hover:bg-zinc-50 dark:text-zinc-100 dark:hover:bg-zinc-900"

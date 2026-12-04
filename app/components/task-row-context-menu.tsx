@@ -124,8 +124,10 @@ type TaskRowContextMenuProps = {
 
 const menuRegionClassName = `${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS}`;
 
-const MOVE_FLYOUT_WIDTH_PX = 240;
-const MOVE_FLYOUT_GAP_PX = 4;
+/** Move-to flyout beside the task row context menu (dev + task list). */
+const MOVE_FLYOUT_WIDTH_PX = 185;
+/** Gap between menus; was 4px, shifted 3px toward the main menu → 1px. */
+const MOVE_FLYOUT_GAP_PX = 1;
 const MOVE_FLYOUT_VIEWPORT_PADDING_PX = 8;
 
 type MoveSubmenuSide = "left" | "right";
@@ -233,6 +235,7 @@ function MainMenuItems({
   onDeleteTask,
   onDeleteClick,
   deleteScopeAnchorRef,
+  moveToMenuItemRef,
   hasDownloadPdfActions = false,
   downloadPdfLabel = "Download PDF",
   onDownloadPdf,
@@ -277,6 +280,7 @@ function MainMenuItems({
   moveSubmenuSide?: MoveSubmenuSide;
   onDeleteClick?: () => void;
   deleteScopeAnchorRef?: RefObject<HTMLButtonElement | null>;
+  moveToMenuItemRef?: RefObject<HTMLButtonElement | null>;
   surfacePresentationStyle: ReturnType<
     typeof getTaskListContextMenuSurfacePresentationStyle
   >;
@@ -342,6 +346,7 @@ function MainMenuItems({
       >
        {hasMoveActions ? (
         <button
+          ref={moveToMenuItemRef}
           type="button"
           role="menuitem"
           className={`${menuItemClassName} group cursor-pointer justify-between ${
@@ -645,6 +650,10 @@ export function TaskRowContextMenu({
     useState<MoveSubmenuSide>("right");
   const moveHoverCloseTimerRef = useRef<number | null>(null);
   const moveFlyoutRowRef = useRef<HTMLDivElement>(null);
+  const moveToMenuItemRef = useRef<HTMLButtonElement>(null);
+  const [moveFlyoutAnchorTopPx, setMoveFlyoutAnchorTopPx] = useState<
+    number | null
+  >(null);
 
   const clearMoveHoverCloseTimer = () => {
     if (moveHoverCloseTimerRef.current !== null) {
@@ -690,6 +699,23 @@ export function TaskRowContextMenu({
   const estimateMainMenuWidth =
     hasDueDateActions || hasPriorityActions ? 196 : 144;
 
+  const updateMoveFlyoutAnchorTop = () => {
+    if (!showMoveFlyout) {
+      setMoveFlyoutAnchorTopPx(null);
+      return;
+    }
+
+    const container = moveFlyoutRowRef.current;
+    const moveItem = moveToMenuItemRef.current;
+    if (!container || !moveItem) return;
+
+    const containerRect = container.getBoundingClientRect();
+    const itemRect = moveItem.getBoundingClientRect();
+    setMoveFlyoutAnchorTopPx(
+      itemRect.top - containerRect.top + itemRect.height / 2,
+    );
+  };
+
   const updateMoveSubmenuSide = () => {
     if (!showMoveFlyout) {
       setMoveSubmenuSide("right");
@@ -718,22 +744,50 @@ export function TaskRowContextMenu({
 
   useLayoutEffect(() => {
     updateMoveSubmenuSide();
+    updateMoveFlyoutAnchorTop();
   }, [
     estimateMainMenuWidth,
     fixedPosition?.x,
     fixedPosition?.y,
     fixedPosition?.bottom,
+    hasDueDateActions,
+    hasPriorityActions,
+    hasMoveActions,
     showMoveFlyout,
     moveSubmenuPlacement,
     view,
   ]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!showMoveFlyout) return;
 
-    const handleResize = () => updateMoveSubmenuSide();
+    updateMoveFlyoutAnchorTop();
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            updateMoveFlyoutAnchorTop();
+            updateMoveSubmenuSide();
+          })
+        : null;
+
+    const container = moveFlyoutRowRef.current;
+    const moveItem = moveToMenuItemRef.current;
+    if (container) resizeObserver?.observe(container);
+    if (moveItem) resizeObserver?.observe(moveItem);
+
+    const handleResize = () => {
+      updateMoveSubmenuSide();
+      updateMoveFlyoutAnchorTop();
+    };
     window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    window.addEventListener("scroll", handleResize, true);
+
+    return () => {
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("scroll", handleResize, true);
+    };
   }, [showMoveFlyout]);
 
   const mainMenuProps = {
@@ -769,6 +823,7 @@ export function TaskRowContextMenu({
     onDeleteTask,
     onDeleteClick: handleDeleteClick,
     deleteScopeAnchorRef,
+    moveToMenuItemRef,
     dateShortcutVariant,
     taskListPanelPopover,
     surfacePresentationStyle,
@@ -779,15 +834,20 @@ export function TaskRowContextMenu({
   const moveFlyoutRow = (
     <div
       ref={moveFlyoutRowRef}
-      className={`flex items-start gap-1 ${
-        moveSubmenuSide === "left" ? "flex-row-reverse" : ""
-      }`}
+      className="relative"
       onMouseEnter={openMoveHoverPreview}
       onMouseLeave={scheduleCloseMoveHoverPreview}
     >
       <MainMenuItems {...mainMenuProps} />
       <div
-        className={moveSubmenuSide === "left" ? "-mr-0.75" : "-ml-0.75"}
+        className="absolute z-10"
+        style={{
+          top: moveFlyoutAnchorTopPx ?? 0,
+          transform: "translateY(-50%)",
+          ...(moveSubmenuSide === "right"
+            ? { left: `calc(100% + ${MOVE_FLYOUT_GAP_PX}px)` }
+            : { right: `calc(100% + ${MOVE_FLYOUT_GAP_PX}px)` }),
+        }}
         onMouseEnter={openMoveHoverPreview}
       >
         <TaskMoveToSelector

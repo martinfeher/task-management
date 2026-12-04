@@ -7,6 +7,9 @@ import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import { CALENDAR_HOUR_COLUMN_WIDTH_PX } from "@/lib/calendar-layout";
 import {
   CALENDAR_NOW_LINE_OPACITY,
+  CALENDAR_NOW_LINE_OTHER_DAY_OPACITY,
+  CALENDAR_NOW_LINE_OTHER_DAY_OVER_TASK_OPACITY,
+  CALENDAR_NOW_LINE_OTHER_DAY_SATURATE,
   CALENDAR_NOW_LINE_OVER_TASK_OPACITY,
 } from "@/lib/calendar-now-line-overlap";
 
@@ -20,11 +23,35 @@ export function formatCalendarCurrentTimeLabel(
   return formatClockTimeFromDate(date, preference);
 }
 
-function calendarNowLineStyle(opacity: number): CSSProperties {
+function calendarNowLineStyle(
+  opacity: number,
+  saturate = 1,
+): CSSProperties {
   return {
     backgroundColor: CALENDAR_NOW_LINE_COLOR,
     opacity,
+    ...(saturate < 1 ? { filter: `saturate(${saturate})` } : {}),
   };
+}
+
+function resolveCalendarNowLineColumnStyle(
+  isToday: boolean,
+  overlapsTask: boolean,
+  lineOpacity: number,
+  overTaskLineOpacity: number,
+): CSSProperties {
+  if (isToday) {
+    return calendarNowLineStyle(
+      overlapsTask ? overTaskLineOpacity : lineOpacity,
+    );
+  }
+
+  return calendarNowLineStyle(
+    overlapsTask
+      ? CALENDAR_NOW_LINE_OTHER_DAY_OVER_TASK_OPACITY
+      : CALENDAR_NOW_LINE_OTHER_DAY_OPACITY,
+    CALENDAR_NOW_LINE_OTHER_DAY_SATURATE,
+  );
 }
 
 type CalendarCurrentTimeLineProps = {
@@ -101,10 +128,13 @@ export function CalendarCurrentTimeLine({
         >
           {Array.from({ length: columnCount }, (_, index) => {
             const isToday = index === todayColumnIndex;
-            const columnDimmed = dimmedColumns?.[index] ?? false;
-            const columnLineOpacity = columnDimmed
-              ? overTaskLineOpacity
-              : lineOpacity;
+            const overlapsTask = dimmedColumns?.[index] ?? false;
+            const columnLineStyle = resolveCalendarNowLineColumnStyle(
+              isToday,
+              overlapsTask,
+              lineOpacity,
+              overTaskLineOpacity,
+            );
 
             return (
               <div key={index} className="relative flex min-w-0 items-center">
@@ -113,18 +143,15 @@ export function CalendarCurrentTimeLine({
                     <span
                       aria-hidden="true"
                       className="absolute left-0 size-2 -translate-x-1/2 rounded-full"
-                      style={calendarNowLineStyle(columnLineOpacity)}
+                      style={columnLineStyle}
                     />
                     <div
                       className="h-px min-w-0 flex-1"
-                      style={calendarNowLineStyle(columnLineOpacity)}
+                      style={columnLineStyle}
                     />
                   </>
                 ) : (
-                  <div
-                    className="h-px w-full"
-                    style={calendarNowLineStyle(columnLineOpacity)}
-                  />
+                  <div className="h-px w-full" style={columnLineStyle} />
                 )}
               </div>
             );

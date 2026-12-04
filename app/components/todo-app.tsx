@@ -98,6 +98,7 @@ import {
   type TodoRoute,
 } from "@/lib/todo-routes";
 import { getInboxListId } from "@/lib/inbox-list";
+import { buildTodayViewSectionsFromLists } from "@/lib/today-view-tasks";
 import {
   buildTaskMoveTargetLists,
   resolveTaskSourceListId,
@@ -477,15 +478,11 @@ function getVisibleTasks(
   }
 
   if (activeView === "today") {
-    return lists.flatMap((list) =>
-      (tasksByList[list.id] ?? [])
-        .filter((task) => !task.completed && isDueToday(task.dueDate))
-        .map((task) => ({
-          ...task,
-          listId: list.id,
-          listName: list.name,
-        })),
-    );
+    return buildTodayViewSectionsFromLists(lists, tasksByList, (task, listId, listName) => ({
+      ...task,
+      listId,
+      listName,
+    })).today;
   }
 
   if (activeView === "inbox") {
@@ -584,6 +581,19 @@ function getFirstVisibleTaskId(
     if (!inboxListId) return null;
 
     return getFirstVisibleTaskId(null, inboxListId, null, lists, tasksByList);
+  }
+
+  if (activeView === "today") {
+    const { overdue, today } = buildTodayViewSectionsFromLists(
+      lists,
+      tasksByList,
+      (task, listId, listName) => ({
+        ...task,
+        listId,
+        listName,
+      }),
+    );
+    return overdue[0]?.id ?? today[0]?.id ?? null;
   }
 
   return getVisibleTasks(
@@ -1378,6 +1388,24 @@ export function TodoApp({
     subtasksEnabled,
     tasksByList,
   ]);
+
+  const todayOverdueTaskItems: TaskListItem[] = useMemo(() => {
+    if (displayedActiveView !== "today") return [];
+
+    const { overdue } = buildTodayViewSectionsFromLists(
+      lists,
+      tasksByList,
+      (task, listId, listName) => ({
+        ...task,
+        listId,
+        listName,
+      }),
+    );
+
+    if (!subtasksEnabled) return overdue;
+
+    return appendSubtasksForVisibleParents(overdue, tasksByList);
+  }, [displayedActiveView, lists, subtasksEnabled, tasksByList]);
 
   const listCompletedTasks: TaskListItem[] = useMemo(() => {
     if (!taskListPanelListId) return [];
@@ -5382,6 +5410,7 @@ export function TodoApp({
                   titleIconKind={taskListTitleIconKind}
                   viewResetKey={taskListViewResetKey}
                   tasks={taskListItems}
+                  overdueTasks={todayOverdueTaskItems}
                   completedTasks={listCompletedTasks}
                   lists={lists}
                   moveTargetLists={taskMoveTargetLists}
@@ -5634,6 +5663,7 @@ export function TodoApp({
                 titleIconKind={taskListTitleIconKind}
                 viewResetKey={taskListViewResetKey}
                 tasks={taskListItems}
+                overdueTasks={todayOverdueTaskItems}
                 completedTasks={listCompletedTasks}
                 lists={lists}
                 moveTargetLists={taskMoveTargetLists}

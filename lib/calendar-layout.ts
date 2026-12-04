@@ -84,8 +84,12 @@ export function getCalendarWeekdayLabel(
 }
 
 export const CALENDAR_ALL_DAY_ROW_HEIGHT_PX = 54;
+export const CALENDAR_ALL_DAY_ROW_HEIGHT_TALL_GRID_PX = 61;
+/** When timed grid content height exceeds this, use the taller all-day row. */
+export const CALENDAR_TIMED_GRID_TALL_HEIGHT_THRESHOLD_PX = 750;
 export const CALENDAR_ALL_DAY_ROW_MIN_HEIGHT_PX = CALENDAR_ALL_DAY_ROW_HEIGHT_PX;
-export const CALENDAR_ALL_DAY_ROW_MAX_HEIGHT_PX = CALENDAR_ALL_DAY_ROW_HEIGHT_PX;
+export const CALENDAR_ALL_DAY_ROW_MAX_HEIGHT_PX =
+  CALENDAR_ALL_DAY_ROW_HEIGHT_TALL_GRID_PX;
 export const CALENDAR_HOUR_COLUMN_WIDTH_PX = 49;
 export const CALENDAR_ALL_DAY_CELL_PADDING_CLASS =
   "pt-1.5 pr-[7px] pb-1.5 pl-1.5";
@@ -95,7 +99,29 @@ export const CALENDAR_ALL_DAY_TASK_STACK_GAP_PX = 4;
 /** Vertical padding from `pt-1.5` + `pb-1.5` on all-day cells. */
 export const CALENDAR_ALL_DAY_CELL_VERTICAL_PADDING_PX = 12;
 
-export function getCalendarAllDayRowHeightPx(_maxStackedItemCount = 1) {
+export function getCalendarTimedGridContentHeightPx(
+  hourHeightPx: number,
+  hourCount: number,
+) {
+  if (!Number.isFinite(hourHeightPx) || !Number.isFinite(hourCount)) {
+    return 0;
+  }
+
+  return Math.max(0, hourHeightPx * hourCount);
+}
+
+export function getCalendarAllDayRowHeightPx(
+  _maxStackedItemCount = 1,
+  options?: { timedGridHeightPx?: number },
+) {
+  const timedGridHeightPx = options?.timedGridHeightPx;
+  if (
+    timedGridHeightPx !== undefined &&
+    timedGridHeightPx > CALENDAR_TIMED_GRID_TALL_HEIGHT_THRESHOLD_PX
+  ) {
+    return CALENDAR_ALL_DAY_ROW_HEIGHT_TALL_GRID_PX;
+  }
+
   return CALENDAR_ALL_DAY_ROW_HEIGHT_PX;
 }
 
@@ -113,9 +139,12 @@ export function getCalendarAllDayCellSlotCount(
   );
 }
 
-export function getCalendarAllDayCellContentHeightPx(slotCount: number) {
+export function getCalendarAllDayCellContentHeightPx(
+  slotCount: number,
+  rowHeightPx = CALENDAR_ALL_DAY_ROW_HEIGHT_PX,
+) {
   if (slotCount <= 0) {
-    return CALENDAR_ALL_DAY_ROW_HEIGHT_PX;
+    return rowHeightPx;
   }
 
   return (
@@ -125,11 +154,11 @@ export function getCalendarAllDayCellContentHeightPx(slotCount: number) {
   );
 }
 
-export function calendarAllDayCellHasOverflowingTasks(slotCount: number) {
-  return (
-    getCalendarAllDayCellContentHeightPx(slotCount) >
-    CALENDAR_ALL_DAY_ROW_HEIGHT_PX
-  );
+export function calendarAllDayCellHasOverflowingTasks(
+  slotCount: number,
+  rowHeightPx = CALENDAR_ALL_DAY_ROW_HEIGHT_PX,
+) {
+  return getCalendarAllDayCellContentHeightPx(slotCount, rowHeightPx) > rowHeightPx;
 }
 
 export function calendarAllDayLabelCellClassName(extra = "") {

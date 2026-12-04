@@ -1,16 +1,18 @@
 "use client";
 
 import { useId, type MouseEvent, type ReactNode } from "react";
-import { BsCalendarPlus } from "react-icons/bs";
-import { LuCalendarX2 } from "react-icons/lu";
-import { WiSunset } from "react-icons/wi";
+import { CalendarPlus, Sofa, Sun, Sunrise, type LucideIcon } from "lucide-react";
 import {
-  getNextWeekendSaturdayDate,
+  TASK_CONTEXT_MENU_DATE_SHORTCUT_DEFAULTS,
+  TASK_CONTEXT_MENU_DATE_SHORTCUT_RESOLVED,
+  type TaskContextMenuDateShortcutId,
+} from "@/lib/task-context-menu-date-shortcut-tokens";
+import { LuCalendarX2 } from "react-icons/lu";
+import {
   getNextWeekendSaturdayDateKey,
   getTodayDateKey,
   getTomorrowDateKey,
 } from "@/lib/task-due-date";
-import { TodayCalendarIcon } from "./today-calendar-icon";
 import {
   APP_HOVER_TOOLTIP_ABOVE_CENTER,
   APP_HOVER_TOOLTIP_ABOVE_END,
@@ -31,24 +33,47 @@ type TaskContextMenuDateShortcutsProps = {
   onClearDate?: () => void;
 };
 
-const DATE_SHORTCUT_ICON_SLOT_CLASS =
-  "flex size-[22px] shrink-0 items-center justify-center [&_svg]:block [&_svg]:size-full";
+function TaskContextMenuDateShortcutIcon({
+  shortcutId,
+  Icon,
+}: {
+  shortcutId: TaskContextMenuDateShortcutId;
+  Icon: LucideIcon;
+}) {
+  const { colorStyle, slotSizePx, iconSizePx, strokeWidth, iconClassName } =
+    TASK_CONTEXT_MENU_DATE_SHORTCUT_RESOLVED[shortcutId];
 
-const DATE_SHORTCUT_STACKED_SLOT_CLASS =
-  "flex w-[22px] shrink-0 flex-col items-center justify-center gap-0 [&_svg]:block [&_svg]:size-[22px]";
+  return (
+    <span
+      className="flex shrink-0 items-center justify-center [&_svg]:block"
+      style={{ width: slotSizePx, height: slotSizePx }}
+    >
+      <Icon
+        className={["shrink-0", iconClassName].filter(Boolean).join(" ")}
+        style={{
+          ...colorStyle,
+          width: iconSizePx,
+          height: iconSizePx,
+        }}
+        strokeWidth={strokeWidth}
+        aria-hidden="true"
+      />
+    </span>
+  );
+}
 
 function DateShortcutButton({
   label,
   tooltipId,
   tooltipAlign = "center",
-  stacked = false,
+  slotSizePx = TASK_CONTEXT_MENU_DATE_SHORTCUT_DEFAULTS.slotSizePx,
   onClick,
   children,
 }: {
   label: string;
   tooltipId: string;
   tooltipAlign?: "start" | "center" | "end";
-  stacked?: boolean;
+  slotSizePx?: number;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
 }) {
@@ -69,11 +94,8 @@ function DateShortcutButton({
         onClick={onClick}
       >
         <span
-          className={
-            stacked
-              ? DATE_SHORTCUT_STACKED_SLOT_CLASS
-              : DATE_SHORTCUT_ICON_SLOT_CLASS
-          }
+          className="flex shrink-0 items-center justify-center"
+          style={{ width: slotSizePx, height: slotSizePx }}
         >
           {children}
         </span>
@@ -96,9 +118,10 @@ export function TaskContextMenuDateShortcuts({
   onOpenCustomDatePicker,
   onClearDate,
 }: TaskContextMenuDateShortcutsProps) {
-  const todayDay = new Date().getDate();
-  const nextWeekendDay = getNextWeekendSaturdayDate().getDate();
   const tooltipBaseId = useId();
+
+  const customSlotSizePx =
+    TASK_CONTEXT_MENU_DATE_SHORTCUT_RESOLVED.custom.slotSizePx;
 
   const todayButton = (
     <DateShortcutButton
@@ -110,11 +133,7 @@ export function TaskContextMenuDateShortcuts({
         onSelectDate(getTodayDateKey());
       }}
     >
-      <TodayCalendarIcon
-        day={todayDay}
-        strokeWidth={0.8}
-        style={taskContextMenuTextColor("dateIcon")}
-      />
+      <TaskContextMenuDateShortcutIcon shortcutId="today" Icon={Sun} />
     </DateShortcutButton>
   );
 
@@ -127,28 +146,20 @@ export function TaskContextMenuDateShortcuts({
         onSelectDate(getTomorrowDateKey());
       }}
     >
-      <WiSunset
-        className="size-[22px]! mt-px"
-        style={taskContextMenuTextColor("sunsetIcon")}
-      />
+      <TaskContextMenuDateShortcutIcon shortcutId="tomorrow" Icon={Sunrise} />
     </DateShortcutButton>
   );
 
   const nextWeekendButton = (
     <DateShortcutButton
-      label="Next weekend"
+      label="Weekend"
       tooltipId={`${tooltipBaseId}-next-weekend`}
-      stacked
       onClick={(event) => {
         event.stopPropagation();
         onSelectDate(getNextWeekendSaturdayDateKey());
       }}
     >
-      <TodayCalendarIcon
-        day={nextWeekendDay}
-        strokeWidth={0.8}
-        style={taskContextMenuTextColor("dateIcon")}
-      />
+      <TaskContextMenuDateShortcutIcon shortcutId="weekend" Icon={Sofa} />
     </DateShortcutButton>
   );
 
@@ -157,16 +168,13 @@ export function TaskContextMenuDateShortcuts({
       label="Custom date"
       tooltipId={`${tooltipBaseId}-custom-date`}
       tooltipAlign="end"
+      slotSizePx={customSlotSizePx}
       onClick={(event) => {
         event.stopPropagation();
         onOpenCustomDatePicker();
       }}
     >
-      <BsCalendarPlus
-        className="size-[17px]! mt-[1px]!"
-        strokeWidth={0.5}
-        style={taskContextMenuTextColor("calendarPlusIcon")}
-      />
+      <TaskContextMenuDateShortcutIcon shortcutId="custom" Icon={CalendarPlus} />
     </DateShortcutButton>
   );
 

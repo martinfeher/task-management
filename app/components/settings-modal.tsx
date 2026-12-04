@@ -13,6 +13,7 @@ import {
 import { authClient, useSession } from "@/lib/auth-client";
 import { useImportantEnabled } from "@/lib/important-settings";
 import { useListPreviewEnabled } from "@/lib/list-preview-settings";
+import { useTaskListShowTimeRange } from "@/lib/task-list-time-range-display-settings";
 import { useSubtasksEnabled } from "@/lib/subtasks-settings";
 import { ConfirmModal } from "./confirm-modal";
 import { AppFontSetting } from "./app-font-switcher";
@@ -567,6 +568,7 @@ function StorageSettingsContent({
 
 function TasksSettingsContent() {
   const { subtasksEnabled, setSubtasksEnabled } = useSubtasksEnabled();
+  const { showTimeRange, setShowTimeRange } = useTaskListShowTimeRange();
   const {
     defaultFontSizePx,
     defaultLineHeight,
@@ -589,6 +591,17 @@ function TasksSettingsContent() {
         checked={subtasksEnabled}
         onChange={setSubtasksEnabled}
       />
+      <div className="space-y-1.5">
+        <SettingsToggle
+          label="Show end time in task list"
+          checked={showTimeRange}
+          onChange={setShowTimeRange}
+        />
+        <p className="text-xs text-zinc-500 dark:text-zinc-400">
+          When a task has a start time and duration, show the time range (e.g.
+          04:00–05:30) under tasks and notes in the list.
+        </p>
+      </div>
       <SettingsNumberField
         key={`default-font-size-${defaultFontSizePx}`}
         label="Default font size"

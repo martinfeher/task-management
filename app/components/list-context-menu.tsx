@@ -69,14 +69,17 @@ export function getListContextMenuPositionFromRowAnchor(
   return clampListContextMenuPosition(top, left, menuWidth, menuHeight);
 }
 
-const menuItemWithIconClassName =
-  "tcm-menu-item-with-icon flex items-center gap-2.5 leading-none text-[15px]";
+export const sidebarContextMenuItemWithIconClassName =
+  "tcm-menu-item-with-icon flex items-center gap-2 leading-none text-[14px]";
 
-const menuItemIconSlotClassName =
+export const sidebarContextMenuItemIconSlotClassName =
   "flex size-[21px] shrink-0 items-center justify-center [&>svg]:block";
 
+const menuItemWithIconClassName = sidebarContextMenuItemWithIconClassName;
+const menuItemIconSlotClassName = sidebarContextMenuItemIconSlotClassName;
+
 export function clampListContextMenuPosition(
-  top: number,
+  top: number,  
   left: number,
   menuWidth = MENU_WIDTH,
   menuHeight = MENU_HEIGHT,

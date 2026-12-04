@@ -29,6 +29,9 @@ type TaskMoveToSelectorProps = {
   taskListPanelPopover?: boolean;
 };
 
+/** Matches `MOVE_FLYOUT_WIDTH_PX` in `task-row-context-menu.tsx`. */
+const TASK_CONTEXT_MENU_MOVE_FLYOUT_WIDTH_CLASS = "w-[185px]";
+
 const MOVE_TO_SURFACE_CLASS = {
   solid:
     "bg-white shadow-[0_12px_32px_rgba(0,0,0,0.12)] dark:bg-zinc-900 dark:shadow-[0_12px_32px_rgba(0,0,0,0.32)]",
@@ -85,9 +88,13 @@ export function TaskMoveToSelector({
     );
   }, [currentListId, lists, showCurrentList, trimmedQuery]);
 
+  const flyoutWidthClass = isContextMenuTone
+    ? TASK_CONTEXT_MENU_MOVE_FLYOUT_WIDTH_CLASS
+    : "w-[240px]";
+
   const rootClassName = isTaskListContextMenuSurface
-    ? `w-[240px] ${getTaskListContextMenuShellClassName(taskListPanelPopover)}`
-    : `w-[240px] overflow-visible rounded-3xl ${MOVE_TO_SURFACE_CLASS[surface]}`;
+    ? `${flyoutWidthClass} ${getTaskListContextMenuShellClassName(taskListPanelPopover)}`
+    : `${flyoutWidthClass} overflow-visible rounded-3xl ${MOVE_TO_SURFACE_CLASS[surface]}`;
 
   const rootStyle = isTaskListContextMenuSurface
     ? surfacePresentationStyle
@@ -111,13 +118,17 @@ export function TaskMoveToSelector({
         style={isTaskListContextMenuSurface ? surfacePresentationStyle : undefined}
       >
       <div
-        className={`border-b px-3 py-2.5 ${
+        className={`border-b ${
+          isContextMenuTone ? "px-2 py-2" : "px-3 py-2.5"
+        } ${
           isFrostedSurface
             ? "border-zinc-200/70 dark:border-zinc-700/70"
             : "border-zinc-200 dark:border-zinc-700"
         }`}
       >
-        <div className="flex items-center gap-2">
+        <div
+          className={`flex items-center ${isContextMenuTone ? "gap-1" : "gap-2"}`}
+        >
           <BiSearch
             className={`size-4 shrink-0 ${isContextMenuTone ? "" : "text-zinc-400"}`}
             style={
@@ -134,10 +145,10 @@ export function TaskMoveToSelector({
             onChange={(event) => onQueryChange(event.target.value)}
             placeholder="Search"
             aria-label="Search lists"
-            className={`min-w-0 flex-1 bg-transparent text-sm outline-none dark:text-zinc-50 ${
+            className={`min-w-0 flex-1 bg-transparent outline-none dark:text-zinc-50 ${
               isContextMenuTone
-                ? "placeholder:text-[#acacb4]"
-                : "text-zinc-900 placeholder:text-zinc-400"
+                ? "text-xs placeholder:text-[#acacb4]"
+                : "text-sm text-zinc-900 placeholder:text-zinc-400"
             }`}
             style={
               isContextMenuTone
@@ -179,7 +190,11 @@ export function TaskMoveToSelector({
                 type="button"
                 disabled={showCurrentList && isCurrent}
                 onClick={() => onSelectList(list.id)}
-                className={`flex h-[38px] w-full items-center gap-2.5 px-4 text-left text-sm transition-colors ${
+                className={`flex w-full items-center text-left transition-colors ${
+                  isContextMenuTone
+                    ? "h-[34px] gap-1.5 px-2 text-xs"
+                    : "h-[38px] gap-2.5 px-4 text-sm"
+                } ${
                   showCurrentList && isCurrent
                     ? "cursor-default text-[#4873c7] dark:text-[#7da2ff]"
                     : `cursor-pointer ${

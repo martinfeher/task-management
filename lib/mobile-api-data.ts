@@ -1,5 +1,6 @@
 import { getTodoData } from "@/lib/todo-data";
 import { buildVisibleTasks } from "@/lib/task-subtasks";
+import { buildTodayViewSectionsFromLists } from "@/lib/today-view-tasks";
 
 function isDueToday(dueDate: string | null) {
   if (!dueDate) return false;
@@ -74,6 +75,8 @@ export type TasksApiResponse = {
   title: string;
   pinned: MobileTaskItem[];
   tasks: MobileTaskItem[];
+  /** Past-due tasks shown above today-due tasks when `view=today`. */
+  overdue?: MobileTaskItem[];
 };
 
 type TaskSource = {
@@ -185,16 +188,18 @@ export async function getTasksApiData(
   }
 
   if (query.view === "today") {
-    const tasks = lists.flatMap((list) =>
-      (tasksByList[list.id] ?? [])
-        .filter((task) => !task.completed && isDueToday(task.dueDate))
-        .map((task) => mapToMobileTask({ ...task, depth: 0 }, list.id, list.name)),
+    const { overdue, today } = buildTodayViewSectionsFromLists(
+      lists,
+      tasksByList,
+      (task, listId, listName) =>
+        mapToMobileTask({ ...task, depth: 0 }, listId, listName),
     );
 
     return {
       title: "Today",
       pinned: [],
-      tasks,
+      overdue,
+      tasks: today,
     };
   }
 

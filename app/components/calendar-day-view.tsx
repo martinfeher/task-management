@@ -90,6 +90,7 @@ import {
   calendarAllDayCellHasOverflowingTasks,
   getCalendarAllDayCellSlotCount,
   getCalendarAllDayRowHeightPx,
+  getCalendarTimedGridContentHeightPx,
   getCalendarShellClassName,
   formatCalendarHourLabel,
   calendarHourLabelCellClassName,
@@ -729,16 +730,30 @@ export function CalendarDayView({
     GRID_TOP_OFFSET_PX,
   );
   const allDayStackCount = dayTasks.allDay.length;
-  const allDayRowHeightPx = getCalendarAllDayRowHeightPx(allDayStackCount);
+  const timedGridHeightPx = getCalendarTimedGridContentHeightPx(
+    HOUR_HEIGHT_PX,
+    hours.length,
+  );
+  const allDayRowHeightPx = getCalendarAllDayRowHeightPx(allDayStackCount, {
+    timedGridHeightPx,
+  });
   const allDaySlotCount = getCalendarAllDayCellSlotCount(allDayStackCount, {
     internalDropPreview: showAllDayInternalDropPreview,
     externalDropPreview: showAllDayExternalDropPreview,
   });
-  const allDayCellOverflow =
-    calendarAllDayCellHasOverflowingTasks(allDaySlotCount);
+  const allDayCellOverflow = calendarAllDayCellHasOverflowingTasks(
+    allDaySlotCount,
+    allDayRowHeightPx,
+  );
 
   return (
-    <div className={CALENDAR_VIEW_WRAPPER_CLASS} data-calendar-grid-view="day">
+    <div
+      className={CALENDAR_VIEW_WRAPPER_CLASS}
+      data-calendar-grid-view="day"
+      style={{
+        ["--calendar-all-day-row-height" as string]: `${allDayRowHeightPx}px`,
+      }}
+    >
       <div className={getCalendarShellClassName()}>
         <div className={CALENDAR_VIEW_SURFACE_CLASS}>
           <div

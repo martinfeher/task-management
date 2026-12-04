@@ -38,6 +38,7 @@ import {
   calendarAllDayCellHasOverflowingTasks,
   getCalendarAllDayCellSlotCount,
   getCalendarAllDayRowHeightPx,
+  getCalendarTimedGridContentHeightPx,
   getCalendarShellClassName,
   getCalendarViewSurfaceClassName,
   getCalendarTimedGridScrollClassName,
@@ -752,6 +753,11 @@ export function CalendarWeekView({
     draggingTaskPreview,
     dropSettle,
   );
+  const timedGridHeightPx = getCalendarTimedGridContentHeightPx(
+    hourHeightPx,
+    hours.length,
+  );
+
   function getAllDayRowHeightPx(days: Date[]) {
     return getCalendarAllDayRowHeightPx(
       Math.max(
@@ -761,12 +767,14 @@ export function CalendarWeekView({
           return tasksByDate.get(dateKey)?.allDay.length ?? 0;
         }),
       ),
+      { timedGridHeightPx },
     );
   }
 
   const calendarGridTaskPaddingStartPx =
     CALENDAR_TASK_HORIZONTAL_PADDING_START_PX +
     CALENDAR_TASK_GRID_EXTRA_PADDING_START_PX;
+  const calendarAllDayRowHeightPx = getAllDayRowHeightPx(visibleWeeks[0] ?? []);
 
   return (
     <div
@@ -774,6 +782,7 @@ export function CalendarWeekView({
       data-calendar-grid-view="week"
       style={{
         ["--calendar-task-content-padding-start" as string]: `${calendarGridTaskPaddingStartPx}px`,
+        ["--calendar-all-day-row-height" as string]: `${calendarAllDayRowHeightPx}px`,
       }}
     >
       <div className={getCalendarShellClassName(fullWidth)}>
@@ -942,7 +951,10 @@ export function CalendarWeekView({
                             },
                           );
                           const allDayCellOverflow =
-                            calendarAllDayCellHasOverflowingTasks(allDaySlotCount);
+                            calendarAllDayCellHasOverflowingTasks(
+                              allDaySlotCount,
+                              allDayRowHeightPx,
+                            );
 
                           return (
                             <div

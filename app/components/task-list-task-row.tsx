@@ -65,10 +65,13 @@ import type { TaskRecurrenceRule } from "@/lib/task-recurrence";
 import { parseRecurrenceRule } from "@/lib/task-recurrence";
 import {
   formatDueTimeLabel,
+  normalizeDueDurationMinutes,
   normalizeDueTimeMinutes,
 } from "@/lib/task-due-time";
+import { formatDueTimeRangeForDisplay } from "@/lib/display-time-format";
 import { SUBTASK_INDENT_PX, SUBTASK_ICON_INDENT_PX } from "@/lib/task-subtasks";
 import { formatTaskListScheduleSubline } from "@/lib/task-due-date";
+import { useTaskListShowTimeRange } from "@/lib/task-list-time-range-display-settings";
 import { useTimeFormatPreference } from "@/lib/time-format-settings";
 
 type TaskListTaskRowProps = {
@@ -433,6 +436,7 @@ export function TaskListTaskRow({
   showSubtaskCollapseToggle = false,
 }: TaskListTaskRowProps) {
   const { timeFormatPreference } = useTimeFormatPreference();
+  const { showTimeRange } = useTaskListShowTimeRange();
   const isRestoredForFade = useIsTaskRestoredForFade(task.id);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const [reminderOptionId, setReminderOptionId] =
@@ -527,6 +531,7 @@ export function TaskListTaskRow({
   const datePickerAnchorRef = useRef<HTMLButtonElement>(null);
   const scheduleAnchorRef = useRef<HTMLButtonElement>(null);
   const scheduleTimeIconRef = useRef<HTMLSpanElement>(null);
+  const scheduleTextRef = useRef<HTMLSpanElement>(null);
   const rowMenuButtonRef = useRef<HTMLButtonElement>(null);
   const priorityMenuButtonRef = useRef<HTMLButtonElement>(null);
   const labelPillsAnchorRef = useRef<HTMLSpanElement>(null);
@@ -545,10 +550,14 @@ export function TaskListTaskRow({
   const [priorityMenuPosition, setPriorityMenuPosition] =
     useState<AnchoredMenuPosition | null>(null);
   const isDatePickerOpen = openDatePickerTaskId === task.id;
-  const dueTimeLabel = formatDueTimeLabel(
-    task.dueTimeMinutes,
-    timeFormatPreference,
-  );
+  const dueTimeLabel = showTimeRange
+    ? formatDueTimeRangeForDisplay(
+        task.dueTimeMinutes,
+        normalizeDueDurationMinutes(task.dueDurationMinutes),
+        timeFormatPreference,
+      ) ??
+      formatDueTimeLabel(task.dueTimeMinutes, timeFormatPreference)
+    : formatDueTimeLabel(task.dueTimeMinutes, timeFormatPreference);
   const hasDueTime = normalizeDueTimeMinutes(task.dueTimeMinutes) !== null;
   const showSetDateOnHover =
     hasDueDateActions &&
@@ -632,11 +641,8 @@ export function TaskListTaskRow({
     const menuAnchor = rowMenuButtonRef.current;
     const anchor = dateIconAnchor ?? scheduleAnchor ?? menuAnchor;
 
-    if (
-      anchor === scheduleAnchor &&
-      scheduleTimeIconRef.current
-    ) {
-      return scheduleTimeIconRef.current;
+    if (anchor === scheduleAnchor) {
+      return scheduleTextRef.current ?? scheduleAnchor;
     }
 
     return anchor;
@@ -649,9 +655,11 @@ export function TaskListTaskRow({
     event.stopPropagation();
 
     const anchor =
-      fromScheduleRow && scheduleTimeIconRef.current
-        ? scheduleTimeIconRef.current
-        : event.currentTarget;
+      fromScheduleRow && scheduleTextRef.current
+        ? scheduleTextRef.current
+        : fromScheduleRow && scheduleAnchorRef.current
+          ? scheduleAnchorRef.current
+          : event.currentTarget;
 
     setDatePickerPosition(computeTaskDatePickerPosition(anchor));
 
@@ -1118,7 +1126,9 @@ export function TaskListTaskRow({
                       className="size-3 shrink-0"
                     />
                   </span>
-                  <span className="truncate">{dueScheduleSubline}</span>
+                  <span ref={scheduleTextRef} className="truncate">
+                    {dueScheduleSubline}
+                  </span>
                 </button>
               ) : (
                 <div

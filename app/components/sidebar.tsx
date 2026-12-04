@@ -11,7 +11,6 @@ import { BiSolidCheckboxChecked } from "react-icons/bi";
 import { BsArchiveFill } from "react-icons/bs";
 import { IoIosSearch } from "react-icons/io";
 import { LABEL_PRESET_COLORS } from "@/lib/label-colors";
-import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
 import { getInboxListId } from "@/lib/inbox-list";
 import {
   getLabelDotColor,
@@ -81,6 +80,11 @@ import {
   clampListContextMenuPosition,
   getListContextMenuPositionFromRowAnchor,
 } from "./list-context-menu";
+import {
+  SidebarAddContextMenu,
+  getSidebarAddContextMenuPositionFromAnchor,
+  type SidebarAddContextMenuPosition,
+} from "./sidebar-add-context-menu";
 import {
   FolderContextMenu,
   getFolderContextMenuPositionFromRowAnchor,
@@ -568,7 +572,12 @@ export function Sidebar({
   const [isAddListOpen, setIsAddListOpen] = useState(false);
   const [isAddFolderOpen, setIsAddFolderOpen] = useState(false);
   const [isBottomAddMenuOpen, setIsBottomAddMenuOpen] = useState(false);
+  const [bottomAddMenuPosition, setBottomAddMenuPosition] =
+    useState<SidebarAddContextMenuPosition | null>(null);
   const bottomAddMenuRef = useRef<HTMLDivElement>(null);
+  const bottomAddMenuPortalRef = useRef<HTMLDivElement>(null);
+  const bottomAddMenuCloseTimerRef = useRef<number | null>(null);
+  const bottomAddMenuOpenTimerRef = useRef<number | null>(null);
   const [editingListId, setEditingListId] = useState<string | null>(null);
   const [listNameDraft, setListNameDraft] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
@@ -892,10 +901,23 @@ export function Sidebar({
       if (openMenuListId) {
         event.preventDefault();
         closeListMenu();
+        return;
+      }
+
+      if (isBottomAddMenuOpen) {
+        event.preventDefault();
+        closeBottomAddMenu();
       }
     }
 
-    if (!openMenuLabelId && !openMenuListId && !openMenuFolderId) return;
+    if (
+      !openMenuLabelId &&
+      !openMenuListId &&
+      !openMenuFolderId &&
+      !isBottomAddMenuOpen
+    ) {
+      return;
+    }
 
     document.addEventListener("keydown", handleEscape);
     return () => document.removeEventListener("keydown", handleEscape);
@@ -914,6 +936,7 @@ export function Sidebar({
     isAddLabelOpen,
     renameLabel,
     removeLabel,
+    isBottomAddMenuOpen,
   ]);
 
   useEffect(() => {
@@ -922,7 +945,8 @@ export function Sidebar({
     function handlePointerDown(event: PointerEvent) {
       const target = event.target as Node;
       if (bottomAddMenuRef.current?.contains(target)) return;
-      setIsBottomAddMenuOpen(false);
+      if (bottomAddMenuPortalRef.current?.contains(target)) return;
+      closeBottomAddMenu();
     }
 
     document.addEventListener("pointerdown", handlePointerDown);
@@ -1003,6 +1027,65 @@ export function Sidebar({
       window.clearTimeout(listMenuCloseTimerRef.current);
       listMenuCloseTimerRef.current = null;
     }
+  }
+
+  function clearBottomAddMenuOpenTimer() {
+    if (bottomAddMenuOpenTimerRef.current !== null) {
+      window.clearTimeout(bottomAddMenuOpenTimerRef.current);
+      bottomAddMenuOpenTimerRef.current = null;
+    }
+  }
+
+  function clearBottomAddMenuCloseTimer() {
+    if (bottomAddMenuCloseTimerRef.current !== null) {
+      window.clearTimeout(bottomAddMenuCloseTimerRef.current);
+      bottomAddMenuCloseTimerRef.current = null;
+    }
+  }
+
+  function closeBottomAddMenu() {
+    clearBottomAddMenuOpenTimer();
+    clearBottomAddMenuCloseTimer();
+    setIsBottomAddMenuOpen(false);
+    setBottomAddMenuPosition(null);
+  }
+
+  function openBottomAddMenu(button: HTMLButtonElement) {
+    clearBottomAddMenuOpenTimer();
+    clearBottomAddMenuCloseTimer();
+
+    const rect = button.getBoundingClientRect();
+    const position = getSidebarAddContextMenuPositionFromAnchor(rect);
+    setBottomAddMenuPosition(position);
+
+    if (isBottomAddMenuOpen) return;
+
+    closeListMenu();
+    closeFolderMenu();
+    setOpenMenuLabelId(null);
+    setLabelMenuPosition(null);
+    setIsBottomAddMenuOpen(true);
+  }
+
+  function hoverOpenBottomAddMenu(button: HTMLButtonElement) {
+    clearBottomAddMenuOpenTimer();
+    clearBottomAddMenuCloseTimer();
+    if (isBottomAddMenuOpen) return;
+
+    bottomAddMenuOpenTimerRef.current = window.setTimeout(() => {
+      bottomAddMenuOpenTimerRef.current = null;
+      openBottomAddMenu(button);
+    }, SIDEBAR_LIST_MENU_HOVER_OPEN_MS);
+  }
+
+  function scheduleCloseBottomAddMenuOnHover() {
+    clearBottomAddMenuOpenTimer();
+    if (!isBottomAddMenuOpen) return;
+    clearBottomAddMenuCloseTimer();
+    bottomAddMenuCloseTimerRef.current = window.setTimeout(() => {
+      bottomAddMenuCloseTimerRef.current = null;
+      closeBottomAddMenu();
+    }, SIDEBAR_LIST_MENU_HOVER_CLOSE_MS);
   }
 
   function closeListMenu() {
@@ -2334,17 +2417,24 @@ export function Sidebar({
             })}
             <div
               ref={bottomAddMenuRef}
-              className="relative ml-[3px] w-fit mt-[2px] "
-              onMouseEnter={() => setIsBottomAddMenuOpen(true)}
-              onMouseLeave={() => setIsBottomAddMenuOpen(false)}
+              className="relative ml-[3px] w-fit mt-[2px]"
+              onMouseLeave={scheduleCloseBottomAddMenuOnHover}
             >
               <button
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={isBottomAddMenuOpen}
                 aria-label="Add list or folder"
-                onClick={() => setIsBottomAddMenuOpen((open) => !open)}
-                // className="flex ml-[2px] cursor-pointer items-center -mt-[3px] px-[10px]! pb-2 py-[4px]! text-left text-[13px] rounded-full bg-[#b8b8ce] hover:bg-[#d2d2dc] hover:border-[#c2c9d1]! text-white hover:text-[#535569] dark:hover:text-slate-300 transition duration-300"
+                onMouseEnter={(event) => {
+                  hoverOpenBottomAddMenu(event.currentTarget);
+                }}
+                onFocus={(event) => {
+                  hoverOpenBottomAddMenu(event.currentTarget);
+                }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  openBottomAddMenu(event.currentTarget);
+                }}
                 className="flex ml-[2px] shadow-[0_7px_17px_rgba(0,0,0,0.06)] cursor-pointer items-center -mt-[3px] px-3 pb-2 py-[5px]! text-left text-[13px] rounded-full bg-[#e6e6ed] hover:bg-[#d8d8df] hover:border-[#c2c9d1]! text-[#87899a] hover:text-[#535569] dark:hover:text-slate-300 transition duration-300"
               >
                 <div className="text-[15px] mr-[5px] mb-[3px] leading-none" aria-hidden="true">
@@ -2352,40 +2442,6 @@ export function Sidebar({
                 </div>
                 Add
               </button>
-              {isBottomAddMenuOpen ? (
-                <div className="absolute left-full top-1/2 z-[1000] -translate-y-1/2 pl-[4px]">
-                  <div
-                    role="menu"
-                    aria-label="Add list or folder"
-                    className={`w-[152px] overflow-hidden py-1 rounded-[20px]! ${FROSTED_POPOVER_SURFACE_CLASS}`}
-                  >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="flex h-[35px] w-full cursor-pointer items-center gap-2.5 px-3 text-left text-sm ptxt-900 hover:bg-zinc-100 dark:ptxt-50 dark:hover:bg-zinc-800"
-                    onClick={() => {
-                      setIsBottomAddMenuOpen(false);
-                      setIsAddFolderOpen(true);
-                    }}
-                  >
-                    <SidebarFolderIcon className="h-[12px] w-[14px] shrink-0" />
-                    Folder
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="flex h-[35px] w-full cursor-pointer items-center gap-2.5 px-3 text-left text-sm ptxt-900 hover:bg-zinc-100 dark:ptxt-50 dark:hover:bg-zinc-800"
-                    onClick={() => {
-                      setIsBottomAddMenuOpen(false);
-                      setIsAddListOpen(true);
-                    }}
-                  >
-                    <LuList className="size-[14px] shrink-0 text-[#acadb7]" aria-hidden="true" />
-                    List
-                  </button>
-                  </div>
-                </div>
-              ) : null}
             </div>
           </div>
           </div>
@@ -2712,6 +2768,23 @@ export function Sidebar({
         onOpenTask={onSelectCompletedTask}
         onPurgeEmptyTasks={onPurgeEmptyTasks}
       />
+
+      {isBottomAddMenuOpen && bottomAddMenuPosition ? (
+        <SidebarAddContextMenu
+          fixedPosition={bottomAddMenuPosition}
+          menuRef={bottomAddMenuPortalRef}
+          onHoverAway={closeBottomAddMenu}
+          onPointerEnter={clearBottomAddMenuCloseTimer}
+          onAddFolder={() => {
+            closeBottomAddMenu();
+            setIsAddFolderOpen(true);
+          }}
+          onAddList={() => {
+            closeBottomAddMenu();
+            setIsAddListOpen(true);
+          }}
+        />
+      ) : null}
 
       {openListMenuItem && listMenuPosition ? (
         <ListContextMenu

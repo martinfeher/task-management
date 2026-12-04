@@ -35,6 +35,7 @@ import {
   calendarAllDayCellHasOverflowingTasks,
   getCalendarAllDayCellSlotCount,
   getCalendarAllDayRowHeightPx,
+  getCalendarTimedGridContentHeightPx,
   getCalendarShellClassName,
   getCalendarViewSurfaceClassName,
   getCalendarTimedGridScrollClassName,
@@ -909,6 +910,10 @@ export function CalendarMultiDayView({
     );
   }
 
+  const timedGridHeightPx = getCalendarTimedGridContentHeightPx(
+    hourHeightPx,
+    hours.length,
+  );
   const allDayRowHeightPx = getCalendarAllDayRowHeightPx(
     Math.max(
       0,
@@ -917,6 +922,7 @@ export function CalendarMultiDayView({
         return tasksByDate.get(dateKey)?.allDay.length ?? 0;
       }),
     ),
+    { timedGridHeightPx },
   );
   const draggingTask =
     activeDragPreview === null
@@ -949,6 +955,7 @@ export function CalendarMultiDayView({
       data-calendar-grid-view="days"
       style={{
         ["--calendar-task-content-padding-start" as string]: `${calendarGridTaskPaddingStartPx}px`,
+        ["--calendar-all-day-row-height" as string]: `${allDayRowHeightPx}px`,
       }}
       onContextMenuCapture={handleCalendarTaskContextMenuCapture}
     >
@@ -1126,7 +1133,10 @@ export function CalendarMultiDayView({
                       },
                     );
                     const allDayCellOverflow =
-                      calendarAllDayCellHasOverflowingTasks(allDaySlotCount);
+                      calendarAllDayCellHasOverflowingTasks(
+                        allDaySlotCount,
+                        allDayRowHeightPx,
+                      );
 
                     return (
                       <div

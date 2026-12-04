@@ -2,6 +2,11 @@ import { getTopForCalendarMinutes } from "@/lib/calendar-time-grid";
 
 export const CALENDAR_NOW_LINE_OPACITY = 0.5;
 export const CALENDAR_NOW_LINE_OVER_TASK_OPACITY = 0.3;
+/** Non-today day columns in week / multi-day grids. */
+export const CALENDAR_NOW_LINE_OTHER_DAY_OPACITY = 0.22;
+export const CALENDAR_NOW_LINE_OTHER_DAY_OVER_TASK_OPACITY = 0.14;
+/** CSS `saturate()` multiplier for non-today columns (1 = unchanged). */
+export const CALENDAR_NOW_LINE_OTHER_DAY_SATURATE = 0.4;
 
 export type CalendarTimedBlockBounds = {
   top: number;

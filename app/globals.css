@@ -27,9 +27,16 @@
 @source inline("text-[11px]");
 @source inline("text-[11.5px]");
 @source inline("text-[13px]");
+@source inline("w-[90px]");
 @source inline("max-w-[730px]");
 @source inline("max-w-[800px]");
 @source inline("max-w-[950px]");
+@source inline("max-h-[min(40vh,290px)]");
+@source inline("max-h-[min(55vh,480px)]");
+@source inline("max-h-[min(70vh,300px)]");
+@source inline("max-h-[min(70vh,420px)]");
+@source inline("max-h-[min(75vh,600px)]");
+@source inline("max-h-[min(80vh,640px)]");
 @source inline("w-[11rem]");
 @source inline("text-[#7474bb]");
 @source inline("text-[#afafaf]");
@@ -2414,6 +2421,13 @@ body {
 .task-list-context-menu-surface .task-context-window-body .tcm-menu-item::before,
 .task-list-context-menu-surface .task-context-window-footer .tcm-menu-item::before {
   border-radius: 0;
+}
+
+.sidebar-add-context-menu .tcm-menu-item:hover::before,
+.sidebar-add-context-menu .tcm-menu-item:focus-visible::before {
+  background-color: #e3e3e8;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .task-list-context-menu-surface
