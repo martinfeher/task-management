@@ -51,6 +51,7 @@ import {
   TASK_DATE_PICKER_LIST_PANEL_HEIGHT,
   TASK_DATE_PICKER_LIST_PANEL_WIDTH,
 } from "./task-date-picker";
+import { TaskDatePickerMenuTransition } from "./task-date-picker-menu-transition";
 import type { Label } from "./task-label-selector";
 import {
   CHECKED_ROW_DIM_MS,
@@ -325,6 +326,8 @@ export function ListKanbanPanel({
     useState<KanbanTaskContextMenuState | null>(null);
   const [openDatePicker, setOpenDatePicker] =
     useState<KanbanDatePickerState | null>(null);
+  const [datePickerShellMounted, setDatePickerShellMounted] = useState(false);
+  const lastDatePickerSessionRef = useRef<KanbanDatePickerState | null>(null);
   const [availableLabels, setAvailableLabels] = useState<Label[]>([]);
   const [assignedLabelIds, setAssignedLabelIds] = useState<string[]>([]);
   const [labelQuery, setLabelQuery] = useState("");
@@ -344,9 +347,16 @@ export function ListKanbanPanel({
       taskContextMenu.task)
     : null;
 
-  const datePickerTask = openDatePicker
-    ? (tasks.find((item) => item.id === openDatePicker.task.id) ??
-      openDatePicker.task)
+  if (openDatePicker) {
+    lastDatePickerSessionRef.current = openDatePicker;
+  }
+
+  const datePickerSession =
+    openDatePicker ?? lastDatePickerSessionRef.current;
+
+  const datePickerTask = datePickerSession
+    ? (tasks.find((item) => item.id === datePickerSession.task.id) ??
+      datePickerSession.task)
     : null;
 
   const checkBoardNearEnd = useCallback(() => {
@@ -383,6 +393,12 @@ export function ListKanbanPanel({
   function closeDatePicker() {
     setOpenDatePicker(null);
   }
+
+  useEffect(() => {
+    if (openDatePicker) {
+      setDatePickerShellMounted(true);
+    }
+  }, [openDatePicker]);
 
   useEffect(() => {
     if (!taskContextMenu) return;
@@ -1383,24 +1399,29 @@ export function ListKanbanPanel({
           )
         : null}
 
-      {openDatePicker && datePickerTask
+      {(openDatePicker || datePickerShellMounted) &&
+      datePickerSession &&
+      datePickerTask
         ? createPortal(
-            <div
-              ref={datePickerRef}
+            <TaskDatePickerMenuTransition
+              open={openDatePicker !== null}
+              innerRef={datePickerRef}
+              motionTransformOrigin="top left"
+              onExited={() => setDatePickerShellMounted(false)}
               data-task-date-picker-menu
               className="fixed z-[10050]"
               style={{
                 left: Math.min(
-                  Math.max(8, openDatePicker.x),
+                  Math.max(8, datePickerSession.x),
                   typeof window !== "undefined"
                     ? window.innerWidth - TASK_DATE_PICKER_LIST_PANEL_WIDTH - 8
-                    : openDatePicker.x,
+                    : datePickerSession.x,
                 ),
                 top: Math.min(
-                  Math.max(8, openDatePicker.y),
+                  Math.max(8, datePickerSession.y),
                   typeof window !== "undefined"
                     ? window.innerHeight - TASK_DATE_PICKER_LIST_PANEL_HEIGHT - 8
-                    : openDatePicker.y,
+                    : datePickerSession.y,
                 ),
               }}
               onPointerDown={(event) => event.stopPropagation()}
@@ -1436,7 +1457,7 @@ export function ListKanbanPanel({
                     : undefined
                 }
               />
-            </div>,
+            </TaskDatePickerMenuTransition>,
             document.body,
           )
         : null}

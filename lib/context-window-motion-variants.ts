@@ -12,7 +12,7 @@ export type ContextWindowMotionVariant = {
 /** Date/time context window in production: scale open, blur close. */
 export const TASK_DATE_PICKER_CONTEXT_WINDOW_MOTION = {
   openMs: 40,
-  closeMs: 80,
+  closeMs: 300,
 } as const;
 
 export const CONTEXT_WINDOW_MOTION_VARIANTS: ContextWindowMotionVariant[] = [

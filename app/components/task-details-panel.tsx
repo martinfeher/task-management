@@ -351,6 +351,7 @@ import {
   blurTaskDatePickerDateInput,
   computeTaskDatePickerMenuPosition,
 } from "./task-date-picker";
+import { TaskDatePickerMenuTransition } from "./task-date-picker-menu-transition";
 import {
   armTaskDatePickerHoverDismiss,
   disarmTaskDatePickerHoverDismiss,
@@ -440,6 +441,14 @@ type TaskDetailsSnapshot = {
 };
 
 const taskDetailsCache = new Map<string, TaskDetails>();
+
+function isListAddTaskInputFocused() {
+  if (typeof document === "undefined") return false;
+  const active = document.activeElement;
+  return (
+    active instanceof HTMLElement && active.closest(".add-task-form") !== null
+  );
+}
 
 function buildTaskDetailsFromSnapshot(
   taskId: string,
@@ -3726,6 +3735,7 @@ export function TaskDetailsPanel({
   const [slashCommandMenu, setSlashCommandMenu] =
     useState<SlashCommandMenuState | null>(null);
   const [isDateMenuOpen, setIsDateMenuOpen] = useState(false);
+  const [isDateMenuShellMounted, setIsDateMenuShellMounted] = useState(false);
   const [taskReminderOptionId, setTaskReminderOptionId] =
     useState<TaskReminderOptionId | null>(null);
   const taskReminderByIdRef = useRef<Map<string, TaskReminderOptionId>>(
@@ -3934,8 +3944,13 @@ export function TaskDetailsPanel({
   }, [task, taskReminderOptionId]);
 
   useEffect(() => {
+    if (isDateMenuOpen) {
+      setIsDateMenuShellMounted(true);
+    }
+  }, [isDateMenuOpen]);
+
+  useEffect(() => {
     if (!isDateMenuOpen) {
-      setDateMenuPosition(null);
       dateMenuOpenFromClickRef.current = false;
     }
   }, [isDateMenuOpen]);
@@ -5212,6 +5227,7 @@ export function TaskDetailsPanel({
   const applyFocusTaskTitleIfReady = useCallback(
     (requestId: number) => {
       if (!requestId) return false;
+      if (isListAddTaskInputFocused()) return false;
       if (suppressDetailsTitleFocusRef?.current) return false;
       if (requestId === handledFocusTaskTitleRequestRef.current) return true;
       if (!isReadyRef.current || !editorRef.current || !taskId) return false;
@@ -5436,6 +5452,7 @@ export function TaskDetailsPanel({
   const applyFocusNoteAtEndIfReady = useCallback(
     (requestId: number) => {
       if (!requestId) return false;
+      if (isListAddTaskInputFocused()) return false;
       if (requestId === handledFocusNoteAtEndRequestRef.current) return true;
       if (!isReadyRef.current || !editorRef.current || !taskId) return false;
       if (hydratedTaskIdRef.current !== taskId) return false;
@@ -12657,7 +12674,9 @@ export function TaskDetailsPanel({
     }
 
     return (
-      <div className="flex items-center gap-0.5 mr-3">
+      <div
+        className={`flex items-center gap-0.5 ${isRecurringCalendarModal ? "mr-2" : "mr-3"}`}
+      >
         <div
           className="group/prev-task relative"
           onPointerEnter={(event) => {
@@ -13119,11 +13138,18 @@ export function TaskDetailsPanel({
   }
 
   function renderTaskDatePickerMenu() {
-    if (!task || !isDateMenuOpen) return null;
+    if (!task || (!isDateMenuOpen && !isDateMenuShellMounted)) return null;
 
     const datePickerMenu = (
-      <div
-        ref={dateMenuRef}
+      <TaskDatePickerMenuTransition
+        open={isDateMenuOpen}
+        innerRef={dateMenuRef}
+        active={!isModalLayout || dateMenuPosition !== null}
+        motionTransformOrigin="top left"
+        onExited={() => {
+          setIsDateMenuShellMounted(false);
+          setDateMenuPosition(null);
+        }}
         data-task-date-picker-menu
         className={
           isModalLayout
@@ -13135,7 +13161,6 @@ export function TaskDetailsPanel({
             ? {
                 top: dateMenuPosition?.top ?? 0,
                 left: dateMenuPosition?.left ?? 0,
-                visibility: dateMenuPosition ? "visible" : "hidden",
               }
             : undefined
         }
@@ -13193,7 +13218,7 @@ export function TaskDetailsPanel({
             }
           }}
         />
-      </div>
+      </TaskDatePickerMenuTransition>
     );
 
     if (isModalLayout && typeof document !== "undefined") {

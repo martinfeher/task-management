@@ -37,7 +37,8 @@
 /* Production date/time picker: Scale & Fade open, Focus Blur close. */
 .cw-date-time {
   --cw-open-ms: 40;
-  --cw-close-ms: 80;
+  --cw-close-ms: 50;
+  will-change: transform, opacity, filter;
 }
 
 .cw-date-time[data-state="open"] {

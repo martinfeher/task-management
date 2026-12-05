@@ -2501,11 +2501,14 @@ export function TodoApp({
     setFocusNoteAtEndRequest((current) => current + 1);
   }
 
-  async function selectNewTaskInList(taskId: string) {
+  function selectNewTaskInList(taskId: string) {
     listCalendarReturnTaskIdRef.current = null;
     setIsListCalendarOpen(false);
     setIsListCalendarPreview(false);
-    await selectTask(taskId);
+    if (taskId !== selectedTaskId) {
+      void detailsSaveControllerRef.current?.flushSave();
+    }
+    setSelectedTaskId(taskId);
   }
 
   async function addFolder(name: string) {
@@ -3163,7 +3166,7 @@ export function TodoApp({
     }));
 
     if (options?.keepFormOpen) {
-      await selectNewTaskInList(task.id);
+      selectNewTaskInList(task.id);
       return;
     }
 

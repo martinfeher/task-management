@@ -5,7 +5,6 @@ import {
   useId,
   useRef,
   useState,
-  type ReactNode,
   type RefObject,
 } from "react";
 import { APP_HOVER_TOOLTIP_ABOVE_CENTER } from "@/lib/app-hover-tooltip-classes";
@@ -16,13 +15,35 @@ import { PiNoteLight } from "react-icons/pi";
 export type AddItemKind = "task" | "note";
 
 const ADD_TASK_KIND_MENU_HOVER_CLOSE_MS = 120;
+/** Active task/note icon in the add-item kind menu (#45456 → #454566). */
+const ADD_ITEM_KIND_MENU_ACTIVE_ICON_COLOR = "#9898AC";
+const ADD_ITEM_KIND_MENU_INACTIVE_ICON_COLOR = "#D3D3DF";
 
-function KindMenuNoteIcon() {
+function KindMenuTaskIcon({ active }: { active: boolean }) {
+  return (
+    <LuCircle
+      className="size-3.5 shrink-0"
+      style={{
+        color: active
+          ? ADD_ITEM_KIND_MENU_ACTIVE_ICON_COLOR
+          : ADD_ITEM_KIND_MENU_INACTIVE_ICON_COLOR,
+      }}
+      aria-hidden="true"
+    />
+  );
+}
+
+function KindMenuNoteIcon({ active }: { active: boolean }) {
   return (
     <PiNoteLight
       aria-hidden="true"
-      className="task-list-note-icon shrink-0 size-[17px] -ml-[1.5px] text-[#D3D3DF]!"
-      style={{ transform: "scaleX(0.785)" }}
+      className="task-list-note-icon shrink-0 size-[17px] -ml-[1.5px]"
+      style={{
+        transform: "scaleX(0.785)",
+        color: active
+          ? ADD_ITEM_KIND_MENU_ACTIVE_ICON_COLOR
+          : ADD_ITEM_KIND_MENU_INACTIVE_ICON_COLOR,
+      }}
       strokeWidth={0.2}
     />
   );
@@ -251,18 +272,13 @@ export function AddItemKindWordSwitch({
                   selected={kind === "task"}
                   onSelect={() => selectKind("task")}
                   label="Task"
-                  icon={
-                    <LuCircle
-                      className="size-3.5 shrink-0 text-[#D3D3DF]!"
-                      aria-hidden="true"
-                    />
-                  }
+                  kind="task"
                 />
                 <KindMenuRow
                   selected={kind === "note"}
                   onSelect={() => selectKind("note")}
                   label="Note"
-                  icon={<KindMenuNoteIcon />}
+                  kind="note"
                 />
               </div>,
               document.body,
@@ -278,18 +294,13 @@ export function AddItemKindWordSwitch({
                   selected={kind === "task"}
                   onSelect={() => selectKind("task")}
                   label="Task"
-                  icon={
-                    <LuCircle
-                      className="size-3.5 shrink-0 ptxt-400"
-                      aria-hidden="true"
-                    />
-                  }
+                  kind="task"
                 />
                 <KindMenuRow
                   selected={kind === "note"}
                   onSelect={() => selectKind("note")}
                   label="Note"
-                  icon={<KindMenuNoteIcon />}
+                  kind="note"
                 />
               </div>
             )
@@ -302,12 +313,12 @@ function KindMenuRow({
   selected,
   onSelect,
   label,
-  icon,
+  kind,
 }: {
   selected: boolean;
   onSelect: () => void;
   label: string;
-  icon: ReactNode;
+  kind: AddItemKind;
 }) {
   return (
     <button
@@ -322,8 +333,12 @@ function KindMenuRow({
           : "ptxt-650"
       }`}
     >
-      {icon}
-      <span className="text-zinc-600">{label}</span>
+      {kind === "task" ? (
+        <KindMenuTaskIcon active={selected} />
+      ) : (
+        <KindMenuNoteIcon active={selected} />
+      )}
+      <span className="text-zinc-550 ">{label}</span>
     </button>
   );
 }

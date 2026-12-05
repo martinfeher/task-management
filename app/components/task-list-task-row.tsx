@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
   type MouseEvent,
   type RefObject,
 } from "react";
+import { TaskDatePickerMenuTransition } from "./task-date-picker-menu-transition";
 import { TaskRowMenuTransition } from "./task-row-menu-transition";
 import { createPortal } from "react-dom";
 import { useIsTaskRestoredForFade } from "@/lib/task-restore-fade";
@@ -544,7 +546,14 @@ export function TaskListTaskRow({
     useState<AnchoredMenuPosition | null>(null);
   const [priorityMenuPosition, setPriorityMenuPosition] =
     useState<AnchoredMenuPosition | null>(null);
+  const [datePickerShellMounted, setDatePickerShellMounted] = useState(false);
   const isDatePickerOpen = openDatePickerTaskId === task.id;
+
+  useEffect(() => {
+    if (isDatePickerOpen) {
+      setDatePickerShellMounted(true);
+    }
+  }, [isDatePickerOpen]);
   const dueTimeLabel = showTimeRange
     ? formatDueTimeRangeForDisplay(
         task.dueTimeMinutes,
@@ -719,8 +728,6 @@ export function TaskListTaskRow({
       resizeObserver?.disconnect();
       window.removeEventListener("resize", updateDatePickerPosition);
       window.removeEventListener("scroll", updateDatePickerPosition, true);
-      // Drop the stale position so the next open measures fresh before animating.
-      setDatePickerPosition(null);
     };
   }, [isDatePickerOpen, taskDateMenuRef]);
 
@@ -1232,19 +1239,23 @@ export function TaskListTaskRow({
             </div>
           ) : null}
 
-          {isDatePickerOpen
+          {isDatePickerOpen || datePickerShellMounted
             ? createPortal(
-                <TaskRowMenuTransition
-                  solid
+                <TaskDatePickerMenuTransition
+                  open={isDatePickerOpen}
                   innerRef={taskDateMenuRef}
                   active={datePickerPosition !== null}
+                  motionTransformOrigin="top left"
+                  onExited={() => {
+                    setDatePickerShellMounted(false);
+                    setDatePickerPosition(null);
+                  }}
                   data-task-date-picker-menu
                   className="fixed z-[10050]"
                   style={{
                     top: datePickerPosition?.top,
                     bottom: datePickerPosition?.bottom,
                     left: datePickerPosition?.left ?? 0,
-                    visibility: datePickerPosition ? "visible" : "hidden",
                   }}
                   onMouseEnter={keepDatePickerPreviewOpen}
                   onMouseLeave={(event) =>
@@ -1281,7 +1292,7 @@ export function TaskListTaskRow({
                       setReminderOptionId(optionId);
                     }}
                   />
-                </TaskRowMenuTransition>,
+                </TaskDatePickerMenuTransition>,
                 document.body,
               )
             : null}

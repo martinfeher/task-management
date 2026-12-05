@@ -22,11 +22,7 @@ import {
   LuTrash2,
   LuX,
 } from "react-icons/lu";
-import {
-  MdKeyboardArrowDown,
-  MdOutlineKeyboardDoubleArrowRight,
-} from "react-icons/md";
-import { RiArrowDropRightLine } from "react-icons/ri";
+import { MdOutlineKeyboardDoubleArrowRight } from "react-icons/md";
 import { createLabel, getLabels } from "@/app/actions/todo";
 import { taskListTitleGradientTextStyle } from "@/lib/task-list-title-gradient";
 import {
@@ -37,6 +33,7 @@ import {
   blurTaskDatePickerDateInput,
   TaskDatePicker,
 } from "./task-date-picker";
+import { TaskDatePickerMenuTransition } from "./task-date-picker-menu-transition";
 import {
   armTaskDatePickerHoverDismiss,
   disarmTaskDatePickerHoverDismiss,
@@ -758,6 +755,8 @@ export function TaskListPanel({
   const [isAddTaskLabelSubmitting, setIsAddTaskLabelSubmitting] =
     useState(false);
   const [isAddTaskDatePickerOpen, setIsAddTaskDatePickerOpen] = useState(false);
+  const [isAddTaskDatePickerShellMounted, setIsAddTaskDatePickerShellMounted] =
+    useState(false);
   const [isAddTaskLabelMenuOpen, setIsAddTaskLabelMenuOpen] = useState(false);
   const [isAddTaskPriorityMenuOpen, setIsAddTaskPriorityMenuOpen] =
     useState(false);
@@ -1520,6 +1519,12 @@ export function TaskListPanel({
   }, [isAddTaskDatePickerOpen]);
 
   useEffect(() => {
+    if (isAddTaskDatePickerOpen) {
+      setIsAddTaskDatePickerShellMounted(true);
+    }
+  }, [isAddTaskDatePickerOpen]);
+
+  useEffect(() => {
     if (!isAddTaskDatePickerOpen) return;
 
     function handlePointerDown(event: MouseEvent) {
@@ -1787,8 +1792,9 @@ export function TaskListPanel({
     if (!onSetTaskDueDate) return;
 
     clearAllTaskRowMetadataMenuOpenTimers();
-    clearTaskRowDateMenuCloseTimer();
     if (openDatePickerTaskId === taskId) return;
+
+    clearTaskRowDateMenuCloseTimer();
 
     taskRowDateMenuOpenTimerRef.current = window.setTimeout(() => {
       taskRowDateMenuOpenTimerRef.current = null;
@@ -1797,21 +1803,52 @@ export function TaskListPanel({
     }, TASK_ROW_METADATA_MENU_HOVER_OPEN_MS);
   }
 
+  function isEnteringTaskDatePickerSurface(target: EventTarget | null) {
+    if (!(target instanceof Element)) return false;
+    return (
+      target.closest("[data-task-time-menu]") !== null ||
+      target.closest("[data-task-date-picker-menu]") !== null ||
+      target.closest("[data-task-date-picker-root]") !== null
+    );
+  }
+
+  function closeTaskRowDatePickerNow() {
+    disarmTaskDatePickerHoverDismiss();
+    blurTaskDatePickerDateInput();
+    isTaskListDateInputFocusedRef.current = false;
+    setOpenDatePickerTaskId(null);
+  }
+
   function scheduleCloseTaskDatePicker(event?: React.MouseEvent) {
     clearTaskRowDateMenuOpenTimer();
     clearTaskRowDateMenuCloseTimer();
 
-    armTaskDatePickerHoverDismiss(
-      () => {
-        blurTaskDatePickerDateInput();
-        isTaskListDateInputFocusedRef.current = false;
-        setOpenDatePickerTaskId(null);
-      },
-      {
-        initialClientX: event?.clientX,
-        initialClientY: event?.clientY,
-      },
-    );
+    if (isEnteringTaskDatePickerSurface(event?.relatedTarget ?? null)) {
+      return;
+    }
+
+    const leftDatePickerMenu =
+      event?.currentTarget instanceof Element &&
+      event.currentTarget.matches("[data-task-date-picker-menu]");
+
+    if (leftDatePickerMenu) {
+      const { clientX, clientY } = event ?? {};
+      if (clientX !== undefined && clientY !== undefined) {
+        requestAnimationFrame(() => {
+          const underPointer = document.elementFromPoint(clientX, clientY);
+          if (isEnteringTaskDatePickerSurface(underPointer)) return;
+          closeTaskRowDatePickerNow();
+        });
+      } else {
+        closeTaskRowDatePickerNow();
+      }
+      return;
+    }
+
+    armTaskDatePickerHoverDismiss(closeTaskRowDatePickerNow, {
+      initialClientX: event?.clientX,
+      initialClientY: event?.clientY,
+    });
   }
 
   function hoverOpenTaskLabelMenu(taskId: string) {
@@ -1910,7 +1947,7 @@ export function TaskListPanel({
       requestAnimationFrame(focusInput);
     });
 
-    for (const delay of [0, 16, 50, 120, 200, 350, 500]) {
+    for (const delay of [0, 16, 50, 120, 200, 350, 500, 750, 1000]) {
       window.setTimeout(focusInput, delay);
     }
 
@@ -1920,13 +1957,24 @@ export function TaskListPanel({
         focusInput();
       }
       keepAddTaskOpenRef.current = false;
-    }, 550);
+    }, 1100);
   }, [showAddTask]);
 
   useLayoutEffect(() => {
     if (addTaskRefocusRequest === 0) return;
     scheduleRefocusAddTaskInput();
   }, [addTaskRefocusRequest, scheduleRefocusAddTaskInput]);
+
+  useEffect(() => {
+    if (!isAddTaskFormResetting) return;
+
+    const timer = window.setTimeout(() => {
+      setIsAddTaskFormResetting(false);
+      setAddTaskRefocusRequest((current) => current + 1);
+    }, 200);
+
+    return () => window.clearTimeout(timer);
+  }, [isAddTaskFormResetting]);
 
   useEffect(
     () => () => {
@@ -2070,10 +2118,13 @@ export function TaskListPanel({
     setIsAddTaskFormResetting(true);
     setActiveSort(null);
 
+    newTaskInputRef.current?.focus({ preventScroll: true });
+
     try {
       await onAddTask(taskName, addOptions);
     } finally {
       addTaskSubmitInFlightRef.current = false;
+      newTaskInputRef.current?.focus({ preventScroll: true });
       setAddTaskRefocusRequest((current) => current + 1);
     }
   }
@@ -4019,13 +4070,14 @@ export function TaskListPanel({
                     >
                       <TaskSetDateIcon className="size-[19px] ptxt-400 group-hover:text-[#91939a]" />
                     </button>
-                    {isAddTaskDatePickerOpen ? (
-                      <div
-                        data-task-date-picker-menu
-                        className="absolute left-0 right-0 top-full z-[10050] mt-1 flex justify-center"
-                      >
-                        <div
-                          ref={addTaskDatePickerRef}
+                    {isAddTaskDatePickerOpen || isAddTaskDatePickerShellMounted ? (
+                      <div className="absolute left-0 right-0 top-full z-[10050] mt-1 flex justify-center">
+                        <TaskDatePickerMenuTransition
+                          open={isAddTaskDatePickerOpen}
+                          innerRef={addTaskDatePickerRef}
+                          motionTransformOrigin="top right"
+                          onExited={() => setIsAddTaskDatePickerShellMounted(false)}
+                          data-task-date-picker-menu
                           className="w-fit"
                           onMouseEnter={clearAddTaskDateMenuCloseTimer}
                           onMouseLeave={scheduleAddTaskDateMenuClose}
@@ -4036,32 +4088,32 @@ export function TaskListPanel({
                             newTaskInputRef.current?.focus();
                           }}
                         >
-                        <TaskDatePicker
-                          className={`relative z-[10050] overflow-visible ${FROSTED_POPOVER_SURFACE_CLASS}`}
-                          compactForTaskList
-                          onDone={() => setIsAddTaskDatePickerOpen(false)}
-                          onDateInputFocusChange={handleTaskDateInputFocusChange}
-                          dueDate={effectiveNewTaskDueDate}
-                          dueTimeMinutes={
-                            effectiveNewTaskDueTime?.dueTimeMinutes ?? null
-                          }
-                          dueDurationMinutes={
-                            effectiveNewTaskDueTime?.dueDurationMinutes ?? null
-                          }
-                          dueTimeZone={
-                            effectiveNewTaskDueTime?.dueTimeZone ?? null
-                          }
-                          onSelectDate={(dateValue) => {
-                            setNewTaskDueDate(dateValue);
-                            if (dateValue === null) {
-                              setNewTaskDueTime(null);
+                          <TaskDatePicker
+                            className={`relative z-[10050] overflow-visible ${FROSTED_POPOVER_SURFACE_CLASS}`}
+                            compactForTaskList
+                            onDone={() => setIsAddTaskDatePickerOpen(false)}
+                            onDateInputFocusChange={handleTaskDateInputFocusChange}
+                            dueDate={effectiveNewTaskDueDate}
+                            dueTimeMinutes={
+                              effectiveNewTaskDueTime?.dueTimeMinutes ?? null
                             }
-                          }}
-                          onSaveDueTime={(dueTime) => {
-                            setNewTaskDueTime(dueTime);
-                          }}
-                        />
-                        </div>
+                            dueDurationMinutes={
+                              effectiveNewTaskDueTime?.dueDurationMinutes ?? null
+                            }
+                            dueTimeZone={
+                              effectiveNewTaskDueTime?.dueTimeZone ?? null
+                            }
+                            onSelectDate={(dateValue) => {
+                              setNewTaskDueDate(dateValue);
+                              if (dateValue === null) {
+                                setNewTaskDueTime(null);
+                              }
+                            }}
+                            onSaveDueTime={(dueTime) => {
+                              setNewTaskDueTime(dueTime);
+                            }}
+                          />
+                        </TaskDatePickerMenuTransition>
                       </div>
                     ) : null}
                   </div>
@@ -4232,7 +4284,7 @@ export function TaskListPanel({
             <div className="shrink-0 border-b border-zinc-200 dark:border-zinc-700">
               <button
                 type="button"
-                className="flex w-full cursor-pointer items-center gap-0 border-0 bg-transparent px-4 pb-[6.5px] pt-1 text-left text-[10px] font-semibold uppercase tracking-wide text-[#bebec7] outline-none transition-colors hover:text-[#9e9eaf] dark:ptxt-400 dark:hover:ptxt-300"
+                className="flex w-full cursor-pointer flex-row items-center justify-start gap-1 border-0 bg-transparent pb-[6.5px] pl-1 pr-4 pt-1 text-left text-[10px] font-semibold uppercase tracking-wide text-[#bebec7] outline-none transition-colors hover:text-[#9e9eaf] dark:ptxt-400 dark:hover:ptxt-300"
                 aria-expanded={isTodayOverdueExpanded}
                 aria-label={
                   isTodayOverdueExpanded
@@ -4241,17 +4293,12 @@ export function TaskListPanel({
                 }
                 onClick={() => setIsTodayOverdueExpanded((expanded) => !expanded)}
               >
-                {isTodayOverdueExpanded ? (
-                  <MdKeyboardArrowDown
-                    className="size-4 shrink-0 text-[#bebec7] dark:ptxt-400"
-                    aria-hidden
-                  />
-                ) : (
-                  <RiArrowDropRightLine
-                    className="-ml-0.5 size-5 shrink-0 text-[#bebec7] dark:ptxt-400"
-                    aria-hidden
-                  />
-                )}
+                <BiChevronDown
+                  className={`size-4 shrink-0 text-[#bebec7] transition-transform dark:ptxt-400 ${
+                    isTodayOverdueExpanded ? "rotate-0" : "-rotate-90"
+                  }`}
+                  aria-hidden
+                />
                 <span>
                   Overdue ({filteredOverdueVisibleTasks.length})
                 </span>

@@ -1520,25 +1520,37 @@ export function CalendarViewsPanel({
     (request: CalendarRecurringScheduleChangeRequest) => {
       setRecurringScheduleChangeRequest(request);
 
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          const live = findCalendarTaskCloseTarget(
-            request.task.id,
-            request.sourceDateKey,
-          );
-          if (!live?.rect) return;
+      const occurrenceDateKey = request.targetSlot.dateKey;
+      let attemptsLeft = 12;
 
+      const syncLiveAnchorRect = () => {
+        const live = findCalendarTaskCloseTarget(
+          request.task.id,
+          occurrenceDateKey,
+        );
+        if (live?.rect) {
           setRecurringScheduleChangeRequest((current) => {
             if (!current || current.task.id !== request.task.id) {
               return current;
             }
-            if (current.sourceDateKey !== request.sourceDateKey) {
+            if (
+              current.sourceDateKey !== request.sourceDateKey ||
+              current.targetSlot.dateKey !== request.targetSlot.dateKey
+            ) {
               return current;
             }
             return { ...current, anchorRect: live.rect };
           });
-        });
-      });
+          return;
+        }
+
+        attemptsLeft -= 1;
+        if (attemptsLeft > 0) {
+          requestAnimationFrame(syncLiveAnchorRect);
+        }
+      };
+
+      requestAnimationFrame(syncLiveAnchorRect);
 
       return true;
     },
@@ -2332,9 +2344,10 @@ export function CalendarViewsPanel({
       open={Boolean(recurringScheduleChangeRequest)}
       anchorRect={recurringScheduleChangeRequest?.anchorRect ?? null}
       taskId={recurringScheduleChangeRequest?.task.id ?? null}
-      occurrenceDateKey={recurringScheduleChangeRequest?.sourceDateKey ?? null}
-      positionMode="viewport"
-      preferSide="right"
+      occurrenceDateKey={
+        recurringScheduleChangeRequest?.targetSlot.dateKey ?? null
+      }
+      positionMode="calendar"
       title={recurringScheduleChangePopoverCopy.title}
       primaryLabel={recurringScheduleChangePopoverCopy.primaryLabel}
       secondaryLabel={recurringScheduleChangePopoverCopy.secondaryLabel}

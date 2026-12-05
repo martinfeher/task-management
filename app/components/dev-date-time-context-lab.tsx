@@ -5,7 +5,7 @@ import {
   TaskDatePicker,
   type TaskDatePickerDevPinnedPanels,
 } from "./task-date-picker";
-import { TaskRowMenuTransition } from "./task-row-menu-transition";
+import { TaskDatePickerMenuTransition } from "./task-date-picker-menu-transition";
 import { DevLabFixtureCard, DevUiLabShell } from "./dev-ui-lab-shell";
 import type { TaskDueTime } from "@/lib/task-due-time";
 import {
@@ -176,8 +176,8 @@ export function DevDateTimeContextLab() {
             >
               ◷
             </div>
-            <TaskRowMenuTransition
-              solid
+            <TaskDatePickerMenuTransition
+              open
               active
               data-task-date-picker-menu
               className="relative z-[1]"
@@ -189,7 +189,7 @@ export function DevDateTimeContextLab() {
                 className="task-item-date-picker-popover"
                 compactForTaskList
               />
-            </TaskRowMenuTransition>
+            </TaskDatePickerMenuTransition>
           </div>
         </DevLabFixtureCard>
 

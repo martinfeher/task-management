@@ -87,6 +87,7 @@ import {
   TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX,
   TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX,
   TASK_DATE_PICKER_WIDTH,
+  TASK_TIME_MENU_BORDER_COLOR,
   TASK_TIME_MENU_BORDER_RADIUS_PX,
   TASK_PICKER_FOOTER_HOVER_CLOSE_DELAY_MS,
   TASK_PICKER_FOOTER_SUBMENU_SCALE,
@@ -2466,6 +2467,7 @@ export function TaskDatePicker({
                   className="overflow-hidden"
                   style={{
                     borderRadius: TASK_TIME_MENU_BORDER_RADIUS_PX,
+                    border: `1px solid ${TASK_TIME_MENU_BORDER_COLOR}`,
                   }}
                 >
                 <div className="task-date-picker-shell-content">
