@@ -70,7 +70,7 @@ export function TaskWorkspace() {
           <header className="completed-heading">
             <div className="completed-heading-title">
               <Button variant="ghost" size="icon" className="size-6 text-success" aria-label={expanded ? "Collapse completed tasks" : "Expand completed tasks"} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronDown /> : <ChevronRight />}</Button>
-              <CheckCheck size={19} className="text-success" />
+              <CheckCheck size={17} className="text-success text-[#88b7a8]! " />
               <h2>Completed</h2><span className="completed-count">{completed.length}</span>
             </div>
             <div className="completed-tools">

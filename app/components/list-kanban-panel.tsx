@@ -52,6 +52,7 @@ import {
   TASK_DATE_PICKER_LIST_PANEL_WIDTH,
 } from "./task-date-picker";
 import { TaskDatePickerMenuTransition } from "./task-date-picker-menu-transition";
+import { useContextWindowShell } from "@/lib/use-context-window-shell";
 import { disarmTaskDatePickerHoverDismiss } from "@/lib/task-date-picker-hover-zone";
 import type { Label } from "./task-label-selector";
 import {
@@ -325,6 +326,8 @@ export function ListKanbanPanel({
     useState<ColumnPendingRemoval | null>(null);
   const [taskContextMenu, setTaskContextMenu] =
     useState<KanbanTaskContextMenuState | null>(null);
+  const taskContextMenuShell = useContextWindowShell(taskContextMenu !== null);
+  const lastTaskContextMenuRef = useRef(taskContextMenu);
   const [openDatePicker, setOpenDatePicker] =
     useState<KanbanDatePickerState | null>(null);
   const [datePickerShellMounted, setDatePickerShellMounted] = useState(false);
@@ -343,9 +346,16 @@ export function ListKanbanPanel({
   const listColor = getListColor({ color: list?.color ?? null });
   const { timeFormatPreference } = useTimeFormatPreference();
 
-  const contextMenuTask = taskContextMenu
-    ? (tasks.find((item) => item.id === taskContextMenu.task.id) ??
-      taskContextMenu.task)
+  if (taskContextMenu) {
+    lastTaskContextMenuRef.current = taskContextMenu;
+  }
+
+  const taskContextMenuSession =
+    taskContextMenu ?? lastTaskContextMenuRef.current;
+
+  const contextMenuTask = taskContextMenuSession
+    ? (tasks.find((item) => item.id === taskContextMenuSession.task.id) ??
+      taskContextMenuSession.task)
     : null;
 
   if (openDatePicker) {
@@ -1333,12 +1343,19 @@ export function ListKanbanPanel({
         </div>
       </div>
 
-      {taskContextMenu && contextMenuTask
+      {taskContextMenuShell.showShell &&
+      taskContextMenuSession &&
+      contextMenuTask
         ? createPortal(
             <div ref={taskContextMenuRef}>
               <TaskRowContextMenu
+                motionOpen={taskContextMenu !== null}
+                onMotionExited={() => {
+                  taskContextMenuShell.onExited();
+                  lastTaskContextMenuRef.current = null;
+                }}
                 task={contextMenuTask}
-                view={taskContextMenu.view}
+                view={taskContextMenuSession.view}
                 lists={lists}
                 currentListId={list?.id ?? contextMenuTask.listId ?? ""}
                 moveQuery=""
@@ -1347,8 +1364,8 @@ export function ListKanbanPanel({
                 labelQuery={labelQuery}
                 isLabelSubmitting={isLabelSubmitting}
                 fixedPosition={{
-                  x: taskContextMenu.x,
-                  y: taskContextMenu.y,
+                  x: taskContextMenuSession.x,
+                  y: taskContextMenuSession.y,
                 }}
                 onMoveQueryChange={() => {}}
                 onLabelQueryChange={setLabelQuery}

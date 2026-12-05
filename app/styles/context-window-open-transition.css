@@ -34,19 +34,22 @@
   --cw-close-ms: 80;
 }
 
-/* Production date/time picker: Scale & Fade open, Focus Blur close. */
+/* Production context windows: Scale & Fade open, Focus Blur close. */
+.cw-production,
 .cw-date-time {
   --cw-open-ms: 40;
-  --cw-close-ms: 50;
+  --cw-close-ms: 200;
   will-change: transform, opacity, filter;
 }
 
+.cw-production[data-state="open"],
 .cw-date-time[data-state="open"] {
   transform-origin: var(--cw-transform-origin, top left);
   animation: cw-scale-in calc(var(--cw-open-ms) * 1ms * var(--cw-slow))
     var(--cw-ease-out-quint) both;
 }
 
+.cw-production[data-state="closed"],
 .cw-date-time[data-state="closed"] {
   animation: cw-blur-in-out calc(var(--cw-close-ms) * 1ms * var(--cw-slow))
     var(--cw-ease-in-quick) reverse both;

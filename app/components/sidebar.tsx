@@ -33,6 +33,7 @@ import { BsCalendar2 } from "react-icons/bs";
 import { CiCalendar } from "react-icons/ci";
 
 import { useSidebarBackground } from "@/lib/sidebar-background";
+import { useContextWindowShell } from "@/lib/use-context-window-shell";
 import { useImportantEnabled } from "@/lib/important-settings";
 
 import type {
@@ -74,7 +75,11 @@ import { FiSettings } from "react-icons/fi";
 import { getListColor } from "@/lib/list-colors";
 import { SidebarAccountMenu } from "./sidebar-account-menu";
 import { SidebarNavigationArrows } from "./sidebar-navigation-arrows";
-import { LabelContextMenu, clampLabelContextMenuPosition } from "./label-context-menu";
+import {
+  LabelContextMenu,
+  clampLabelContextMenuPosition,
+  getLabelContextMenuPositionFromRowAnchor,
+} from "./label-context-menu";
 import {
   ListContextMenu,
   clampListContextMenuPosition,
@@ -292,6 +297,12 @@ const SIDEBAR_NAV_ITEM_SIZE_CLASS =
 
 const SIDEBAR_ROW_MENU_WRAPPER_CLASS =
   "absolute right-[var(--sidebar-row-trailing-inset)] top-1/2 -translate-y-1/2";
+
+const SIDEBAR_LIST_ROW_MENU_WRAPPER_CLASS =
+  "absolute right-[calc(var(--sidebar-row-trailing-inset)-7px)] top-1/2 -translate-y-1/2";
+
+const SIDEBAR_LABEL_ROW_MENU_WRAPPER_CLASS =
+  "absolute right-[calc(var(--sidebar-row-trailing-inset)-7px)] top-1/2 -translate-y-1/2";
 
 /** Left fraction of a list row that opens the task-list hover preview. */
 const LIST_ROW_TASK_PREVIEW_HOVER_WIDTH_FRACTION = 0.7;
@@ -572,6 +583,27 @@ export function Sidebar({
   const [isAddListOpen, setIsAddListOpen] = useState(false);
   const [isAddFolderOpen, setIsAddFolderOpen] = useState(false);
   const [isBottomAddMenuOpen, setIsBottomAddMenuOpen] = useState(false);
+  const listMenuShell = useContextWindowShell(openMenuListId !== null);
+  const folderMenuShell = useContextWindowShell(openMenuFolderId !== null);
+  const labelMenuShell = useContextWindowShell(openMenuLabelId !== null);
+  const bottomAddMenuShell = useContextWindowShell(isBottomAddMenuOpen);
+  const lastListMenuIdRef = useRef<string | null>(null);
+  const lastFolderMenuIdRef = useRef<string | null>(null);
+  const lastLabelMenuIdRef = useRef<string | null>(null);
+  const lastListMenuPositionRef = useRef<{
+    top: number;
+    left: number;
+  } | null>(null);
+  const lastFolderMenuPositionRef = useRef<{
+    top: number;
+    left: number;
+  } | null>(null);
+  const lastLabelMenuPositionRef = useRef<{
+    top: number;
+    left: number;
+  } | null>(null);
+  const lastBottomAddMenuPositionRef =
+    useRef<SidebarAddContextMenuPosition | null>(null);
   const [bottomAddMenuPosition, setBottomAddMenuPosition] =
     useState<SidebarAddContextMenuPosition | null>(null);
   const bottomAddMenuRef = useRef<HTMLDivElement>(null);
@@ -584,6 +616,9 @@ export function Sidebar({
   const listMenuOpenTimerRef = useRef<number | null>(null);
   const listMenuCloseTimerRef = useRef<number | null>(null);
   const hoverOpenedListMenuIdRef = useRef<string | null>(null);
+  const labelMenuOpenTimerRef = useRef<number | null>(null);
+  const labelMenuCloseTimerRef = useRef<number | null>(null);
+  const hoverOpenedLabelMenuIdRef = useRef<string | null>(null);
   const folderMenuRef = useRef<HTMLDivElement>(null);
   const labelMenuRef = useRef<HTMLDivElement>(null);
   const listPanelScrollRef = useRef<HTMLElement>(null);
@@ -1029,6 +1064,20 @@ export function Sidebar({
     }
   }
 
+  function clearLabelMenuOpenTimer() {
+    if (labelMenuOpenTimerRef.current !== null) {
+      window.clearTimeout(labelMenuOpenTimerRef.current);
+      labelMenuOpenTimerRef.current = null;
+    }
+  }
+
+  function clearLabelMenuCloseTimer() {
+    if (labelMenuCloseTimerRef.current !== null) {
+      window.clearTimeout(labelMenuCloseTimerRef.current);
+      labelMenuCloseTimerRef.current = null;
+    }
+  }
+
   function clearBottomAddMenuOpenTimer() {
     if (bottomAddMenuOpenTimerRef.current !== null) {
       window.clearTimeout(bottomAddMenuOpenTimerRef.current);
@@ -1047,6 +1096,10 @@ export function Sidebar({
     clearBottomAddMenuOpenTimer();
     clearBottomAddMenuCloseTimer();
     setIsBottomAddMenuOpen(false);
+  }
+
+  function finalizeBottomAddMenuClose() {
+    bottomAddMenuShell.onExited();
     setBottomAddMenuPosition(null);
   }
 
@@ -1093,7 +1146,12 @@ export function Sidebar({
     clearListMenuCloseTimer();
     hoverOpenedListMenuIdRef.current = null;
     setOpenMenuListId(null);
+  }
+
+  function finalizeListMenuClose() {
+    listMenuShell.onExited();
     setListMenuPosition(null);
+    lastListMenuIdRef.current = null;
   }
 
   function pinHoverOpenedListMenu() {
@@ -1144,7 +1202,12 @@ export function Sidebar({
 
   function closeFolderMenu() {
     setOpenMenuFolderId(null);
+  }
+
+  function finalizeFolderMenuClose() {
+    folderMenuShell.onExited();
     setFolderMenuPosition(null);
+    lastFolderMenuIdRef.current = null;
   }
 
   function toggleFolderExpanded(folderId: string) {
@@ -1882,8 +1945,21 @@ export function Sidebar({
   }
 
   function closeLabelMenu() {
+    clearLabelMenuOpenTimer();
+    clearLabelMenuCloseTimer();
+    hoverOpenedLabelMenuIdRef.current = null;
     setOpenMenuLabelId(null);
+  }
+
+  function pinHoverOpenedLabelMenu() {
+    clearLabelMenuCloseTimer();
+    hoverOpenedLabelMenuIdRef.current = null;
+  }
+
+  function finalizeLabelMenuClose() {
+    labelMenuShell.onExited();
     setLabelMenuPosition(null);
+    lastLabelMenuIdRef.current = null;
   }
 
   function openLabelMenu(
@@ -1894,33 +1970,115 @@ export function Sidebar({
     setLabelMenuPosition(clampLabelContextMenuPosition(position.top, position.left));
   }
 
+  function openLabelMenuFromHover(
+    labelId: string,
+    button: HTMLButtonElement,
+  ) {
+    clearLabelMenuCloseTimer();
+    if (openMenuLabelId === labelId) return;
+
+    closeListMenu();
+    closeFolderMenu();
+
+    const row = button.closest<HTMLElement>("[data-label-id]");
+    const rect = (row ?? button).getBoundingClientRect();
+    hoverOpenedLabelMenuIdRef.current = labelId;
+    openLabelMenu(labelId, getLabelContextMenuPositionFromRowAnchor(rect));
+  }
+
+  function hoverOpenLabelMenu(labelId: string, button: HTMLButtonElement) {
+    clearLabelMenuOpenTimer();
+    clearLabelMenuCloseTimer();
+    if (openMenuLabelId === labelId) return;
+
+    labelMenuOpenTimerRef.current = window.setTimeout(() => {
+      labelMenuOpenTimerRef.current = null;
+      openLabelMenuFromHover(labelId, button);
+    }, SIDEBAR_LIST_MENU_HOVER_OPEN_MS);
+  }
+
+  function scheduleCloseLabelMenuOnHover() {
+    clearLabelMenuOpenTimer();
+    clearLabelMenuCloseTimer();
+    if (hoverOpenedLabelMenuIdRef.current === null) return;
+
+    labelMenuCloseTimerRef.current = window.setTimeout(() => {
+      labelMenuCloseTimerRef.current = null;
+      if (hoverOpenedLabelMenuIdRef.current === null) return;
+      hoverOpenedLabelMenuIdRef.current = null;
+      closeLabelMenu();
+    }, SIDEBAR_LIST_MENU_HOVER_CLOSE_MS);
+  }
+
   function toggleLabelMenuFromButton(
     labelId: string,
     button: HTMLButtonElement,
   ) {
+    clearLabelMenuOpenTimer();
     if (openMenuLabelId === labelId) {
+      if (hoverOpenedLabelMenuIdRef.current === labelId) {
+        pinHoverOpenedLabelMenu();
+        return;
+      }
       closeLabelMenu();
       return;
     }
 
-    const rect = button.getBoundingClientRect();
-    openLabelMenu(labelId, { top: rect.top, left: rect.right + 4 });
+    pinHoverOpenedLabelMenu();
+    const row = button.closest<HTMLElement>("[data-label-id]");
+    const rect = (row ?? button).getBoundingClientRect();
+    openLabelMenu(labelId, getLabelContextMenuPositionFromRowAnchor(rect));
   }
 
+  if (openMenuListId) {
+    lastListMenuIdRef.current = openMenuListId;
+  }
+  if (listMenuPosition) {
+    lastListMenuPositionRef.current = listMenuPosition;
+  }
+  if (openMenuFolderId) {
+    lastFolderMenuIdRef.current = openMenuFolderId;
+  }
+  if (folderMenuPosition) {
+    lastFolderMenuPositionRef.current = folderMenuPosition;
+  }
+  if (openMenuLabelId) {
+    lastLabelMenuIdRef.current = openMenuLabelId;
+  }
+  if (labelMenuPosition) {
+    lastLabelMenuPositionRef.current = labelMenuPosition;
+  }
+  if (bottomAddMenuPosition) {
+    lastBottomAddMenuPositionRef.current = bottomAddMenuPosition;
+  }
+
+  const listMenuListId = openMenuListId ?? lastListMenuIdRef.current;
+  const folderMenuFolderId = openMenuFolderId ?? lastFolderMenuIdRef.current;
+  const labelMenuLabelId = openMenuLabelId ?? lastLabelMenuIdRef.current;
+
   const openListMenuItem =
-    openMenuListId !== null
-      ? (orderedLists.find((item) => item.id === openMenuListId) ?? null)
+    listMenuListId !== null
+      ? (orderedLists.find((item) => item.id === listMenuListId) ?? null)
       : null;
 
   const openFolderMenuItem =
-    openMenuFolderId !== null
-      ? (orderedFolders.find((item) => item.id === openMenuFolderId) ?? null)
+    folderMenuFolderId !== null
+      ? (orderedFolders.find((item) => item.id === folderMenuFolderId) ?? null)
       : null;
 
   const openLabelMenuItem =
-    openMenuLabelId !== null
-      ? (orderedLabels.find((item) => item.id === openMenuLabelId) ?? null)
+    labelMenuLabelId !== null
+      ? (orderedLabels.find((item) => item.id === labelMenuLabelId) ?? null)
       : null;
+
+  const listMenuPositionForPortal =
+    listMenuPosition ?? lastListMenuPositionRef.current;
+  const folderMenuPositionForPortal =
+    folderMenuPosition ?? lastFolderMenuPositionRef.current;
+  const labelMenuPositionForPortal =
+    labelMenuPosition ?? lastLabelMenuPositionRef.current;
+  const bottomAddMenuPositionForPortal =
+    bottomAddMenuPosition ?? lastBottomAddMenuPositionRef.current;
 
   function handleListClick(listId: string) {
     if (editingListId === listId) return;
@@ -2080,7 +2238,7 @@ export function Sidebar({
         >
           {taskCountByListId[list.id] ?? 0}
         </span>
-        <div className={SIDEBAR_ROW_MENU_WRAPPER_CLASS}>
+        <div className={SIDEBAR_LIST_ROW_MENU_WRAPPER_CLASS}>
           <button
             type="button"
             aria-label={`Open menu for ${list.name}`}
@@ -2563,20 +2721,33 @@ export function Sidebar({
                             {taskCountByLabelId[item.id] ?? 0}
                           </span>
                         </div>
-                        <div className={SIDEBAR_ROW_MENU_WRAPPER_CLASS}>
+                        <div
+                          className={SIDEBAR_LABEL_ROW_MENU_WRAPPER_CLASS}
+                          onMouseEnter={(event) => {
+                            const button = event.currentTarget.querySelector(
+                              "button",
+                            );
+                            if (button instanceof HTMLButtonElement) {
+                              hoverOpenLabelMenu(item.id, button);
+                            }
+                          }}
+                          onMouseLeave={scheduleCloseLabelMenuOnHover}
+                        >
                           <button
                             type="button"
                             aria-label={`Open menu for ${item.label}`}
                             aria-expanded={openMenuLabelId === item.id}
+                            aria-haspopup="menu"
                             className={getSidebarRowMenuButtonClass(
                               openMenuLabelId === item.id,
                             )}
-                       
-                            
                             onPointerDown={(event) => event.stopPropagation()}
                             onClick={(event) => {
                               event.stopPropagation();
-                              toggleLabelMenuFromButton(item.id, event.currentTarget);
+                              toggleLabelMenuFromButton(
+                                item.id,
+                                event.currentTarget,
+                              );
                             }}
                           >
                             <PiDotsThreeBold className="size-[16px] text-[#a1a1af]" />
@@ -2769,9 +2940,12 @@ export function Sidebar({
         onPurgeEmptyTasks={onPurgeEmptyTasks}
       />
 
-      {isBottomAddMenuOpen && bottomAddMenuPosition ? (
+      {bottomAddMenuShell.showShell &&
+      bottomAddMenuPositionForPortal ? (
         <SidebarAddContextMenu
-          fixedPosition={bottomAddMenuPosition}
+          open={isBottomAddMenuOpen}
+          onExited={finalizeBottomAddMenuClose}
+          fixedPosition={bottomAddMenuPositionForPortal}
           menuRef={bottomAddMenuPortalRef}
           onHoverAway={closeBottomAddMenu}
           onPointerEnter={clearBottomAddMenuCloseTimer}
@@ -2786,10 +2960,14 @@ export function Sidebar({
         />
       ) : null}
 
-      {openListMenuItem && listMenuPosition ? (
+      {listMenuShell.showShell &&
+      openListMenuItem &&
+      listMenuPositionForPortal ? (
         <ListContextMenu
+          open={openMenuListId !== null}
+          onExited={finalizeListMenuClose}
           listName={openListMenuItem.name}
-          fixedPosition={listMenuPosition}
+          fixedPosition={listMenuPositionForPortal}
           menuRef={menuRef}
           folders={orderedFolders}
           currentFolderId={openListMenuItem.folderId ?? null}
@@ -2808,21 +2986,31 @@ export function Sidebar({
         />
       ) : null}
 
-      {openFolderMenuItem && folderMenuPosition ? (
+      {folderMenuShell.showShell &&
+      openFolderMenuItem &&
+      folderMenuPositionForPortal ? (
         <FolderContextMenu
+          open={openMenuFolderId !== null}
+          onExited={finalizeFolderMenuClose}
           folderName={openFolderMenuItem.name}
-          fixedPosition={folderMenuPosition}
+          fixedPosition={folderMenuPositionForPortal}
           menuRef={folderMenuRef}
           onRename={() => openRenameFolderModal(openFolderMenuItem)}
           onRemove={() => openRemoveFolderModal(openFolderMenuItem)}
         />
       ) : null}
 
-      {openLabelMenuItem && labelMenuPosition ? (
+      {labelMenuShell.showShell &&
+      openLabelMenuItem &&
+      labelMenuPositionForPortal ? (
         <LabelContextMenu
+          open={openMenuLabelId !== null}
+          onExited={finalizeLabelMenuClose}
           label={openLabelMenuItem}
-          fixedPosition={labelMenuPosition}
+          fixedPosition={labelMenuPositionForPortal}
           menuRef={labelMenuRef}
+          onHoverAway={closeLabelMenu}
+          onPointerEnter={clearLabelMenuCloseTimer}
           onEditTitle={() => {
             setRenameLabel(openLabelMenuItem);
             closeLabelMenu();

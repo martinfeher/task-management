@@ -34,6 +34,8 @@ import {
   TaskDatePicker,
 } from "./task-date-picker";
 import { TaskDatePickerMenuTransition } from "./task-date-picker-menu-transition";
+import { TaskRowMenuTransition } from "./task-row-menu-transition";
+import { useContextWindowShell } from "@/lib/use-context-window-shell";
 import {
   armTaskDatePickerHoverDismiss,
   disarmTaskDatePickerHoverDismiss,
@@ -575,6 +577,8 @@ type TaskListPanelProps = {
     parentUpdates?: Array<{ taskId: string; parentId: string | null }>,
   ) => void;
   onSetTaskDueDate?: (taskId: string, dateValue: string | null) => void;
+  /** Moves a task’s due date to today (preserves due time when set). */
+  onRescheduleTaskToToday?: (taskId: string) => void;
   onSetTaskDueTime?: (taskId: string, dueTime: TaskDueTime) => void;
   onSetTaskRecurrence?: (
     taskId: string,
@@ -661,6 +665,7 @@ export function TaskListPanel({
   onTaskNameChange,
   onReorderTasks,
   onSetTaskDueDate,
+  onRescheduleTaskToToday,
   onSetTaskDueTime,
   onSetTaskRecurrence,
   onSetTaskPriority,
@@ -808,6 +813,15 @@ export function TaskListPanel({
   const [labelQuery, setLabelQuery] = useState("");
   const [isLabelSubmitting, setIsLabelSubmitting] = useState(false);
   const pointerContextMenu = useTaskListPointerMenu();
+  const pointerMenuShell = useContextWindowShell(pointerContextMenu !== null);
+  const addTaskLabelMenuShell = useContextWindowShell(isAddTaskLabelMenuOpen);
+  const addTaskPriorityMenuShell = useContextWindowShell(
+    isAddTaskPriorityMenuOpen,
+  );
+  const lastPointerContextMenuRef = useRef(pointerContextMenu);
+  if (pointerContextMenu) {
+    lastPointerContextMenuRef.current = pointerContextMenu;
+  }
   const titleEditSession = useTaskListTitleEditSession();
   const [dropIndicator, setDropIndicator] = useState<DropIndicatorState | null>(
     null,
@@ -2986,6 +3000,13 @@ export function TaskListPanel({
     closeTaskMenus();
   }
 
+  function handleRescheduleAllOverdueToToday() {
+    if (!onRescheduleTaskToToday) return;
+    for (const task of filteredOverdueVisibleTasks) {
+      onRescheduleTaskToToday(task.id);
+    }
+  }
+
   function handleOpenCustomDatePicker(taskId: string) {
     openDatePicker(taskId);
   }
@@ -3699,7 +3720,11 @@ export function TaskListPanel({
   function renderTaskItems(
     taskItems: Array<TaskListItem & { depth?: number }>,
     section: "pinned" | "unpinned",
+    options?: { showRescheduleToTodayButton?: boolean },
   ) {
+    const showRescheduleToTodayButton =
+      Boolean(options?.showRescheduleToTodayButton) &&
+      Boolean(onRescheduleTaskToToday);
     const hasLabelActions = Boolean(onToggleTaskLabel);
     const hasMoveActions = Boolean(onMoveTaskToList) && lists.length > 1;
     const useWiderRowPadding = title === "Today" || title === "Important";
@@ -3829,15 +3854,25 @@ export function TaskListPanel({
               : undefined
           }
           showSubtaskCollapseToggle={subtasksEnabled}
+          onRescheduleToToday={
+            showRescheduleToTodayButton
+              ? () => onRescheduleTaskToToday?.(task.id)
+              : undefined
+          }
         />
       );
     });
   }
 
-  const pointerMenuTask = pointerContextMenu?.task ?? null;
+  const pointerMenuSession =
+    pointerContextMenu ?? lastPointerContextMenuRef.current;
+  const pointerMenuTask = pointerMenuSession?.task ?? null;
 
   const pointerContextMenuPortal =
-    pointerContextMenu && pointerMenuTask && typeof document !== "undefined"
+    pointerMenuShell.showShell &&
+    pointerMenuSession &&
+    pointerMenuTask &&
+    typeof document !== "undefined"
       ? createPortal(
           <div
             ref={pointerContextMenuRef}
@@ -3849,7 +3884,12 @@ export function TaskListPanel({
               key={pointerMenuTask.id}
               taskListPanelPopover
               task={pointerMenuTask}
-              view={pointerContextMenu.view}
+              motionOpen={pointerContextMenu !== null}
+              onMotionExited={() => {
+                pointerMenuShell.onExited();
+                lastPointerContextMenuRef.current = null;
+              }}
+              view={pointerMenuSession.view}
               lists={moveTargetLists}
               currentListId={resolveTaskListId(pointerMenuTask)}
               moveQuery={moveQuery}
@@ -3858,9 +3898,9 @@ export function TaskListPanel({
               labelQuery={labelQuery}
               isLabelSubmitting={isLabelSubmitting}
               fixedPosition={{
-                x: pointerContextMenu.x,
-                y: pointerContextMenu.y,
-                bottom: pointerContextMenu.bottom,
+                x: pointerMenuSession.x,
+                y: pointerMenuSession.y,
+                bottom: pointerMenuSession.bottom,
               }}
               onMoveQueryChange={setMoveQuery}
               onLabelQueryChange={setLabelQuery}
@@ -4328,31 +4368,36 @@ export function TaskListPanel({
                     >
                       <LiaTagSolid className="size-4 text-[#acadb2] hover:text-[#767984]" />
                     </button>
-                    {isAddTaskLabelMenuOpen ? (
-                      <div className="absolute left-1/2 top-full z-[10050] mt-1 w-max -translate-x-1/2">
+                    {addTaskLabelMenuShell.showShell ? (
+                      <TaskRowMenuTransition
+                        open={isAddTaskLabelMenuOpen}
+                        onExited={addTaskLabelMenuShell.onExited}
+                        motionTransformOrigin="top center"
+                        className="absolute left-1/2 top-full z-[10050] mt-1 w-max -translate-x-1/2"
+                      >
                         <div className="w-fit shrink-0">
-                        <TaskLabelSelector
-                          surface="solid"
-                          labels={addTaskAvailableLabels}
-                          assignedLabelIds={addTaskLabelIds}
-                          query={addTaskLabelQuery}
-                          isSubmitting={isAddTaskLabelSubmitting}
-                          onQueryChange={setAddTaskLabelQuery}
-                          onToggleLabel={(labelId) => {
-                            setAddTaskLabelIds((current) =>
-                              current.includes(labelId)
-                                ? current.filter((id) => id !== labelId)
-                                : [labelId],
-                            );
-                            setIsAddTaskLabelMenuOpen(false);
-                          }}
-                          onCreateLabel={(label, color) =>
-                            void handleCreateAddTaskLabel(label, color)
-                          }
-                          onCancel={() => setIsAddTaskLabelMenuOpen(false)}
-                        />
+                          <TaskLabelSelector
+                            surface="solid"
+                            labels={addTaskAvailableLabels}
+                            assignedLabelIds={addTaskLabelIds}
+                            query={addTaskLabelQuery}
+                            isSubmitting={isAddTaskLabelSubmitting}
+                            onQueryChange={setAddTaskLabelQuery}
+                            onToggleLabel={(labelId) => {
+                              setAddTaskLabelIds((current) =>
+                                current.includes(labelId)
+                                  ? current.filter((id) => id !== labelId)
+                                  : [labelId],
+                              );
+                              setIsAddTaskLabelMenuOpen(false);
+                            }}
+                            onCreateLabel={(label, color) =>
+                              void handleCreateAddTaskLabel(label, color)
+                            }
+                            onCancel={() => setIsAddTaskLabelMenuOpen(false)}
+                          />
                         </div>
-                      </div>
+                      </TaskRowMenuTransition>
                     ) : null}
                   </div>
 
@@ -4388,22 +4433,27 @@ export function TaskListPanel({
                       />
                     </button>
                     </div>
-                    {isAddTaskPriorityMenuOpen ? (
-                      <div className="absolute left-1/2 top-full z-[10050] mt-1 w-max -translate-x-1/2">
+                    {addTaskPriorityMenuShell.showShell ? (
+                      <TaskRowMenuTransition
+                        open={isAddTaskPriorityMenuOpen}
+                        onExited={addTaskPriorityMenuShell.onExited}
+                        motionTransformOrigin="top center"
+                        className="absolute left-1/2 top-full z-[10050] mt-1 w-max -translate-x-1/2"
+                      >
                         <div className="w-fit shrink-0">
-                        <TaskPriorityMenu
-                          selectedPriority={effectiveNewTaskPriority}
-                          onSelectPriority={(priority) => {
-                            setNewTaskPriority(priority);
-                            setIsAddTaskPriorityMenuOpen(false);
-                          }}
-                          onClearPriority={() => {
-                            setNewTaskPriority(null);
-                            setIsAddTaskPriorityMenuOpen(false);
-                          }}
-                        />
+                          <TaskPriorityMenu
+                            selectedPriority={effectiveNewTaskPriority}
+                            onSelectPriority={(priority) => {
+                              setNewTaskPriority(priority);
+                              setIsAddTaskPriorityMenuOpen(false);
+                            }}
+                            onClearPriority={() => {
+                              setNewTaskPriority(null);
+                              setIsAddTaskPriorityMenuOpen(false);
+                            }}
+                          />
                         </div>
-                      </div>
+                      </TaskRowMenuTransition>
                     ) : null}
                   </div>
 
@@ -4471,33 +4521,51 @@ export function TaskListPanel({
 
           {showTodayOverdueSection ? (
             <div className="shrink-0 border-b border-zinc-200 dark:border-zinc-700">
-              <button
-                type="button"
-                className="flex w-full cursor-pointer flex-row items-center justify-start gap-1 border-0 bg-transparent pb-[6.5px] pl-1 pr-4 pt-1 text-left text-[10px] font-semibold uppercase tracking-wide text-[#bebec7] outline-none transition-colors hover:text-[#9e9eaf] dark:ptxt-400 dark:hover:ptxt-300"
-                aria-expanded={isTodayOverdueExpanded}
-                aria-label={
-                  isTodayOverdueExpanded
-                    ? "Collapse overdue tasks"
-                    : "Expand overdue tasks"
-                }
-                onClick={() => setIsTodayOverdueExpanded((expanded) => !expanded)}
-              >
-                <BiChevronDown
-                  className={`size-4 shrink-0 text-[#bebec7] transition-transform dark:ptxt-400 ${
-                    isTodayOverdueExpanded ? "rotate-0" : "-rotate-90"
-                  }`}
-                  aria-hidden
-                />
-                <span>
-                  Overdue ({filteredOverdueVisibleTasks.length})
-                </span>
-              </button>
+              <div className="flex w-full items-center justify-between gap-2 pb-[6.5px] pl-1 pr-4 pt-1">
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 cursor-pointer flex-row items-center justify-start gap-1 border-0 bg-transparent text-left text-[10px] font-semibold uppercase tracking-wide text-[#bebec7] outline-none transition-colors hover:text-[#9e9eaf] dark:ptxt-400 dark:hover:ptxt-300"
+                  aria-expanded={isTodayOverdueExpanded}
+                  aria-label={
+                    isTodayOverdueExpanded
+                      ? "Collapse overdue tasks"
+                      : "Expand overdue tasks"
+                  }
+                  onClick={() =>
+                    setIsTodayOverdueExpanded((expanded) => !expanded)
+                  }
+                >
+                  <span>
+                    Overdue ({filteredOverdueVisibleTasks.length})
+                  </span>
+                  <BiChevronDown
+                    className={`size-4 shrink-0 text-[#bebec7] transition-transform dark:ptxt-400 ${
+                      isTodayOverdueExpanded ? "rotate-0" : "-rotate-90"
+                    }`}
+                    aria-hidden
+                  />
+                </button>
+                {onRescheduleTaskToToday ? (
+                  <button
+                    type="button"
+                    className="shrink-0 cursor-pointer border-0 bg-transparent py-0 pl-2 pr-0 -mr-2 text-[10px] font-medium leading-[1.2] tracking-[0.01em] text-[#c8c8d2] outline-none transition-colors duration-[160ms] ease-out normal-case hover:text-[#9e9eaf] focus-visible:text-[#9e9eaf] dark:text-[#71717a] dark:hover:text-[#a1a1aa] dark:focus-visible:text-[#a1a1aa]"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      handleRescheduleAllOverdueToToday();
+                    }}
+                  >
+                    Reschedule all to today
+                  </button>
+                ) : null}
+              </div>
               {isTodayOverdueExpanded ? (
                 <ul
                   className="relative flex max-h-[min(40vh,290px)] flex-col overflow-y-auto overflow-x-hidden"
                   onContextMenu={handleTaskListContextMenu}
                 >
-                  {renderTaskItems(filteredOverdueVisibleTasks, "unpinned")}
+                  {renderTaskItems(filteredOverdueVisibleTasks, "unpinned", {
+                    showRescheduleToTodayButton: true,
+                  })}
                 </ul>
               ) : null}
             </div>

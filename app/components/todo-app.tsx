@@ -98,6 +98,7 @@ import {
   type TodoRoute,
 } from "@/lib/todo-routes";
 import { getInboxListId } from "@/lib/inbox-list";
+import { getTodayDateKey } from "@/lib/task-due-date";
 import { buildTodayViewSectionsFromLists } from "@/lib/today-view-tasks";
 import {
   buildTaskMoveTargetLists,
@@ -5498,6 +5499,9 @@ export function TodoApp({
                   onTaskNameChange={handleTaskRenamed}
                   onReorderTasks={reorderTasks}
                   onSetTaskDueDate={setTaskDueDate}
+                  onRescheduleTaskToToday={(taskId) =>
+                    void moveUpcomingTaskToDate(taskId, getTodayDateKey())
+                  }
                   onSetTaskDueTime={setTaskDueTime}
                   onSetTaskRecurrence={setTaskRecurrence}
                   onSetTaskPriority={setTaskPriority}
@@ -5742,6 +5746,9 @@ export function TodoApp({
                 onTaskNameChange={handleTaskRenamed}
                 onReorderTasks={reorderTasks}
                 onSetTaskDueDate={setTaskDueDate}
+                onRescheduleTaskToToday={(taskId) =>
+                  void moveUpcomingTaskToDate(taskId, getTodayDateKey())
+                }
                 onSetTaskDueTime={setTaskDueTime}
                 onSetTaskRecurrence={setTaskRecurrence}
                 onSetTaskPriority={setTaskPriority}

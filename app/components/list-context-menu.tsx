@@ -21,6 +21,8 @@ import {
   taskContextMenuIconStyle,
   taskContextMenuTextColor,
 } from "@/lib/task-context-menu-colors";
+import { TASK_LIST_CONTEXT_WINDOW_MOTION } from "@/lib/context-window-motion-variants";
+import { ContextWindowMenuTransition } from "./context-window-menu-transition";
 
 export type ListContextMenuPosition = {
   top: number;
@@ -44,6 +46,8 @@ type ListContextMenuProps = {
   onMoveToFolder?: (folderId: string | null) => void;
   onHoverAway?: () => void;
   onPointerEnter?: () => void;
+  open?: boolean;
+  onExited?: () => void;
 };
 
 const MENU_WIDTH = 176;
@@ -109,6 +113,8 @@ export function ListContextMenu({
   onMoveToFolder,
   onHoverAway,
   onPointerEnter,
+  open = true,
+  onExited,
 }: ListContextMenuProps) {
   const [isMoveSubmenuOpen, setIsMoveSubmenuOpen] = useState(false);
   const menuHoverAwayCloseTimerRef = useRef<number | null>(null);
@@ -164,10 +170,14 @@ export function ListContextMenu({
   }, []);
 
   return createPortal(
-    <div
-      ref={menuRef}
+    <ContextWindowMenuTransition
+      open={open}
+      onExited={onExited}
+      motionTiming={TASK_LIST_CONTEXT_WINDOW_MOTION}
+      innerRef={menuRef}
       role="menu"
       aria-label={`Menu for ${listName}`}
+      motionTransformOrigin="top left"
       className={`fixed ${LIST_CONTEXT_MENU_Z_CLASS}`}
       style={{
         top: fixedPosition.top,
@@ -342,7 +352,7 @@ export function ListContextMenu({
           </div>
         ) : null}
       </div>
-    </div>,
+    </ContextWindowMenuTransition>,
     document.body,
   );
 }

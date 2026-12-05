@@ -22,6 +22,7 @@ import {
   TASK_CONTEXT_MENU_COLORS,
   taskContextMenuIconStyle,
 } from "@/lib/task-context-menu-colors";
+import { ContextWindowMenuTransition } from "./context-window-menu-transition";
 
 export type SidebarAddContextMenuPosition = {
   top: number;
@@ -60,6 +61,8 @@ type SidebarAddContextMenuProps = {
   onAddList: () => void;
   onHoverAway?: () => void;
   onPointerEnter?: () => void;
+  open?: boolean;
+  onExited?: () => void;
 };
 
 export function SidebarAddContextMenu({
@@ -69,6 +72,8 @@ export function SidebarAddContextMenu({
   onAddList,
   onHoverAway,
   onPointerEnter,
+  open = true,
+  onExited,
 }: SidebarAddContextMenuProps) {
   const menuHoverAwayCloseTimerRef = useRef<number | null>(null);
   const surfacePresentationStyle = getSidebarContextMenuPresentationStyle();
@@ -94,10 +99,13 @@ export function SidebarAddContextMenu({
   }, []);
 
   return createPortal(
-    <div
-      ref={menuRef}
+    <ContextWindowMenuTransition
+      open={open}
+      onExited={onExited}
+      innerRef={menuRef}
       role="menu"
       aria-label="Add list or folder"
+      motionTransformOrigin="top left"
       className={`fixed ${SIDEBAR_ADD_CONTEXT_MENU_Z_CLASS}`}
       style={{
         top: fixedPosition.top,
@@ -154,7 +162,7 @@ export function SidebarAddContextMenu({
           </button>
         </div>
       </div>
-    </div>,
+    </ContextWindowMenuTransition>,
     document.body,
   );
 }

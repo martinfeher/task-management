@@ -2,6 +2,7 @@
 
 import { createPortal } from "react-dom";
 import type { RefObject } from "react";
+import { ContextWindowMenuTransition } from "./context-window-menu-transition";
 import { AiOutlineDelete } from "react-icons/ai";
 import { MdDriveFileRenameOutline } from "react-icons/md";
 
@@ -16,6 +17,8 @@ type FolderContextMenuProps = {
   menuRef?: RefObject<HTMLDivElement | null>;
   onRename: () => void;
   onRemove: () => void;
+  open?: boolean;
+  onExited?: () => void;
 };
 
 const MENU_WIDTH = 144;
@@ -58,12 +61,17 @@ export function FolderContextMenu({
   menuRef,
   onRename,
   onRemove,
+  open = true,
+  onExited,
 }: FolderContextMenuProps) {
   return createPortal(
-    <div
-      ref={menuRef}
+    <ContextWindowMenuTransition
+      open={open}
+      onExited={onExited}
+      innerRef={menuRef}
       role="menu"
       aria-label={`Menu for ${folderName}`}
+      motionTransformOrigin="top left"
       className="fixed z-[10050]"
       style={{
         top: fixedPosition.top,
@@ -96,7 +104,7 @@ export function FolderContextMenu({
           Delete
         </button>
       </div>
-    </div>,
+    </ContextWindowMenuTransition>,
     document.body,
   );
 }

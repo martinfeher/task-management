@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ArrowDownWideNarrow,
   ArrowUpWideNarrow,
@@ -64,6 +64,12 @@ export function TaskListCompletedSection({
 
   const contextLabel = listTitle?.trim() || "This list";
 
+  useEffect(() => {
+    if (expanded) return;
+    setSearching(false);
+    setQuery("");
+  }, [expanded]);
+
   function toggleSearch() {
     setSearching((current) => {
       const next = !current;
@@ -91,38 +97,45 @@ export function TaskListCompletedSection({
             aria-expanded={expanded}
             onClick={() => onExpandedChange(!expanded)}
           >
-            {expanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+            {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           </button>
-          <CheckCheck size={18} strokeWidth={2.25} aria-hidden />
-          <h2>Completed</h2>
-          <span className="task-list-completed-section__count">{tasks.length}</span>
+          <CheckCheck
+            size={15}
+            strokeWidth={1}
+            className="task-list-completed-section__heading-check"
+            aria-hidden
+          />
+          <div className="text-[#39c692] text-[11.5px]">Completed</div>
+          <span className="task-list-completed-section__count rounded-full! text-[8px]! text-[#bdbdcd]">{tasks.length}</span>
         </div>
-        <div className="task-list-completed-section__tools">
-          <button
-            type="button"
-            className="task-list-completed-section__tool-btn"
-            title="Search completed tasks"
-            aria-label="Search completed tasks"
-            onClick={toggleSearch}
-          >
-            {searching ? <X size={16} /> : <Search size={16} />}
-          </button>
-          <button
-            type="button"
-            className="task-list-completed-section__tool-btn"
-            title={oldestFirst ? "Show newest first" : "Show oldest first"}
-            aria-label={
-              oldestFirst ? "Show newest first" : "Show oldest first"
-            }
-            onClick={() => setOldestFirst((value) => !value)}
-          >
-            {oldestFirst ? (
-              <ArrowUpWideNarrow size={16} />
-            ) : (
-              <ArrowDownWideNarrow size={16} />
-            )}
-          </button>
-        </div>
+        {expanded ? (
+          <div className="task-list-completed-section__tools">
+            <button
+              type="button"
+              className="task-list-completed-section__tool-btn"
+              title="Search completed tasks"
+              aria-label="Search completed tasks"
+              onClick={toggleSearch}
+            >
+              {searching ? <X size={16} /> : <Search size={16} />}
+            </button>
+            <button
+              type="button"
+              className="task-list-completed-section__tool-btn"
+              title={oldestFirst ? "Show newest first" : "Show oldest first"}
+              aria-label={
+                oldestFirst ? "Show newest first" : "Show oldest first"
+              }
+              onClick={() => setOldestFirst((value) => !value)}
+            >
+              {oldestFirst ? (
+                <ArrowUpWideNarrow size={16} />
+              ) : (
+                <ArrowDownWideNarrow size={16} />
+              )}
+            </button>
+          </div>
+        ) : null}
       </header>
 
       {expanded ? (

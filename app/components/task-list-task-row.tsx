@@ -10,6 +10,7 @@ import {
 } from "react";
 import { TaskDatePickerMenuTransition } from "./task-date-picker-menu-transition";
 import { TaskRowMenuTransition } from "./task-row-menu-transition";
+import { useContextWindowShell } from "@/lib/use-context-window-shell";
 import { createPortal } from "react-dom";
 import { useIsTaskRestoredForFade } from "@/lib/task-restore-fade";
 import { TASK_LIST_COMPLETION_CHECKBOX_VARIANT } from "@/lib/task-completion-checkbox-catalog";
@@ -76,6 +77,7 @@ import { SUBTASK_INDENT_PX, SUBTASK_ICON_INDENT_PX } from "@/lib/task-subtasks";
 import { formatTaskListScheduleSubline } from "@/lib/task-due-date";
 import { useTaskListShowTimeRange } from "@/lib/task-list-time-range-display-settings";
 import { useTimeFormatPreference } from "@/lib/time-format-settings";
+import { TaskOverdueRescheduleTodayButton } from "./task-overdue-reschedule-today-button";
 
 type TaskListTaskRowProps = {
   task: TaskListItem;
@@ -182,6 +184,7 @@ type TaskListTaskRowProps = {
   subtasksExpanded?: boolean;
   onToggleSubtasksExpanded?: () => void;
   showSubtaskCollapseToggle?: boolean;
+  onRescheduleToToday?: () => void;
 };
 
 const TASK_LABEL_SELECTOR_GAP = 4;
@@ -438,6 +441,7 @@ export function TaskListTaskRow({
   subtasksExpanded = true,
   onToggleSubtasksExpanded,
   showSubtaskCollapseToggle = false,
+  onRescheduleToToday,
 }: TaskListTaskRowProps) {
   const { timeFormatPreference } = useTimeFormatPreference();
   const { showTimeRange } = useTaskListShowTimeRange();
@@ -465,6 +469,9 @@ export function TaskListTaskRow({
   const rowMenuView = getRowMenuView(task.id, openMoveMenuTaskId);
   const isLabelMenuOpen = openLabelMenuTaskId === task.id;
   const isPriorityMenuOpen = openPriorityMenuTaskId === task.id;
+  const labelMenuShell = useContextWindowShell(isLabelMenuOpen);
+  const priorityMenuShell = useContextWindowShell(isPriorityMenuOpen);
+  const rowContextMenuShell = useContextWindowShell(Boolean(rowMenuView));
   const isRowMenuOpen =
     !isCompleting &&
     (openDatePickerTaskId === task.id ||
@@ -550,8 +557,10 @@ export function TaskListTaskRow({
     useState<AnchoredMenuPosition | null>(null);
   const [labelMenuPosition, setLabelMenuPosition] =
     useState<AnchoredMenuPosition | null>(null);
+  const lastLabelMenuPositionRef = useRef<AnchoredMenuPosition | null>(null);
   const [priorityMenuPosition, setPriorityMenuPosition] =
     useState<AnchoredMenuPosition | null>(null);
+  const lastPriorityMenuPositionRef = useRef<AnchoredMenuPosition | null>(null);
   const [datePickerShellMounted, setDatePickerShellMounted] = useState(false);
   const isDatePickerOpen = openDatePickerTaskId === task.id;
 
@@ -582,6 +591,7 @@ export function TaskListTaskRow({
     !isCompleting && task.priority != null;
   const showPriorityActionSlot =
     showHoverPriorityIcon || showPriorityPillInActionColumn;
+  const taskRowRescheduleTodayReservePx = onRescheduleToToday ? 58 : 0;
   const taskRowHoverActionSlotPx = 24;
   const taskRowHoverActionCount =
     (showSetDateOnHover ? 1 : 0) +
@@ -600,7 +610,8 @@ export function TaskListTaskRow({
     (showSetDateOnHover ? 23 : 0) +
     (showHoverLabelIcon ? 29.5 : 0) +
     (showPriorityActionSlot ? 29.5 : 0) +
-    27.5;
+    27.5 +
+    taskRowRescheduleTodayReservePx;
   const taskRowTrailingReservePx =
     showPriorityPillInActionColumn &&
     task.labels.length === 0 &&
@@ -759,9 +770,14 @@ export function TaskListTaskRow({
     return () => {
       window.removeEventListener("resize", updateLabelMenuPosition);
       window.removeEventListener("scroll", updateLabelMenuPosition, true);
-      setLabelMenuPosition(null);
     };
   }, [isLabelMenuOpen]);
+
+  useLayoutEffect(() => {
+    if (labelMenuPosition) {
+      lastLabelMenuPositionRef.current = labelMenuPosition;
+    }
+  }, [labelMenuPosition]);
 
   useLayoutEffect(() => {
     if (isLabelMenuOpen) return;
@@ -787,9 +803,19 @@ export function TaskListTaskRow({
     return () => {
       window.removeEventListener("resize", updatePriorityMenuPosition);
       window.removeEventListener("scroll", updatePriorityMenuPosition, true);
-      setPriorityMenuPosition(null);
     };
   }, [isPriorityMenuOpen]);
+
+  useLayoutEffect(() => {
+    if (priorityMenuPosition) {
+      lastPriorityMenuPositionRef.current = priorityMenuPosition;
+    }
+  }, [priorityMenuPosition]);
+
+  const labelMenuLayoutPosition =
+    labelMenuPosition ?? lastLabelMenuPositionRef.current;
+  const priorityMenuLayoutPosition =
+    priorityMenuPosition ?? lastPriorityMenuPositionRef.current;
 
   const hasLabelPills = task.labels.length > 0;
 
@@ -1435,8 +1461,14 @@ export function TaskListTaskRow({
               <PiDotsThreeBold className="size-4" />
             </button>
 
-            {rowMenuView ? (
-              <div className="absolute right-0 top-full z-30 mt-1">
+            {rowMenuView || rowContextMenuShell.showShell ? (
+              <TaskRowMenuTransition
+                open={Boolean(rowMenuView)}
+                onExited={rowContextMenuShell.onExited}
+                motionTransformOrigin="top right"
+                className="absolute right-0 top-full z-30 mt-1"
+              >
+                {rowMenuView ? (
                 <TaskRowContextMenu
                   taskListPanelPopover
                   task={task}
@@ -1496,22 +1528,35 @@ export function TaskListTaskRow({
                   hasDuplicateActions={hasDuplicateActions}
                   hasDeleteActions={hasDeleteActions}
                 />
-              </div>
+                ) : null}
+              </TaskRowMenuTransition>
             ) : null}
           </div>
+
+          {onRescheduleToToday ? (
+            <div className="pointer-events-auto z-[25] mr-[3px] shrink-0">
+              <TaskOverdueRescheduleTodayButton onClick={onRescheduleToToday} />
+            </div>
+          ) : null}
         </div>
 
-        {isLabelMenuOpen && labelMenuPosition
+        {labelMenuShell.showShell && labelMenuLayoutPosition
           ? createPortal(
               <TaskRowMenuTransition
-                solid
-                stable
+                open={isLabelMenuOpen}
+                active={labelMenuPosition !== null}
+                onExited={() => {
+                  lastLabelMenuPositionRef.current = null;
+                  setLabelMenuPosition(null);
+                  labelMenuShell.onExited();
+                }}
                 innerRef={taskLabelMenuRef}
                 className="fixed z-50"
                 style={{
-                  top: labelMenuPosition.top,
-                  bottom: labelMenuPosition.bottom,
-                  left: labelMenuPosition.left,
+                  top: labelMenuLayoutPosition.top,
+                  bottom: labelMenuLayoutPosition.bottom,
+                  left: labelMenuLayoutPosition.left,
+                  visibility: labelMenuPosition ? "visible" : "hidden",
                 }}
                 onMouseEnter={keepLabelMenuPreviewOpen}
                 onMouseLeave={() => onScheduleCloseLabelMenu?.()}
@@ -1532,33 +1577,37 @@ export function TaskListTaskRow({
             )
           : null}
 
-        {isPriorityMenuOpen
+        {priorityMenuShell.showShell && priorityMenuLayoutPosition
           ? createPortal(
               <TaskRowMenuTransition
-                solid
-                stable
+                open={isPriorityMenuOpen}
+                onExited={() => {
+                  lastPriorityMenuPositionRef.current = null;
+                  setPriorityMenuPosition(null);
+                  priorityMenuShell.onExited();
+                }}
                 innerRef={taskPriorityMenuRef}
                 active={priorityMenuPosition !== null}
                 data-task-priority-menu
                 className="fixed z-50"
                 style={{
                   top:
-                    priorityMenuPosition?.placement === "below"
-                      ? (priorityMenuPosition.top ?? 0) -
+                    priorityMenuLayoutPosition.placement === "below"
+                      ? (priorityMenuLayoutPosition.top ?? 0) -
                         TASK_PRIORITY_MENU_HOVER_BRIDGE_PX
-                      : priorityMenuPosition?.top,
+                      : priorityMenuLayoutPosition.top,
                   bottom:
-                    priorityMenuPosition?.placement === "above"
-                      ? (priorityMenuPosition.bottom ?? 0) -
+                    priorityMenuLayoutPosition.placement === "above"
+                      ? (priorityMenuLayoutPosition.bottom ?? 0) -
                         TASK_PRIORITY_MENU_HOVER_BRIDGE_PX
-                      : priorityMenuPosition?.bottom,
-                  left: priorityMenuPosition?.left ?? 0,
+                      : priorityMenuLayoutPosition.bottom,
+                  left: priorityMenuLayoutPosition.left ?? 0,
                   paddingTop:
-                    priorityMenuPosition?.placement === "below"
+                    priorityMenuLayoutPosition.placement === "below"
                       ? TASK_PRIORITY_MENU_HOVER_BRIDGE_PX
                       : undefined,
                   paddingBottom:
-                    priorityMenuPosition?.placement === "above"
+                    priorityMenuLayoutPosition.placement === "above"
                       ? TASK_PRIORITY_MENU_HOVER_BRIDGE_PX
                       : undefined,
                   visibility: priorityMenuPosition ? "visible" : "hidden",

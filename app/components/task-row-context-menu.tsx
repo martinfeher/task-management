@@ -623,7 +623,12 @@ export function TaskRowContextMenu({
   moveSubmenuPlacement = "auto",
   taskListPanelPopover = false,
   surfaceOverrides,
-}: TaskRowContextMenuProps) {
+  motionOpen = true,
+  onMotionExited,
+}: TaskRowContextMenuProps & {
+  motionOpen?: boolean;
+  onMotionExited?: () => void;
+}) {
   const surfacePresentationStyle = getTaskListContextMenuSurfacePresentationStyle(
     surfaceOverrides,
   );
@@ -923,8 +928,9 @@ export function TaskRowContextMenu({
     return (
       <>
         <TaskRowMenuTransition
-          solid
-          stable
+          open={motionOpen}
+          onExited={onMotionExited}
+          motionTransformOrigin="top left"
           className="fixed z-[100]"
           style={{
             left: fixedPosition.x + fixedLeftOffset,

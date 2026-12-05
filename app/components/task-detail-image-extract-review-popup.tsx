@@ -9,6 +9,9 @@ const VIEWPORT_MARGIN_PX = 8;
 /** Side and edge bars that frame the extract review popup for clearer separation. */
 const EXTRACT_MODAL_CHROME_COLOR = "#f0f0f4";
 const EXTRACT_MODAL_CHROME_BAR_PX = 8;
+const EXTRACT_MODAL_HEADER_PY_PX = 6;
+const EXTRACT_MODAL_FOOTER_PY_PX = 5.5;
+const EXTRACT_MODAL_TEXTAREA_RADIUS_PX = 14;
 /** Target height for header + textarea + action row when avoiding viewport clipping. */
 const POPUP_PREFERRED_HEIGHT_PX = 320;
 const POPUP_MIN_COMFORTABLE_HEIGHT_PX = 240;
@@ -225,12 +228,19 @@ export function TaskDetailImageExtractReviewPopup({
           style={{ ...chromeBarStyle, width: EXTRACT_MODAL_CHROME_BAR_PX }}
         />
 
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white dark:bg-zinc-900">
+        <div
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+          style={{ backgroundColor: EXTRACT_MODAL_CHROME_COLOR }}
+        >
           <div
-            className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200/80 px-4 py-2 dark:border-zinc-700/80"
-            style={{ backgroundColor: EXTRACT_MODAL_CHROME_COLOR }}
+            className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200/80 px-4 dark:border-zinc-700/80"
+            style={{
+              backgroundColor: EXTRACT_MODAL_CHROME_COLOR,
+              paddingTop: EXTRACT_MODAL_HEADER_PY_PX,
+              paddingBottom: EXTRACT_MODAL_HEADER_PY_PX,
+            }}
           >
-            <p className="text-[12px] font-medium text-zinc-500 dark:text-zinc-400">
+            <p className="flex min-h-7 items-center text-[12px] font-medium leading-none text-zinc-500 dark:text-zinc-400">
               Extracted text — edit before inserting below the image
             </p>
             <button
@@ -244,54 +254,64 @@ export function TaskDetailImageExtractReviewPopup({
             </button>
           </div>
 
-          <textarea
-            ref={textareaRef}
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            disabled={isInserting}
-            spellCheck={false}
-            className="min-h-0 flex-1 resize-none border-0 bg-white px-4 py-3 text-[13px] leading-relaxed text-zinc-800 outline-none dark:bg-zinc-900 dark:text-zinc-100"
-          />
-
           <div
-            className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-t border-zinc-200/80 px-3 py-2 dark:border-zinc-700/80"
+            className="flex min-h-0 flex-1 flex-col px-2 pb-2 pt-1.5"
             style={{ backgroundColor: EXTRACT_MODAL_CHROME_COLOR }}
           >
-        <button
-          type="button"
-          disabled={isInserting}
-          onClick={() => setText("")}
-          className="inline-flex cursor-pointer bg-[#f6f6fa] items-center gap-1 rounded-full px-2.5 py-1.5 text-[10.5px] font-medium text-zinc-500 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800"
-        >
-          <LuRotateCcw className="size-3" aria-hidden="true" />
-          Clear
-        </button>
-        <button
-          type="button"
-          disabled={isInserting}
-          onClick={onExtractAgain}
-          className="inline-flex cursor-pointer bg-[#f3f3f7] items-center gap-1 rounded-full px-2.5 py-1.5 text-[10.5px] font-medium text-zinc-600 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-zinc-800"
-        >
-          <LuScanText className="size-3" aria-hidden="true" />
-          Extract again
-        </button>
-        <button
-          type="button"
-          disabled={isInserting}
-          onClick={onCancel}
-          className="cursor-pointer rounded-full border border-zinc-200 bg-white px-3 py-1.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
-        >
-          Cancel
-        </button>
-        <button
-          type="button"
-          disabled={!canInsert}
-          onClick={() => void onInsert(text.trim())}
-          className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-zinc-800 px-3 py-1.5 text-[11px] font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
-        >
-          <LuCheck className="size-3" aria-hidden="true" />
-          {isInserting ? "Inserting…" : "Insert text"}
-        </button>
+            <textarea
+              ref={textareaRef}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              disabled={isInserting}
+              spellCheck={false}
+              className="min-h-0 flex-1 resize-none border-0 bg-white px-4 py-3 text-[13px] leading-relaxed text-zinc-800 outline-none dark:bg-zinc-900 dark:text-zinc-100"
+              style={{ borderRadius: EXTRACT_MODAL_TEXTAREA_RADIUS_PX }}
+            />
+          </div>
+
+          <div
+            className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-t border-zinc-200/80 px-3 dark:border-zinc-700/80"
+            style={{
+              backgroundColor: EXTRACT_MODAL_CHROME_COLOR,
+              paddingTop: EXTRACT_MODAL_FOOTER_PY_PX,
+              paddingBottom: EXTRACT_MODAL_FOOTER_PY_PX,
+            }}
+          >
+            <button
+              type="button"
+              disabled={isInserting}
+              onClick={() => setText("")}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-[#f6f6fa] px-2.5 text-[10.5px] font-medium leading-none text-zinc-500 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-400 dark:hover:bg-zinc-800"
+            >
+              <LuRotateCcw className="size-3 shrink-0" aria-hidden="true" />
+              Clear
+            </button>
+            <button
+              type="button"
+              disabled={isInserting}
+              onClick={onExtractAgain}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-[#f3f3f7] px-2.5 text-[10.5px] font-medium leading-none text-zinc-600 transition-colors hover:bg-zinc-100 disabled:cursor-not-allowed disabled:opacity-40 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              <LuScanText className="size-3 shrink-0" aria-hidden="true" />
+              Extract again
+            </button>
+            <button
+              type="button"
+              disabled={isInserting}
+              onClick={onCancel}
+              className="inline-flex h-7 cursor-pointer items-center rounded-full border border-zinc-200 bg-white px-3 text-[11px] font-medium leading-none text-zinc-600 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!canInsert}
+              onClick={() => void onInsert(text.trim())}
+              className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-zinc-800 px-3 text-[11px] font-medium leading-none text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+            >
+              <LuCheck className="size-3 shrink-0" aria-hidden="true" />
+              {isInserting ? "Inserting…" : "Insert text"}
+            </button>
           </div>
         </div>
 

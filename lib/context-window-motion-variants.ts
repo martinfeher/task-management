@@ -1,5 +1,10 @@
 export type ContextWindowMotionVariantId = "scale" | "blur" | "fade";
 
+export type ContextWindowMotionTiming = {
+  readonly openMs: number;
+  readonly closeMs: number;
+};
+
 export type ContextWindowMotionVariant = {
   id: ContextWindowMotionVariantId;
   name: string;
@@ -9,11 +14,21 @@ export type ContextWindowMotionVariant = {
   note: string;
 };
 
-/** Date/time context window in production: scale open, blur close. */
-export const TASK_DATE_PICKER_CONTEXT_WINDOW_MOTION = {
+/** Production context windows: Scale & Fade open, Focus Blur close. */
+export const PRODUCTION_CONTEXT_WINDOW_MOTION = {
   openMs: 40,
-  closeMs: 300,
+  closeMs: 200,
 } as const;
+
+/** Task list metadata menus (label, priority, task ⋯) and sidebar list/label menus. */
+export const TASK_LIST_CONTEXT_WINDOW_MOTION = {
+  openMs: 40,
+  closeMs: 70,
+} as const;
+
+/** @deprecated Use PRODUCTION_CONTEXT_WINDOW_MOTION */
+export const TASK_DATE_PICKER_CONTEXT_WINDOW_MOTION =
+  PRODUCTION_CONTEXT_WINDOW_MOTION;
 
 export const CONTEXT_WINDOW_MOTION_VARIANTS: ContextWindowMotionVariant[] = [
   {
