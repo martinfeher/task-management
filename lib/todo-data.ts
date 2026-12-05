@@ -150,6 +150,7 @@ export async function getTodoData(userId: string) {
             isNote: true,
             parentId: true,
             kanbanColumnId: true,
+            updatedAt: true,
             tags: {
               include: { tag: true },
             },
@@ -217,10 +218,12 @@ export async function getTodoData(userId: string) {
             isNote,
             parentId,
             kanbanColumnId,
+            updatedAt,
           }) => ({
             id,
             name,
             completed,
+            updatedAt: updatedAt.toISOString(),
             details: "",
             hasDetails: hasDetailsByTaskId[id] ?? false,
             imageSrcs: imageSrcsByTaskId.get(id) ?? [],

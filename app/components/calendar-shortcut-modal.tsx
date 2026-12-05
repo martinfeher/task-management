@@ -70,7 +70,10 @@ export function CalendarShortcutModal({
     setView(activeView);
     setMultiDayCount(session.multiDayCount);
     setMultiWeekCount(session.multiWeekCount);
-  }, [calendarEntryTasks, open]);
+    // Only resolve entry view when the modal opens; task list updates should not
+    // reset the user's selected tab mid-edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- calendarEntryTasks read once per open
+  }, [open]);
 
   const handleClose = useCallback(() => {
     patchCalendarViewSession({

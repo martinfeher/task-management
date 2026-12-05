@@ -125,7 +125,9 @@ export function SidebarAddContextMenu({
           >
             <span className={sidebarContextMenuItemWithIconClassName}>
               <span className={sidebarContextMenuItemIconSlotClassName}>
-                <SidebarFolderIcon className={SIDEBAR_FOLDER_ICON_CLASS} />
+                <SidebarFolderIcon
+                  className={`${SIDEBAR_FOLDER_ICON_CLASS} transition-[filter] duration-200 group-hover:brightness-[0.92] group-focus-visible:brightness-[0.83]`}
+                />
               </span>
               <span data-text="Folder" className={SIDEBAR_ADD_CONTEXT_MENU_ITEM_LABEL_CLASS}>
                 Folder

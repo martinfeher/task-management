@@ -224,6 +224,8 @@ export type Task = {
   parentId: string | null;
   kanbanColumnId?: string | null;
   labels: TaskLabel[];
+  /** ISO timestamp from the server; used for completed-section grouping. */
+  updatedAt?: string | null;
 };
 
 export type ListFolder = {
@@ -1878,8 +1880,11 @@ export function TodoApp({
 
       setTasksByList((current) => {
         const listTasks = current[listId] ?? [];
+        const completedAt = new Date().toISOString();
         const updatedList = listTasks.map((item) =>
-          item.id === taskId ? { ...item, completed: true } : item,
+          item.id === taskId
+            ? { ...item, completed: true, updatedAt: completedAt }
+            : item,
         );
 
         if (result.spawnedTask && completedTask) {
@@ -3408,7 +3413,9 @@ export function TodoApp({
     setTasksByList((current) => ({
       ...current,
       [listId]: (current[listId] ?? []).map((item) =>
-        item.id === taskId ? { ...item, completed: false } : item,
+        item.id === taskId
+          ? { ...item, completed: false, updatedAt: new Date().toISOString() }
+          : item,
       ),
     }));
   }
@@ -3861,12 +3868,29 @@ export function TodoApp({
     }));
   }
 
+  function getRecurringSeriesAnchorDateKey(
+    taskId: string,
+    fallbackDateKey: string,
+  ) {
+    for (const listTasks of Object.values(tasksByListRef.current)) {
+      const masterTask = listTasks.find((item) => item.id === taskId);
+      if (masterTask?.dueDate) {
+        return masterTask.dueDate.slice(0, 10);
+      }
+    }
+
+    return fallbackDateKey;
+  }
+
   async function applyRecurringScheduleChangeFollowing(
     request: import("@/lib/calendar-recurring-schedule-change").CalendarRecurringScheduleChangeRequest,
   ) {
     const { task, sourceDateKey, targetSlot, nextDueTime } = request;
     const rule = parseRecurrenceRule(task.recurrenceRule);
-    const anchorDateKey = task.dueDate?.slice(0, 10) ?? sourceDateKey;
+    const seriesAnchorDateKey = getRecurringSeriesAnchorDateKey(
+      task.id,
+      sourceDateKey,
+    );
 
     if (!rule) {
       if (nextDueTime) {
@@ -3877,11 +3901,11 @@ export function TodoApp({
       return;
     }
 
-    const editStartsBeforeOrAtAnchor = sourceDateKey <= anchorDateKey;
+    const isEditingSeriesAnchor = sourceDateKey === seriesAnchorDateKey;
 
-    if (editStartsBeforeOrAtAnchor) {
+    if (isEditingSeriesAnchor) {
       if (nextDueTime) {
-        if (targetSlot.dateKey === anchorDateKey) {
+        if (targetSlot.dateKey === seriesAnchorDateKey) {
           await setTaskDueTime(task.id, nextDueTime);
         } else {
           await setTaskDueDateAndTime(task.id, targetSlot.dateKey, nextDueTime);
@@ -3893,7 +3917,7 @@ export function TodoApp({
     }
 
     const truncatedRule = excludeRecurringOccurrencesFromDateKey(
-      anchorDateKey,
+      seriesAnchorDateKey,
       rule,
       sourceDateKey,
     );

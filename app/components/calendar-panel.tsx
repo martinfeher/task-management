@@ -26,7 +26,10 @@ import {
   getCalendarTaskClickAnchorRect,
   type CalendarTaskEditorCallbacks,
 } from "./calendar-task-modal";
-import { rememberCalendarTaskEditorSession } from "@/lib/calendar-task-editor-context";
+import {
+  clearCalendarTaskEditorSession,
+  rememberCalendarTaskEditorSession,
+} from "@/lib/calendar-task-editor-context";
 import {
   findCalendarTaskCloseTarget,
   isCalendarRecurringSidePopupOpen,
@@ -140,7 +143,7 @@ import {
   getCalendarTaskDragSurface,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
-import { getCalendarShellClassName, calendarAllDayTaskClassName, getCalendarMonthTaskItemStyleOptions, getCalendarTaskItemStyle, CALENDAR_WEEKDAY_LABELS, getCalendarMonthDayColumnDividerClass, CALENDAR_MONTH_CELL_BORDER_CLASS, CALENDAR_MONTH_SELECTED_CELL_CLASS, CALENDAR_TODAY_DATE_CIRCLE_CLASS, CALENDAR_CURRENT_MONTH_DAY_NUMBER_CLASS, CALENDAR_FOLLOWING_MONTH_DAY_NUMBER_CLASS, getCalendarTimedGridScrollClassName, CALENDAR_MONTH_CELL_TASKS_SCROLL_CLASS } from "@/lib/calendar-layout";
+import { getCalendarShellClassName, calendarAllDayTaskClassName, getCalendarMonthTaskItemStyleOptions, getCalendarTaskItemStyle, CALENDAR_WEEKDAY_LABELS, getCalendarMonthDayColumnDividerClass, CALENDAR_MONTH_CELL_BORDER_CLASS, CALENDAR_MONTH_SELECTED_CELL_CLASS, CALENDAR_TODAY_DATE_CIRCLE_CLASS, CALENDAR_CURRENT_MONTH_DAY_NUMBER_CLASS, CALENDAR_FOLLOWING_MONTH_DAY_NUMBER_CLASS, getCalendarTimedGridScrollClassName, CALENDAR_MONTH_CELL_TASKS_SCROLL_CLASS, isCalendarTaskPast } from "@/lib/calendar-layout";
 import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-settings";
 import {
   patchCalendarViewSession,
@@ -1167,6 +1170,9 @@ export function CalendarMonthView({
                         className={`${calendarAllDayTaskClassName(
                           task.id === selectedTaskId,
                           Boolean(onSetTaskDueDate),
+                          task.recurrenceRule,
+                          now !== null &&
+                            isCalendarTaskPast(day, now, task),
                         )} calendar-task-row--single-line gap-1 overflow-hidden`}
                         style={getCalendarTaskItemStyle(
                           task.priority,
@@ -1698,7 +1704,19 @@ export function CalendarViewsPanel({
   const closeTaskEditorModal = useCallback(() => {
     setTaskEditorModalId(null);
     setNewCalendarTaskDraftId(null);
+    clearCalendarTaskEditorSession();
   }, []);
+
+  const skipCloseEditorOnActiveViewChangeRef = useRef(true);
+  useEffect(() => {
+    if (skipCloseEditorOnActiveViewChangeRef.current) {
+      skipCloseEditorOnActiveViewChangeRef.current = false;
+      return;
+    }
+    setTaskEditorModalId(null);
+    setNewCalendarTaskDraftId(null);
+    clearCalendarTaskEditorSession();
+  }, [activeView]);
   const handleExpandCalendarTaskToPanel = useCallback(
     async (taskId: string) => {
       if (!onExpandCalendarTaskToPanel) return;
@@ -2354,6 +2372,7 @@ export function CalendarViewsPanel({
       onPrimary={() => {
         const request = recurringScheduleChangeRequest;
         setRecurringScheduleChangeRequest(null);
+        clearPendingDropSettleRef.current?.();
         if (request) {
           recordRecurringScheduleChangeMove(request);
           void onApplyRecurringScheduleChangeThisOnly?.(request);
@@ -2362,6 +2381,7 @@ export function CalendarViewsPanel({
       onSecondary={() => {
         const request = recurringScheduleChangeRequest;
         setRecurringScheduleChangeRequest(null);
+        clearPendingDropSettleRef.current?.();
         if (request) {
           recordRecurringScheduleChangeMove(request);
           void onApplyRecurringScheduleChangeFollowing?.(request);

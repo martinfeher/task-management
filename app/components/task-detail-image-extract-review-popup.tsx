@@ -6,6 +6,9 @@ import { LuCheck, LuRotateCcw, LuScanText, LuX } from "react-icons/lu";
 
 const POPUP_Z_CLASS = "z-[10075]";
 const VIEWPORT_MARGIN_PX = 8;
+/** Side and edge bars that frame the extract review popup for clearer separation. */
+const EXTRACT_MODAL_CHROME_COLOR = "#f0f0f4";
+const EXTRACT_MODAL_CHROME_BAR_PX = 8;
 /** Target height for header + textarea + action row when avoiding viewport clipping. */
 const POPUP_PREFERRED_HEIGHT_PX = 320;
 const POPUP_MIN_COMFORTABLE_HEIGHT_PX = 240;
@@ -188,48 +191,72 @@ export function TaskDetailImageExtractReviewPopup({
 
   const canInsert = text.trim().length > 0 && !isInserting;
 
+  const chromeBarStyle = {
+    backgroundColor: EXTRACT_MODAL_CHROME_COLOR,
+    flexShrink: 0,
+  } as const;
+
   return createPortal(
     <div
       role="dialog"
       aria-label="Extracted text"
       aria-modal="false"
-      className={`${POPUP_Z_CLASS} fixed flex flex-col overflow-hidden rounded-[22px] border border-zinc-200/90 bg-white/95 shadow-[0_20px_50px_rgba(15,23,42,0.16)] backdrop-blur-md dark:border-zinc-700/90 dark:bg-zinc-900/95`}
+      className={`${POPUP_Z_CLASS} fixed flex flex-col overflow-hidden rounded-[22px] border border-zinc-200/90 shadow-[0_20px_50px_rgba(15,23,42,0.16)] dark:border-zinc-700/90`}
       style={{
         left: geometry.left,
         top: geometry.top,
         width: geometry.width,
         height: geometry.maxHeight,
         maxHeight: geometry.maxHeight,
+        backgroundColor: EXTRACT_MODAL_CHROME_COLOR,
       }}
       onMouseDown={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="flex shrink-0 items-center justify-between bg-[#ececf2] gap-2 border-b border-zinc-100 px-4 py-2 dark:border-zinc-800">
-        <p className="text-[12px] font-medium text-zinc-500 dark:text-zinc-400">
-          Extracted text — edit before inserting below the image
-        </p>
-        <button
-          type="button"
-          aria-label="Close"
-          disabled={isInserting}
-          onClick={onCancel}
-          className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-600 disabled:opacity-50 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
-        >
-          <LuX className="size-3.5" aria-hidden="true" />
-        </button>
-      </div>
-
-      <textarea
-        ref={textareaRef}
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-        disabled={isInserting}
-        spellCheck={false}
-        className="min-h-0 flex-1 resize-none border-0 bg-transparent px-4 py-3 text-[13px] leading-relaxed text-zinc-800 outline-none dark:text-zinc-100"
+      <div
+        aria-hidden
+        style={{ ...chromeBarStyle, height: EXTRACT_MODAL_CHROME_BAR_PX }}
       />
 
-      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-t border-zinc-100 px-3 py-2 dark:border-zinc-800">
+      <div className="flex min-h-0 flex-1">
+        <div
+          aria-hidden
+          style={{ ...chromeBarStyle, width: EXTRACT_MODAL_CHROME_BAR_PX }}
+        />
+
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white dark:bg-zinc-900">
+          <div
+            className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200/80 px-4 py-2 dark:border-zinc-700/80"
+            style={{ backgroundColor: EXTRACT_MODAL_CHROME_COLOR }}
+          >
+            <p className="text-[12px] font-medium text-zinc-500 dark:text-zinc-400">
+              Extracted text — edit before inserting below the image
+            </p>
+            <button
+              type="button"
+              aria-label="Close"
+              disabled={isInserting}
+              onClick={onCancel}
+              className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/70 hover:text-zinc-600 disabled:opacity-50 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-200"
+            >
+              <LuX className="size-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <textarea
+            ref={textareaRef}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            disabled={isInserting}
+            spellCheck={false}
+            className="min-h-0 flex-1 resize-none border-0 bg-white px-4 py-3 text-[13px] leading-relaxed text-zinc-800 outline-none dark:bg-zinc-900 dark:text-zinc-100"
+          />
+
+          <div
+            className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-t border-zinc-200/80 px-3 py-2 dark:border-zinc-700/80"
+            style={{ backgroundColor: EXTRACT_MODAL_CHROME_COLOR }}
+          >
         <button
           type="button"
           disabled={isInserting}
@@ -265,7 +292,19 @@ export function TaskDetailImageExtractReviewPopup({
           <LuCheck className="size-3" aria-hidden="true" />
           {isInserting ? "Inserting…" : "Insert text"}
         </button>
+          </div>
+        </div>
+
+        <div
+          aria-hidden
+          style={{ ...chromeBarStyle, width: EXTRACT_MODAL_CHROME_BAR_PX }}
+        />
       </div>
+
+      <div
+        aria-hidden
+        style={{ ...chromeBarStyle, height: EXTRACT_MODAL_CHROME_BAR_PX }}
+      />
     </div>,
     document.body,
   );

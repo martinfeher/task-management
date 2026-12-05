@@ -578,7 +578,7 @@ export function CalendarWeekView({
     event.stopPropagation();
     closeTaskModal();
 
-    if (!isHourHeightMeasured || !onStartCalendarTask || lists.length === 0) {
+    if (!onStartCalendarTask || lists.length === 0) {
       return;
     }
 
@@ -1034,6 +1034,9 @@ export function CalendarWeekView({
                                     className={`${calendarAllDayTaskClassName(
                                       task.id === selectedTaskId,
                                       canDragTasks,
+                                      task.recurrenceRule,
+                                      now !== null &&
+                                        isCalendarTaskPast(day, now, task),
                                     )} calendar-task-row--single-line gap-1 overflow-hidden`}
                                     style={{
                                       ...getCalendarTaskItemStyle(

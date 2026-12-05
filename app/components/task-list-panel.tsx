@@ -19,7 +19,6 @@ import {
   LuCheck,
   LuMenu,
   LuPlus,
-  LuTrash2,
   LuX,
 } from "react-icons/lu";
 import { MdOutlineKeyboardDoubleArrowRight } from "react-icons/md";
@@ -31,18 +30,17 @@ import {
 } from "./list-panel-title-icon";
 import {
   blurTaskDatePickerDateInput,
+  isTaskDatePickerDateInputFocused,
   TaskDatePicker,
 } from "./task-date-picker";
 import { TaskDatePickerMenuTransition } from "./task-date-picker-menu-transition";
 import {
   armTaskDatePickerHoverDismiss,
   disarmTaskDatePickerHoverDismiss,
+  TASK_DATE_PICKER_SURFACE_CLOSE_BUFFER_PX,
 } from "@/lib/task-date-picker-hover-zone";
-import { TaskCompletionCheckbox } from "./task-completion-checkbox";
-import { TASK_LIST_COMPLETION_CHECKBOX_VARIANT } from "@/lib/task-completion-checkbox-catalog";
 import { ConfirmModal } from "./confirm-modal";
-import { TaskDetailsRestoreIcon } from "./task-details-restore-icon";
-import { APP_HOVER_TOOLTIP_ABOVE_CENTER } from "@/lib/app-hover-tooltip-classes";
+import { TaskListCompletedSection } from "./task-list-completed-section";
 import {
   TaskListTaskRow,
   getTaskListItemDividerClass,
@@ -50,6 +48,7 @@ import {
   isTaskDatePickerTriggerElement,
   isTaskPriorityTriggerElement,
 } from "./task-list-task-row";
+import { TaskListBulkEditBar } from "./task-list-bulk-edit-bar";
 import { TaskLabelSelector, type Label } from "./task-label-selector";
 import { TaskPriorityMenu } from "./task-priority-menu";
 import { FROSTED_POPOVER_SURFACE_CLASS } from "@/lib/frosted-popover-surface";
@@ -783,10 +782,12 @@ export function TaskListPanel({
   orderedTasksRef.current = orderedTasks;
   const activeSortRef = useRef(activeSort);
   activeSortRef.current = activeSort;
-  const [isCompletedOpen, setIsCompletedOpen] = useState(false);
+  const [isCompletedOpen, setIsCompletedOpen] = useState(true);
   const [pendingCompletedPermanentDelete, setPendingCompletedPermanentDelete] =
     useState<{ id: string; name: string } | null>(null);
   const [isTodayOverdueExpanded, setIsTodayOverdueExpanded] = useState(true);
+  const [bulkSelectedTaskIds, setBulkSelectedTaskIds] = useState<string[]>([]);
+  const bulkRangeAnchorIdRef = useRef<string | null>(null);
   const [entityScope, setEntityScope] = useState<TaskListEntityScope>("all");
   const [openDatePickerTaskId, setOpenDatePickerTaskId] = useState<string | null>(
     null,
@@ -1147,6 +1148,76 @@ export function TaskListPanel({
     tasksById,
   ]);
 
+  const bulkRangeTaskOrder = useMemo(() => {
+    const items: TaskListItem[] = [];
+
+    if (showAddTask && filteredPinnedVisibleTasks.length > 0) {
+      for (const task of filteredPinnedVisibleTasks) {
+        items.push(tasksById.get(task.id) ?? task);
+      }
+    }
+
+    if (showTodayOverdueSection && isTodayOverdueExpanded) {
+      for (const task of filteredOverdueVisibleTasks) {
+        items.push(tasksById.get(task.id) ?? task);
+      }
+    }
+
+    const unpinnedItems = canReorder
+      ? filteredUnpinnedVisibleTasks
+      : filteredListTasks.map((task) => ({ ...task, depth: 0 }));
+
+    for (const task of unpinnedItems) {
+      items.push(tasksById.get(task.id) ?? task);
+    }
+
+    return items;
+  }, [
+    canReorder,
+    filteredListTasks,
+    filteredOverdueVisibleTasks,
+    filteredPinnedVisibleTasks,
+    filteredUnpinnedVisibleTasks,
+    isTodayOverdueExpanded,
+    showAddTask,
+    showTodayOverdueSection,
+    tasksById,
+  ]);
+
+  const bulkSelectedTaskIdSet = useMemo(
+    () => new Set(bulkSelectedTaskIds),
+    [bulkSelectedTaskIds],
+  );
+
+  const bulkSelectionSummary = useMemo(() => {
+    if (bulkSelectedTaskIds.length < 2) {
+      return {
+        active: false,
+        noteCount: 0,
+        taskCount: 0,
+      };
+    }
+
+    let noteCount = 0;
+    let taskCount = 0;
+
+    for (const taskId of bulkSelectedTaskIds) {
+      const task = tasksById.get(taskId);
+      if (!task) continue;
+      if (task.isNote) {
+        noteCount += 1;
+      } else {
+        taskCount += 1;
+      }
+    }
+
+    return {
+      active: true,
+      noteCount,
+      taskCount,
+    };
+  }, [bulkSelectedTaskIds, tasksById]);
+
   const hasListCalendarItems = useMemo(
     () =>
       orderedTasks.some((task) => task.dueDate) ||
@@ -1187,9 +1258,16 @@ export function TaskListPanel({
     setTitleDraft(task.name);
   }, [tasks, editingTaskId, titleDraft]);
 
+  const clearBulkSelection = useCallback(() => {
+    setBulkSelectedTaskIds([]);
+    bulkRangeAnchorIdRef.current = null;
+  }, []);
+
   useEffect(() => {
     setEditingTaskId(null);
     setTitleDraft("");
+    setBulkSelectedTaskIds([]);
+    bulkRangeAnchorIdRef.current = null;
     setOpenDatePickerTaskId(null);
     setOpenMenuTaskId(null);
     setOpenLabelMenuTaskId(null);
@@ -1820,6 +1898,14 @@ export function TaskListPanel({
   }
 
   function scheduleCloseTaskDatePicker(event?: React.MouseEvent) {
+    if (
+      isTaskListDateInputFocusedRef.current ||
+      isTaskDatePickerDateInputFocused()
+    ) {
+      clearTaskRowDateMenuCloseTimer();
+      return;
+    }
+
     clearTaskRowDateMenuOpenTimer();
     clearTaskRowDateMenuCloseTimer();
 
@@ -1831,21 +1917,9 @@ export function TaskListPanel({
       event?.currentTarget instanceof Element &&
       event.currentTarget.matches("[data-task-date-picker-menu]");
 
-    if (leftDatePickerMenu) {
-      const { clientX, clientY } = event ?? {};
-      if (clientX !== undefined && clientY !== undefined) {
-        requestAnimationFrame(() => {
-          const underPointer = document.elementFromPoint(clientX, clientY);
-          if (isEnteringTaskDatePickerSurface(underPointer)) return;
-          closeTaskRowDatePickerNow();
-        });
-      } else {
-        closeTaskRowDatePickerNow();
-      }
-      return;
-    }
-
     armTaskDatePickerHoverDismiss(closeTaskRowDatePickerNow, {
+      bufferPx: TASK_DATE_PICKER_SURFACE_CLOSE_BUFFER_PX,
+      includeTriggers: leftDatePickerMenu ? false : true,
       initialClientX: event?.clientX,
       initialClientY: event?.clientY,
     });
@@ -2200,6 +2274,25 @@ export function TaskListPanel({
     }, 5000);
   }
 
+  const selectBulkRange = useCallback(
+    (anchorTaskId: string, targetTaskId: string) => {
+      const order = bulkRangeTaskOrder;
+      const anchorIndex = order.findIndex((item) => item.id === anchorTaskId);
+      const targetIndex = order.findIndex((item) => item.id === targetTaskId);
+      if (anchorIndex === -1 || targetIndex === -1) {
+        setBulkSelectedTaskIds([targetTaskId]);
+        return;
+      }
+
+      const start = Math.min(anchorIndex, targetIndex);
+      const end = Math.max(anchorIndex, targetIndex);
+      setBulkSelectedTaskIds(
+        order.slice(start, end + 1).map((item) => item.id),
+      );
+    },
+    [bulkRangeTaskOrder],
+  );
+
   function handleTaskClick(task: TaskListItem, event?: React.MouseEvent) {
     if (suppressRowClickRef.current) {
       suppressRowClickRef.current = false;
@@ -2216,6 +2309,12 @@ export function TaskListPanel({
       return;
     }
 
+    const selectTaskForClick = isListCalendarOpen
+      ? onSelectTask
+      : (onSelectTaskImmediate ?? onSelectTaskQuiet ?? onSelectTask);
+    const taskId = task.id;
+    const previousSelectedTaskId = selectedTaskIdRef.current;
+
     if (editingTaskId !== null && editingTaskId !== task.id) {
       const editingTask = orderedTasks.find((item) => item.id === editingTaskId);
       if (editingTask) {
@@ -2223,13 +2322,32 @@ export function TaskListPanel({
       }
     }
 
+    if (event?.shiftKey) {
+      const anchorId =
+        bulkRangeAnchorIdRef.current ?? previousSelectedTaskId ?? taskId;
+      if (!bulkRangeAnchorIdRef.current && previousSelectedTaskId) {
+        bulkRangeAnchorIdRef.current = previousSelectedTaskId;
+      } else if (!bulkRangeAnchorIdRef.current) {
+        bulkRangeAnchorIdRef.current = taskId;
+      }
+
+      selectBulkRange(anchorId, taskId);
+
+      queueMicrotask(() => {
+        if (taskId !== previousSelectedTaskId || isListCalendarOpen) {
+          selectTaskForClick(taskId);
+        }
+      });
+      return;
+    }
+
+    if (bulkSelectedTaskIds.length > 0) {
+      clearBulkSelection();
+    }
+    bulkRangeAnchorIdRef.current = taskId;
+
     startTitleEdit(task);
 
-    const selectTaskForClick = isListCalendarOpen
-      ? onSelectTask
-      : (onSelectTaskImmediate ?? onSelectTaskQuiet ?? onSelectTask);
-    const taskId = task.id;
-    const previousSelectedTaskId = selectedTaskIdRef.current;
     queueMicrotask(() => {
       if (taskId !== previousSelectedTaskId || isListCalendarOpen) {
         selectTaskForClick(taskId);
@@ -2853,6 +2971,8 @@ export function TaskListPanel({
     void onSetTaskDueDate(taskId, dateValue);
     if (dateValue === null) {
       setOpenDatePickerTaskId(null);
+    } else {
+      clearTaskRowDateMenuCloseTimer();
     }
   }
 
@@ -2919,6 +3039,72 @@ export function TaskListPanel({
     closeTaskMenus();
     void onDeleteTask?.(taskId);
   }
+
+  function handleBulkConvertToNotes() {
+    if (!onConvertTaskToNote) return;
+
+    closeTaskMenus();
+    for (const taskId of bulkSelectedTaskIds) {
+      const task = tasksById.get(taskId);
+      if (task && !task.isNote) {
+        void onConvertTaskToNote(taskId);
+      }
+    }
+    clearBulkSelection();
+  }
+
+  function handleBulkConvertToTasks() {
+    if (!onConvertTaskToNote) return;
+
+    closeTaskMenus();
+    for (const taskId of bulkSelectedTaskIds) {
+      const task = tasksById.get(taskId);
+      if (task?.isNote) {
+        void onConvertTaskToNote(taskId);
+      }
+    }
+    clearBulkSelection();
+  }
+
+  function handleBulkDelete() {
+    if (!onDeleteTask) return;
+
+    closeTaskMenus();
+    for (const taskId of bulkSelectedTaskIds) {
+      void onDeleteTask(taskId);
+    }
+    clearBulkSelection();
+  }
+
+  useEffect(() => {
+    if (!bulkSelectionSummary.active) return;
+
+    function handlePointerDown(event: MouseEvent) {
+      if (event.button !== 0) return;
+
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        clearBulkSelection();
+        return;
+      }
+
+      if (target.closest("[data-task-bulk-edit-bar]")) return;
+      if (target.closest("[data-task-id]")) return;
+      clearBulkSelection();
+    }
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      clearBulkSelection();
+    }
+
+    document.addEventListener("mousedown", handlePointerDown, true);
+    document.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown, true);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [bulkSelectionSummary.active, clearBulkSelection]);
 
   function handleSelectTaskPriority(taskId: string, priority: number) {
     onSetTaskPriority?.(taskId, priority);
@@ -3536,6 +3722,7 @@ export function TaskListPanel({
           )}
           isCheckAnimating={checkAnimatingTaskIds?.has(task.id) ?? false}
           selectedTaskId={selectedTaskId}
+          isBulkSelected={bulkSelectedTaskIdSet.has(task.id)}
           isKeyboardNavigating={isKeyboardNavigating}
           editingTaskId={editingTaskId}
           titleDraft={titleDraft}
@@ -3578,6 +3765,7 @@ export function TaskListPanel({
           onHoverOpenDatePicker={hoverOpenTaskDatePicker}
           onScheduleCloseDatePicker={scheduleCloseTaskDatePicker}
           onDateInputFocusChange={handleTaskDateInputFocusChange}
+          onKeepTaskDatePickerOpen={clearTaskRowDateMenuCloseTimer}
           onHoverOpenLabelMenu={hoverOpenTaskLabelMenu}
           onScheduleCloseLabelMenu={scheduleCloseTaskLabelMenu}
           onHoverOpenPriorityMenu={hoverOpenTaskPriorityMenu}
@@ -4092,6 +4280,7 @@ export function TaskListPanel({
                             className={`relative z-[10050] overflow-visible ${FROSTED_POPOVER_SURFACE_CLASS}`}
                             compactForTaskList
                             onDone={() => setIsAddTaskDatePickerOpen(false)}
+                            onKeepPickerOpen={clearAddTaskDateMenuCloseTimer}
                             onDateInputFocusChange={handleTaskDateInputFocusChange}
                             dueDate={effectiveNewTaskDueDate}
                             dueTimeMinutes={
@@ -4378,116 +4567,20 @@ export function TaskListPanel({
           </div>
 
           {showAddTask && listId && filteredCompletedTasks.length > 0 ? (
-            <div className="border-t border-zinc-200 dark:border-zinc-700">
-              <button
-                type="button"
-                onClick={() => setIsCompletedOpen((open) => !open)}
-                aria-expanded={isCompletedOpen}
-                className="flex w-full items-center gap-1.5 pl-1 pr-4 py-2.5 text-left text-[12px] cursor-pointer outline-none ptxt-completed-tasks transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-900/40"
-              >
-                <BiChevronDown
-                  className={`size-4 shrink-0 ptxt-400 transition-transform text-[#DFDFE2]! ${
-                    isCompletedOpen ? "rotate-0" : "-rotate-90"
-                  }`}
-                />
-                <span>Completed</span>
-                <span className="text-xs ptxt-400 dark:ptxt-500">
-                  {filteredCompletedTasks.length}
-                </span>
-              </button>
-
-              {isCompletedOpen ? (
-                  <ul className="flex flex-col">
-                    {filteredCompletedTasks.map((task) => (
-                      <li
-                        key={task.id}
-                        className={`group ${getTaskListItemDividerClass(task)} flex min-h-[35px] items-center ml-[10px] py-1 pr-2 pl-[5px] cursor-pointer! ${getTaskRowLeftBorderClass(
-                          task.id,
-                          selectedTaskId,
-                        )} ${
-                          task.id === selectedTaskId
-                            ? "relative z-[1] bg-[#e9ebee]/50 shadow-[0_2px_3px_rgba(0,0,0,0.03)] hover:bg-[#e9ebee]/80"
-                            : "hover:bg-[#faf6ff]"
-                        }`}
-                      >
-                        <TaskCompletionCheckbox
-                          variant={TASK_LIST_COMPLETION_CHECKBOX_VARIANT}
-                          checked
-                          className="task-list-checkbox task-list-completed-checkbox self-center"
-                          onChange={() => onToggleTask(task.id)}
-                          onClick={(event) => event.stopPropagation()}
-                          aria-label={`Reopen ${task.name}`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => onSelectTask(task.id)}
-                          className="min-w-0 flex-1 ml-[9px] text-left"
-                        >
-                          <span
-                            data-task-truncate-measure
-                            className="block truncate text-sm leading-[19px] ptxt-completed-tasks"
-                          >
-                            {task.name}
-                          </span>
-                        </button>
-                        <span className="mr-0.5 flex shrink-0 items-center gap-0.5">
-                          {onPermanentDeleteTask ? (
-                            <span className="group/delete relative inline-flex shrink-0 opacity-0 transition-opacity group-hover:opacity-100">
-                              <button
-                                type="button"
-                                aria-label={`Delete ${task.name} permanently`}
-                                aria-describedby={`completed-delete-tooltip-${task.id}`}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  setPendingCompletedPermanentDelete({
-                                    id: task.id,
-                                    name: task.name,
-                                  });
-                                }}
-                                className="flex size-[22px] cursor-pointer items-center justify-center rounded-full text-[#b8b8be] transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
-                              >
-                                <LuTrash2
-                                  className="size-[12.5px]"
-                                  strokeWidth={2}
-                                  aria-hidden="true"
-                                />
-                              </button>
-                              <span
-                                id={`completed-delete-tooltip-${task.id}`}
-                                role="tooltip"
-                                className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${APP_HOVER_TOOLTIP_ABOVE_CENTER}`}
-                              >
-                                Delete permanently
-                              </span>
-                            </span>
-                          ) : null}
-                          <span className="group/restore relative inline-flex shrink-0">
-                            <button
-                              type="button"
-                              aria-label={`Restore ${task.name}`}
-                              aria-describedby={`completed-restore-tooltip-${task.id}`}
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                onToggleTask(task.id);
-                              }}
-                              className="flex size-[22px] cursor-pointer items-center justify-center rounded-full text-[#a1a1a7] transition-colors hover:text-[#8e8e94]"
-                            >
-                              <TaskDetailsRestoreIcon className="size-[13.5px]" />
-                            </button>
-                            <span
-                              id={`completed-restore-tooltip-${task.id}`}
-                              role="tooltip"
-                              className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${APP_HOVER_TOOLTIP_ABOVE_CENTER}`}
-                            >
-                              {task.isNote ? "Restore note" : "Restore task"}
-                            </span>
-                          </span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-              ) : null}
-            </div>
+            <TaskListCompletedSection
+              tasks={filteredCompletedTasks}
+              listTitle={title}
+              selectedTaskId={selectedTaskId}
+              expanded={isCompletedOpen}
+              onExpandedChange={setIsCompletedOpen}
+              onSelectTask={onSelectTask}
+              onRestoreTask={onToggleTask}
+              onPermanentDeleteTask={
+                onPermanentDeleteTask
+                  ? (task) => setPendingCompletedPermanentDelete(task)
+                  : undefined
+              }
+            />
           ) : null}
           </div>
         </div>
@@ -4498,6 +4591,23 @@ export function TaskListPanel({
           </p>
         </div>
       )}
+
+      {bulkSelectionSummary.active ? (
+        <TaskListBulkEditBar
+          selectedCount={bulkSelectedTaskIds.length}
+          showConvertToNotes={
+            Boolean(onConvertTaskToNote) && bulkSelectionSummary.taskCount > 0
+          }
+          showConvertToTasks={
+            Boolean(onConvertTaskToNote) && bulkSelectionSummary.noteCount > 0
+          }
+          showDelete={Boolean(onDeleteTask)}
+          onConvertToNotes={handleBulkConvertToNotes}
+          onConvertToTasks={handleBulkConvertToTasks}
+          onDelete={handleBulkDelete}
+          onDismiss={clearBulkSelection}
+        />
+      ) : null}
 
       {showEntityFilter ? (
         <div className="pointer-events-none absolute bottom-3 right-2 z-30">

@@ -172,22 +172,37 @@ export function calendarAllDayCellClassName(extra = "") {
   return `calendar-all-day-cell overflow-x-hidden overflow-y-hidden ${CALENDAR_ALL_DAY_CELL_PADDING_CLASS} ${extra}`.trim();
 }
 
+/** Past occurrences of repeating tasks (calendar grid desaturation). */
+export const CALENDAR_TASK_ITEM_RECURRING_PAST_CLASS =
+  "calendar-task-item--recurring-past";
+
 export function calendarAllDayTaskClassName(
   selected = false,
   draggable = false,
+  recurrenceRule?: string | null,
+  pastOccurrence = false,
 ) {
   return `flex h-[24px] w-full shrink-0 items-center truncate rounded-[10px] px-[5px] text-left leading-none transition-colors ${
     draggable ? "cursor-move touch-none" : ""
-  } ${calendarTaskItemClassName(selected)}`;
+  } ${calendarTaskItemClassName(selected, recurrenceRule, pastOccurrence)}`;
 }
 
 export function calendarAllDayDraftClassName() {
   return "flex h-[24px] w-full shrink-0 items-center truncate rounded-[6px] bg-zinc-200/50 px-[5px] text-[11px] text-zinc-400 dark:bg-zinc-700";
 }
 
-export function calendarTaskItemClassName(selected = false) {
+export function calendarTaskItemClassName(
+  selected = false,
+  recurrenceRule?: string | null,
+  pastOccurrence = false,
+) {
   const base = `${CALENDAR_TASK_ITEM_CLASS} ${CALENDAR_TASK_BACKGROUND_CLASS} ${CALENDAR_TASK_TITLE_TEXT_CLASS} ${CALENDAR_TASK_FONT_CLASS}`;
-  return selected ? `${base} font-medium` : base;
+  const withSelected = selected ? `${base} font-medium` : base;
+  const recurringPast =
+    pastOccurrence && parseRecurrenceRule(recurrenceRule)
+      ? CALENDAR_TASK_ITEM_RECURRING_PAST_CLASS
+      : "";
+  return recurringPast ? `${withSelected} ${recurringPast}` : withSelected;
 }
 
 const CALENDAR_PAST_TASK_BACKGROUND_BRIGHTNESS_INCREASE = 0.18;

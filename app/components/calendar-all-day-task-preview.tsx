@@ -33,6 +33,7 @@ export function CalendarAllDayTaskPreview({
       className={`${calendarAllDayTaskClassName(
         false,
         false,
+        recurrenceRule,
       )} calendar-task-row--single-line pointer-events-none select-none gap-1 overflow-hidden ${previewClassName}`}
       style={{
         ...getCalendarTaskItemStyle(

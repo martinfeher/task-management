@@ -576,7 +576,12 @@ export function CalendarMultiWeekView({
                           onSetTaskDueDate
                             ? "cursor-move"
                             : ""
-                        } ${calendarTaskItemClassName(task.id === selectedTaskId)}`}
+                        } ${calendarTaskItemClassName(
+                          task.id === selectedTaskId,
+                          task.recurrenceRule,
+                          now !== null &&
+                            isCalendarTaskPast(day, now, task),
+                        )}`}
                         style={getCalendarTaskItemStyle(
                           task.priority,
                           task.calendarColor,

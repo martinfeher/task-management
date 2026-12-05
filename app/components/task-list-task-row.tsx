@@ -85,6 +85,7 @@ type TaskListTaskRowProps = {
   useFastCompletionAnimation?: boolean;
   isCheckAnimating?: boolean;
   selectedTaskId: string | null;
+  isBulkSelected?: boolean;
   /** True after arrow-key row navigation until the pointer moves. */
   isKeyboardNavigating?: boolean;
   editingTaskId: string | null;
@@ -130,6 +131,7 @@ type TaskListTaskRowProps = {
   onHoverOpenDatePicker?: (taskId: string) => void;
   onScheduleCloseDatePicker?: (event?: React.MouseEvent) => void;
   onDateInputFocusChange?: (focused: boolean) => void;
+  onKeepTaskDatePickerOpen?: () => void;
   onHoverOpenLabelMenu?: (taskId: string) => void;
   onScheduleCloseLabelMenu?: () => void;
   onHoverOpenPriorityMenu?: (taskId: string) => void;
@@ -293,8 +295,9 @@ export function getTaskListItemDividerClass(task: {
 export function getTaskRowLeftBorderClass(
   taskId: string,
   selectedTaskId: string | null,
+  options?: { isBulkHighlighted?: boolean },
 ) {
-  if (taskId === selectedTaskId) {
+  if (taskId === selectedTaskId || options?.isBulkHighlighted) {
     return `${TASK_ROW_LEFT_BORDER_WIDTH_CLASS} ${TASK_ROW_LEFT_BORDER_COLOR_CLASS}`;
   }
 
@@ -355,6 +358,7 @@ export function TaskListTaskRow({
   useFastCompletionAnimation = false,
   isCheckAnimating = false,
   selectedTaskId,
+  isBulkSelected = false,
   isKeyboardNavigating = false,
   editingTaskId,
   titleDraft,
@@ -390,6 +394,7 @@ export function TaskListTaskRow({
   onHoverOpenDatePicker,
   onScheduleCloseDatePicker,
   onDateInputFocusChange,
+  onKeepTaskDatePickerOpen,
   onHoverOpenLabelMenu,
   onScheduleCloseLabelMenu,
   onHoverOpenPriorityMenu,
@@ -471,7 +476,7 @@ export function TaskListTaskRow({
   const isTitleEditFocusRow =
     editingTaskId !== null && editingTaskId === task.id;
   const isListFocusRow =
-    editingTaskId !== null ? isTitleEditFocusRow : isSelected;
+    editingTaskId !== null ? isTitleEditFocusRow : isSelected || isBulkSelected;
   const suppressRowHoverChrome =
     editingTaskId !== null && editingTaskId !== task.id;
   const showRowHoverActions = isRowMenuOpen || isListFocusRow;
@@ -504,6 +509,7 @@ export function TaskListTaskRow({
   const leftBorderClass = getTaskRowLeftBorderClass(
     task.id,
     editingTaskId ?? selectedTaskId,
+    { isBulkHighlighted: isBulkSelected && !isSelected && editingTaskId !== task.id },
   );
   const dividerClass = getTaskListItemDividerClass(task);
   const hideDueDate = isCheckAnimating || isCompleting;
@@ -1272,6 +1278,7 @@ export function TaskListTaskRow({
                     className="task-item-date-picker-popover"
                     compactForTaskList
                     onDone={() => onToggleDatePicker(task.id)}
+                    onKeepPickerOpen={onKeepTaskDatePickerOpen}
                     onDateInputFocusChange={onDateInputFocusChange}
                     dueDate={task.dueDate}
                     dueTimeMinutes={task.dueTimeMinutes}

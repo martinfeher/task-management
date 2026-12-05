@@ -1,23 +1,34 @@
-/** Extra space around the date/time picker before hover-dismiss runs. */
+/** Default buffer for generic hover-dismiss (task details, add-task bridge). */
 export const TASK_DATE_PICKER_HOVER_BUFFER_PX = 30;
 
-const ZONE_SELECTORS = [
+/** Task list: close once the pointer is this far outside the picker shells. */
+export const TASK_DATE_PICKER_SURFACE_CLOSE_BUFFER_PX = 8;
+
+const PICKER_SURFACE_SELECTORS = [
   "[data-task-date-picker-root]",
   "[data-task-time-menu]",
   "[data-task-date-picker-menu]",
-  "[data-task-date-picker-trigger][aria-expanded='true']",
 ] as const;
 
-function collectTaskDatePickerZoneRects(
-  extraElements?: (HTMLElement | null)[],
-): DOMRect[] {
+const TRIGGER_SELECTOR =
+  "[data-task-date-picker-trigger][aria-expanded='true']";
+
+function collectTaskDatePickerZoneRects(options?: {
+  extraElements?: (HTMLElement | null)[];
+  includeTriggers?: boolean;
+}): DOMRect[] {
   const rects: DOMRect[] = [];
 
   if (typeof document === "undefined") {
     return rects;
   }
 
-  for (const selector of ZONE_SELECTORS) {
+  const selectors: string[] = [...PICKER_SURFACE_SELECTORS];
+  if (options?.includeTriggers !== false) {
+    selectors.push(TRIGGER_SELECTOR);
+  }
+
+  for (const selector of selectors) {
     document.querySelectorAll(selector).forEach((node) => {
       if (node instanceof HTMLElement) {
         rects.push(node.getBoundingClientRect());
@@ -25,7 +36,7 @@ function collectTaskDatePickerZoneRects(
     });
   }
 
-  for (const element of extraElements ?? []) {
+  for (const element of options?.extraElements ?? []) {
     if (element) {
       rects.push(element.getBoundingClientRect());
     }
@@ -40,10 +51,14 @@ export function isClientPointInTaskDatePickerHoverZone(
   options?: {
     bufferPx?: number;
     extraElements?: (HTMLElement | null)[];
+    includeTriggers?: boolean;
   },
 ): boolean {
   const bufferPx = options?.bufferPx ?? TASK_DATE_PICKER_HOVER_BUFFER_PX;
-  const rects = collectTaskDatePickerZoneRects(options?.extraElements);
+  const rects = collectTaskDatePickerZoneRects({
+    extraElements: options?.extraElements,
+    includeTriggers: options?.includeTriggers,
+  });
 
   return rects.some(
     (rect) =>
@@ -59,6 +74,8 @@ type TaskDatePickerHoverDismissOptions = {
   shouldDismiss?: () => boolean;
   initialClientX?: number;
   initialClientY?: number;
+  bufferPx?: number;
+  includeTriggers?: boolean;
 };
 
 let activeHoverDismissDisarm: (() => void) | null = null;
@@ -87,6 +104,8 @@ export function armTaskDatePickerHoverDismiss(
     if (
       isClientPointInTaskDatePickerHoverZone(clientX, clientY, {
         extraElements: extras,
+        bufferPx: options?.bufferPx,
+        includeTriggers: options?.includeTriggers,
       })
     ) {
       return;

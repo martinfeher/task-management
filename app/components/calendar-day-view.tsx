@@ -866,6 +866,9 @@ export function CalendarDayView({
                   className={`${calendarAllDayTaskClassName(
                     task.id === selectedTaskId,
                     canDragTasks,
+                    task.recurrenceRule,
+                    now !== null &&
+                      isCalendarTaskPast(selectedDay, now, task),
                   )} calendar-task-row--single-line gap-1 overflow-hidden`}
                   style={{
                     ...getCalendarTaskItemStyle(

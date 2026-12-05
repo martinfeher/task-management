@@ -52,6 +52,7 @@ import {
   TASK_DATE_PICKER_LIST_PANEL_WIDTH,
 } from "./task-date-picker";
 import { TaskDatePickerMenuTransition } from "./task-date-picker-menu-transition";
+import { disarmTaskDatePickerHoverDismiss } from "@/lib/task-date-picker-hover-zone";
 import type { Label } from "./task-label-selector";
 import {
   CHECKED_ROW_DIM_MS,
@@ -1430,6 +1431,7 @@ export function ListKanbanPanel({
                 className="task-item-date-picker-popover"
                 compactForTaskList
                 onDone={closeDatePicker}
+                onKeepPickerOpen={disarmTaskDatePickerHoverDismiss}
                 dueDate={datePickerTask.dueDate}
                 dueTimeMinutes={datePickerTask.dueTimeMinutes}
                 dueDurationMinutes={datePickerTask.dueDurationMinutes}

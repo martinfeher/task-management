@@ -100,7 +100,11 @@ export function useCalendarViewportHourHeight(
       }
 
       const firstHourCell = hourColumn.firstElementChild;
-      if (!(firstHourCell instanceof HTMLElement)) return;
+      if (!(firstHourCell instanceof HTMLElement)) {
+        setHourHeightPx(CALENDAR_FALLBACK_HOUR_HEIGHT_PX);
+        setIsHourHeightMeasured(true);
+        return;
+      }
 
       const savedScrollTop = scrollEl.scrollTop;
       scrollEl.scrollTop = 0;
@@ -112,6 +116,8 @@ export function useCalendarViewportHourHeight(
 
       if (availableHeight <= 0) {
         scrollEl.scrollTop = savedScrollTop;
+        setHourHeightPx(CALENDAR_FALLBACK_HOUR_HEIGHT_PX);
+        setIsHourHeightMeasured(true);
         return;
       }
 

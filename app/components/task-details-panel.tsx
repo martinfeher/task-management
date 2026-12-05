@@ -12272,6 +12272,8 @@ export function TaskDetailsPanel({
       if (dateValue === null) {
         clearDateMenuCloseTimer();
         setIsDateMenuOpen(false);
+      } else {
+        clearDateMenuCloseTimer();
       }
       setMetadataError(null);
     } catch {
@@ -13183,6 +13185,7 @@ export function TaskDetailsPanel({
           recurrenceRule={task.recurrenceRule}
           reminderOptionId={taskReminderOptionId}
           onDateInputFocusChange={handleDatePickerDateInputFocusChange}
+          onKeepPickerOpen={clearDateMenuCloseTimer}
           onSelectDate={(dateValue) => void handleSelectDueDate(dateValue)}
           onClearDateAndTime={() => void handleClearDueDateAndTime()}
           onSaveDueTime={(dueTime, options) =>

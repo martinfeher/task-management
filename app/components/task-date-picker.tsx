@@ -124,6 +124,7 @@ import {
   TASK_TIME_MENU_TOP_SHIFT_PX,
   type TaskDatePickerDevPinnedPanels,
 } from "@/lib/task-date-picker-tokens";
+import { disarmTaskDatePickerHoverDismiss } from "@/lib/task-date-picker-hover-zone";
 type TaskDueTimeSaveOptions = {
   keepOpen?: boolean;
 };
@@ -147,6 +148,8 @@ type TaskDatePickerProps = {
   /** Clears date, time, and related schedule fields (preferred over separate callbacks). */
   onClearDateAndTime?: () => void | Promise<void>;
   onDateInputFocusChange?: (focused: boolean) => void;
+  /** Clears parent hover-dismiss timers so the shell stays open after picking a date. */
+  onKeepPickerOpen?: () => void;
   /** Called when the user confirms with Done (e.g. to close a floating picker). */
   onDone?: () => void;
   className?: string;
@@ -858,6 +861,10 @@ function MonthGrid({
               data-task-date-picker-selected-cell={
                 isSelected ? "" : undefined
               }
+              onMouseDown={(event) => {
+                if (isPast) return;
+                event.preventDefault();
+              }}
               onClick={() => onSelectDate(day)}
               className={`relative mx-auto my-0.5 grid size-9 place-items-center rounded-full text-sm transition-colors ${
                 isSelected
@@ -1941,6 +1948,7 @@ export function TaskDatePicker({
   onSaveReminder,
   onClearDateAndTime,
   onDateInputFocusChange,
+  onKeepPickerOpen,
   onDone,
   className,
   compactForTaskList = false,
@@ -2292,8 +2300,23 @@ export function TaskDatePicker({
 
   const canGoToPreviousMonth = viewMonth > todayMonth;
 
-  function selectDate(date: Date) {
+  function commitSelectedDate(date: Date, normalizedTyped?: string) {
+    disarmTaskDatePickerHoverDismiss();
+    onKeepPickerOpen?.();
+    setDateInputError(false);
+    setTypedDate(
+      normalizedTyped ?? formatNormalizedDate(date, dateInputFormat),
+    );
     onSelectDate(toDateValue(date));
+    requestAnimationFrame(() => {
+      dateInputRef.current?.focus({ preventScroll: true });
+      setIsDateInputFocused(true);
+      onDateInputFocusChange?.(true);
+    });
+  }
+
+  function selectDate(date: Date) {
+    commitSelectedDate(date);
   }
 
   function handleTypedDateSubmit() {
@@ -2303,9 +2326,7 @@ export function TaskDatePicker({
       return;
     }
 
-    setDateInputError(false);
-    setTypedDate(parsed.normalized);
-    selectDate(parsed.date);
+    commitSelectedDate(parsed.date, parsed.normalized);
   }
 
   function shiftMonth(offset: number) {
@@ -2414,9 +2435,10 @@ export function TaskDatePicker({
 
   function applyParsedTypedDate() {
     if (!parsedTypedDate) return;
-    setDateInputError(false);
-    setTypedDate("");
-    selectDate(parsedTypedDate.date);
+    commitSelectedDate(
+      parsedTypedDate.date,
+      parsedTypedDate.normalized,
+    );
   }
 
   const hasActiveTime = normalizeDueTimeMinutes(dueTimeMinutes) !== null;
@@ -2508,6 +2530,10 @@ export function TaskDatePicker({
         {...(fromCalendarTaskModal
           ? { "data-task-date-picker-from-calendar-modal": "" }
           : {})}
+        onPointerDownCapture={() => {
+          disarmTaskDatePickerHoverDismiss();
+          onKeepPickerOpen?.();
+        }}
         className={
           className ??
           "relative z-[10050] overflow-visible text-zinc-900 dark:text-zinc-50"
@@ -2646,6 +2672,7 @@ export function TaskDatePicker({
             <button
               key={option.key}
               type="button"
+              onMouseDown={(event) => event.preventDefault()}
               onClick={() => selectDate(option.date)}
               className={`flex cursor-pointer flex-col items-center gap-1 rounded-xl px-1 py-[5px] rounded-[9px] transition-colors ${
                 isSelected

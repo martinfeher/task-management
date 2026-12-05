@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "./styles/context-window-open-transition.css";
+@import "./styles/task-list-completed-section.css";
 
 /* Local History backups — may contain invalid/draft Tailwind classes. */
 @source not "../.history";
@@ -4257,6 +4258,14 @@ body {
     var(--calendar-task-time-color, #d3d3d3) 72%,
     transparent
   );
+}
+
+/* Past repeating tasks: 84% desaturation (current/future occurrences unchanged). */
+[data-calendar-grid-view]
+  .calendar-task-item.calendar-task-item--recurring-past:not(
+    .calendar-task-drop-preview
+  ):not(.calendar-task-drag-source-placeholder) {
+  filter: saturate(11%);
 }
 
 .calendar-timed-task-block.calendar-task-dragging .calendar-task-time-text,

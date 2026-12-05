@@ -1539,7 +1539,7 @@ export function CalendarTimedTaskBlock({
           })}
       data-calendar-timed-task-block="true"
       {...{ [CALENDAR_TASK_ID_DATA_ATTR]: task.id }}
-      className={`calendar-timed-task-block absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 rounded-[10px] ${overlapLayoutClassName} ${isDragging ? CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS : ""} ${keepHoverFont ? CALENDAR_TASK_POST_DROP_HOVER_FONT_CLASS : ""} ${calendarTaskItemClassName(selected)}`}
+      className={`calendar-timed-task-block absolute ${CALENDAR_TASK_TIMED_COLUMN_INSET_CLASS} z-10 rounded-[10px] ${overlapLayoutClassName} ${isDragging ? CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS : ""} ${keepHoverFont ? CALENDAR_TASK_POST_DROP_HOVER_FONT_CLASS : ""} ${calendarTaskItemClassName(selected, task.recurrenceRule, isPast)}`}
       style={{
         ["--calendar-task-block-top" as string]: `${top}px`,
         ["--calendar-task-block-height" as string]: `${height}px`,
