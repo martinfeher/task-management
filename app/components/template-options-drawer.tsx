@@ -930,7 +930,7 @@ export function TemplateOptionsDrawer() {
             href="/dev/ui"
             target="_blank"
             rel="noopener noreferrer"
-            className="border-b border-zinc-200/80 px-3 py-1.5 text-center text-[10.5px] font-medium tracking-wide text-zinc-500 transition-colors hover:bg-zinc-100/90 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-200"
+            className="border-b border-zinc-200/80 px-3 py-1.5 text-center text-[9px] font-medium tracking-wide text-zinc-400 transition-colors hover:bg-zinc-100/90 hover:text-zinc-700 dark:border-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-200"
           >
             Dev UI
           </Link>
@@ -940,13 +940,14 @@ export function TemplateOptionsDrawer() {
             aria-controls={drawerId}
             aria-label={open ? "Close template settings" : "Open template settings"}
             onClick={() => setOpen((previous) => !previous)}
-            className={`flex size-8 w-full items-center justify-center transition-colors cursor-pointer ${
+            className={`flex h-7 w-5 w-full items-center justify-center transition-colors cursor-pointer ${
               open
                 ? "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 : "text-zinc-400/80 hover:bg-zinc-100/80 hover:text-zinc-600 dark:text-zinc-500/80 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-300"
             }`}
           >
-            <GiSettingsKnobs className="size-[15px]" aria-hidden="true" />
+            <div className="text-[9px] text-zinc-400 mr-1">Dev</div>
+            <GiSettingsKnobs className="size-[10px] text-zinc-400" />
           </button>
         </div>
       ) : (
