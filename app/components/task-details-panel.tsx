@@ -320,7 +320,10 @@ import { APP_FONT_CHANGE_EVENT } from "@/lib/app-font";
 import {
   clampPastePlainText,
   isDetailLinesClipboardHtml,
+  pastedClipboardHtmlHasTextColor,
+  pastedHtmlHasExternalRichContent,
 } from "./detail-paste";
+import { logEditorPasteDebug } from "./detail-paste-debug";
 import { DetailFontFamilyControl } from "./detail-font-family-control";
 import {
   DetailFormatHighlightColorDropdown,
@@ -9348,7 +9351,15 @@ export function TaskDetailsPanel({
     }
 
     const htmlHasListStructure = /<(ul|ol)\b/i.test(html);
-    const htmlHasFormatting = Boolean(html) && pastedHtmlHasFormatting(html);
+    const htmlHasExternalRich =
+      Boolean(html) && pastedHtmlHasExternalRichContent(html);
+    const htmlHasClipboardTextColor =
+      Boolean(html) && pastedClipboardHtmlHasTextColor(html);
+    const htmlHasFormatting =
+      Boolean(html) &&
+      (pastedHtmlHasFormatting(html) ||
+        htmlHasExternalRich ||
+        htmlHasClipboardTextColor);
 
     if (htmlIsDetailLinesClipboard && hasPasteHtml) {
       event.preventDefault();
@@ -9409,6 +9420,17 @@ export function TaskDetailsPanel({
       !htmlHasFormatting &&
       !htmlIsDetailLinesClipboard
     ) {
+      if (htmlHasExternalRich || htmlHasClipboardTextColor) {
+        logEditorPasteDebug("plain-text-route-despite-rich-html", {
+          htmlLength: html.length,
+          plainTextLength: plainText.length,
+          shouldPreferPlainTextPaste: shouldPreferPlainTextPaste(plainText, html),
+          htmlHasListStructure,
+          htmlHasFormatting,
+          htmlHasClipboardTextColor,
+        });
+      }
+
       if (!insertPlainTextAtSelection(editor, plainText, savedPasteRange)) {
         editor.focus();
         if (savedPasteRange) {
@@ -9422,7 +9444,7 @@ export function TaskDetailsPanel({
       return;
     }
 
-    if (html && plainText && pastedHtmlHasFormatting(html)) {
+    if (html && plainText && htmlHasFormatting) {
       const currentTaskId = taskIdRef.current;
 
       void (async () => {

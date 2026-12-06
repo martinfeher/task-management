@@ -17,8 +17,14 @@ import {
   htmlToPasteLineParts,
   normalizeTitlePasteText,
   plainTextToPasteLineParts,
+  sanitizePastedHtmlForCodeLine,
+  spanHasOnlySafeSyntaxColor,
   type PasteLinePart,
 } from "./detail-paste";
+import {
+  isDefaultDetailLineHeight,
+  normalizeDetailLineHeight,
+} from "./detail-line-height";
 import {
   logEditorEnterDebug,
   traceEditorEnterDebug,
@@ -1061,12 +1067,28 @@ function applyBlockTypeToLine(
   delete line.dataset.checked;
 }
 
+const CODE_LINE_DISALLOWED_SELECTOR =
+  "b, strong, i, em, u, mark, s, strike, a, div, p, img, script, style, font";
+
+function codeLineHasDisallowedMarkup(line: HTMLElement) {
+  if (line.querySelector(CODE_LINE_DISALLOWED_SELECTOR)) {
+    return true;
+  }
+
+  for (const node of line.querySelectorAll("span")) {
+    if (
+      node instanceof HTMLElement &&
+      !spanHasOnlySafeSyntaxColor(node)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 function codeLineNeedsNormalization(line: HTMLElement) {
-  return Boolean(
-    line.querySelector(
-      "span, b, strong, i, em, u, mark, s, strike, a, div, p, img, script, style, font",
-    ),
-  );
+  return codeLineHasDisallowedMarkup(line);
 }
 
 export function isCodeLine(line: HTMLElement | null) {
@@ -1219,15 +1241,38 @@ export function shouldToggleChecklistLine(
   );
 }
 
+function unwrapElementPreservingChildren(element: HTMLElement) {
+  const parent = element.parentNode;
+  if (!parent) return;
+
+  while (element.firstChild) {
+    parent.insertBefore(element.firstChild, element);
+  }
+  parent.removeChild(element);
+}
+
 export function normalizeCodeLine(line: HTMLElement) {
   if (line.dataset.lineType !== "code") return false;
   if (!codeLineNeedsNormalization(line)) return false;
 
-  const text = line.innerText.replace(/\r\n/g, "\n").replace(/\n$/, "");
-  line.textContent = text;
-  if (!line.textContent) {
-    line.innerHTML = "<br>";
+  line
+    .querySelectorAll(CODE_LINE_DISALLOWED_SELECTOR)
+    .forEach((node) => {
+      if (node instanceof HTMLElement) {
+        unwrapElementPreservingChildren(node);
+      } else {
+        node.remove();
+      }
+    });
+
+  for (const node of [...line.querySelectorAll("span")]) {
+    if (node instanceof HTMLElement && !spanHasOnlySafeSyntaxColor(node)) {
+      unwrapElementPreservingChildren(node);
+    }
   }
+
+  const sanitized = sanitizePastedHtmlForCodeLine(line.innerHTML).trim() || "<br>";
+  line.innerHTML = sanitized;
 
   return true;
 }
@@ -2591,6 +2636,14 @@ function createLineFromPastePart(
     }
   } else {
     inheritLineBlockTypeFromSource(line, sourceLine, editor);
+  }
+
+  if (part.lineHeight && part.lineType !== "code") {
+    const normalized = normalizeDetailLineHeight(part.lineHeight);
+    if (!isDefaultDetailLineHeight(normalized)) {
+      line.style.setProperty("--detail-line-height", String(normalized));
+      line.style.lineHeight = String(normalized);
+    }
   }
 
   return line;

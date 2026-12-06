@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type MouseEvent } from "react";
 import {
   ArrowDownWideNarrow,
   ArrowUpWideNarrow,
@@ -70,20 +70,23 @@ export function TaskListCompletedSection({
     setQuery("");
   }, [expanded]);
 
-  function toggleSearch() {
-    setSearching((current) => {
-      const next = !current;
-      if (next) {
+  function toggleSearch(event: MouseEvent<HTMLButtonElement>) {
+    event.stopPropagation();
+    const willSearch = !searching;
+    setSearching(willSearch);
+    if (willSearch) {
+      if (!expanded) {
         onExpandedChange(true);
-        setQuery("");
       }
-      return next;
-    });
+      setQuery("");
+    }
   }
 
   return (
     <section
-      className="task-list-completed-section cursor-pointer"
+      className={`task-list-completed-section cursor-pointer${
+        expanded ? " is-expanded" : ""
+      }`}
       onClick={() => onExpandedChange(!expanded)}
     >
       <header className="task-list-completed-section__heading">
@@ -97,7 +100,7 @@ export function TaskListCompletedSection({
             aria-expanded={expanded}
             
           >
-            {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+            {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           </button>
           <CheckCheck
             size={15}
@@ -108,34 +111,39 @@ export function TaskListCompletedSection({
           <div className="text-[#4bcc9d] text-[11.5px]">Completed</div>
           <span className="task-list-completed-section__count rounded-full! text-[8px]! text-[#bdbdcd]">{tasks.length}</span>
         </div>
-        {expanded ? (
-          <div className="task-list-completed-section__tools">
-            <button
-              type="button"
-              className="task-list-completed-section__tool-btn"
-              title="Search completed tasks"
-              aria-label="Search completed tasks"
-              onClick={toggleSearch}
-            >
-              {searching ? <X size={16} /> : <Search size={16} />}
-            </button>
-            <button
-              type="button"
-              className="task-list-completed-section__tool-btn"
-              title={oldestFirst ? "Show newest first" : "Show oldest first"}
-              aria-label={
-                oldestFirst ? "Show newest first" : "Show oldest first"
-              }
-              onClick={() => setOldestFirst((value) => !value)}
-            >
-              {oldestFirst ? (
-                <ArrowUpWideNarrow size={16} />
-              ) : (
-                <ArrowDownWideNarrow size={16} />
-              )}
-            </button>
-          </div>
-        ) : null}
+        <div
+          className="task-list-completed-section__tools"
+          aria-hidden={!expanded}
+        >
+          <button
+            type="button"
+            className="task-list-completed-section__tool-btn hover:bg-gray-200!"
+            title="Search completed tasks"
+            tabIndex={expanded ? 0 : -1}
+            onClick={toggleSearch}
+          >
+            {searching ? <X size={16} /> : <Search size={16} />}
+          </button>
+          <button
+            type="button"
+            className="task-list-completed-section__tool-btn"
+            title={oldestFirst ? "Show newest first" : "Show oldest first"}
+            aria-label={
+              oldestFirst ? "Show newest first" : "Show oldest first"
+            }
+            tabIndex={expanded ? 0 : -1}
+            onClick={(event) => {
+              event.stopPropagation();
+              setOldestFirst((value) => !value);
+            }}
+          >
+            {oldestFirst ? (
+              <ArrowUpWideNarrow size={16} />
+            ) : (
+              <ArrowDownWideNarrow size={16} />
+            )}
+          </button>
+        </div>
       </header>
 
       {expanded ? (

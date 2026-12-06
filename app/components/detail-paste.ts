@@ -56,6 +56,12 @@ const BLOCK_PASTE_TAGS = new Set([
   "H6",
 ]);
 
+/** Sanitized inline `code` from prose (not full code blocks). */
+export const INLINE_PASTE_CODE_CLASS = "detail-paste-inline-code";
+
+const PASTE_CODE_LANGUAGE_LABEL =
+  /^(php|javascript|typescript|python|java|sql|bash|shell|json|html|css|rust|go|csharp|c\+\+|c#|ruby|swift|kotlin|tsx|jsx|yaml|yml|markdown|md|text|plain)$/i;
+
 const DANGEROUS_PASTE_TAGS = new Set([
   "SCRIPT",
   "STYLE",
@@ -91,7 +97,15 @@ export type PasteLinePart = {
     | "code";
   checked?: boolean;
   listIndent?: number;
+  /** Safe CSS line-height for body lines from external paste (e.g. 1.6). */
+  lineHeight?: string;
 };
+
+export type SanitizePastedHtmlOptions = {
+  mode?: "default" | "externalCode" | "externalBody";
+};
+
+const DEFAULT_SANITIZE_OPTIONS: SanitizePastedHtmlOptions = { mode: "default" };
 
 /** Marks clipboard HTML produced by our editor copy handler. */
 export const DETAIL_CLIPBOARD_ROOT_ATTR = "data-todolist-detail-lines";
@@ -206,6 +220,7 @@ function pasteHtmlHasInlineFormatting(html: string) {
 function shouldPreferHtmlPasteParts(html: string) {
   if (/<(ul|ol)\b/i.test(html)) return true;
   if (pasteHtmlHasInlineFormatting(html)) return true;
+  if (pastedHtmlHasExternalCodeBlocks(html)) return true;
   return false;
 }
 
@@ -550,7 +565,17 @@ export function choosePasteLineParts(html: string, plainText?: string | null) {
     parts = expandHtmlPartsToPlainLineCount(parts, plainText);
   }
 
-  return normalizeMultiLinePasteBoldParts(parts, plainText);
+  parts = normalizeMultiLinePasteBoldParts(parts, plainText);
+
+  if (
+    hasHtml &&
+    !isDetailLinesClipboardHtml(html) &&
+    !pasteLinePartsIncludeCode(parts)
+  ) {
+    parts = applyPlainTextCodeBlockHeuristics(parts);
+  }
+
+  return parts;
 }
 
 function normalizeClipboardPlainText(plainText: string) {
@@ -704,6 +729,14 @@ function formattingWrapperHasMixedContent(element: HTMLElement) {
  * neutralizing style, the bare tag would incorrectly bold/italicize descendants.
  */
 function formattingWrapperShouldUnwrap(element: HTMLElement) {
+  if (element.classList.contains(INLINE_PASTE_CODE_CLASS)) {
+    return false;
+  }
+
+  if (element.tagName === "SPAN" && spanHasOnlySafeTextColor(element)) {
+    return false;
+  }
+
   if (elementHasDirectBlockChild(element)) {
     return true;
   }
@@ -789,6 +822,20 @@ function sanitizeCssColor(value: string | null | undefined) {
   return probe.style.color;
 }
 
+function getInlineStylePropertyNames(element: HTMLElement) {
+  const style = element.style;
+  const names: string[] = [];
+
+  for (let index = 0; index < style.length; index += 1) {
+    const name = style.item(index);
+    if (name) {
+      names.push(name);
+    }
+  }
+
+  return names;
+}
+
 function isIgnorableDefaultTextColor(color: string) {
   const normalized = color.replace(/\s/g, "").toLowerCase();
   return (
@@ -799,15 +846,253 @@ function isIgnorableDefaultTextColor(color: string) {
   );
 }
 
+function sanitizeCssBackgroundColor(value: string | null | undefined) {
+  if (!value?.trim()) return null;
+
+  const trimmed = value.trim();
+  const lower = trimmed.toLowerCase();
+
+  if (
+    lower.includes("url(") ||
+    lower.includes("expression") ||
+    lower.includes("javascript") ||
+    lower === "inherit" ||
+    lower === "initial" ||
+    lower === "unset" ||
+    lower === "transparent"
+  ) {
+    return null;
+  }
+
+  if (typeof document === "undefined") {
+    if (/^#[0-9a-f]{3,8}$/i.test(trimmed)) return trimmed;
+    if (/^rgba?\(/i.test(trimmed)) return trimmed;
+    return null;
+  }
+
+  const probe = document.createElement("span");
+  probe.style.backgroundColor = trimmed;
+  if (!probe.style.backgroundColor) return null;
+
+  return probe.style.backgroundColor;
+}
+
+function isAllowedInlineCodeBackground(value: string | null | undefined) {
+  const safe = sanitizeCssBackgroundColor(value);
+  if (!safe) return null;
+
+  if (typeof document === "undefined") {
+    return safe;
+  }
+
+  const probe = document.createElement("span");
+  probe.style.backgroundColor = safe;
+  const computed = probe.style.backgroundColor;
+  const match = computed.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+  if (!match) {
+    return safe;
+  }
+
+  const [r, g, b] = match.slice(1, 4).map((channel) => Number(channel));
+  const average = (r + g + b) / 3;
+  if (average < 180) {
+    return null;
+  }
+
+  return computed;
+}
+
+function isPasteCodeBlockChromeText(text: string) {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (!normalized || normalized.length > 48) {
+    return false;
+  }
+
+  if (/^(copy|copied)$/i.test(normalized)) {
+    return true;
+  }
+
+  if (/^copy\s+code$/i.test(normalized)) {
+    return true;
+  }
+
+  const parts = normalized.split(/\s+/).filter(Boolean);
+  if (
+    parts.length <= 2 &&
+    parts.every(
+      (part) => PASTE_CODE_LANGUAGE_LABEL.test(part) || /^copy$/i.test(part),
+    )
+  ) {
+    return true;
+  }
+
+  if (parts.length === 1 && PASTE_CODE_LANGUAGE_LABEL.test(parts[0]!)) {
+    return true;
+  }
+
+  return false;
+}
+
+function isPasteCodeBlockChromeLineHtml(html: string) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  const text = (doc.body.textContent ?? "").replace(/\s+/g, " ").trim();
+  return isPasteCodeBlockChromeText(text);
+}
+
+function isCodeBlockSiblingToolbar(element: HTMLElement) {
+  const parent = element.parentElement;
+  if (!parent?.querySelector("pre")) {
+    return false;
+  }
+
+  if (element.querySelector("pre")) {
+    return false;
+  }
+
+  const text = (element.textContent ?? "").replace(/\s+/g, " ").trim();
+  if (!text) {
+    return true;
+  }
+
+  return isPasteCodeBlockChromeText(text);
+}
+
+function isInlinePasteCodeElement(element: HTMLElement) {
+  if (element.tagName.toUpperCase() !== "CODE") {
+    return false;
+  }
+
+  const text = element.textContent ?? "";
+  if (text.includes("\n")) {
+    return false;
+  }
+
+  const styleAttr = element.getAttribute("style") ?? "";
+  const whiteSpace = readCssPropertyFromStyleAttr(styleAttr, "white-space");
+  if (whiteSpace && /pre/.test(whiteSpace)) {
+    return false;
+  }
+
+  return true;
+}
+
+export function sanitizeLineHeight(value: string | null | undefined) {
+  if (!value?.trim()) return null;
+
+  const trimmed = value.trim();
+  if (/^[\d.]+$/.test(trimmed)) {
+    const unitless = Number.parseFloat(trimmed);
+    if (unitless >= 1 && unitless <= 2.5) {
+      return trimmed;
+    }
+    return null;
+  }
+
+  const match = trimmed.match(/^([\d.]+)(px|em|rem)$/i);
+  if (!match) return null;
+
+  const amount = Number.parseFloat(match[1]);
+  if (!Number.isFinite(amount)) return null;
+
+  const unit = match[2].toLowerCase();
+  if (unit === "px" && amount >= 12 && amount <= 48) {
+    return trimmed;
+  }
+  if ((unit === "em" || unit === "rem") && amount >= 1 && amount <= 2.5) {
+    return trimmed;
+  }
+
+  return null;
+}
+
+function readCssPropertyFromStyleAttr(
+  styleAttr: string | null,
+  property: string,
+): string | null {
+  if (!styleAttr) return null;
+
+  const escaped = property.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`(?:^|;)\\s*${escaped}\\s*:\\s*([^;]+)`, "i");
+  const match = styleAttr.match(pattern);
+  return match ? match[1].trim() : null;
+}
+
+export function readLineHeightFromStyleAttr(styleAttr: string | null) {
+  return sanitizeLineHeight(readCssPropertyFromStyleAttr(styleAttr, "line-height"));
+}
+
 function readSourceTextColor(source: HTMLElement) {
   const fromStyle = sanitizeCssColor(source.style.color);
   if (fromStyle) return fromStyle;
+
+  const fromStyleAttr = sanitizeCssColor(
+    readCssPropertyFromStyleAttr(source.getAttribute("style"), "color"),
+  );
+  if (fromStyleAttr) return fromStyleAttr;
 
   if (source.tagName === "FONT") {
     return sanitizeCssColor(source.getAttribute("color"));
   }
 
   return null;
+}
+
+function readBlockTextColor(block: HTMLElement) {
+  if (!BLOCK_PASTE_TAGS.has(block.tagName)) {
+    return null;
+  }
+
+  const safeColor = readSourceTextColor(block);
+  if (!safeColor || isIgnorableDefaultTextColor(safeColor)) {
+    return null;
+  }
+
+  return safeColor;
+}
+
+function lineHtmlHasNonDefaultTextColor(html: string) {
+  const trimmed = html.trim();
+  if (!trimmed || trimmed === "<br>") {
+    return false;
+  }
+
+  const doc = new DOMParser().parseFromString(
+    `<div id="__paste_color_probe__">${trimmed}</div>`,
+    "text/html",
+  );
+  const root = doc.getElementById("__paste_color_probe__");
+  if (!root) return false;
+
+  for (const element of root.querySelectorAll("*")) {
+    if (!(element instanceof HTMLElement)) continue;
+    const safeColor = readSourceTextColor(element);
+    if (safeColor && !isIgnorableDefaultTextColor(safeColor)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function ensureLineHtmlPreservesBlockTextColor(
+  block: HTMLElement,
+  innerHtml: string,
+) {
+  const trimmed = innerHtml.trim() || "<br>";
+  if (trimmed === "<br>" || lineHtmlHasNonDefaultTextColor(trimmed)) {
+    return trimmed;
+  }
+
+  const blockColor = readBlockTextColor(block);
+  if (!blockColor) {
+    return trimmed;
+  }
+
+  return `<span style="color: ${blockColor}">${trimmed}</span>`;
+}
+
+export function spanHasOnlySafeTextColor(element: HTMLElement) {
+  return spanHasOnlySafeSyntaxColor(element);
 }
 
 function applySafeTextColor(source: HTMLElement, target: HTMLElement) {
@@ -839,10 +1124,26 @@ function applySourceInlineFormatting(source: HTMLElement, target: HTMLElement) {
   applySafeTextColor(source, target);
 }
 
-function retainOnlySafeTextColorStyle(element: HTMLElement) {
-  const safeColor = sanitizeCssColor(element.style.color);
+function retainOnlySafeTextColorStyle(
+  element: HTMLElement,
+  options: SanitizePastedHtmlOptions = DEFAULT_SANITIZE_OPTIONS,
+) {
+  const safeColor =
+    sanitizeCssColor(element.style.color) ??
+    sanitizeCssColor(
+      readCssPropertyFromStyleAttr(element.getAttribute("style"), "color"),
+    );
   const fontWeight = element.style.fontWeight;
   const fontStyle = element.style.fontStyle;
+  const safeLineHeight =
+    options.mode === "externalBody"
+      ? sanitizeLineHeight(element.style.lineHeight)
+      : null;
+  const safeInlineCodeBackground = element.classList.contains(
+    INLINE_PASTE_CODE_CLASS,
+  )
+    ? isAllowedInlineCodeBackground(element.style.backgroundColor)
+    : null;
 
   element.removeAttribute("style");
 
@@ -850,14 +1151,39 @@ function retainOnlySafeTextColorStyle(element: HTMLElement) {
     element.style.color = safeColor;
   }
 
-  // Keep explicit normal weight/style so text stays unbold inside stray wrappers.
-  if (fontWeight && !isBoldStyle({ fontWeight } as CSSStyleDeclaration)) {
-    element.style.fontWeight = fontWeight;
+  if (safeInlineCodeBackground) {
+    element.style.backgroundColor = safeInlineCodeBackground;
   }
 
-  if (fontStyle && !isItalicStyle({ fontStyle } as CSSStyleDeclaration)) {
-    element.style.fontStyle = fontStyle;
+  if (safeLineHeight && BLOCK_PASTE_TAGS.has(element.tagName)) {
+    element.style.lineHeight = safeLineHeight;
   }
+
+  // Keep explicit normal weight/style so text stays unbold inside stray wrappers.
+  if (options.mode !== "externalCode") {
+    if (fontWeight && !isBoldStyle({ fontWeight } as CSSStyleDeclaration)) {
+      element.style.fontWeight = fontWeight;
+    }
+
+    if (fontStyle && !isItalicStyle({ fontStyle } as CSSStyleDeclaration)) {
+      element.style.fontStyle = fontStyle;
+    }
+  }
+}
+
+export function spanHasOnlySafeSyntaxColor(element: HTMLElement) {
+  if (element.tagName !== "SPAN") return false;
+  const safeColor = sanitizeCssColor(element.style.color);
+  if (!safeColor || isIgnorableDefaultTextColor(safeColor)) return false;
+
+  for (const property of getInlineStylePropertyNames(element)) {
+    const lower = property.toLowerCase();
+    if (lower !== "color") {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 function unwrapElement(element: HTMLElement) {
@@ -879,7 +1205,33 @@ function wrapNodeContents(element: HTMLElement, wrapperTag: "strong" | "em") {
   element.appendChild(wrapper);
 }
 
-function normalizeInlineFormatting(element: HTMLElement) {
+function normalizeInlineFormatting(
+  element: HTMLElement,
+  options: SanitizePastedHtmlOptions = DEFAULT_SANITIZE_OPTIONS,
+) {
+  if (
+    element.classList.contains(INLINE_PASTE_CODE_CLASS) &&
+    options.mode !== "externalCode"
+  ) {
+    const safeColor = sanitizeCssColor(element.style.color);
+    const safeBackground = isAllowedInlineCodeBackground(
+      element.style.backgroundColor,
+    );
+
+    element.removeAttribute("style");
+    element.className = INLINE_PASTE_CODE_CLASS;
+
+    if (safeColor && !isIgnorableDefaultTextColor(safeColor)) {
+      element.style.color = safeColor;
+    }
+
+    if (safeBackground) {
+      element.style.backgroundColor = safeBackground;
+    }
+
+    return;
+  }
+
   // Bold/italic can arrive as CSS (font-weight/font-style) on inline elements.
   // Never wrap entire block tags (<p>, <div>, …) in <strong>/<em> — that
   // would bold every line when a container style leaks onto a block.
@@ -906,13 +1258,22 @@ function normalizeInlineFormatting(element: HTMLElement) {
   }
 
   if (element.tagName === "SPAN" || element.tagName === "FONT") {
+    if (
+      options.mode === "externalCode" &&
+      element.tagName === "SPAN" &&
+      spanHasOnlySafeSyntaxColor(element)
+    ) {
+      retainOnlySafeTextColorStyle(element, options);
+      return;
+    }
+
     element.style.removeProperty("background-color");
     element.style.removeProperty("background");
     element.style.removeProperty("font-family");
     element.style.removeProperty("font-size");
     element.style.removeProperty("line-height");
     element.style.removeProperty("text-decoration");
-    for (const property of [...element.style]) {
+    for (const property of getInlineStylePropertyNames(element)) {
       if (property.toLowerCase().startsWith("mso-")) {
         element.style.removeProperty(property);
       }
@@ -928,23 +1289,24 @@ function normalizeInlineFormatting(element: HTMLElement) {
     element.style.removeProperty("left");
     element.style.removeProperty("display");
 
-    retainOnlySafeTextColorStyle(element);
+    retainOnlySafeTextColorStyle(element, options);
 
     if (
-      element.tagName === "FONT" ||
-      (element.tagName === "SPAN" &&
-        element.attributes.length === 0 &&
-        element.childNodes.length === 1 &&
-        element.firstChild instanceof HTMLElement &&
-        (element.firstChild.tagName === "STRONG" ||
-          element.firstChild.tagName === "EM"))
+      options.mode !== "externalCode" &&
+      (element.tagName === "FONT" ||
+        (element.tagName === "SPAN" &&
+          element.attributes.length === 0 &&
+          element.childNodes.length === 1 &&
+          element.firstChild instanceof HTMLElement &&
+          (element.firstChild.tagName === "STRONG" ||
+            element.firstChild.tagName === "EM")))
     ) {
       unwrapElement(element);
     }
   }
 
   if (element.tagName === "FONT") {
-    retainOnlySafeTextColorStyle(element);
+    retainOnlySafeTextColorStyle(element, options);
   }
 
   if (
@@ -952,11 +1314,18 @@ function normalizeInlineFormatting(element: HTMLElement) {
     element.tagName === "A" ||
     element.tagName === "MARK"
   ) {
-    retainOnlySafeTextColorStyle(element);
+    retainOnlySafeTextColorStyle(element, options);
   }
 }
 
-function stripUnsafeAttributes(element: HTMLElement) {
+function stripUnsafeAttributes(
+  element: HTMLElement,
+  options: SanitizePastedHtmlOptions = DEFAULT_SANITIZE_OPTIONS,
+) {
+  const keepInlineCodeClass =
+    element.tagName === "SPAN" &&
+    element.classList.contains(INLINE_PASTE_CODE_CLASS);
+
   for (const attribute of [...element.attributes]) {
     const name = attribute.name.toLowerCase();
 
@@ -966,7 +1335,11 @@ function stripUnsafeAttributes(element: HTMLElement) {
     }
 
     if (name === "style") {
-      retainOnlySafeTextColorStyle(element);
+      retainOnlySafeTextColorStyle(element, options);
+      continue;
+    }
+
+    if (name === "class" && keepInlineCodeClass) {
       continue;
     }
 
@@ -998,81 +1371,124 @@ function stripUnsafeAttributes(element: HTMLElement) {
 
   element.removeAttribute("contenteditable");
   element.removeAttribute("spellcheck");
-  element.removeAttribute("class");
+  if (!keepInlineCodeClass) {
+    element.removeAttribute("class");
+  }
   element.removeAttribute("id");
   element.draggable = false;
+
+  if (keepInlineCodeClass) {
+    element.className = INLINE_PASTE_CODE_CLASS;
+  }
 }
 
 function appendSanitizedNodes(
   target: HTMLElement | DocumentFragment,
   source: Node,
   doc: Document,
+  options: SanitizePastedHtmlOptions = DEFAULT_SANITIZE_OPTIONS,
 ) {
   if (source.nodeType === Node.TEXT_NODE) {
     target.appendChild(source.cloneNode(true));
     return;
   }
 
-  if (!(source instanceof HTMLElement)) return;
-
-  if (DANGEROUS_PASTE_TAGS.has(source.tagName)) {
+  if (source.nodeType !== Node.ELEMENT_NODE) {
     return;
   }
 
-  if (source.tagName === "INPUT") {
-    if (source.getAttribute("type")?.toLowerCase() === "checkbox") {
+  const element = source as HTMLElement;
+
+  if (DANGEROUS_PASTE_TAGS.has(element.tagName)) {
+    return;
+  }
+
+  const sourceTag = element.tagName.toUpperCase();
+  if (sourceTag === "CODE" && isInlinePasteCodeElement(element)) {
+    const span = doc.createElement("span");
+    span.className = INLINE_PASTE_CODE_CLASS;
+
+    const styleAttr = element.getAttribute("style") ?? "";
+    const background =
+      readCssPropertyFromStyleAttr(styleAttr, "background-color") ??
+      readCssPropertyFromStyleAttr(styleAttr, "background");
+    const safeBackground = isAllowedInlineCodeBackground(background);
+    if (safeBackground) {
+      span.style.backgroundColor = safeBackground;
+    }
+
+    for (const child of [...element.childNodes]) {
+      appendSanitizedNodes(span, child, doc, options);
+    }
+
+    applySourceInlineFormatting(element, span);
+    normalizeInlineFormatting(span, options);
+    stripUnsafeAttributes(span, options);
+
+    if (span.childNodes.length === 0) {
+      span.innerHTML = "<br>";
+    }
+
+    target.appendChild(span);
+    return;
+  }
+
+  if (element.tagName === "INPUT") {
+    if (element.getAttribute("type")?.toLowerCase() === "checkbox") {
       return;
     }
     return;
   }
 
-  if (!ALLOWED_PASTE_TAGS.has(source.tagName)) {
-    for (const child of [...source.childNodes]) {
-      appendSanitizedNodes(target, child, doc);
+  if (!ALLOWED_PASTE_TAGS.has(element.tagName)) {
+    for (const child of [...element.childNodes]) {
+      appendSanitizedNodes(target, child, doc, options);
     }
     return;
   }
 
   if (
-    (INLINE_FORMATTING_WRAP_TAGS.has(source.tagName) ||
-      source.tagName === "SPAN") &&
-    formattingWrapperShouldUnwrap(source)
+    options.mode !== "externalCode" &&
+    (INLINE_FORMATTING_WRAP_TAGS.has(element.tagName) ||
+      element.tagName === "SPAN") &&
+    formattingWrapperShouldUnwrap(element)
   ) {
-    for (const child of [...source.childNodes]) {
-      appendSanitizedNodes(target, child, doc);
+    for (const child of [...element.childNodes]) {
+      appendSanitizedNodes(target, child, doc, options);
     }
     return;
   }
 
   const clone =
-    source.tagName === "FONT"
+    element.tagName === "FONT"
       ? doc.createElement("span")
-      : doc.createElement(source.tagName.toLowerCase());
+      : doc.createElement(element.tagName.toLowerCase());
 
-  if (source.tagName === "A") {
-    const href = source.getAttribute("href");
+  if (element.tagName === "A") {
+    const href = element.getAttribute("href");
     if (href && isSafePasteUrl(href)) {
       clone.setAttribute("href", href);
     }
   }
 
-  if (source.tagName === "IMG") {
-    const src = source.getAttribute("src");
+  if (element.tagName === "IMG") {
+    const src = element.getAttribute("src");
     if (src && isSafePasteUrl(src)) {
       clone.setAttribute("src", src);
     }
-    clone.setAttribute("alt", source.getAttribute("alt") ?? "");
+    clone.setAttribute("alt", element.getAttribute("alt") ?? "");
   }
 
-  for (const child of [...source.childNodes]) {
-    appendSanitizedNodes(clone, child, doc);
+  for (const child of [...element.childNodes]) {
+    appendSanitizedNodes(clone, child, doc, options);
   }
 
-  applySourceInlineFormatting(source, clone);
-  normalizeInlineFormatting(clone);
-  stripUnsafeAttributes(clone);
+  applySourceInlineFormatting(element, clone);
+  normalizeInlineFormatting(clone, options);
+  stripUnsafeAttributes(clone, options);
 
   if (
+    options.mode !== "externalCode" &&
     clone.tagName === "SPAN" &&
     clone.attributes.length === 0 &&
     clone.childNodes.length === 1
@@ -1084,7 +1500,10 @@ function appendSanitizedNodes(
   target.appendChild(clone);
 }
 
-export function sanitizePastedHtml(html: string) {
+export function sanitizePastedHtml(
+  html: string,
+  options: SanitizePastedHtmlOptions = DEFAULT_SANITIZE_OPTIONS,
+) {
   const cleaned = stripOfficeHtmlCruft(html);
   const doc = new DOMParser().parseFromString(cleaned, "text/html");
 
@@ -1095,19 +1514,25 @@ export function sanitizePastedHtml(html: string) {
   const container = doc.createElement("div");
 
   for (const child of [...doc.body.childNodes]) {
-    appendSanitizedNodes(container, child, doc);
+    appendSanitizedNodes(container, child, doc, options);
   }
 
   for (const element of container.querySelectorAll("*")) {
     if (element instanceof HTMLElement) {
-      normalizeInlineFormatting(element);
-      stripUnsafeAttributes(element);
+      normalizeInlineFormatting(element, options);
+      stripUnsafeAttributes(element, options);
     }
   }
 
-  unwrapSpuriousFormattingContainers(container);
+  if (options.mode !== "externalCode") {
+    unwrapSpuriousFormattingContainers(container);
+  }
 
   return container.innerHTML;
+}
+
+export function sanitizePastedHtmlForCodeLine(html: string) {
+  return sanitizePastedHtml(html, { mode: "externalCode" });
 }
 
 function escapeHtml(text: string) {
@@ -1155,6 +1580,12 @@ function unwrapSingleBlockChild(element: HTMLElement) {
 function getInlineLineHtml(element: HTMLElement) {
   const html = unwrapSingleBlockChild(element).innerHTML.trim();
   return html || "<br>";
+}
+
+function getBlockLineHtmlForPaste(element: HTMLElement) {
+  const block = unwrapSingleBlockChild(element);
+  const innerHtml = block.innerHTML.trim() || "<br>";
+  return ensureLineHtmlPreservesBlockTextColor(block, innerHtml);
 }
 
 function elementHasDirectBlockChild(element: HTMLElement) {
@@ -1319,6 +1750,241 @@ function createListIndentTracker() {
 
 type ListIndentTracker = ReturnType<typeof createListIndentTracker>;
 
+function isMonospaceFontFamily(value: string) {
+  return /mono|courier|consolas|menlo|monaco|sfmono|lucida\s+console/i.test(
+    value,
+  );
+}
+
+function isMostlyCodeWrapperWithPre(element: HTMLElement, pre: HTMLElement) {
+  if (!element.contains(pre)) {
+    return false;
+  }
+
+  let outsideText = "";
+
+  const collectOutside = (node: Node) => {
+    if (pre.contains(node)) {
+      return;
+    }
+
+    if (node.nodeType === Node.TEXT_NODE) {
+      outsideText += node.textContent ?? "";
+      return;
+    }
+
+    if (!(node instanceof HTMLElement)) {
+      return;
+    }
+
+    for (const child of [...node.childNodes]) {
+      collectOutside(child);
+    }
+  };
+
+  for (const child of [...element.childNodes]) {
+    collectOutside(child);
+  }
+
+  const trimmed = outsideText.replace(/\s+/g, " ").trim();
+  if (!trimmed) {
+    return true;
+  }
+
+  return isPasteCodeBlockChromeText(trimmed);
+}
+
+function isCodeContainerElement(element: HTMLElement) {
+  const tag = element.tagName;
+  if (tag === "PRE") {
+    return true;
+  }
+
+  if (tag === "CODE") {
+    const styleAttr = element.getAttribute("style") ?? "";
+    const whiteSpace = readCssPropertyFromStyleAttr(styleAttr, "white-space");
+    if (whiteSpace && /pre/.test(whiteSpace)) {
+      return true;
+    }
+    return (element.textContent ?? "").includes("\n");
+  }
+
+  if (tag !== "DIV" && tag !== "P") {
+    return false;
+  }
+
+  const directPre = element.querySelector(":scope > pre");
+  if (directPre instanceof HTMLElement) {
+    return true;
+  }
+
+  const nestedPre = element.querySelector("pre");
+  if (
+    nestedPre instanceof HTMLElement &&
+    isMostlyCodeWrapperWithPre(element, nestedPre)
+  ) {
+    return true;
+  }
+
+  const styleAttr = element.getAttribute("style") ?? "";
+  const whiteSpace = readCssPropertyFromStyleAttr(styleAttr, "white-space");
+  const fontFamily = readCssPropertyFromStyleAttr(styleAttr, "font-family");
+  const background =
+    readCssPropertyFromStyleAttr(styleAttr, "background-color") ??
+    readCssPropertyFromStyleAttr(styleAttr, "background");
+
+  const hasMono = Boolean(fontFamily && isMonospaceFontFamily(fontFamily));
+  const hasPreWrap = Boolean(whiteSpace && /pre/.test(whiteSpace));
+  const hasBackground = Boolean(
+    background && sanitizeCssBackgroundColor(background),
+  );
+
+  return (
+    (hasMono && hasPreWrap) ||
+    (hasMono && hasBackground) ||
+    (hasPreWrap && hasBackground)
+  );
+}
+
+function resolveCodePasteTarget(element: HTMLElement) {
+  if (element.tagName === "PRE") {
+    const code = element.querySelector(":scope > code");
+    return code instanceof HTMLElement ? code : element;
+  }
+
+  if (element.tagName === "CODE" && isCodeContainerElement(element)) {
+    return element;
+  }
+
+  const pre =
+    element.querySelector(":scope > pre") ??
+    (() => {
+      const nested = element.querySelector("pre");
+      return nested instanceof HTMLElement ? nested : null;
+    })();
+
+  if (pre instanceof HTMLElement) {
+    const code = pre.querySelector(":scope > code");
+    return code instanceof HTMLElement ? code : pre;
+  }
+
+  return element;
+}
+
+function splitCodeContainerIntoLineHtmls(element: HTMLElement) {
+  const doc = element.ownerDocument;
+  const lines: string[] = [];
+  let currentNodes: Node[] = [];
+
+  const flush = () => {
+    if (currentNodes.length === 0) {
+      lines.push("<br>");
+      return;
+    }
+
+    const wrapper = doc.createElement("div");
+    for (const node of currentNodes) {
+      wrapper.appendChild(node.cloneNode(true));
+    }
+    lines.push(sanitizePastedHtmlForCodeLine(wrapper.innerHTML.trim()) || "<br>");
+    currentNodes = [];
+  };
+
+  const walk = (node: Node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node.textContent ?? "";
+      const segments = text.split("\n");
+      for (let index = 0; index < segments.length; index += 1) {
+        if (index > 0) {
+          flush();
+        }
+        if (segments[index]) {
+          currentNodes.push(doc.createTextNode(segments[index]));
+        }
+      }
+      return;
+    }
+
+    if (!(node instanceof HTMLElement)) {
+      return;
+    }
+
+    if (node.tagName === "BR") {
+      flush();
+      return;
+    }
+
+    currentNodes.push(node.cloneNode(true));
+  };
+
+  for (const child of [...element.childNodes]) {
+    walk(child);
+  }
+  flush();
+
+  return lines.length > 0 ? lines : ["<br>"];
+}
+
+function pushCodeContainerLines(element: HTMLElement, lines: PasteLinePart[]) {
+  const target = resolveCodePasteTarget(element);
+
+  for (const lineHtml of splitCodeContainerIntoLineHtmls(target)) {
+    if (isPasteCodeBlockChromeLineHtml(lineHtml)) {
+      continue;
+    }
+
+    if (isEmptyPasteLineHtml(lineHtml)) {
+      if (lines.at(-1)?.lineType === "code") {
+        pushPasteLine(lines, "<br>", "code");
+      }
+      continue;
+    }
+    pushPasteLine(lines, lineHtml, "code");
+  }
+}
+
+export function pastedHtmlHasExternalCodeBlocks(html: string) {
+  const cleaned = stripOfficeHtmlCruft(html);
+  if (!cleaned.trim()) return false;
+  if (/<pre\b/i.test(cleaned)) return true;
+
+  const doc = new DOMParser().parseFromString(cleaned, "text/html");
+  for (const element of doc.body.querySelectorAll("*")) {
+    if (element instanceof HTMLElement && isCodeContainerElement(element)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function pastedClipboardHtmlHasTextColor(html: string) {
+  const cleaned = stripOfficeHtmlCruft(html);
+  if (!cleaned.trim()) {
+    return false;
+  }
+
+  if (/\bcolor\s*:\s*[^;"'<]+/i.test(cleaned)) {
+    return true;
+  }
+
+  if (/<font\b[^>]*\bcolor\s*=/i.test(cleaned)) {
+    return true;
+  }
+
+  return false;
+}
+
+export function pastedHtmlHasExternalRichContent(html: string) {
+  if (pasteHtmlHasInlineFormatting(html)) return true;
+  if (pastedHtmlHasExternalCodeBlocks(html)) return true;
+  return pastedClipboardHtmlHasTextColor(html);
+}
+
+export function pasteLinePartsIncludeCode(parts: PasteLinePart[]) {
+  return parts.some((part) => part.lineType === "code");
+}
+
 function isEmptyPasteLineHtml(html: string) {
   const trimmed = html.trim();
   if (!trimmed || trimmed === "<br>") return true;
@@ -1334,6 +2000,7 @@ function pushPasteLine(
   lineType?: PasteLinePart["lineType"],
   checked?: boolean,
   listIndent?: number,
+  lineHeight?: string,
 ) {
   const trimmed = html.trim();
   lines.push({
@@ -1341,6 +2008,7 @@ function pushPasteLine(
     lineType,
     checked,
     listIndent,
+    lineHeight,
   });
 }
 
@@ -1422,8 +2090,17 @@ function processPasteBlockNode(
 
   if (!(node instanceof HTMLElement)) return;
 
+  if (isCodeBlockSiblingToolbar(node)) {
+    return;
+  }
+
   if (node.tagName === "UL" || node.tagName === "OL") {
     processPasteListItems(node, lines, 0, indentTracker);
+    return;
+  }
+
+  if (isCodeContainerElement(node)) {
+    pushCodeContainerLines(node, lines);
     return;
   }
 
@@ -1442,10 +2119,15 @@ function processPasteBlockNode(
   }
 
   if (BLOCK_PASTE_TAGS.has(node.tagName)) {
+    const lineHeight =
+      readLineHeightFromStyleAttr(node.getAttribute("style")) ?? undefined;
     pushPasteLineSegments(
       lines,
-      getInlineLineHtml(node),
+      getBlockLineHtmlForPaste(node),
       headingLineType(node.tagName),
+      undefined,
+      undefined,
+      lineHeight,
     );
     return;
   }
@@ -1597,15 +2279,18 @@ function pushPasteLineSegments(
   lines: PasteLinePart[],
   html: string,
   lineType?: PasteLinePart["lineType"],
+  checked?: boolean,
+  listIndent?: number,
+  lineHeight?: string,
 ) {
   if (!/<br\b/i.test(html)) {
-    pushPasteLine(lines, html, lineType);
+    pushPasteLine(lines, html, lineType, checked, listIndent, lineHeight);
     return;
   }
 
   for (const segment of splitHtmlOnBreaksToSegments(html)) {
     if (isEmptyPasteLineHtml(segment)) continue;
-    pushPasteLine(lines, segment, lineType);
+    pushPasteLine(lines, segment, lineType, checked, listIndent, lineHeight);
   }
 }
 
@@ -1650,6 +2335,131 @@ export function plainTextLineToPastePart(line: string): PasteLinePart {
   };
 }
 
+function pastePartPlainText(part: PasteLinePart) {
+  if (typeof DOMParser === "undefined") {
+    return part.html.replace(/<[^>]+>/g, "");
+  }
+
+  const doc = new DOMParser().parseFromString(part.html, "text/html");
+  return (doc.body.textContent ?? "").replace(/\u00a0/g, " ");
+}
+
+function plainTextLineLooksLikeCode(line: string) {
+  const trimmed = line.trim();
+  if (!trimmed) return false;
+
+  if (
+    /^(<\?php|class\s+\w|interface\s+\w|function\s+\w|public\s+function|private\s+|protected\s+|\$\w|namespace\s+|use\s+[\w\\])/i.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    /^(if\s*\(|for\s*\(|foreach\s*\(|while\s*\(|switch\s*\(|return\s+|echo\s+|new\s+\w|throw\s+)/.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+
+  if (/^[{}();]+$/.test(trimmed)) return true;
+  if (/^->\w|^\$\w+\s*=|^\$this->/.test(trimmed)) return true;
+  if (/^\w+\s*\([^)]*\)\s*:\s*\w+/.test(trimmed)) return true;
+  if (/^}\s*(else|catch|finally)\b/.test(trimmed)) return true;
+
+  return false;
+}
+
+function applyPlainTextCodeBlockHeuristics(parts: PasteLinePart[]) {
+  if (parts.length === 0) return parts;
+
+  if (
+    parts.length === 1 &&
+    plainTextLineLooksLikeCode(pastePartPlainText(parts[0]!))
+  ) {
+    const part = parts[0]!;
+    return [
+      {
+        ...part,
+        lineType: part.lineType && part.lineType !== "text" ? part.lineType : "code",
+      },
+    ];
+  }
+
+  const result: PasteLinePart[] = [];
+  let index = 0;
+
+  while (index < parts.length) {
+    const current = parts[index]!;
+    if (
+      current.lineType &&
+      current.lineType !== "text" &&
+      current.lineType !== "code"
+    ) {
+      result.push(current);
+      index += 1;
+      continue;
+    }
+
+    if (!plainTextLineLooksLikeCode(pastePartPlainText(current))) {
+      result.push(current);
+      index += 1;
+      continue;
+    }
+
+    let end = index;
+    while (end < parts.length) {
+      const part = parts[end]!;
+      if (
+        part.lineType &&
+        part.lineType !== "text" &&
+        part.lineType !== "code"
+      ) {
+        break;
+      }
+
+      const linePlain = pastePartPlainText(part);
+      const trimmed = linePlain.trim();
+      if (trimmed === "") {
+        if (
+          end + 1 < parts.length &&
+          plainTextLineLooksLikeCode(pastePartPlainText(parts[end + 1]!))
+        ) {
+          end += 1;
+          continue;
+        }
+        break;
+      }
+
+      if (!plainTextLineLooksLikeCode(linePlain) && !/^\s{2,}/.test(linePlain)) {
+        break;
+      }
+
+      end += 1;
+    }
+
+    const runLength = end - index;
+    if (runLength >= 2) {
+      for (let runIndex = index; runIndex < end; runIndex += 1) {
+        const part = parts[runIndex]!;
+        result.push({
+          ...part,
+          lineType:
+            part.lineType && part.lineType !== "text" ? part.lineType : "code",
+        });
+      }
+    } else {
+      result.push(current);
+    }
+
+    index = end;
+  }
+
+  return result;
+}
+
 export function plainTextToPasteLineParts(plainText: string): PasteLinePart[] {
   const normalized = normalizeClipboardPlainText(plainText);
   const lines = normalized.split("\n");
@@ -1662,11 +2472,13 @@ export function plainTextToPasteLineParts(plainText: string): PasteLinePart[] {
     return [{ html: "<br>" }];
   }
 
-  return lines.map(plainTextLineToPastePart);
+  return applyPlainTextCodeBlockHeuristics(
+    lines.map((line) => plainTextLineToPastePart(line)),
+  );
 }
 
 function pastedHtmlHasBlockStructure(html: string) {
-  return /<(p|div|ul|ol|li|h[1-6])\b/i.test(html);
+  return /<(p|div|ul|ol|li|h[1-6]|pre)\b/i.test(html);
 }
 
 function splitNonBlockClipboardHtml(cleaned: string): string[] {
@@ -1773,7 +2585,14 @@ export function htmlToPasteLineParts(html: string): PasteLinePart[] {
   }
 
   for (const line of lines) {
-    line.html = sanitizePastedHtml(line.html).trim() || "<br>";
+    if (line.lineType === "code") {
+      line.html = sanitizePastedHtmlForCodeLine(line.html).trim() || "<br>";
+    } else if (line.lineHeight) {
+      line.html =
+        sanitizePastedHtml(line.html, { mode: "externalBody" }).trim() || "<br>";
+    } else {
+      line.html = sanitizePastedHtml(line.html).trim() || "<br>";
+    }
   }
 
   return lines;

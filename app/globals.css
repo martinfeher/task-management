@@ -1094,6 +1094,18 @@ body {
   content: none;
 }
 
+.task-details-editor .detail-paste-inline-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875em;
+  background: #f4f4f5;
+  padding: 0.1em 0.3em;
+  border-radius: 0.25rem;
+}
+
+.dark .task-details-editor .detail-paste-inline-code {
+  background: #3f3f46;
+}
+
 .task-details-editor .detail-line[data-line-type="code"] {
   min-height: 0;
   margin: 0;
