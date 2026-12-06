@@ -57,7 +57,46 @@ export function getSidebarUngroupedListIdsInVisualOrder(
     .map((entry) => entry.list.id);
 }
 
-type SidebarTopLevelRowKey = `list:${string}` | `folder:${string}`;
+export type SidebarTopLevelRowKey = `list:${string}` | `folder:${string}`;
+
+/** Top of the Lists section (first row among lists and folders). */
+export function getTopLevelIndexForNewListAtTop() {
+  return 0;
+}
+
+/** Insert folder immediately after the first top-level list row. */
+export function getTopLevelIndexForNewFolderAfterFirstList(
+  folders: ListFolder[],
+  lists: TodoList[],
+  inboxListId: string | null,
+) {
+  const entries = buildSidebarTopLevelEntries(folders, lists, inboxListId);
+  const firstListIndex = entries.findIndex((entry) => entry.kind === "list");
+  return firstListIndex === -1 ? 0 : firstListIndex + 1;
+}
+
+export function computeSidebarTopLevelAfterInsertNewEntry(
+  folders: ListFolder[],
+  lists: TodoList[],
+  inboxListId: string | null,
+  entryKey: SidebarTopLevelRowKey,
+  dropIndex: number,
+): { lists: TodoList[]; folders: ListFolder[]; changed: boolean } {
+  const rowKeys = getSidebarTopLevelRowKeys(folders, lists, inboxListId);
+  const sourceIndex = rowKeys.indexOf(entryKey);
+  if (sourceIndex === -1) {
+    return { lists, folders, changed: false };
+  }
+
+  const clampedDrop = Math.max(0, Math.min(dropIndex, rowKeys.length - 1));
+  return computeSidebarTopLevelAfterReorder(
+    folders,
+    lists,
+    inboxListId,
+    sourceIndex,
+    clampedDrop,
+  );
+}
 
 function getSidebarTopLevelRowKeys(
   folders: ListFolder[],

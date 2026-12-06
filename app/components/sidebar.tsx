@@ -50,6 +50,8 @@ import {
   computeNestedListMoveToTopLevel,
   computeSidebarTopLevelAfterReorder,
   getListsForFolder,
+  getTopLevelIndexForNewFolderAfterFirstList,
+  getTopLevelIndexForNewListAtTop,
 } from "@/lib/sidebar-list-layout";
 import {
   getFolderDropTargetFromPoint,
@@ -235,8 +237,8 @@ type SidebarProps = {
   onSelectSearchTask: (taskId: string, listId: string) => void;
   onToggleTask: (taskId: string) => void;
   onArchiveTask: (taskId: string) => void | Promise<void>;
-  onAddList: (name: string) => void;
-  onAddFolder: (name: string) => void;
+  onAddList: (name: string, options?: { topLevelIndex?: number }) => void;
+  onAddFolder: (name: string, options?: { topLevelIndex?: number }) => void;
   onAddLabel: (name: string, color: string) => void;
   onRenameList: (listId: string, name: string) => void;
   onUpdateList: (
@@ -583,10 +585,15 @@ export function Sidebar({
   const [isAddListOpen, setIsAddListOpen] = useState(false);
   const [isAddFolderOpen, setIsAddFolderOpen] = useState(false);
   const [isBottomAddMenuOpen, setIsBottomAddMenuOpen] = useState(false);
+  const [isListsHeaderAddMenuOpen, setIsListsHeaderAddMenuOpen] =
+    useState(false);
   const listMenuShell = useContextWindowShell(openMenuListId !== null);
   const folderMenuShell = useContextWindowShell(openMenuFolderId !== null);
   const labelMenuShell = useContextWindowShell(openMenuLabelId !== null);
   const bottomAddMenuShell = useContextWindowShell(isBottomAddMenuOpen);
+  const listsHeaderAddMenuShell = useContextWindowShell(
+    isListsHeaderAddMenuOpen,
+  );
   const lastListMenuIdRef = useRef<string | null>(null);
   const lastFolderMenuIdRef = useRef<string | null>(null);
   const lastLabelMenuIdRef = useRef<string | null>(null);
@@ -610,6 +617,18 @@ export function Sidebar({
   const bottomAddMenuPortalRef = useRef<HTMLDivElement>(null);
   const bottomAddMenuCloseTimerRef = useRef<number | null>(null);
   const bottomAddMenuOpenTimerRef = useRef<number | null>(null);
+  const lastListsHeaderAddMenuPositionRef =
+    useRef<SidebarAddContextMenuPosition | null>(null);
+  const [listsHeaderAddMenuPosition, setListsHeaderAddMenuPosition] =
+    useState<SidebarAddContextMenuPosition | null>(null);
+  const listsHeaderAddMenuRef = useRef<HTMLDivElement>(null);
+  const listsHeaderAddMenuPortalRef = useRef<HTMLDivElement>(null);
+  const listsHeaderAddMenuCloseTimerRef = useRef<number | null>(null);
+  const listsHeaderAddMenuOpenTimerRef = useRef<number | null>(null);
+  const pendingAddListTopLevelIndexRef = useRef<number | undefined>(undefined);
+  const pendingAddFolderTopLevelIndexRef = useRef<number | undefined>(
+    undefined,
+  );
   const [editingListId, setEditingListId] = useState<string | null>(null);
   const [listNameDraft, setListNameDraft] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
@@ -942,6 +961,12 @@ export function Sidebar({
       if (isBottomAddMenuOpen) {
         event.preventDefault();
         closeBottomAddMenu();
+        return;
+      }
+
+      if (isListsHeaderAddMenuOpen) {
+        event.preventDefault();
+        closeListsHeaderAddMenu();
       }
     }
 
@@ -949,7 +974,8 @@ export function Sidebar({
       !openMenuLabelId &&
       !openMenuListId &&
       !openMenuFolderId &&
-      !isBottomAddMenuOpen
+      !isBottomAddMenuOpen &&
+      !isListsHeaderAddMenuOpen
     ) {
       return;
     }
@@ -972,6 +998,7 @@ export function Sidebar({
     renameLabel,
     removeLabel,
     isBottomAddMenuOpen,
+    isListsHeaderAddMenuOpen,
   ]);
 
   useEffect(() => {
@@ -987,6 +1014,20 @@ export function Sidebar({
     document.addEventListener("pointerdown", handlePointerDown);
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [isBottomAddMenuOpen]);
+
+  useEffect(() => {
+    if (!isListsHeaderAddMenuOpen) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target as Node;
+      if (listsHeaderAddMenuRef.current?.contains(target)) return;
+      if (listsHeaderAddMenuPortalRef.current?.contains(target)) return;
+      closeListsHeaderAddMenu();
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, [isListsHeaderAddMenuOpen]);
 
   useEffect(() => {
     if (!isProfileMenuOpen) return;
@@ -1113,6 +1154,7 @@ export function Sidebar({
 
     if (isBottomAddMenuOpen) return;
 
+    closeListsHeaderAddMenu();
     closeListMenu();
     closeFolderMenu();
     setOpenMenuLabelId(null);
@@ -1139,6 +1181,99 @@ export function Sidebar({
       bottomAddMenuCloseTimerRef.current = null;
       closeBottomAddMenu();
     }, SIDEBAR_LIST_MENU_HOVER_CLOSE_MS);
+  }
+
+  function clearListsHeaderAddMenuOpenTimer() {
+    if (listsHeaderAddMenuOpenTimerRef.current !== null) {
+      window.clearTimeout(listsHeaderAddMenuOpenTimerRef.current);
+      listsHeaderAddMenuOpenTimerRef.current = null;
+    }
+  }
+
+  function clearListsHeaderAddMenuCloseTimer() {
+    if (listsHeaderAddMenuCloseTimerRef.current !== null) {
+      window.clearTimeout(listsHeaderAddMenuCloseTimerRef.current);
+      listsHeaderAddMenuCloseTimerRef.current = null;
+    }
+  }
+
+  function closeListsHeaderAddMenu() {
+    clearListsHeaderAddMenuOpenTimer();
+    clearListsHeaderAddMenuCloseTimer();
+    setIsListsHeaderAddMenuOpen(false);
+  }
+
+  function finalizeListsHeaderAddMenuClose() {
+    listsHeaderAddMenuShell.onExited();
+    setListsHeaderAddMenuPosition(null);
+  }
+
+  function openListsHeaderAddMenu(button: HTMLButtonElement) {
+    clearListsHeaderAddMenuOpenTimer();
+    clearListsHeaderAddMenuCloseTimer();
+
+    const rect = button.getBoundingClientRect();
+    const position = getSidebarAddContextMenuPositionFromAnchor(rect);
+    setListsHeaderAddMenuPosition(position);
+
+    if (isListsHeaderAddMenuOpen) return;
+
+    closeBottomAddMenu();
+    closeListMenu();
+    closeFolderMenu();
+    setOpenMenuLabelId(null);
+    setLabelMenuPosition(null);
+    setIsListsHeaderAddMenuOpen(true);
+  }
+
+  function hoverOpenListsHeaderAddMenu(button: HTMLButtonElement) {
+    clearListsHeaderAddMenuOpenTimer();
+    clearListsHeaderAddMenuCloseTimer();
+    if (isListsHeaderAddMenuOpen) return;
+
+    listsHeaderAddMenuOpenTimerRef.current = window.setTimeout(() => {
+      listsHeaderAddMenuOpenTimerRef.current = null;
+      openListsHeaderAddMenu(button);
+    }, SIDEBAR_LIST_MENU_HOVER_OPEN_MS);
+  }
+
+  function scheduleCloseListsHeaderAddMenuOnHover() {
+    clearListsHeaderAddMenuOpenTimer();
+    if (!isListsHeaderAddMenuOpen) return;
+    clearListsHeaderAddMenuCloseTimer();
+    listsHeaderAddMenuCloseTimerRef.current = window.setTimeout(() => {
+      listsHeaderAddMenuCloseTimerRef.current = null;
+      closeListsHeaderAddMenu();
+    }, SIDEBAR_LIST_MENU_HOVER_CLOSE_MS);
+  }
+
+  function openAddListModalFromListsHeader() {
+    pendingAddListTopLevelIndexRef.current = getTopLevelIndexForNewListAtTop();
+    pendingAddFolderTopLevelIndexRef.current = undefined;
+    setIsAddListOpen(true);
+  }
+
+  function openAddFolderModalFromListsHeader() {
+    pendingAddFolderTopLevelIndexRef.current =
+      getTopLevelIndexForNewFolderAfterFirstList(
+        orderedFolders,
+        orderedLists,
+        inboxListId,
+      );
+    pendingAddListTopLevelIndexRef.current = undefined;
+    setIsAddFolderOpen(true);
+  }
+
+  function openAddListModalFromBottomAddMenu() {
+    pendingAddListTopLevelIndexRef.current = undefined;
+    pendingAddFolderTopLevelIndexRef.current = undefined;
+    setIsAddListOpen(true);
+  }
+
+  function openAddFolderModalFromBottomAddMenu() {
+    pendingAddListTopLevelIndexRef.current = undefined;
+    pendingAddFolderTopLevelIndexRef.current = undefined;
+    setIsAddFolderOpen(true);
   }
 
   function closeListMenu() {
@@ -2051,6 +2186,9 @@ export function Sidebar({
   if (bottomAddMenuPosition) {
     lastBottomAddMenuPositionRef.current = bottomAddMenuPosition;
   }
+  if (listsHeaderAddMenuPosition) {
+    lastListsHeaderAddMenuPositionRef.current = listsHeaderAddMenuPosition;
+  }
 
   const listMenuListId = openMenuListId ?? lastListMenuIdRef.current;
   const folderMenuFolderId = openMenuFolderId ?? lastFolderMenuIdRef.current;
@@ -2079,6 +2217,8 @@ export function Sidebar({
     labelMenuPosition ?? lastLabelMenuPositionRef.current;
   const bottomAddMenuPositionForPortal =
     bottomAddMenuPosition ?? lastBottomAddMenuPositionRef.current;
+  const listsHeaderAddMenuPositionForPortal =
+    listsHeaderAddMenuPosition ?? lastListsHeaderAddMenuPositionRef.current;
 
   function handleListClick(listId: string) {
     if (editingListId === listId) return;
@@ -2437,20 +2577,31 @@ export function Sidebar({
               <span className="min-w-0 flex-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#bdbfc2]">
                 Lists
               </span>
-              <button
-                type="button"
-                aria-label="Add list"
-                className="group/add-list relative -mr-[9px] flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md ptxt-400 opacity-0 transition-[opacity,colors] hover:bg-zinc-200/60 hover:ptxt-600 focus-visible:opacity-100 group-hover/lists-header:opacity-100 dark:hover:bg-zinc-800/60 dark:hover:ptxt-300"
-                onClick={() => setIsAddListOpen(true)}
+              <div
+                ref={listsHeaderAddMenuRef}
+                className="relative -mr-[9px] shrink-0"
+                onMouseLeave={scheduleCloseListsHeaderAddMenuOnHover}
               >
-                <LuPlus className="size-3.5 text-[#acadb2]" aria-hidden="true" />
-                <span
-                  aria-hidden="true"
-                  className="task-date-picker-remove-tooltip add-task-date-tooltip app-hover-tooltip app-hover-tooltip-above-end pointer-events-none absolute right-0 bottom-[calc(100%+8px)] z-[200] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium"
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={isListsHeaderAddMenuOpen}
+                  aria-label="Add list or folder"
+                  className="group/add-list relative flex size-6 cursor-pointer items-center justify-center rounded-md ptxt-400 opacity-0 transition-[opacity,colors] hover:bg-zinc-200/60 hover:ptxt-600 focus-visible:opacity-100 group-hover/lists-header:opacity-100 dark:hover:bg-zinc-800/60 dark:hover:ptxt-300"
+                  onMouseEnter={(event) => {
+                    hoverOpenListsHeaderAddMenu(event.currentTarget);
+                  }}
+                  onFocus={(event) => {
+                    hoverOpenListsHeaderAddMenu(event.currentTarget);
+                  }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    openListsHeaderAddMenu(event.currentTarget);
+                  }}
                 >
-                  Add List
-                </span>
-              </button>
+                  <LuPlus className="size-3.5 text-[#acadb2]" aria-hidden="true" />
+                </button>
+              </div>
             </div>
           <div
             ref={listContainerRef}
@@ -2951,11 +3102,31 @@ export function Sidebar({
           onPointerEnter={clearBottomAddMenuCloseTimer}
           onAddFolder={() => {
             closeBottomAddMenu();
-            setIsAddFolderOpen(true);
+            openAddFolderModalFromBottomAddMenu();
           }}
           onAddList={() => {
             closeBottomAddMenu();
-            setIsAddListOpen(true);
+            openAddListModalFromBottomAddMenu();
+          }}
+        />
+      ) : null}
+
+      {listsHeaderAddMenuShell.showShell &&
+      listsHeaderAddMenuPositionForPortal ? (
+        <SidebarAddContextMenu
+          open={isListsHeaderAddMenuOpen}
+          onExited={finalizeListsHeaderAddMenuClose}
+          fixedPosition={listsHeaderAddMenuPositionForPortal}
+          menuRef={listsHeaderAddMenuPortalRef}
+          onHoverAway={closeListsHeaderAddMenu}
+          onPointerEnter={clearListsHeaderAddMenuCloseTimer}
+          onAddFolder={() => {
+            closeListsHeaderAddMenu();
+            openAddFolderModalFromListsHeader();
+          }}
+          onAddList={() => {
+            closeListsHeaderAddMenu();
+            openAddListModalFromListsHeader();
           }}
         />
       ) : null}
@@ -3030,10 +3201,19 @@ export function Sidebar({
         title="New list"
         initialName=""
         onConfirm={(name) => {
-          onAddList(name);
+          const topLevelIndex = pendingAddListTopLevelIndexRef.current;
+          pendingAddListTopLevelIndexRef.current = undefined;
+          pendingAddFolderTopLevelIndexRef.current = undefined;
+          onAddList(
+            name,
+            topLevelIndex !== undefined ? { topLevelIndex } : undefined,
+          );
           setIsAddListOpen(false);
         }}
-        onCancel={() => setIsAddListOpen(false)}
+        onCancel={() => {
+          pendingAddListTopLevelIndexRef.current = undefined;
+          setIsAddListOpen(false);
+        }}
       />
 
       <RenameListModal
@@ -3043,10 +3223,19 @@ export function Sidebar({
         placeholder="Folder name"
         confirmLabel="Add"
         onConfirm={(name) => {
-          onAddFolder(name);
+          const topLevelIndex = pendingAddFolderTopLevelIndexRef.current;
+          pendingAddListTopLevelIndexRef.current = undefined;
+          pendingAddFolderTopLevelIndexRef.current = undefined;
+          onAddFolder(
+            name,
+            topLevelIndex !== undefined ? { topLevelIndex } : undefined,
+          );
           setIsAddFolderOpen(false);
         }}
-        onCancel={() => setIsAddFolderOpen(false)}
+        onCancel={() => {
+          pendingAddFolderTopLevelIndexRef.current = undefined;
+          setIsAddFolderOpen(false);
+        }}
       />
 
       <RenameListModal
@@ -3113,6 +3302,7 @@ export function Sidebar({
       <ConfirmModal
         open={removeList !== null}
         title="Remove list"
+        panelClassName="rounded-[33px]"
         message={`Are you sure you want to remove "${removeList?.name}"? All tasks in this list will be deleted.`}
         confirmLabel="Remove"
         onConfirm={() => {
@@ -3146,6 +3336,7 @@ export function Sidebar({
       <ConfirmModal
         open={removeFolder !== null}
         title="Delete folder"
+        panelClassName="rounded-[33px]"
         message={`Are you sure you want to delete "${removeFolder?.name}"? Lists in this folder will be moved to the top level.`}
         confirmLabel="Delete"
         onConfirm={() => {
@@ -3179,6 +3370,7 @@ export function Sidebar({
       <ConfirmModal
         open={removeLabel !== null}
         title="Delete label"
+        panelClassName="rounded-[33px]"
         message={`Are you sure you want to delete "${removeLabel?.label}"? It will be removed from all tasks.`}
         confirmLabel="Delete"
         onConfirm={() => {

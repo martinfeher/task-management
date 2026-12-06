@@ -83,11 +83,11 @@ export function TaskListCompletedSection({
 
   return (
     <section
-      className="task-list-completed-section"
-      aria-label="Completed tasks"
+      className="task-list-completed-section cursor-pointer"
+      onClick={() => onExpandedChange(!expanded)}
     >
       <header className="task-list-completed-section__heading">
-        <div className="task-list-completed-section__heading-title">
+        <div className="task-list-completed-section__heading-title" >
           <button
             type="button"
             className="task-list-completed-section__chevron"
@@ -95,9 +95,9 @@ export function TaskListCompletedSection({
               expanded ? "Collapse completed tasks" : "Expand completed tasks"
             }
             aria-expanded={expanded}
-            onClick={() => onExpandedChange(!expanded)}
+            
           >
-            {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            {expanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           </button>
           <CheckCheck
             size={15}
@@ -105,7 +105,7 @@ export function TaskListCompletedSection({
             className="task-list-completed-section__heading-check"
             aria-hidden
           />
-          <div className="text-[#39c692] text-[11.5px]">Completed</div>
+          <div className="text-[#4bcc9d] text-[11.5px]">Completed</div>
           <span className="task-list-completed-section__count rounded-full! text-[8px]! text-[#bdbdcd]">{tasks.length}</span>
         </div>
         {expanded ? (

@@ -940,7 +940,7 @@ export function TemplateOptionsDrawer() {
             aria-controls={drawerId}
             aria-label={open ? "Close template settings" : "Open template settings"}
             onClick={() => setOpen((previous) => !previous)}
-            className={`flex h-7 w-5 w-full items-center justify-center transition-colors cursor-pointer ${
+            className={`flex h-6.5 w-5 w-full items-center justify-center transition-colors cursor-pointer ${
               open
                 ? "text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
                 : "text-zinc-400/80 hover:bg-zinc-100/80 hover:text-zinc-600 dark:text-zinc-500/80 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-300"

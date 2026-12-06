@@ -4168,8 +4168,8 @@ export function TaskListPanel({
                     setIsAddTaskFormResetting(false);
                     setAddTaskRefocusRequest((current) => current + 1);
                   }}
-                  className={`add-task-form add-task-form-enter flex min-w-0 w-full items-center rounded-[9px] border border-[#dfe3ea] bg-[#f8f9fb] py-[3px] pl-3 dark:border-zinc-600 dark:bg-zinc-900 ${
-                    hasTaskListVerticalScrollbar ? "pr-1" : "pr-0.5"
+                  className={`add-task-form add-task-form-enter flex min-w-0 w-full pr-1.5 items-center z-[10050] rounded-[9px] border border-[#dfe3ea] bg-[#f8f9fb] py-[3px] pl-3 dark:border-zinc-600 dark:bg-zinc-900 ${
+                    hasTaskListVerticalScrollbar ? "w-full" : "w-full"
                   } ${
                     isAddTaskFormResetting ? "add-task-form-reset" : ""
                   }`}

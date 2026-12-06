@@ -166,7 +166,10 @@ import {
   SidebarListTaskPreview,
   type SidebarListPreviewRect,
 } from "./sidebar-list-task-preview";
-import { getListsForFolder } from "@/lib/sidebar-list-layout";
+import {
+  computeSidebarTopLevelAfterInsertNewEntry,
+  getListsForFolder,
+} from "@/lib/sidebar-list-layout";
 import {
   CHECKMARK_HIDE_FADE_MS,
   CHECKMARK_HIDE_MS,
@@ -2517,14 +2520,37 @@ export function TodoApp({
     setSelectedTaskId(taskId);
   }
 
-  async function addFolder(name: string) {
+  async function addFolder(
+    name: string,
+    options?: { topLevelIndex?: number },
+  ) {
     if (!name.trim()) return;
 
     const folder = await createListFolder(name.trim());
-    setFolders((current) => [
-      ...current,
-      { id: folder.id, name: folder.name, position: folder.position },
-    ]);
+    const newFolder = { id: folder.id, name: folder.name, position: folder.position };
+
+    if (options?.topLevelIndex === undefined) {
+      setFolders((current) => [...current, newFolder]);
+      return;
+    }
+
+    const nextFolders = [...folders, newFolder];
+    const inboxListId = getInboxListId(lists);
+    const { lists: nextLists, folders: reorderedFolders, changed } =
+      computeSidebarTopLevelAfterInsertNewEntry(
+        nextFolders,
+        lists,
+        inboxListId,
+        `folder:${folder.id}`,
+        options.topLevelIndex,
+      );
+
+    if (changed) {
+      await reorderLists({ lists: nextLists, folders: reorderedFolders });
+      return;
+    }
+
+    setFolders((current) => [...current, newFolder]);
   }
 
   async function renameFolder(folderId: string, name: string) {
@@ -2555,21 +2581,40 @@ export function TodoApp({
     );
   }
 
-  async function addList(name: string) {
+  async function addList(name: string, options?: { topLevelIndex?: number }) {
     if (!name.trim()) return;
 
     const list = await createTodoList(name.trim());
-    setLists((current) => [
-      ...current,
-      {
-        id: list.id,
-        name: list.name,
-        color: list.color,
-        folderId: list.folderId,
-        position: list.position,
-        defaultCreateAsNote: false,
-      },
-    ]);
+    const newList = {
+      id: list.id,
+      name: list.name,
+      color: list.color,
+      folderId: list.folderId,
+      position: list.position,
+      defaultCreateAsNote: false,
+    };
+
+    if (options?.topLevelIndex === undefined) {
+      setLists((current) => [...current, newList]);
+    } else {
+      const nextLists = [...lists, newList];
+      const inboxListId = getInboxListId(nextLists);
+      const { lists: reorderedLists, folders: reorderedFolders, changed } =
+        computeSidebarTopLevelAfterInsertNewEntry(
+          folders,
+          nextLists,
+          inboxListId,
+          `list:${list.id}`,
+          options.topLevelIndex,
+        );
+
+      if (changed) {
+        await reorderLists({ lists: reorderedLists, folders: reorderedFolders });
+      } else {
+        setLists((current) => [...current, newList]);
+      }
+    }
+
     setTasksByList((current) => ({ ...current, [list.id]: [] }));
     setActiveView(null);
     setSelectedLabelId(null);
