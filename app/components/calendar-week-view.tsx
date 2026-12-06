@@ -34,7 +34,7 @@ import {
   calendarAllDayTaskClassName,
   getCalendarTaskItemStyle,
   getCalendarTaskPastStyleOptions,
-  isCalendarTaskPast,
+  isCalendarTaskPastForDisplay,
   calendarAllDayCellHasOverflowingTasks,
   getCalendarAllDayCellSlotCount,
   getCalendarAllDayRowHeightPx,
@@ -1036,7 +1036,7 @@ export function CalendarWeekView({
                                       canDragTasks,
                                       task.recurrenceRule,
                                       now !== null &&
-                                        isCalendarTaskPast(day, now, task),
+                                        isCalendarTaskPastForDisplay(day, now, task),
                                     )} calendar-task-row--single-line gap-1 overflow-hidden`}
                                     style={{
                                       ...getCalendarTaskItemStyle(
@@ -1046,7 +1046,7 @@ export function CalendarWeekView({
                                         getCalendarTaskPastStyleOptions(
                                           task,
                                           now !== null &&
-                                            isCalendarTaskPast(day, now, task),
+                                            isCalendarTaskPastForDisplay(day, now, task),
                                         ),
                                       ),
                                     }}
@@ -1376,7 +1376,8 @@ export function CalendarWeekView({
                           isCheckAnimating={checkAnimatingTaskIds?.has(task.id)}
                           isPast={
                             now !== null &&
-                            isCalendarTaskPast(day, now, {
+                            isCalendarTaskPastForDisplay(day, now, {
+                              recurrenceRule: task.recurrenceRule,
                               dueTimeMinutes: timing.dueTimeMinutes,
                               dueDurationMinutes: timing.dueDurationMinutes,
                             })

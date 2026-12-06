@@ -22,7 +22,7 @@ import {
   calendarTaskItemClassName,
   getCalendarTaskItemStyle,
   getCalendarTaskPastStyleOptions,
-  isCalendarTaskPast,
+  isCalendarTaskPastForDisplay,
   getCalendarMultiWeekRangeStart,
   getCalendarWeekStart,
   CALENDAR_TODAY_DATE_CIRCLE_CLASS,
@@ -580,7 +580,7 @@ export function CalendarMultiWeekView({
                           task.id === selectedTaskId,
                           task.recurrenceRule,
                           now !== null &&
-                            isCalendarTaskPast(day, now, task),
+                            isCalendarTaskPastForDisplay(day, now, task),
                         )}`}
                         style={getCalendarTaskItemStyle(
                           task.priority,
@@ -589,7 +589,7 @@ export function CalendarMultiWeekView({
                           getCalendarTaskPastStyleOptions(
                             task,
                             now !== null &&
-                              isCalendarTaskPast(day, now, task),
+                              isCalendarTaskPastForDisplay(day, now, task),
                           ),
                         )}
                       >

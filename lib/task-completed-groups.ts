@@ -1,3 +1,5 @@
+import { formatTimestampForDisplay } from "@/lib/display-time-format";
+import type { TimeFormatPreference } from "@/lib/time-format-preference";
 import { startOfLocalDay, toDateKey } from "@/lib/task-due-date";
 import type { TaskListItem } from "@/app/components/todo-app";
 
@@ -24,6 +26,17 @@ export function formatCompletedTaskTime(
     hour: "numeric",
     minute: "2-digit",
   }).format(date);
+}
+
+/** Completion stamp for completed-section rows (date + time). */
+export function formatCompletedTaskDateTime(
+  updatedAt: string | null | undefined,
+  preference?: TimeFormatPreference,
+): string | null {
+  if (!updatedAt) return null;
+  const date = new Date(updatedAt);
+  if (Number.isNaN(date.getTime())) return null;
+  return formatTimestampForDisplay(date, preference);
 }
 
 function dayGroupLabel(day: Date, now: Date): string {

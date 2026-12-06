@@ -1,5 +1,5 @@
 /** Default hover fill — keep in sync with `--panel-text-task-detail-header-icon-hover-background` in globals.css. */
-export const TASK_DETAILS_HEADER_ICON_HOVER_BACKGROUND = "#f5f5f7";
+export const TASK_DETAILS_HEADER_ICON_HOVER_BACKGROUND = "#f1f1f6";
 
 /** CSS custom property for theme / panel-text overrides. */
 export const TASK_DETAILS_HEADER_ICON_HOVER_BACKGROUND_VAR =
@@ -8,6 +8,9 @@ export const TASK_DETAILS_HEADER_ICON_HOVER_BACKGROUND_VAR =
 /** Header / modal top-bar icon buttons (hover uses `TASK_DETAILS_HEADER_ICON_HOVER_BACKGROUND_VAR`). */
 export const TASK_DETAILS_HEADER_ICON_HOVER_CLASS =
   "task-details-header-icon-hover";
+
+/** Hover surface corner radius in the task detail chrome header. */
+export const TASK_DETAILS_HEADER_ICON_RADIUS_CLASS = "rounded-[8px]";
 
 /** Shared height for the task detail / calendar modal top chrome row. */
 export const TASK_DETAILS_HEADER_BAR_HEIGHT_CLASS = "h-[47px]";

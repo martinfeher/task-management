@@ -269,6 +269,28 @@ export function isCalendarAllDayTaskPast(day: Date, now: Date): boolean {
   return taskDay.getTime() < today.getTime();
 }
 
+/** Repeating tasks: past-day styling only before today (not after earlier times today). */
+export function isCalendarRecurringPastOccurrence(day: Date, now: Date): boolean {
+  return (
+    startOfCalendarDay(day).getTime() < startOfCalendarDay(now).getTime()
+  );
+}
+
+export function isCalendarTaskPastForDisplay(
+  day: Date,
+  now: Date,
+  task: {
+    recurrenceRule?: string | null;
+    dueTimeMinutes?: number | null;
+    dueDurationMinutes?: number | null;
+  },
+): boolean {
+  if (parseRecurrenceRule(task.recurrenceRule)) {
+    return isCalendarRecurringPastOccurrence(day, now);
+  }
+  return isCalendarTaskPast(day, now, task);
+}
+
 export function isCalendarTaskPast(
   day: Date,
   now: Date,
@@ -302,8 +324,12 @@ export function getCalendarMonthTaskItemStyleOptions(
   today: Date,
   now: Date | null,
 ): { past?: boolean; brightenBy?: number; isRecurring?: boolean } {
-  const past = now !== null && isCalendarTaskPast(day, now, task);
   const isRecurring = Boolean(parseRecurrenceRule(task.recurrenceRule));
+  const past =
+    now !== null &&
+    (isRecurring
+      ? isCalendarRecurringPastOccurrence(day, now)
+      : isCalendarTaskPast(day, now, task));
   const brightenBy =
     isRecurring && !past && !isCalendarDateInSameWeek(day, today)
       ? CALENDAR_MONTH_OUT_OF_WEEK_RECURRING_BRIGHTEN

@@ -3649,10 +3649,52 @@ export function insertPlainTextBelowImageWrapper(
     previousLine = newLine;
   }
 
-  placeCaretInLine(previousLine);
   editor.focus();
+  placeCaretAtEndOfLine(previousLine);
   syncLineEmptyState(editor);
   return true;
+}
+
+/** Screen rect for the first body line where OCR text will be inserted below an image. */
+export function getImageExtractTextInsertionLineRect(
+  wrapper: HTMLElement,
+): DOMRect {
+  const imageLine = wrapper.closest(`.${DETAIL_LINE_CLASS}`);
+  if (!(imageLine instanceof HTMLElement)) {
+    return wrapper.getBoundingClientRect();
+  }
+
+  let nextLine = imageLine.nextElementSibling;
+  while (
+    nextLine &&
+    !(nextLine instanceof HTMLElement && nextLine.classList.contains(DETAIL_LINE_CLASS))
+  ) {
+    nextLine = nextLine.nextElementSibling;
+  }
+  if (nextLine instanceof HTMLElement) {
+    return nextLine.getBoundingClientRect();
+  }
+
+  const lineRect = imageLine.getBoundingClientRect();
+  const editor = wrapper.closest(".task-details-editor");
+  const editorStyle =
+    editor instanceof HTMLElement ? window.getComputedStyle(editor) : null;
+  const fontSize = editorStyle
+    ? Number.parseFloat(editorStyle.fontSize) || 16
+    : 16;
+  const rawLineHeight = editorStyle
+    ? Number.parseFloat(editorStyle.lineHeight)
+    : Number.NaN;
+  const lineHeight =
+    Number.isFinite(rawLineHeight) && rawLineHeight > 4
+      ? rawLineHeight
+      : fontSize *
+        Number.parseFloat(
+          editorStyle?.getPropertyValue("--detail-line-height") || "1.7",
+        );
+
+  const width = Math.max(lineRect.width, wrapper.getBoundingClientRect().width);
+  return new DOMRect(lineRect.left, lineRect.bottom, width, lineHeight);
 }
 
 function lineHasEditableTextBeforeNode(line: HTMLElement, node: ChildNode) {

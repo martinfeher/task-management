@@ -849,10 +849,9 @@ function FormatMenuPortal({
 const FORMAT_TOOLBAR_BOLD_ITALIC_ACTIVE_CLASS =
   "task-details-header-format-active";
 
-const HEADER_QUICK_FORMAT_BUTTON_CLASS = `${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-md text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
+const HEADER_QUICK_FORMAT_BUTTON_CLASS = `${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
-/** Header bold/italic — square hover/active surface (5px corners). */
-const HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS = `${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-[5px] text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
+const HEADER_QUICK_BOLD_ITALIC_BUTTON_CLASS = `${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer text-zinc-500 transition-colors hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`;
 
 type FormatMenuInlineFormats = {
   bold: boolean;
@@ -9361,6 +9360,18 @@ export function TaskDetailsPanel({
         htmlHasExternalRich ||
         htmlHasClipboardTextColor);
 
+    logEditorPasteDebug("paste-clipboard-snapshot", {
+      hasPasteHtml,
+      hasPasteText,
+      htmlHasClipboardTextColor,
+      htmlHasExternalRich,
+      htmlHasFormatting,
+      htmlHasListStructure,
+      htmlIsDetailLinesClipboard,
+      isTitleLine: isTitleLine(editor, activeLine),
+      isCodeLine: isCodeLine(activeLine),
+    });
+
     if (htmlIsDetailLinesClipboard && hasPasteHtml) {
       event.preventDefault();
       const currentTaskId = taskIdRef.current;
@@ -9444,7 +9455,13 @@ export function TaskDetailsPanel({
       return;
     }
 
-    if (html && plainText && htmlHasFormatting) {
+    if (html && htmlHasFormatting) {
+      logEditorPasteDebug("route-html-formatting", {
+        htmlLength: html.length,
+        plainTextLength: plainText?.length ?? 0,
+        htmlHasClipboardTextColor,
+      });
+
       const currentTaskId = taskIdRef.current;
 
       void (async () => {
@@ -9477,13 +9494,15 @@ export function TaskDetailsPanel({
             htmlToPaste,
             undefined,
             savedPasteRange,
-            plainText,
+            plainText || null,
           )
         ) {
-          if (savedPasteRange) {
-            restoreEditorSelectionRange(savedPasteRange);
+          if (plainText) {
+            if (savedPasteRange) {
+              restoreEditorSelectionRange(savedPasteRange);
+            }
+            document.execCommand("insertText", false, plainText);
           }
-          document.execCommand("insertText", false, plainText);
         }
 
         requestAnimationFrame(() => {

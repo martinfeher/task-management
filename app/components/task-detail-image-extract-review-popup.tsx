@@ -3,18 +3,41 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LuCheck, LuRotateCcw, LuScanText, LuX } from "react-icons/lu";
+import { getImageExtractTextInsertionLineRect } from "./detail-lines";
 
 const POPUP_Z_CLASS = "z-[10075]";
 const VIEWPORT_MARGIN_PX = 8;
 /** Side and edge bars that frame the extract review popup for clearer separation. */
 const EXTRACT_MODAL_CHROME_COLOR = "#f0f0f4";
 const EXTRACT_MODAL_CHROME_BAR_PX = 8;
+const EXTRACT_MODAL_TOP_CHROME_BAR_PX = 0;
+const EXTRACT_MODAL_WIDTH_EXTRA_PX = 18;
+const EXTRACT_MODAL_GAP_FROM_IMAGE_PX = 10;
+const EXTRACT_MODAL_SHIFT_LEFT_PX = 19;
+const EXTRACT_MODAL_BOX_SHADOW =
+  "0 7px 30px -8px rgba(15, 23, 42, 0.28), 0 2px 8px rgba(15, 23, 42, 0.07)";
+const EXTRACT_MODAL_ARROW_SIZE_PX = 9;
+const EXTRACT_MODAL_CLOSE_INSET_PX = 4;
 const EXTRACT_MODAL_HEADER_PY_PX = 6;
 const EXTRACT_MODAL_FOOTER_PY_PX = 5.5;
 const EXTRACT_MODAL_TEXTAREA_RADIUS_PX = 14;
-/** Target height for header + textarea + action row when avoiding viewport clipping. */
-const POPUP_PREFERRED_HEIGHT_PX = 320;
-const POPUP_MIN_COMFORTABLE_HEIGHT_PX = 240;
+const EXTRACT_MODAL_TEXTAREA_MIN_PX = 160;
+const EXTRACT_MODAL_TEXTAREA_MAX_PX = 600;
+/** Header, footer, padding, and bottom chrome (excluding textarea). */
+const EXTRACT_MODAL_SHELL_OVERHEAD_PX = 108;
+const EXTRACT_MODAL_DEFAULT_HEIGHT_PX =
+  EXTRACT_MODAL_SHELL_OVERHEAD_PX + EXTRACT_MODAL_TEXTAREA_MIN_PX;
+
+function measureExtractTextareaHeight(textarea: HTMLTextAreaElement) {
+  textarea.style.height = "auto";
+  const contentHeight = textarea.scrollHeight;
+  const nextHeight = Math.min(
+    EXTRACT_MODAL_TEXTAREA_MAX_PX,
+    Math.max(EXTRACT_MODAL_TEXTAREA_MIN_PX, contentHeight),
+  );
+  textarea.style.height = `${nextHeight}px`;
+  return nextHeight;
+}
 
 function getTaskDetailsEditorScrollContainer(editor: HTMLElement): HTMLElement {
   if (editor.scrollHeight > editor.clientHeight + 1) {
@@ -38,24 +61,31 @@ function getTaskDetailsEditorScrollContainer(editor: HTMLElement): HTMLElement {
   return editor;
 }
 
-function scrollEditorForExtractPopup(anchor: HTMLElement) {
+function scrollEditorForExtractPopup(anchor: HTMLElement, popupHeight: number) {
   const editor = anchor.closest(".task-details-editor");
   if (!(editor instanceof HTMLElement)) return;
 
   const container = getTaskDetailsEditorScrollContainer(editor);
   const margin = VIEWPORT_MARGIN_PX;
-  const rect = anchor.getBoundingClientRect();
+  const lineRect = getImageExtractTextInsertionLineRect(anchor);
+  const lineCenterY = lineRect.top + lineRect.height / 2;
+  const popupTop = lineCenterY - popupHeight / 2;
+  const popupBottom = popupTop + popupHeight;
 
-  const preferredPopupHeight = Math.min(
-    window.innerHeight * 0.8,
-    POPUP_PREFERRED_HEIGHT_PX,
-  );
-  const requiredViewportBottom = rect.bottom + margin + preferredPopupHeight;
+  const requiredViewportBottom = popupBottom + margin;
   const viewportLimit = window.innerHeight - margin;
 
-  if (requiredViewportBottom <= viewportLimit) return;
+  if (requiredViewportBottom <= viewportLimit && popupTop >= margin) return;
 
-  const scrollDelta = requiredViewportBottom - viewportLimit;
+  let scrollDelta = 0;
+  if (requiredViewportBottom > viewportLimit) {
+    scrollDelta = requiredViewportBottom - viewportLimit;
+  }
+  if (popupTop < margin) {
+    scrollDelta = Math.min(scrollDelta, popupTop - margin);
+  }
+  if (scrollDelta === 0) return;
+
   if (container.scrollHeight <= container.clientHeight + 1) return;
 
   const maxScroll = container.scrollHeight - container.clientHeight;
@@ -74,12 +104,12 @@ type TaskDetailImageExtractReviewPopupProps = {
   isInserting?: boolean;
 };
 
-function usePopupGeometry(anchor: HTMLElement | null) {
+function usePopupGeometry(anchor: HTMLElement | null, popupHeight: number) {
   const [geometry, setGeometry] = useState<{
     left: number;
     top: number;
     width: number;
-    maxHeight: number;
+    arrowTopPx: number;
   } | null>(null);
 
   const measure = useCallback(() => {
@@ -92,53 +122,58 @@ function usePopupGeometry(anchor: HTMLElement | null) {
       return;
     }
 
-    scrollEditorForExtractPopup(anchor);
+    scrollEditorForExtractPopup(anchor, popupHeight);
 
-    const rect = anchor.getBoundingClientRect();
+    const imageRect = anchor.getBoundingClientRect();
+    const lineRect = getImageExtractTextInsertionLineRect(anchor);
+    const lineCenterY = lineRect.top + lineRect.height / 2;
     const margin = VIEWPORT_MARGIN_PX;
-    const width = Math.min(rect.width, window.innerWidth - margin * 2);
-    const left = Math.min(
-      Math.max(margin, rect.left),
+    const width = Math.min(
+      imageRect.width + EXTRACT_MODAL_WIDTH_EXTRA_PX,
+      window.innerWidth - margin * 2,
+    );
+
+    let left =
+      imageRect.right +
+      EXTRACT_MODAL_GAP_FROM_IMAGE_PX +
+      EXTRACT_MODAL_ARROW_SIZE_PX -
+      EXTRACT_MODAL_SHIFT_LEFT_PX;
+    left = Math.min(
+      Math.max(margin, left),
       window.innerWidth - width - margin,
     );
 
-    const maxPopupHeight = window.innerHeight * 0.8;
-    const spaceBelow = window.innerHeight - margin - (rect.bottom + margin);
-    const spaceAbove = rect.top - margin;
+    const clampedPopupHeight = Math.min(
+      popupHeight,
+      window.innerHeight - margin * 2,
+    );
+    let top = lineCenterY - clampedPopupHeight / 2;
+    top = Math.max(
+      margin,
+      Math.min(top, window.innerHeight - margin - clampedPopupHeight),
+    );
 
-    let top = rect.bottom + margin;
-    let maxHeight = Math.max(120, Math.min(maxPopupHeight, spaceBelow));
+    const arrowTopPx = Math.min(
+      Math.max(
+        EXTRACT_MODAL_CLOSE_INSET_PX + 20,
+        lineCenterY - top - EXTRACT_MODAL_ARROW_SIZE_PX,
+      ),
+      clampedPopupHeight -
+        EXTRACT_MODAL_ARROW_SIZE_PX * 2 -
+        EXTRACT_MODAL_CHROME_BAR_PX,
+    );
 
-    if (
-      maxHeight < POPUP_MIN_COMFORTABLE_HEIGHT_PX ||
-      top + maxHeight > window.innerHeight - margin
-    ) {
-      const aboveHeight = Math.min(
-        maxPopupHeight,
-        Math.max(POPUP_MIN_COMFORTABLE_HEIGHT_PX, spaceAbove - margin),
-      );
-      if (aboveHeight > maxHeight || spaceBelow < POPUP_MIN_COMFORTABLE_HEIGHT_PX) {
-        maxHeight = aboveHeight;
-        top = Math.max(margin, rect.top - margin - maxHeight);
-      } else {
-        maxHeight = Math.max(
-          120,
-          Math.min(maxPopupHeight, window.innerHeight - margin - top),
-        );
-      }
-    }
-
-    setGeometry({ left, top, width, maxHeight });
-  }, [anchor]);
+    setGeometry({ left, top, width, arrowTopPx });
+  }, [anchor, popupHeight]);
 
   useLayoutEffect(() => {
     if (anchor) {
-      scrollEditorForExtractPopup(anchor);
+      scrollEditorForExtractPopup(anchor, popupHeight);
     }
     measure();
     const frame = requestAnimationFrame(() => {
       if (anchor) {
-        scrollEditorForExtractPopup(anchor);
+        scrollEditorForExtractPopup(anchor, popupHeight);
       }
       measure();
     });
@@ -150,7 +185,7 @@ function usePopupGeometry(anchor: HTMLElement | null) {
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };
-  }, [anchor, measure]);
+  }, [anchor, measure, popupHeight]);
 
   return geometry;
 }
@@ -164,12 +199,40 @@ export function TaskDetailImageExtractReviewPopup({
   isInserting = false,
 }: TaskDetailImageExtractReviewPopupProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(initialText);
-  const geometry = usePopupGeometry(anchor);
+  const [textareaHeight, setTextareaHeight] = useState(EXTRACT_MODAL_TEXTAREA_MIN_PX);
+  const [popupHeight, setPopupHeight] = useState(EXTRACT_MODAL_DEFAULT_HEIGHT_PX);
+  const geometry = usePopupGeometry(anchor, popupHeight);
+
+  const syncTextareaHeight = useCallback(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    setTextareaHeight(measureExtractTextareaHeight(textarea));
+  }, []);
 
   useEffect(() => {
     setText(initialText);
   }, [initialText]);
+
+  useLayoutEffect(() => {
+    syncTextareaHeight();
+  }, [text, initialText, syncTextareaHeight]);
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    const updatePopupHeight = () => {
+      setPopupHeight(dialog.getBoundingClientRect().height);
+    };
+
+    updatePopupHeight();
+    const observer = new ResizeObserver(updatePopupHeight);
+    observer.observe(dialog);
+    return () => observer.disconnect();
+  }, [textareaHeight]);
 
   useLayoutEffect(() => {
     const textarea = textareaRef.current;
@@ -199,41 +262,73 @@ export function TaskDetailImageExtractReviewPopup({
     flexShrink: 0,
   } as const;
 
+  const arrowStyle = {
+    top: geometry.arrowTopPx,
+    borderWidth: `${EXTRACT_MODAL_ARROW_SIZE_PX}px ${EXTRACT_MODAL_ARROW_SIZE_PX}px ${EXTRACT_MODAL_ARROW_SIZE_PX}px 0`,
+    borderColor: `transparent ${EXTRACT_MODAL_CHROME_COLOR} transparent transparent`,
+    filter: "drop-shadow(-2px 0 2px rgba(15, 23, 42, 0.06))",
+  } as const;
+
   return createPortal(
     <div
       role="dialog"
       aria-label="Extracted text"
       aria-modal="false"
-      className={`${POPUP_Z_CLASS} fixed flex flex-col overflow-hidden rounded-[22px] border border-zinc-200/90 shadow-[0_20px_50px_rgba(15,23,42,0.16)] dark:border-zinc-700/90`}
+      className={`${POPUP_Z_CLASS} fixed overflow-visible`}
       style={{
         left: geometry.left,
         top: geometry.top,
         width: geometry.width,
-        height: geometry.maxHeight,
-        maxHeight: geometry.maxHeight,
-        backgroundColor: EXTRACT_MODAL_CHROME_COLOR,
       }}
       onMouseDown={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >
-      <div
+      <span
         aria-hidden
-        style={{ ...chromeBarStyle, height: EXTRACT_MODAL_CHROME_BAR_PX }}
+        className="pointer-events-none absolute -left-[9px] size-0 border-solid"
+        style={arrowStyle}
       />
 
-      <div className="flex min-h-0 flex-1">
+      <button
+        type="button"
+        aria-label="Close"
+        disabled={isInserting}
+        onClick={onCancel}
+        className="absolute z-20 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/70 hover:text-zinc-600 disabled:opacity-50 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-200"
+        style={{
+          top: EXTRACT_MODAL_CLOSE_INSET_PX,
+          right: EXTRACT_MODAL_CLOSE_INSET_PX,
+        }}
+      >
+        <LuX className="size-3.5" aria-hidden="true" />
+      </button>
+
+      <div
+        ref={dialogRef}
+        className="task-detail-image-extract-review-shell flex w-full flex-col overflow-hidden border border-zinc-200/90 dark:border-zinc-700/90"
+        style={{
+          backgroundColor: EXTRACT_MODAL_CHROME_COLOR,
+          boxShadow: EXTRACT_MODAL_BOX_SHADOW,
+        }}
+      >
         <div
           aria-hidden
-          style={{ ...chromeBarStyle, width: EXTRACT_MODAL_CHROME_BAR_PX }}
+          style={{ ...chromeBarStyle, height: EXTRACT_MODAL_TOP_CHROME_BAR_PX }}
         />
 
-        <div
-          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
-          style={{ backgroundColor: EXTRACT_MODAL_CHROME_COLOR }}
-        >
+        <div className="flex min-h-0 flex-1 overflow-hidden">
           <div
-            className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-200/80 px-4 dark:border-zinc-700/80"
+            aria-hidden
+            style={{ ...chromeBarStyle, width: EXTRACT_MODAL_CHROME_BAR_PX }}
+          />
+
+          <div
+            className="flex min-w-0 flex-1 flex-col overflow-hidden"
+            style={{ backgroundColor: EXTRACT_MODAL_CHROME_COLOR }}
+          >
+          <div
+            className="flex shrink-0 items-center border-b border-zinc-200/80 pr-12 pl-4 dark:border-zinc-700/80"
             style={{
               backgroundColor: EXTRACT_MODAL_CHROME_COLOR,
               paddingTop: EXTRACT_MODAL_HEADER_PY_PX,
@@ -243,19 +338,10 @@ export function TaskDetailImageExtractReviewPopup({
             <p className="flex min-h-7 items-center text-[12px] font-medium leading-none text-zinc-500 dark:text-zinc-400">
               Extracted text — edit before inserting below the image
             </p>
-            <button
-              type="button"
-              aria-label="Close"
-              disabled={isInserting}
-              onClick={onCancel}
-              className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-white/70 hover:text-zinc-600 disabled:opacity-50 dark:hover:bg-zinc-800/80 dark:hover:text-zinc-200"
-            >
-              <LuX className="size-3.5" aria-hidden="true" />
-            </button>
           </div>
 
           <div
-            className="flex min-h-0 flex-1 flex-col px-2 pb-2 pt-1.5"
+            className="flex flex-col px-2 pb-2 pt-1.5"
             style={{ backgroundColor: EXTRACT_MODAL_CHROME_COLOR }}
           >
             <textarea
@@ -264,13 +350,18 @@ export function TaskDetailImageExtractReviewPopup({
               onChange={(event) => setText(event.target.value)}
               disabled={isInserting}
               spellCheck={false}
-              className="min-h-0 flex-1 resize-none border-0 bg-white px-4 py-3 text-[13px] leading-relaxed text-zinc-800 outline-none dark:bg-zinc-900 dark:text-zinc-100"
-              style={{ borderRadius: EXTRACT_MODAL_TEXTAREA_RADIUS_PX }}
+              className="scrollbar-thin resize-none overflow-y-auto border-0 bg-white px-4 py-3 text-[13px] leading-relaxed text-zinc-800 outline-none dark:bg-zinc-900 dark:text-zinc-100"
+              style={{
+                borderRadius: EXTRACT_MODAL_TEXTAREA_RADIUS_PX,
+                minHeight: EXTRACT_MODAL_TEXTAREA_MIN_PX,
+                maxHeight: EXTRACT_MODAL_TEXTAREA_MAX_PX,
+                height: textareaHeight,
+              }}
             />
           </div>
 
           <div
-            className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-t border-zinc-200/80 px-3 dark:border-zinc-700/80"
+            className="flex shrink-0 flex-wrap items-center justify-end gap-1.5 border-t border-zinc-200/80 px-3 pb-0! dark:border-zinc-700/80"
             style={{
               backgroundColor: EXTRACT_MODAL_CHROME_COLOR,
               paddingTop: EXTRACT_MODAL_FOOTER_PY_PX,
@@ -315,16 +406,17 @@ export function TaskDetailImageExtractReviewPopup({
           </div>
         </div>
 
+          <div
+            aria-hidden
+            style={{ ...chromeBarStyle, width: EXTRACT_MODAL_CHROME_BAR_PX }}
+          />
+        </div>
+
         <div
           aria-hidden
-          style={{ ...chromeBarStyle, width: EXTRACT_MODAL_CHROME_BAR_PX }}
+          style={{ ...chromeBarStyle, height: EXTRACT_MODAL_CHROME_BAR_PX }}
         />
       </div>
-
-      <div
-        aria-hidden
-        style={{ ...chromeBarStyle, height: EXTRACT_MODAL_CHROME_BAR_PX }}
-      />
     </div>,
     document.body,
   );

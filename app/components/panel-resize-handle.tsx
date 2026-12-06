@@ -13,8 +13,8 @@ export function PanelResizeHandle({ onPointerDown }: PanelResizeHandleProps) {
       onPointerDown={onPointerDown}
       className="group relative w-px shrink-0 cursor-col-resize touch-none bg-zinc-200 dark:bg-zinc-800"
     >
-      <div className="absolute inset-y-0 -left-1 -right-1" />
-      <div className="absolute inset-y-0 left-0 w-px bg-zinc-300 opacity-0 transition-opacity group-hover:opacity-100 dark:bg-zinc-600" />
+      <div className="absolute inset-y-0 w-[3px]! hover:w-[2px]! -left-1 -right-1 bg-[#eff3f7] transition-colors duration-150 ease-out hover:bg-[#e3e7eb]" />
+      {/* <div className="absolute inset-y-0 left-0 w-px bg-zinc-300 opacity-0 transition-opacity group-hover:opacity-100 dark:bg-zinc-600" /> */}
     </div>
   );
 }

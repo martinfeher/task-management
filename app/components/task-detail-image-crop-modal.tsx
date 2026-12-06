@@ -1002,7 +1002,7 @@ export function TaskDetailImageCropModal({
               ))}
             </div>
           ) : (
-            <span className="text-[10.5px] font-medium text-zinc-500 dark:text-zinc-400">
+            <span className="text-[11.5px] font-medium text-zinc-500 dark:text-zinc-400">
               {isExtractTextReview
                 ? "Text appears below the image — edit before inserting"
                 : crop

@@ -307,7 +307,7 @@ function CalendarSidebarDayTasks({
                 aria-label={group.label}
                 className={groupIndex > 0 ? "mt-2 border-t border-[#f0f0f0] pt-1" : ""}
               >
-                <h4 className="sticky top-0 mt-[4px] z-10 bg-white pl-[6px] pr-1 pt-[1px] pb-[3px] text-[11px] font-medium text-zinc-350 dark:bg-zinc-950 dark:text-zinc-500">
+                <h4 className="sticky top-0 mt-[4px] z-10 bg-white pl-[6px] pr-1 pt-[1px] pb-[4px] text-[11px] font-medium text-zinc-350 dark:bg-zinc-950 dark:text-zinc-500">
                   {group.label}
                 </h4>
                 <ul className="flex flex-col gap-1">  
@@ -956,6 +956,7 @@ export function CalendarViewSidebarLayout({
         <CalendarTaskModal
           taskId={visibleTaskId}
           taskSnapshot={modalTaskSnapshot}
+          preferStandardTaskModalLayout={Boolean(modalTaskId)}
           isNewTaskDraft={taskModalIsNewTaskDraft}
           onNewTaskDraftComplete={onCenterModalNewTaskDraftComplete}
           sidebarBackdropClip={

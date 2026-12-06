@@ -203,6 +203,8 @@ export function TaskPrioritySelector({
   tone = "default",
   portaledOptionTooltips = false,
 }: TaskPrioritySelectorProps) {
+  const usePortaledOptionTooltips =
+    portaledOptionTooltips || tone === "contextMenu";
   const tooltipBaseId = useId();
 
   return (
@@ -218,7 +220,7 @@ export function TaskPrioritySelector({
               isSelected={isSelected}
               tooltipId={`${tooltipBaseId}-priority-${option.level}`}
               tooltipAlign={index === 0 ? "start" : "center"}
-              portaledTooltip={portaledOptionTooltips}
+              portaledTooltip={usePortaledOptionTooltips}
               onClick={(event) => {
                 event.stopPropagation();
                 onSelectPriority(option.level);
@@ -234,7 +236,7 @@ export function TaskPrioritySelector({
           suppressBackground
           tooltipId={`${tooltipBaseId}-priority-clear`}
           tooltipAlign="end"
-          portaledTooltip={portaledOptionTooltips}
+          portaledTooltip={usePortaledOptionTooltips}
           onClick={(event) => {
             event.stopPropagation();
             onClearPriority();

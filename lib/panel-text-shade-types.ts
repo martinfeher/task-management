@@ -225,7 +225,7 @@ const DEFAULT_PANEL_TEXT_COLOR_OVERRIDES: Partial<
   taskDetailBackground: "#f8f8f9",
   taskDetailTextareaBackground: "#ffffff",
   taskDetailTextareaBorder: "#e4e4e7",
-  taskDetailHeaderIconHoverBackground: "#f5f5f7",
+  taskDetailHeaderIconHoverBackground: "#f1f1f6",
   taskDetailSelectionHighlight: "#eeeef7",
   taskModalChromeBackground: "#f8f8fa",
   listNavHoverBackground: "#efeff1",

@@ -304,7 +304,7 @@ const FORMAT_TOOLBAR_TYPOGRAPHY_TRIGGER_CLASS =
   `flex h-27px min-w-0 cursor-pointer items-center gap-0.5 rounded-full px-[6px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
 
 const FORMAT_HEADER_TYPOGRAPHY_TRIGGER_CLASS =
-  `${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full p-0 ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
+  `${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-[8px] p-0 ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
 
 const FORMAT_TOOLBAR_TYPOGRAPHY_STEPPER_CLASS =
   `menu-item-hover-focus flex size-[25px] shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-white dark:hover:bg-zinc-700 ${FORMAT_TOOLBAR_ICON_COLOR}`;

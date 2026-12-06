@@ -4579,7 +4579,7 @@ export function TaskListPanel({
             }
           >
             {showTodayOverdueSection ? (
-              <p className="px-4 pt-[7px] text-[10.5px] font-semibold uppercase tracking-wide text-[#afafd4] dark:ptxt-400">
+              <p className="px-4 pt-[5px] pb-[3px] text-[10.5px] font-semibold uppercase tracking-wide text-[#afafd4] dark:ptxt-400">
                 Today
               </p>
             ) : null}

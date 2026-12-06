@@ -19,9 +19,10 @@ import { LuTrash2 } from "react-icons/lu";
 import { APP_HOVER_TOOLTIP_ABOVE_CENTER } from "@/lib/app-hover-tooltip-classes";
 import {
   filterCompletedTasksByQuery,
-  formatCompletedTaskTime,
+  formatCompletedTaskDateTime,
   groupCompletedTasksByDay,
 } from "@/lib/task-completed-groups";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
 import type { TaskListItem } from "./todo-app";
 
 type TaskListCompletedSectionProps = {
@@ -48,6 +49,7 @@ export function TaskListCompletedSection({
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
   const [oldestFirst, setOldestFirst] = useState(false);
+  const { timeFormatPreference } = useTimeFormatPreference();
 
   const filteredTasks = useMemo(
     () => filterCompletedTasksByQuery(tasks, query),
@@ -89,7 +91,7 @@ export function TaskListCompletedSection({
       }`}
       onClick={() => onExpandedChange(!expanded)}
     >
-      <header className="task-list-completed-section__heading">
+      <header className="box-border flex min-h-[35px] items-center justify-between gap-2 rounded-lg bg-[#fbfbfc] px-[9px] py-[3px]">
         <div className="task-list-completed-section__heading-title" >
           <button
             type="button"
@@ -109,7 +111,9 @@ export function TaskListCompletedSection({
             aria-hidden
           />
           <div className="text-[#4bcc9d] text-[11.5px]">Completed</div>
-          <span className="task-list-completed-section__count rounded-full! text-[8px]! text-[#bdbdcd]">{tasks.length}</span>
+          <span className="task-list-completed-section__count !rounded-full !text-[8px] text-[#bdbdcd]">
+            {tasks.length}
+          </span>
         </div>
         <div
           className="task-list-completed-section__tools"
@@ -117,7 +121,7 @@ export function TaskListCompletedSection({
         >
           <button
             type="button"
-            className="task-list-completed-section__tool-btn hover:bg-gray-200!"
+            className="task-list-completed-section__tool-btn hover:!bg-gray-200"
             title="Search completed tasks"
             tabIndex={expanded ? 0 : -1}
             onClick={toggleSearch}
@@ -172,7 +176,10 @@ export function TaskListCompletedSection({
               <ul className="m-0 list-none p-0">
                 {group.tasks.map((task) => {
                   const isSelected = task.id === selectedTaskId;
-                  const completedTime = formatCompletedTaskTime(task.updatedAt);
+                  const completedDateTime = formatCompletedTaskDateTime(
+                    task.updatedAt,
+                    timeFormatPreference,
+                  );
                   const DetailIcon = task.isNote ? StickyNote : FileText;
 
                   return (
@@ -204,64 +211,66 @@ export function TaskListCompletedSection({
                             <span>{contextLabel}</span>
                           </div>
                         </div>
-                        {completedTime ? (
-                          <span className="task-list-completed-section__time">
-                            {completedTime}
-                          </span>
-                        ) : null}
-                        <span className="task-list-completed-section__actions flex shrink-0 items-center gap-0.5">
-                          {onPermanentDeleteTask ? (
-                            <span className="task-list-completed-section__delete group/delete relative inline-flex">
+                        <div className="task-list-completed-section__trailing">
+                          <span className="task-list-completed-section__actions">
+                            {onPermanentDeleteTask ? (
+                              <span className="task-list-completed-section__delete group/delete relative inline-flex">
+                                <button
+                                  type="button"
+                                  aria-label={`Delete ${task.name} permanently`}
+                                  aria-describedby={`completed-delete-tooltip-${task.id}`}
+                                  className="flex size-[28px] cursor-pointer items-center justify-center rounded-full text-[#b8b8be] transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    onPermanentDeleteTask({
+                                      id: task.id,
+                                      name: task.name,
+                                    });
+                                  }}
+                                >
+                                  <LuTrash2
+                                    className="size-[12.5px]"
+                                    strokeWidth={2}
+                                    aria-hidden
+                                  />
+                                </button>
+                                <span
+                                  id={`completed-delete-tooltip-${task.id}`}
+                                  role="tooltip"
+                                  className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${APP_HOVER_TOOLTIP_ABOVE_CENTER}`}
+                                >
+                                  Delete permanently
+                                </span>
+                              </span>
+                            ) : null}
+                            <span className="task-list-completed-section__restore group/restore relative inline-flex">
                               <button
                                 type="button"
-                                aria-label={`Delete ${task.name} permanently`}
-                                aria-describedby={`completed-delete-tooltip-${task.id}`}
-                                className="flex size-[28px] cursor-pointer items-center justify-center rounded-full text-[#b8b8be] transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 dark:hover:text-red-400"
+                                aria-label={`Restore ${task.name}`}
+                                aria-describedby={`completed-restore-tooltip-${task.id}`}
+                                className="flex size-[28px] cursor-pointer items-center justify-center rounded-full text-[#a1a1a7] transition-colors hover:text-[#8e8e94]"
                                 onClick={(event) => {
                                   event.stopPropagation();
-                                  onPermanentDeleteTask({
-                                    id: task.id,
-                                    name: task.name,
-                                  });
+                                  onRestoreTask(task.id);
                                 }}
                               >
-                                <LuTrash2
-                                  className="size-[12.5px]"
-                                  strokeWidth={2}
-                                  aria-hidden
-                                />
+                                <RotateCcw size={15} strokeWidth={2} />
                               </button>
                               <span
-                                id={`completed-delete-tooltip-${task.id}`}
+                                id={`completed-restore-tooltip-${task.id}`}
                                 role="tooltip"
                                 className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${APP_HOVER_TOOLTIP_ABOVE_CENTER}`}
                               >
-                                Delete permanently
+                                {task.isNote ? "Restore note" : "Restore task"}
                               </span>
                             </span>
-                          ) : null}
-                          <span className="task-list-completed-section__restore group/restore relative inline-flex">
-                            <button
-                              type="button"
-                              aria-label={`Restore ${task.name}`}
-                              aria-describedby={`completed-restore-tooltip-${task.id}`}
-                              className="flex size-[28px] cursor-pointer items-center justify-center rounded-full text-[#a1a1a7] transition-colors hover:text-[#8e8e94]"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                onRestoreTask(task.id);
-                              }}
-                            >
-                              <RotateCcw size={15} strokeWidth={2} />
-                            </button>
-                            <span
-                              id={`completed-restore-tooltip-${task.id}`}
-                              role="tooltip"
-                              className={`add-task-date-tooltip pointer-events-none absolute bottom-[calc(100%+6px)] z-[60] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium ${APP_HOVER_TOOLTIP_ABOVE_CENTER}`}
-                            >
-                              {task.isNote ? "Restore note" : "Restore task"}
-                            </span>
                           </span>
-                        </span>
+                          {completedDateTime ? (
+                            <span className="task-list-completed-section__time">
+                              {completedDateTime}
+                            </span>
+                          ) : null}
+                        </div>
                       </div>
                     </li>
                   );

@@ -1534,7 +1534,7 @@ export function TaskListTaskRow({
           </div>
 
           {onRescheduleToToday ? (
-            <div className="pointer-events-auto z-[25] mr-[3px] shrink-0">
+            <div className="pointer-events-auto z-[25] mr-[6px] shrink-0">
               <TaskOverdueRescheduleTodayButton onClick={onRescheduleToToday} />
             </div>
           ) : null}

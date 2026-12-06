@@ -22,6 +22,7 @@ function installDom(window: Window) {
   globals.DOMParser = window.DOMParser;
   globals.HTMLElement = window.HTMLElement;
   globals.Node = window.Node;
+  globals.NodeFilter = window.NodeFilter;
 }
 
 function assert(condition: boolean, message: string) {
@@ -36,10 +37,12 @@ async function main() {
 
   const {
     INLINE_PASTE_CODE_CLASS,
+    choosePasteLineParts,
     htmlToPasteLineParts,
     pastedClipboardHtmlHasTextColor,
     pastedHtmlHasExternalRichContent,
     pasteLinePartsIncludeCode,
+    shouldPreferHtmlPasteParts,
   } = await import("../app/components/detail-paste");
 
   const files = readdirSync(fixtureDir).filter((name) => name.endsWith(".html"));
@@ -87,6 +90,63 @@ async function main() {
       assert(inlineCode, `${file}: expected inline code spans`);
     }
 
+    if (file.includes("pages-stylesheet-colors")) {
+      assert(parts.length === 3, `${file}: expected 3 paragraph lines`);
+
+      const skLine = parts.find((part) => part.html.includes("SK:"));
+      assert(
+        skLine && /style="color:/i.test(skLine.html),
+        `${file}: SK paragraph should retain blue text color from stylesheet`,
+      );
+
+      const headingLine = parts.find((part) =>
+        part.html.includes("Abstrakce"),
+      );
+      assert(
+        headingLine && /style="color:/i.test(headingLine.html),
+        `${file}: heading should retain gray text color from stylesheet`,
+      );
+    }
+
+    if (file.includes("word-stylesheet-class-colors")) {
+      assert(
+        parts.some(
+          (part) =>
+            part.html.includes("Critical path") && /style="color:/i.test(part.html),
+        ),
+        `${file}: accent span should retain red from stylesheet`,
+      );
+    }
+
+    if (file.includes("word-mso-ansi-font-color")) {
+      assert(parts.length === 3, `${file}: expected 3 paragraph lines`);
+      assert(
+        parts.every((part) => /style="color:/i.test(part.html)),
+        `${file}: every line should retain Office text color`,
+      );
+    }
+
+    if (file.includes("html-only-colored-span")) {
+      assert(parts.length === 1, `${file}: expected 1 line`);
+      assert(
+        /style="color:/i.test(parts[0]!.html),
+        `${file}: should retain inline span color`,
+      );
+    }
+
+    if (file.includes("google-docs-multi-paragraph-colors")) {
+      assert(parts.length === 5, `${file}: expected 5 paragraph lines`);
+      assert(
+        parts.filter((part) => /style="color:/i.test(part.html)).length >= 3,
+        `${file}: expected colored spans on multiple lines`,
+      );
+      const skLine = parts.find((part) => part.html.includes("SK:"));
+      assert(
+        skLine && /style="color:[^"]*4a86e8/i.test(skLine.html),
+        `${file}: SK line should stay blue`,
+      );
+    }
+
     if (file.includes("google-docs-colored")) {
       assert(parts.length === 3, `${file}: expected 3 paragraph lines`);
 
@@ -112,6 +172,28 @@ async function main() {
 
     console.log(`OK  ${file} (${parts.length} parts)`);
   }
+
+  const coloredHtml =
+    '<p><span style="color:#e06666">Red segment</span></p>';
+  const manyPlainLines = "Alpha\nBeta\nGamma\nDelta\n";
+  assert(
+    shouldPreferHtmlPasteParts(coloredHtml),
+    "shouldPreferHtmlPasteParts: colored HTML should prefer HTML parts",
+  );
+  const mergedParts = choosePasteLineParts(coloredHtml, manyPlainLines);
+  assert(
+    mergedParts.some((part) => /style="color:/i.test(part.html)),
+    "choosePasteLineParts: should keep HTML color when plain has more lines",
+  );
+
+  const htmlOnlyParts = choosePasteLineParts(
+    readFileSync(join(fixtureDir, "html-only-colored-span.html"), "utf8"),
+    null,
+  );
+  assert(
+    htmlOnlyParts.some((part) => /style="color:/i.test(part.html)),
+    "choosePasteLineParts: html-only colored clipboard should retain color",
+  );
 
   console.log(`\nVerified ${files.length} clipboard HTML fixtures.`);
 }

@@ -10,7 +10,10 @@ import {
   TASK_LIST_CONTEXT_MENU_SURFACE_CLASS,
   getTaskListContextMenuShellClassName,
 } from "@/lib/task-list-context-menu-surface";
-import { taskContextMenuTextColor } from "@/lib/task-context-menu-colors";
+import {
+  TASK_CONTEXT_MENU_ITEM_TEXT_COLOR,
+  taskContextMenuTextColor,
+} from "@/lib/task-context-menu-colors";
 
 type TaskMoveToSelectorProps = {
   lists: TodoList[];
@@ -29,8 +32,8 @@ type TaskMoveToSelectorProps = {
   taskListPanelPopover?: boolean;
 };
 
-/** Matches `MOVE_FLYOUT_WIDTH_PX` in `task-row-context-menu.tsx`. */
-const TASK_CONTEXT_MENU_MOVE_FLYOUT_WIDTH_CLASS = "w-[185px]";
+const TASK_CONTEXT_MENU_MOVE_FLYOUT_WIDTH_CLASS =
+  "w-fit min-w-[120px] max-w-[240px]";
 
 const MOVE_TO_SURFACE_CLASS = {
   solid:
@@ -97,7 +100,12 @@ export function TaskMoveToSelector({
     : `${flyoutWidthClass} overflow-visible rounded-3xl ${MOVE_TO_SURFACE_CLASS[surface]}`;
 
   const rootStyle = isTaskListContextMenuSurface
-    ? surfacePresentationStyle
+    ? ({
+        ...surfacePresentationStyle,
+        color: isContextMenuTone
+          ? TASK_CONTEXT_MENU_ITEM_TEXT_COLOR
+          : undefined,
+      } as CSSProperties)
     : undefined;
 
   return (
@@ -119,7 +127,7 @@ export function TaskMoveToSelector({
       >
       <div
         className={`border-b ${
-          isContextMenuTone ? "px-2 py-2" : "px-3 py-2.5"
+          isContextMenuTone ? "py-2 pl-2 pr-3" : "px-3 py-2.5"
         } ${
           isFrostedSurface
             ? "border-zinc-200/70 dark:border-zinc-700/70"
@@ -192,21 +200,25 @@ export function TaskMoveToSelector({
                 onClick={() => onSelectList(list.id)}
                 className={`flex w-full items-center text-left transition-colors ${
                   isContextMenuTone
-                    ? "h-[34px] gap-1.5 px-2 text-xs"
+                    ? "tcm-menu-item h-[34px] gap-1.5 pl-2 pr-3 text-xs"
                     : "h-[38px] gap-2.5 px-4 text-sm"
                 } ${
                   showCurrentList && isCurrent
                     ? "cursor-default text-[#4873c7] dark:text-[#7da2ff]"
                     : `cursor-pointer ${
-                        isFrostedSurface
-                          ? "text-zinc-800 hover:bg-white/45 dark:text-zinc-100 dark:hover:bg-white/[0.08]"
-                          : isContextMenuTone
-                            ? "hover:bg-zinc-50 dark:text-zinc-100 dark:hover:bg-zinc-800/70"
-                            : "text-zinc-800 hover:bg-zinc-50 dark:text-zinc-100 dark:hover:bg-zinc-800/70"
+                        isTaskListContextMenuSurface
+                          ? ""
+                          : isFrostedSurface
+                            ? "text-zinc-800 hover:bg-white/45 dark:text-zinc-100 dark:hover:bg-white/[0.08]"
+                            : isContextMenuTone
+                              ? "hover:bg-zinc-50 dark:text-zinc-100 dark:hover:bg-zinc-800/70"
+                              : "text-zinc-800 hover:bg-zinc-50 dark:text-zinc-100 dark:hover:bg-zinc-800/70"
                       }`
                 }`}
                 style={
-                  isContextMenuTone && !(showCurrentList && isCurrent)
+                  isContextMenuTone &&
+                  !(showCurrentList && isCurrent) &&
+                  !isTaskListContextMenuSurface
                     ? taskContextMenuTextColor("textSecondary")
                     : undefined
                 }

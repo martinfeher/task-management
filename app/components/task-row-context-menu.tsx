@@ -124,10 +124,12 @@ type TaskRowContextMenuProps = {
 
 const menuRegionClassName = `${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS}`;
 
-/** Move-to flyout beside the task row context menu (dev + task list). */
-const MOVE_FLYOUT_WIDTH_PX = 185;
+/** Min width estimate for viewport flip when flyout is content-sized. */
+const MOVE_FLYOUT_WIDTH_PX = 120;
 /** Gap between menus; was 4px, shifted 3px toward the main menu → 1px. */
 const MOVE_FLYOUT_GAP_PX = 1;
+/** Nudge flyout toward the parent menu (overlaps gap slightly). */
+const MOVE_FLYOUT_SHIFT_TOWARD_MAIN_PX = 2;
 const MOVE_FLYOUT_VIEWPORT_PADDING_PX = 8;
 
 type MoveSubmenuSide = "left" | "right";
@@ -305,7 +307,7 @@ function MainMenuItems({
   const showContextHeader = hasDueDateActions || hasPriorityActions;
   const headerChrome = showContextHeader ? (
     <div
-      className={`task-context-window-header ${menuRegionClassName} rounded-t-[26px] px-0 pt-[5px]`}
+      className="task-context-window-header rounded-t-[26px] px-0 pt-[5px]"
       style={surfacePresentationStyle}
     >
       {hasDueDateActions ? (
@@ -334,12 +336,12 @@ function MainMenuItems({
   return (
     <div
       role="menu"
-      className={`${menuWidthClass} ${getTaskListContextMenuShellClassName(taskListPanelPopover)}`}
+      className={`${menuWidthClass} ${menuRegionClassName} ${getTaskListContextMenuShellClassName(taskListPanelPopover)}`}
       style={surfacePresentationStyle}
     >
       {headerChrome}
       <div
-        className={`task-context-window-body ${menuRegionClassName} rounded-none px-0 ${
+        className={`task-context-window-body rounded-none px-0 ${
           showContextHeader ? "" : "pt-[5px]"
         } ${hasDeleteActions ? "" : "pb-0"}`}
         style={surfacePresentationStyle}
@@ -535,7 +537,7 @@ function MainMenuItems({
       </div>
       {hasDeleteActions ? (
         <div
-          className={`task-context-window-footer ${menuRegionClassName} rounded-b-[26px]! px-0 pb-0`}
+          className="task-context-window-footer rounded-b-[26px]! px-0 pb-0"
           style={surfacePresentationStyle}
         >
           <div
@@ -850,8 +852,12 @@ export function TaskRowContextMenu({
           top: moveFlyoutAnchorTopPx ?? 0,
           transform: "translateY(-50%)",
           ...(moveSubmenuSide === "right"
-            ? { left: `calc(100% + ${MOVE_FLYOUT_GAP_PX}px)` }
-            : { right: `calc(100% + ${MOVE_FLYOUT_GAP_PX}px)` }),
+            ? {
+                left: `calc(100% + ${MOVE_FLYOUT_GAP_PX - MOVE_FLYOUT_SHIFT_TOWARD_MAIN_PX}px)`,
+              }
+            : {
+                right: `calc(100% + ${MOVE_FLYOUT_GAP_PX - MOVE_FLYOUT_SHIFT_TOWARD_MAIN_PX}px)`,
+              }),
         }}
         onMouseEnter={openMoveHoverPreview}
       >
@@ -864,6 +870,9 @@ export function TaskRowContextMenu({
           onCancel={onClose}
           autoFocus={moveFlyoutAutoFocus}
           tone="contextMenu"
+          surface="taskListContextMenu"
+          surfacePresentationStyle={surfacePresentationStyle}
+          taskListPanelPopover={taskListPanelPopover}
         />
       </div>
     </div>
@@ -877,7 +886,7 @@ export function TaskRowContextMenu({
   const menu = (
     <div
       className="task-list-context-menu"
-      style={taskContextMenuSurfaceStyle}
+      style={{ ...taskContextMenuSurfaceStyle, ...surfacePresentationStyle }}
     >
       {view === "main" && !showMoveFlyout && <MainMenuItems {...mainMenuProps} />}
 

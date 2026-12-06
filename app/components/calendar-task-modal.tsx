@@ -125,6 +125,11 @@ type CalendarTaskModalProps = {
   onClose: () => void;
   /** Leave modal and show this task in the list + details panel layout. */
   onExpandToTaskPanel?: (taskId: string) => void | Promise<void>;
+  /**
+   * Use full-size task modal (not the compact recurring popup beside a grid block).
+   * Set when opening from the calendar task sidebar / right panel.
+   */
+  preferStandardTaskModalLayout?: boolean;
 } & CalendarTaskEditorCallbacks;
 
 export function CalendarTaskModal({
@@ -143,6 +148,7 @@ export function CalendarTaskModal({
   onNewTaskDraftComplete,
   onClose,
   onExpandToTaskPanel,
+  preferStandardTaskModalLayout = false,
   onDetailsSaved,
   onTaskHasDetailsKnown,
   onTaskRenamed,
@@ -193,6 +199,8 @@ export function CalendarTaskModal({
       Boolean(hasRecurrenceRule && !isHoverPreview && !isNewTaskDraft),
     [hasRecurrenceRule, isHoverPreview, isNewTaskDraft],
   );
+  const useCompactRecurringModalLayout =
+    isRecurringCalendarModal && !preferStandardTaskModalLayout;
   const [viewportSize, setViewportSize] = useState(() => ({
     height:
       typeof window !== "undefined" ? window.innerHeight : 900,
@@ -212,10 +220,10 @@ export function CalendarTaskModal({
     return () => window.removeEventListener("resize", syncViewportSize);
   }, []);
 
-  const calendarTaskModalWidthPx = isRecurringCalendarModal
+  const calendarTaskModalWidthPx = useCompactRecurringModalLayout
     ? CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX
     : getCalendarTaskModalWidthPx(viewportSize.height, viewportSize.width);
-  const calendarTaskModalHeightPx = isRecurringCalendarModal
+  const calendarTaskModalHeightPx = useCompactRecurringModalLayout
     ? CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX
     : getCalendarTaskModalHeightPx(viewportSize.height);
   const [recurringPopupStyle, setRecurringPopupStyle] =
@@ -247,7 +255,8 @@ export function CalendarTaskModal({
     hasRecurrenceRule &&
       !isHoverPreview &&
       !isNewTaskDraft &&
-      recurringSideAnchorRect,
+      recurringSideAnchorRect &&
+      !preferStandardTaskModalLayout,
   );
   const showPinnedModalBackdrop = showBackdrop && !isRecurringSidePopup;
   const navPreviewClearTimerRef = useRef<number | null>(null);
@@ -1136,7 +1145,7 @@ export function CalendarTaskModal({
         className={`${dialogClassName} ${
           isRecurringSidePopup ? "calendar-task-modal--recurring-popup" : ""
         } ${
-          isRecurringCalendarModal && !isRecurringSidePopup
+          useCompactRecurringModalLayout && !isRecurringSidePopup
             ? "calendar-task-modal--recurring"
             : ""
         } ${
@@ -1159,7 +1168,7 @@ export function CalendarTaskModal({
         }`}
         style={{
           width: calendarTaskModalWidthPx,
-          ...(isRecurringCalendarModal
+          ...(useCompactRecurringModalLayout
             ? {
                 ["--calendar-task-modal-height" as string]: `${calendarTaskModalHeightPx}px`,
               }
@@ -1252,7 +1261,7 @@ export function CalendarTaskModal({
             modalTaskNavigation={modalTaskNavigation}
             hideModalFormatToggle
             hideModalHeaderInlineFormatting={isRecurringSidePopup}
-            isRecurringCalendarModal={isRecurringCalendarModal}
+            isRecurringCalendarModal={useCompactRecurringModalLayout}
             onImagePreviewOpenChange={setIsImagePreviewOpen}
             imagePreviewCloseRequest={imagePreviewCloseRequest}
           />

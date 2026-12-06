@@ -1383,7 +1383,7 @@ export function TaskDetailPdfPreviewModal({
         onClick={requestClose}
       />
       <div
-        className="pointer-events-auto fixed relative z-10 flex min-h-0 flex-col overflow-hidden rounded-[40px] border border-white/10 bg-zinc-100 shadow-[0_24px_60px_rgba(15,23,42,0.28)] dark:bg-zinc-900 dark:shadow-[0_24px_60px_rgba(0,0,0,0.55)]"
+        className="task-detail-pdf-preview-shell pointer-events-auto fixed relative z-10 flex min-h-0 flex-col overflow-hidden border border-white/10 bg-zinc-100 shadow-[0_24px_60px_rgba(15,23,42,0.28)] dark:bg-zinc-900 dark:shadow-[0_24px_60px_rgba(0,0,0,0.55)]"
         style={{
           left: dialogRect.left,
           top: dialogRect.top,

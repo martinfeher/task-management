@@ -62,7 +62,7 @@ export function DetailFontSizeControl({
   const closeTimerRef = useRef<number | null>(null);
 
   const buttonClassName = formatToolbar
-    ? `flex h-8 min-w-[28px] text-[14px]! cursor-pointer items-center justify-center rounded-lg px-2 ${FORMAT_TOOLBAR_FONT_SIZE_TEXT_CLASS} ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${FORMAT_TOOLBAR_HEADER_TRIGGER_GROUP_HOVER_CLASS} ${
+    ? `flex h-8 min-w-[28px] text-[14px]! cursor-pointer items-center justify-center rounded-[8px] px-2 ${FORMAT_TOOLBAR_FONT_SIZE_TEXT_CLASS} ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS} ${FORMAT_TOOLBAR_HEADER_TRIGGER_GROUP_HOVER_CLASS} ${
         open ? FORMAT_TOOLBAR_HEADER_TRIGGER_ACTIVE_CLASS : ""
       }`
     : compact

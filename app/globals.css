@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "./styles/context-window-open-transition.css";
-@import "./styles/task-list-completed-section.css";
+@import "./styles/task-list-completed-section.css" layer(components);
 
 /* Local History backups — may contain invalid/draft Tailwind classes. */
 @source not "../.history";
@@ -298,6 +298,10 @@
       opacity 180ms ease;
   }
 
+  .task-details-chrome-header .task-details-header-icon-hover {
+    border-radius: 8px;
+  }
+
   .task-details-header-icon-hover:hover:not(:disabled) {
     background-color: var(
       --panel-text-task-detail-header-icon-hover-background
@@ -447,7 +451,7 @@
   --panel-text-task-detail-fullscreen-frame-background: #f2f2f5;
   --panel-text-task-detail-textarea-background: #ffffff;
   --panel-text-task-detail-textarea-border: #e4e4e7;
-  --panel-text-task-detail-header-icon-hover-background: #b8b8c0;
+  --panel-text-task-detail-header-icon-hover-background: #f1f1f6;
   --panel-text-task-detail-header-icon-active-background: #f0f0f3;
   --task-details-selection-background: #eeeef7;
   --task-details-selection-text-brightness-coefficient: 1;
@@ -1515,6 +1519,12 @@ body {
   animation: task-detail-image-lightbox-backdrop-in 0.175s ease-out forwards;
 }
 
+.task-detail-pdf-preview-shell,
+.task-detail-image-extract-review-shell {
+  border-radius: 38px;
+  corner-shape:   ;
+}
+
 .task-detail-pdf-preview-main-view {
   scrollbar-gutter: stable;
   scrollbar-width: thin;
@@ -2391,10 +2401,8 @@ body {
   z-index: 0;
   border-radius: inherit;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
-    saturate(1.12);
-  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
-    saturate(1.12);
+  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
+  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
 }
 
 .task-list-context-menu-surface > .task-context-window-header,
@@ -2411,19 +2419,17 @@ body {
   isolation: isolate;
 }
 
-.task-context-window-header::before,
-.task-context-window-body::before,
-.task-context-window-footer::before {
+.task-list-context-menu-surface.task-context-window-header::before,
+.task-list-context-menu-surface.task-context-window-body::before,
+.task-list-context-menu-surface.task-context-window-footer::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: 0;
   border-radius: inherit;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
-    saturate(1.12);
-  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
-    saturate(1.12);
+  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
+  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
 }
 
 .task-context-window-header > *,
@@ -2481,13 +2487,11 @@ body {
 }
 
 .dark .task-list-context-menu-surface::before,
-.dark .task-context-window-header::before,
-.dark .task-context-window-body::before,
-.dark .task-context-window-footer::before {
-  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
-    saturate(1.12);
-  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
-    saturate(1.12);
+.dark .task-list-context-menu-surface.task-context-window-header::before,
+.dark .task-list-context-menu-surface.task-context-window-body::before,
+.dark .task-list-context-menu-surface.task-context-window-footer::before {
+  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
+  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
 }
 
 .tcm-menu-item {
@@ -2512,10 +2516,8 @@ body {
     var(--task-list-context-menu-item-hover-bg, 210 210 220) /
       var(--task-list-context-menu-surface-opacity, 0.72)
   );
-  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
-    saturate(1.12);
-  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
-    saturate(1.12);
+  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
+  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
 }
 
 .tcm-menu-item:hover::before,
@@ -2572,10 +2574,8 @@ body {
     var(--task-list-context-menu-item-hover-bg, 210 210 220) /
       var(--task-list-context-menu-surface-opacity, 0.72)
   );
-  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
-    saturate(1.12);
-  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 8px))
-    saturate(1.12);
+  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
+  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
 }
 
 .tcm-context-menu-icon-hit:hover::before,

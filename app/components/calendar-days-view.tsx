@@ -46,7 +46,7 @@ import {
   shouldShowCalendarHourLabel,
   getCalendarTaskItemStyle,
   getCalendarTaskPastStyleOptions,
-  isCalendarTaskPast,
+  isCalendarTaskPastForDisplay,
   getCalendarWeekdayLabel,
   CALENDAR_TODAY_DATE_CIRCLE_CLASS,
   CALENDAR_HOUR_COLUMN_WIDTH_PX,
@@ -1222,7 +1222,7 @@ export function CalendarMultiDayView({
                                   canDragTasks,
                                   task.recurrenceRule,
                                   now !== null &&
-                                    isCalendarTaskPast(day, now, task),
+                                    isCalendarTaskPastForDisplay(day, now, task),
                                 )} calendar-task-row--single-line gap-1 overflow-hidden`}
                                 style={{
                                   ...getCalendarTaskItemStyle(
@@ -1232,7 +1232,7 @@ export function CalendarMultiDayView({
                                     getCalendarTaskPastStyleOptions(
                                       task,
                                       now !== null &&
-                                        isCalendarTaskPast(day, now, task),
+                                        isCalendarTaskPastForDisplay(day, now, task),
                                     ),
                                   ),
                                 }}
@@ -1555,7 +1555,8 @@ export function CalendarMultiDayView({
                           isCheckAnimating={checkAnimatingTaskIds?.has(task.id)}
                           isPast={
                             now !== null &&
-                            isCalendarTaskPast(day, now, {
+                            isCalendarTaskPastForDisplay(day, now, {
+                              recurrenceRule: task.recurrenceRule,
                               dueTimeMinutes: timing.dueTimeMinutes,
                               dueDurationMinutes: timing.dueDurationMinutes,
                             })

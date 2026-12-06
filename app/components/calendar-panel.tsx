@@ -143,7 +143,7 @@ import {
   getCalendarTaskDragSurface,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
-import { getCalendarShellClassName, calendarAllDayTaskClassName, getCalendarMonthTaskItemStyleOptions, getCalendarTaskItemStyle, CALENDAR_WEEKDAY_LABELS, getCalendarMonthDayColumnDividerClass, CALENDAR_MONTH_CELL_BORDER_CLASS, CALENDAR_MONTH_SELECTED_CELL_CLASS, CALENDAR_TODAY_DATE_CIRCLE_CLASS, CALENDAR_CURRENT_MONTH_DAY_NUMBER_CLASS, CALENDAR_FOLLOWING_MONTH_DAY_NUMBER_CLASS, getCalendarTimedGridScrollClassName, CALENDAR_MONTH_CELL_TASKS_SCROLL_CLASS, isCalendarTaskPast } from "@/lib/calendar-layout";
+import { getCalendarShellClassName, calendarAllDayTaskClassName, getCalendarMonthTaskItemStyleOptions, getCalendarTaskItemStyle, CALENDAR_WEEKDAY_LABELS, getCalendarMonthDayColumnDividerClass, CALENDAR_MONTH_CELL_BORDER_CLASS, CALENDAR_MONTH_SELECTED_CELL_CLASS, CALENDAR_TODAY_DATE_CIRCLE_CLASS, CALENDAR_CURRENT_MONTH_DAY_NUMBER_CLASS, CALENDAR_FOLLOWING_MONTH_DAY_NUMBER_CLASS, getCalendarTimedGridScrollClassName, CALENDAR_MONTH_CELL_TASKS_SCROLL_CLASS, isCalendarTaskPastForDisplay } from "@/lib/calendar-layout";
 import { useCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color-settings";
 import {
   patchCalendarViewSession,
@@ -544,7 +544,7 @@ function CalendarViewTabs({
       >
         {sidebarOpen ? (
           <label
-            className={`relative flex ${sidebarSearchVisibilityClass} h-[33px] min-w-0 flex-1 items-center rounded-full border border-zinc-200 bg-[#fafafd] px-3 dark:border-zinc-700 dark:bg-zinc-900`}
+            className={`relative flex ${sidebarSearchVisibilityClass} h-[32px] mr-1 min-w-0 flex-1 items-center rounded-full border border-zinc-200 bg-[#fafafd] px-3 dark:border-zinc-700 dark:bg-zinc-900`}
           >
             <IoIosSearch
               className="size-[15px] shrink-0 text-zinc-400 dark:text-zinc-500"
@@ -1172,7 +1172,7 @@ export function CalendarMonthView({
                           Boolean(onSetTaskDueDate),
                           task.recurrenceRule,
                           now !== null &&
-                            isCalendarTaskPast(day, now, task),
+                            isCalendarTaskPastForDisplay(day, now, task),
                         )} calendar-task-row--single-line gap-1 overflow-hidden`}
                         style={getCalendarTaskItemStyle(
                           task.priority,

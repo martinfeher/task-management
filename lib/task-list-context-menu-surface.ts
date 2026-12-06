@@ -11,7 +11,7 @@ export const TASK_LIST_CONTEXT_MENU_SURFACE = {
     20,
   ),
   backgroundOpacity: 0.7,
-  backdropBlurPx: 8,
+  backdropBlurPx: 10,
   /** Row / icon hover frosted fill (hex). */
   itemHoverColor: "#e3e3ea",
   /** Menu row label color on hover / active / focus. */

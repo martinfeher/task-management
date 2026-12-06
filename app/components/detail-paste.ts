@@ -1,3 +1,10 @@
+/**
+ * External clipboard HTML → task detail lines.
+ *
+ * Pipeline: strip Office cruft → inline `<style>` text colors (Pages/Word) →
+ * split into paste line parts → sanitize (allowlisted tags, inline `color` only) →
+ * insert into `.detail-line` nodes. See `lib/clipboard-html-fixtures/README.md`.
+ */
 /** Industry-standard clipboard text limit (512 KB). */
 export const MAX_PASTE_TEXT_BYTES = 512 * 1024;
 
@@ -217,10 +224,11 @@ function pasteHtmlHasInlineFormatting(html: string) {
 }
 
 /** Prefer HTML parts when clipboard HTML carries structure or inline formatting. */
-function shouldPreferHtmlPasteParts(html: string) {
+export function shouldPreferHtmlPasteParts(html: string) {
   if (/<(ul|ol)\b/i.test(html)) return true;
   if (pasteHtmlHasInlineFormatting(html)) return true;
   if (pastedHtmlHasExternalCodeBlocks(html)) return true;
+  if (pastedClipboardHtmlHasTextColor(html)) return true;
   return false;
 }
 
@@ -640,8 +648,25 @@ function isSafePasteUrl(url: string) {
   );
 }
 
+function unwrapCommentWrappedStyleTag(styleTagHtml: string) {
+  return styleTagHtml.replace(
+    /(<style\b[^>]*>)\s*<!--([\s\S]*?)-->\s*(<\/style>)/gi,
+    "$1$2$3",
+  );
+}
+
 function stripOfficeHtmlCruft(html: string) {
-  return html
+  const stylePlaceholders: string[] = [];
+  const withPreservedStyles = html.replace(
+    /<style\b[^>]*>[\s\S]*?<\/style>/gi,
+    (match) => {
+      const index = stylePlaceholders.length;
+      stylePlaceholders.push(unwrapCommentWrappedStyleTag(match));
+      return `__PASTE_STYLE_PLACEHOLDER_${index}__`;
+    },
+  );
+
+  let cleaned = withPreservedStyles
     .replace(/<!--\[if[\s\S]*?endif\]-->/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<\/?o:p[^>]*>/gi, "")
@@ -650,6 +675,120 @@ function stripOfficeHtmlCruft(html: string) {
     .replace(/<\/?v:[^>]*>/gi, "")
     .replace(/<\/?st1:[^>]*>/gi, "")
     .replace(/<\/?xml[^>]*>/gi, "");
+
+  for (let index = 0; index < stylePlaceholders.length; index += 1) {
+    cleaned = cleaned.replace(
+      `__PASTE_STYLE_PLACEHOLDER_${index}__`,
+      stylePlaceholders[index]!,
+    );
+  }
+
+  return cleaned;
+}
+
+function extractTextColorFromCssDeclarations(declarations: string) {
+  for (const property of CLIPBOARD_TEXT_COLOR_STYLE_PROPERTIES) {
+    const safeColor = sanitizeCssColor(
+      readCssPropertyFromStyleAttr(declarations, property),
+    );
+    if (safeColor && !isIgnorableDefaultTextColor(safeColor)) {
+      return safeColor;
+    }
+  }
+
+  return null;
+}
+
+function normalizeClipboardStylesheetSelector(selector: string) {
+  const trimmed = selector.trim();
+  if (!trimmed || trimmed.startsWith("@")) {
+    return null;
+  }
+
+  if (!SIMPLE_CLIPBOARD_COLOR_SELECTOR.test(trimmed)) {
+    return null;
+  }
+
+  return trimmed.startsWith(".") ? trimmed : trimmed.toLowerCase();
+}
+
+function ingestClipboardStylesheetRules(
+  cssText: string,
+  rules: Map<string, string>,
+) {
+  const withoutComments = cssText.replace(/\/\*[\s\S]*?\*\//g, "");
+
+  for (const block of withoutComments.split("}")) {
+    const openBrace = block.indexOf("{");
+    if (openBrace === -1) continue;
+
+    const selectorPart = block.slice(0, openBrace);
+    const declarationPart = block.slice(openBrace + 1);
+    const color = extractTextColorFromCssDeclarations(declarationPart);
+    if (!color) continue;
+
+    for (const rawSelector of selectorPart.split(",")) {
+      const key = normalizeClipboardStylesheetSelector(rawSelector);
+      if (!key) continue;
+
+      const existing = rules.get(key);
+      if (!existing || key.includes(".")) {
+        rules.set(key, color);
+      }
+    }
+  }
+}
+
+function collectClipboardStylesheetColorRules(doc: Document) {
+  const rules = new Map<string, string>();
+
+  for (const style of doc.querySelectorAll("style")) {
+    ingestClipboardStylesheetRules(style.textContent ?? "", rules);
+  }
+
+  return rules;
+}
+
+function elementHasNonDefaultSourceTextColor(element: HTMLElement) {
+  const safeColor = readSourceTextColor(element);
+  return Boolean(safeColor && !isIgnorableDefaultTextColor(safeColor));
+}
+
+/** Inline class-based text colors from clipboard `<style>` before those tags are removed. */
+function applyClipboardStylesheetColors(doc: Document) {
+  const rules = collectClipboardStylesheetColorRules(doc);
+  if (rules.size === 0) {
+    return;
+  }
+
+  for (const element of doc.body.querySelectorAll("*")) {
+    if (!(element instanceof HTMLElement)) continue;
+    if (elementHasNonDefaultSourceTextColor(element)) continue;
+
+    let matchedColor: string | null = null;
+
+    for (const className of element.classList) {
+      const specificKey = `${element.tagName.toLowerCase()}.${className}`;
+      matchedColor =
+        rules.get(specificKey) ?? rules.get(`.${className}`) ?? matchedColor;
+      if (matchedColor) {
+        break;
+      }
+    }
+
+    if (matchedColor) {
+      element.style.color = matchedColor;
+    }
+  }
+}
+
+function parseClipboardHtmlDocument(cleaned: string) {
+  const doc = new DOMParser().parseFromString(cleaned, "text/html");
+  applyClipboardStylesheetColors(doc);
+  doc
+    .querySelectorAll(CLIPBOARD_HEAD_REMOVAL_SELECTOR)
+    .forEach((element) => element.remove());
+  return doc;
 }
 
 function isBoldStyle(style: CSSStyleDeclaration) {
@@ -1021,12 +1160,40 @@ export function readLineHeightFromStyleAttr(styleAttr: string | null) {
   return sanitizeLineHeight(readCssPropertyFromStyleAttr(styleAttr, "line-height"));
 }
 
+const CLIPBOARD_TEXT_COLOR_STYLE_PROPERTIES = [
+  "color",
+  "-webkit-text-fill-color",
+  "mso-ansi-font-color",
+  "mso-style-textfill-fill-color",
+] as const;
+
+const CLIPBOARD_HEAD_REMOVAL_SELECTOR =
+  "script, style, meta, link, head, title, iframe, object, embed";
+
+const SIMPLE_CLIPBOARD_COLOR_SELECTOR =
+  /^(?:([a-z][a-z0-9]*)\.([a-zA-Z0-9_-]+)|\.([a-zA-Z0-9_-]+))$/;
+
+function readTextColorFromStyleAttribute(styleAttr: string | null) {
+  if (!styleAttr) return null;
+
+  for (const property of CLIPBOARD_TEXT_COLOR_STYLE_PROPERTIES) {
+    const safeColor = sanitizeCssColor(
+      readCssPropertyFromStyleAttr(styleAttr, property),
+    );
+    if (safeColor) {
+      return safeColor;
+    }
+  }
+
+  return null;
+}
+
 function readSourceTextColor(source: HTMLElement) {
   const fromStyle = sanitizeCssColor(source.style.color);
   if (fromStyle) return fromStyle;
 
-  const fromStyleAttr = sanitizeCssColor(
-    readCssPropertyFromStyleAttr(source.getAttribute("style"), "color"),
+  const fromStyleAttr = readTextColorFromStyleAttribute(
+    source.getAttribute("style"),
   );
   if (fromStyleAttr) return fromStyleAttr;
 
@@ -1128,11 +1295,7 @@ function retainOnlySafeTextColorStyle(
   element: HTMLElement,
   options: SanitizePastedHtmlOptions = DEFAULT_SANITIZE_OPTIONS,
 ) {
-  const safeColor =
-    sanitizeCssColor(element.style.color) ??
-    sanitizeCssColor(
-      readCssPropertyFromStyleAttr(element.getAttribute("style"), "color"),
-    );
+  const safeColor = readSourceTextColor(element);
   const fontWeight = element.style.fontWeight;
   const fontStyle = element.style.fontStyle;
   const safeLineHeight =
@@ -1505,11 +1668,7 @@ export function sanitizePastedHtml(
   options: SanitizePastedHtmlOptions = DEFAULT_SANITIZE_OPTIONS,
 ) {
   const cleaned = stripOfficeHtmlCruft(html);
-  const doc = new DOMParser().parseFromString(cleaned, "text/html");
-
-  doc
-    .querySelectorAll("script, style, meta, link, head, title, iframe, object, embed")
-    .forEach((element) => element.remove());
+  const doc = parseClipboardHtmlDocument(cleaned);
 
   const container = doc.createElement("div");
 
@@ -1965,6 +2124,18 @@ export function pastedClipboardHtmlHasTextColor(html: string) {
   }
 
   if (/\bcolor\s*:\s*[^;"'<]+/i.test(cleaned)) {
+    return true;
+  }
+
+  if (/\b-webkit-text-fill-color\s*:/i.test(cleaned)) {
+    return true;
+  }
+
+  if (/\bmso-ansi-font-color\s*:/i.test(cleaned)) {
+    return true;
+  }
+
+  if (/\bmso-style-textfill-fill-color\s*:/i.test(cleaned)) {
     return true;
   }
 
@@ -2482,10 +2653,7 @@ function pastedHtmlHasBlockStructure(html: string) {
 }
 
 function splitNonBlockClipboardHtml(cleaned: string): string[] {
-  const doc = new DOMParser().parseFromString(cleaned, "text/html");
-  doc
-    .querySelectorAll("script, style, meta, link, head, title, iframe, object, embed")
-    .forEach((element) => element.remove());
+  const doc = parseClipboardHtmlDocument(cleaned);
 
   if (doc.body.querySelector("br")) {
     return splitHtmlOnBreaksToSegments(cleaned);
@@ -2567,10 +2735,7 @@ export function htmlToPasteLineParts(html: string): PasteLinePart[] {
     }));
   }
 
-  const doc = new DOMParser().parseFromString(cleaned, "text/html");
-  doc
-    .querySelectorAll("script, style, meta, link, head, title, iframe, object, embed")
-    .forEach((element) => element.remove());
+  const doc = parseClipboardHtmlDocument(cleaned);
 
   const lines: PasteLinePart[] = [];
   const indentTracker = createListIndentTracker();

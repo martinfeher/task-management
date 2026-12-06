@@ -84,7 +84,7 @@ import {
   calendarAllDayTaskClassName,
   getCalendarTaskItemStyle,
   getCalendarTaskPastStyleOptions,
-  isCalendarTaskPast,
+  isCalendarTaskPastForDisplay,
   CALENDAR_DAY_GRID_CENTERED_CLASS,
   CALENDAR_VIEW_SURFACE_CLASS,
   CALENDAR_VIEW_WRAPPER_CLASS,
@@ -868,7 +868,7 @@ export function CalendarDayView({
                     canDragTasks,
                     task.recurrenceRule,
                     now !== null &&
-                      isCalendarTaskPast(selectedDay, now, task),
+                      isCalendarTaskPastForDisplay(selectedDay, now, task),
                   )} calendar-task-row--single-line gap-1 overflow-hidden`}
                   style={{
                     ...getCalendarTaskItemStyle(
@@ -878,7 +878,7 @@ export function CalendarDayView({
                       getCalendarTaskPastStyleOptions(
                         task,
                         now !== null &&
-                          isCalendarTaskPast(selectedDay, now, task),
+                          isCalendarTaskPastForDisplay(selectedDay, now, task),
                       ),
                     ),
                   }}
@@ -1131,7 +1131,8 @@ export function CalendarDayView({
                       isCheckAnimating={checkAnimatingTaskIds?.has(task.id)}
                       isPast={
                         now !== null &&
-                        isCalendarTaskPast(selectedDay, now, {
+                        isCalendarTaskPastForDisplay(selectedDay, now, {
+                          recurrenceRule: task.recurrenceRule,
                           dueTimeMinutes: timing.dueTimeMinutes,
                           dueDurationMinutes: timing.dueDurationMinutes,
                         })

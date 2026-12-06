@@ -75,13 +75,6 @@ export function formatTaskDueDateLabel(value: string | null) {
   return formatShortDayMonth(date);
 }
 
-function formatTaskDueWeekdayLabel(dueDate: string) {
-  const date = new Date(dueDate);
-  if (Number.isNaN(date.getTime())) return null;
-
-  return new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(date);
-}
-
 export function formatTaskListScheduleSubline(
   dueDate: string | null,
   dueTimeLabel: string | null,
@@ -92,8 +85,15 @@ export function formatTaskListScheduleSubline(
       return dueTimeLabel;
     }
 
-    const weekdayLabel = formatTaskDueWeekdayLabel(dueDate);
-    return weekdayLabel ? `${weekdayLabel} ${dueTimeLabel}` : dueTimeLabel;
+    const datePart =
+      dueDateLabel ??
+      (() => {
+        const date = new Date(dueDate);
+        if (Number.isNaN(date.getTime())) return null;
+        return formatShortDayMonth(startOfLocalDay(date));
+      })();
+
+    return datePart ? `${datePart} ${dueTimeLabel}` : dueTimeLabel;
   }
 
   return dueDateLabel;
