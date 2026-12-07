@@ -9,6 +9,10 @@ export const TASK_DETAILS_SELECTION_TEXT_BRIGHTNESS_COEFFICIENT_CSS_VAR =
   "--task-details-selection-text-brightness-coefficient";
 
 const DEFAULT_SELECTION_HIGHLIGHT_BACKGROUND = "#eeeef7";
+/** Brightest neutral gray for selection behind saturated (colored) text. */
+export const TASK_DETAILS_COLORED_TEXT_SELECTION_HIGHLIGHT_MAX = "#DEDEE8";
+const COLORED_TEXT_SELECTION_HIGHLIGHT_FLOOR = "#DEDEE8";
+const COLORED_TEXT_SATURATION_THRESHOLD = 0.12;
 const BLACK_REFERENCE_LUMINANCE = 0;
 
 type Rgb = [number, number, number];
@@ -71,6 +75,22 @@ function mixRgbColors(base: Rgb, target: Rgb, amount: number): Rgb {
     base[1] + (target[1] - base[1]) * mix,
     base[2] + (target[2] - base[2]) * mix,
   ];
+}
+
+function rgbSaturation(rgb: Rgb) {
+  const max = Math.max(rgb[0], rgb[1], rgb[2]);
+  const min = Math.min(rgb[0], rgb[1], rgb[2]);
+  if (max <= 0) return 0;
+  return (max - min) / max;
+}
+
+function clampRgbToMaxLuminance(rgb: Rgb, cap: Rgb) {
+  const capLuminance = relativeLuminanceFromRgb(cap);
+  if (relativeLuminanceFromRgb(rgb) <= capLuminance) {
+    return rgb;
+  }
+
+  return cap;
 }
 
 export function getSelectionHighlightBaseColor(
@@ -195,6 +215,22 @@ export function resolveSelectionHighlightBackground(
   const mixAmount = Math.min(1, textBrighterRatio * coefficient);
   if (mixAmount <= 0) {
     return baseColor;
+  }
+
+  if (rgbSaturation(textRgb) >= COLORED_TEXT_SATURATION_THRESHOLD) {
+    const capRgb = parseCssColorToRgb(
+      TASK_DETAILS_COLORED_TEXT_SELECTION_HIGHLIGHT_MAX,
+    );
+    const floorRgb = parseCssColorToRgb(COLORED_TEXT_SELECTION_HIGHLIGHT_FLOOR);
+    if (!capRgb || !floorRgb) {
+      return baseColor;
+    }
+
+    const grayHighlight = clampRgbToMaxLuminance(
+      mixRgbColors(floorRgb, capRgb, mixAmount),
+      capRgb,
+    );
+    return rgbToHex(grayHighlight);
   }
 
   return rgbToHex(mixRgbColors(baseRgb, [255, 255, 255], mixAmount));

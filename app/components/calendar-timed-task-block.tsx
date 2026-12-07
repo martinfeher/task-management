@@ -14,6 +14,7 @@ import {
   CALENDAR_TASK_DRAG_TYPOGRAPHY_CLASS,
   CALENDAR_TASK_POST_DROP_HOVER_FONT_CLASS,
   getCalendarTaskDisplayDateKey,
+  isCalendarTaskDragOccurrence,
   type CalendarTaskDragEndPayload,
   type CalendarTaskDragState,
 } from "@/lib/calendar-task-drag";
@@ -955,6 +956,8 @@ export function CalendarTimedTaskContent({
 
 export type CalendarTaskResizePreview = {
   taskId: string;
+  /** Recurring tasks: only this occurrence picks up the resize preview. */
+  sourceDateKey?: string;
   dueTimeMinutes: number;
   dueDurationMinutes: number;
 };
@@ -970,7 +973,16 @@ export function getTaskTiming(
   resizePreview: CalendarTaskResizePreview | null,
 ) {
   if (resizePreview?.taskId === task.id) {
-    return resizePreview;
+    const previewDateKey = resizePreview.sourceDateKey;
+    if (
+      previewDateKey == null ||
+      getCalendarTaskDisplayDateKey(task) === previewDateKey
+    ) {
+      return {
+        dueTimeMinutes: resizePreview.dueTimeMinutes,
+        dueDurationMinutes: resizePreview.dueDurationMinutes,
+      };
+    }
   }
 
   return {
@@ -985,8 +997,15 @@ export function getTaskTimingWithPendingScheduleChange(
   dateKey: string,
   resizePreview: CalendarTaskResizePreview | null,
   dropSettle: import("@/lib/calendar-task-drag").CalendarTaskDropSettleState | null,
+  options?: {
+    /** False while the repeating-task scope dialog is open (overlap stays committed). */
+    applyDropSettlePreview?: boolean;
+  },
 ) {
   const base = getTaskTiming(task, resizePreview);
+  if (options?.applyDropSettlePreview === false) {
+    return base;
+  }
   if (!dropSettle || dropSettle.taskId !== task.id) {
     return base;
   }
@@ -1007,6 +1026,19 @@ export function getTaskTimingWithPendingScheduleChange(
   }
 
   return base;
+}
+
+/** Committed slots only — dragged occurrence stays at source for overlap until save/confirm. */
+export function getTaskTimingForCalendarOverlapLayout(
+  task: TaskListItem,
+  resizePreview: CalendarTaskResizePreview | null,
+  dragPreview: import("@/lib/calendar-task-drag").CalendarTaskDragPreviewState | null,
+) {
+  if (dragPreview && isCalendarTaskDragOccurrence(task, dragPreview)) {
+    return getTaskTiming(task, null);
+  }
+
+  return getTaskTiming(task, resizePreview);
 }
 
 export function formatCalendarTaskTimeRange(
@@ -1174,6 +1206,7 @@ function bindCalendarTaskResizeBottom(
   onResizeStart?.(task.id);
   setResizePreview({
     taskId: task.id,
+    sourceDateKey,
     dueTimeMinutes: dueStart,
     dueDurationMinutes: initialDuration,
   });
@@ -1228,6 +1261,7 @@ function bindCalendarTaskResizeBottom(
     );
     setResizePreview({
       taskId: task.id,
+      sourceDateKey,
       dueTimeMinutes: dueStart,
       dueDurationMinutes: duration,
     });
@@ -1287,6 +1321,7 @@ function bindCalendarTaskResizeTop(
   onResizeStart?.(task.id);
   setResizePreview({
     taskId: task.id,
+    sourceDateKey,
     dueTimeMinutes: dueStart,
     dueDurationMinutes: initialDuration,
   });
@@ -1346,6 +1381,7 @@ function bindCalendarTaskResizeTop(
     );
     setResizePreview({
       taskId: task.id,
+      sourceDateKey,
       dueTimeMinutes: clampedStart,
       dueDurationMinutes: snapDuration(endMinutes - clampedStart),
     });

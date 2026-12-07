@@ -2459,7 +2459,9 @@ body {
 }
 
 .sidebar-add-context-menu {
-  border-radius: 22px;
+  border-radius: 25px;
+  /* border-radius: 50px; */
+  /* border-radius: 35px; */
   corner-shape: squircle;
 }
 
@@ -2470,7 +2472,7 @@ body {
 
 .sidebar-add-context-menu .tcm-menu-item:hover::before,
 .sidebar-add-context-menu .tcm-menu-item:focus-visible::before {
-  background-color: #e3e3e8;
+  background-color: #EAEAF2;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -2660,8 +2662,8 @@ body {
 [data-task-time-menu] {
   position: relative;
   z-index: 10050;
-  border: 1px solid #a0a0b0;
-  border-color: #a0a0b0;
+  border: 1px solid #efeff3;
+  border-color: #efeff3;
   isolation: isolate;
   background-color: rgb(247 249 252 / 0.72);
   box-shadow: none;
@@ -2949,7 +2951,7 @@ body {
 }
 
 .dark [data-task-time-menu] {
-  border-color: #a0a0b0;
+  border-color: #efeff3;
   background-color: rgb(28 31 38 / 0.78);
   box-shadow: none;
 }
@@ -6047,13 +6049,15 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
   --task-list-item-icon-color: #9e9ead;
 }
 
-/* Soft circle in task list — see lib/task-completion-checkbox-catalog.ts */
-.task-list-checkbox.task-animated-check-root {
+/* Soft circle in task list + calendar sidebar — see lib/task-completion-checkbox-catalog.ts */
+.task-list-checkbox.task-animated-check-root,
+.calendar-sidebar-task-checkbox.task-animated-check-root {
   --tac-soft-swoosh-ms: 80;
   --tac-soft-swoosh-opacity-ms: 40;
 }
 
-.task-list-checkbox.task-animated-check-root .check-soft {
+.task-list-checkbox.task-animated-check-root .check-soft,
+.calendar-sidebar-task-checkbox.task-animated-check-root .check-soft {
   --tone: #55aa6cb5;
   --tac-soft-swoosh-stroke: #abcabd;
 }

@@ -5,6 +5,7 @@ import { BiSortAlt2 } from "react-icons/bi";
 import { DevLabFixtureCard, DevUiLabShell } from "./dev-ui-lab-shell";
 import {
   TaskListSortMenu,
+  TASK_LIST_SORT_MENU_MIN_WIDTH_PX,
   DEFAULT_SORT_OPTION,
   describeSortOption,
   type SortMenuView,
@@ -78,7 +79,10 @@ export function DevTaskListSortLab() {
               <BiSortAlt2 className="size-[15px] shrink-0" aria-hidden />
             </button>
             {isMenuOpen ? (
-              <div className="absolute right-0 top-full z-50 min-w-[209px] pt-1">
+              <div
+                className="absolute right-0 top-full z-50 pt-1"
+                style={{ minWidth: TASK_LIST_SORT_MENU_MIN_WIDTH_PX }}
+              >
                 <TaskListSortMenu
                   activeSort={activeSort}
                   sortMenuView={sortMenuView}

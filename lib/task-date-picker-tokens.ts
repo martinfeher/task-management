@@ -110,7 +110,7 @@ export const TASK_TIME_MENU_LIST_PANEL_DESIGN_WIDTH =
     TASK_DATE_PICKER_LIST_PANEL_SCALE;
 export const TASK_TIME_MENU_BORDER_RADIUS_PX = 26;
 /** Outer stroke on the time flyout (beside the date picker). */
-export const TASK_TIME_MENU_BORDER_COLOR = "#a0a0b0";
+export const TASK_TIME_MENU_BORDER_COLOR = "#efeff3";
 export const TASK_TIME_MENU_DESIGN_HEIGHT = 420;
 export const TASK_TIME_MENU_HEIGHT = Math.round(
   TASK_TIME_MENU_DESIGN_HEIGHT * TASK_DATE_PICKER_SCALE,

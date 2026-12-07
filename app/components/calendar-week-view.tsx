@@ -84,6 +84,7 @@ import {
   CalendarTaskDragSourcePlaceholder,
   getCalendarTaskDragPreviewTop,
   getTaskTiming,
+  getTaskTimingForCalendarOverlapLayout,
   getTaskTimingWithPendingScheduleChange,
   CALENDAR_TASK_GRID_EXTRA_PADDING_START_PX,
   CALENDAR_TASK_HORIZONTAL_PADDING_START_PX,
@@ -113,6 +114,7 @@ import {
   getCalendarTaskDisplayDateKey,
   getCalendarTaskDragPreviewDuration,
   isCalendarTaskAtDragSource,
+  isCalendarTaskDragOccurrence,
   shouldHideCalendarAllDayTaskDuringInternalDrag,
   shouldHideCalendarAllDayOccurrenceDuringDropSettle,
   shouldShowCalendarAllDayExternalDropPreview,
@@ -1231,7 +1233,12 @@ export function CalendarWeekView({
                     const timedTaskOverlapLayout =
                       buildCalendarTimedTaskOverlapLayout(
                         timedTasks,
-                        (timedTask) => getTaskTiming(timedTask, resizePreview),
+                        (timedTask) =>
+                          getTaskTimingForCalendarOverlapLayout(
+                            timedTask,
+                            resizePreview,
+                            activeDragPreview,
+                          ),
                         getCalendarTaskKey,
                         "multiDay",
                       );
@@ -1242,6 +1249,9 @@ export function CalendarWeekView({
                       dateKey,
                       resizePreview,
                       dropSettle,
+                      {
+                        applyDropSettlePreview: !recurringSchedulePromptOpen,
+                      },
                     );
                     const consecutiveHeightAdjustment =
                       consecutiveTimedTaskHeightAdjustments.get(task.id) ?? 0;
@@ -1256,8 +1266,10 @@ export function CalendarWeekView({
                       hourHeightPx,
                       consecutiveHeightAdjustment,
                     );
-                    const isDraggingTask =
-                      activeDragPreview?.taskId === task.id;
+                    const isDraggingTask = isCalendarTaskDragOccurrence(
+                      task,
+                      activeDragPreview,
+                    );
                     const hideDraggedBlock =
                       shouldHideCalendarAllDayTaskDuringInternalDrag(
                         task,

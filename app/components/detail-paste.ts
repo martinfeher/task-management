@@ -782,9 +782,68 @@ function applyClipboardStylesheetColors(doc: Document) {
   }
 }
 
+/**
+ * Copies text colors inherited from ancestors (e.g. `<div style="color">`,
+ * `<td>`, `<blockquote>`, `<section>`) onto the text itself as
+ * `<span style="color">`. Lines are sanitized individually and unknown
+ * containers are unwrapped, so inherited colors would otherwise be lost.
+ */
+function bakeInheritedTextColors(doc: Document) {
+  const body = doc.body;
+  if (!body) return;
+
+  const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const textNodes: Text[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (node.textContent?.trim()) {
+      textNodes.push(node);
+    }
+  }
+
+  for (const textNode of textNodes) {
+    const parent = textNode.parentElement;
+    if (!parent || parent.closest("pre, code")) continue;
+
+    let color: string | null = null;
+    let colorSource: HTMLElement | null = null;
+    for (
+      let current: HTMLElement | null = parent;
+      current && current !== body;
+      current = current.parentElement
+    ) {
+      const found = readSourceTextColor(current);
+      if (found) {
+        color = found;
+        colorSource = current;
+        break;
+      }
+    }
+
+    if (!color || !colorSource || isIgnorableDefaultTextColor(color)) continue;
+    // Inline tags that keep their own color through sanitization need no wrapper.
+    if (
+      colorSource === parent &&
+      (parent.tagName === "SPAN" ||
+        parent.tagName === "FONT" ||
+        parent.tagName === "A" ||
+        parent.tagName === "MARK" ||
+        FORMATTING_TAGS.has(parent.tagName))
+    ) {
+      continue;
+    }
+
+    const span = doc.createElement("span");
+    span.style.color = color;
+    textNode.parentNode?.insertBefore(span, textNode);
+    span.appendChild(textNode);
+  }
+}
+
 function parseClipboardHtmlDocument(cleaned: string) {
   const doc = new DOMParser().parseFromString(cleaned, "text/html");
   applyClipboardStylesheetColors(doc);
+  bakeInheritedTextColors(doc);
   doc
     .querySelectorAll(CLIPBOARD_HEAD_REMOVAL_SELECTOR)
     .forEach((element) => element.remove());
@@ -896,11 +955,13 @@ function formattingWrapperShouldUnwrap(element: HTMLElement) {
   }
 
   if (element.tagName === "B" || element.tagName === "STRONG") {
-    return !isBoldStyle(element.style);
+    // Only an explicit non-bold weight (Google Docs wrapper) neutralizes the tag;
+    // color-only styles must keep both the bold and the color.
+    return Boolean(element.style.fontWeight) && !isBoldStyle(element.style);
   }
 
   if (element.tagName === "I" || element.tagName === "EM") {
-    return !isItalicStyle(element.style);
+    return Boolean(element.style.fontStyle) && !isItalicStyle(element.style);
   }
 
   if (element.tagName === "SPAN") {
@@ -2652,6 +2713,42 @@ function pastedHtmlHasBlockStructure(html: string) {
   return /<(p|div|ul|ol|li|h[1-6]|pre)\b/i.test(html);
 }
 
+const INLINE_CLIPBOARD_TAGS = new Set([
+  "SPAN",
+  "FONT",
+  "B",
+  "STRONG",
+  "I",
+  "EM",
+  "U",
+  "S",
+  "STRIKE",
+  "DEL",
+  "INS",
+  "MARK",
+  "SUB",
+  "SUP",
+  "A",
+  "CODE",
+  "KBD",
+  "SAMP",
+  "VAR",
+  "SMALL",
+  "BIG",
+  "ABBR",
+  "CITE",
+  "Q",
+  "TIME",
+  "LABEL",
+]);
+
+function isInlineClipboardNode(node: Node): boolean {
+  if (node.nodeType === Node.TEXT_NODE) return true;
+  if (!(node instanceof HTMLElement)) return false;
+  if (!INLINE_CLIPBOARD_TAGS.has(node.tagName)) return false;
+  return [...node.children].every((child) => isInlineClipboardNode(child));
+}
+
 function splitNonBlockClipboardHtml(cleaned: string): string[] {
   const doc = parseClipboardHtmlDocument(cleaned);
 
@@ -2665,6 +2762,16 @@ function splitNonBlockClipboardHtml(cleaned: string): string[] {
       : node.nodeType === Node.ELEMENT_NODE,
   );
 
+  // A partial-paragraph copy (e.g. `<span style="color">Red</span> normal`) is
+  // a single line of inline runs, not one line per node.
+  if (
+    meaningfulNodes.length > 1 &&
+    meaningfulNodes.some((node) => node.nodeType === Node.TEXT_NODE) &&
+    meaningfulNodes.every(isInlineClipboardNode)
+  ) {
+    return [doc.body.innerHTML.trim() || "<br>"];
+  }
+
   if (meaningfulNodes.length > 1) {
     return meaningfulNodes
       .map((node) => {
@@ -2672,7 +2779,10 @@ function splitNonBlockClipboardHtml(cleaned: string): string[] {
           return escapeHtml(node.textContent ?? "");
         }
         if (node instanceof HTMLElement) {
-          return node.innerHTML.trim();
+          // Keep inline wrappers so their color / formatting survives.
+          return isInlineClipboardNode(node)
+            ? node.outerHTML.trim()
+            : node.innerHTML.trim();
         }
         return "";
       })

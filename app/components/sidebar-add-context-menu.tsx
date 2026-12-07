@@ -29,7 +29,8 @@ export type SidebarAddContextMenuPosition = {
   left: number;
 };
 
-const MENU_WIDTH = 155;
+const SIDEBAR_ADD_CONTEXT_MENU_WIDTH_PX = 110;
+const MENU_WIDTH = SIDEBAR_ADD_CONTEXT_MENU_WIDTH_PX;
 const MENU_HEIGHT = 82;
 const MENU_ROW_GAP = 1;
 
@@ -37,7 +38,7 @@ const MENU_ROW_GAP = 1;
 const SIDEBAR_ADD_CONTEXT_MENU_Z_CLASS = "z-[10050]";
 
 const SIDEBAR_ADD_CONTEXT_MENU_SHELL_CLASS =
-  "task-list-context-menu sidebar-add-context-menu mt-2 z-1000 w-[130px] overflow-hidden border border-[#e7e9ef] dark:border-zinc-700 task-list-context-menu-popover";
+  "task-list-context-menu sidebar-add-context-menu mt-2 z-1000 overflow-hidden border border-[#e7e9ef] dark:border-zinc-700 task-list-context-menu-popover";
 
 const SIDEBAR_ADD_CONTEXT_MENU_BODY_CLASS = `task-context-window-body ${SIDEBAR_CONTEXT_MENU_SURFACE_CLASS}  px-0 pt-0 pb-0`;
 
@@ -119,7 +120,7 @@ export function SidebarAddContextMenu({
     >
       <div
         className={SIDEBAR_ADD_CONTEXT_MENU_SHELL_CLASS}
-        style={surfacePresentationStyle}
+        style={{ ...surfacePresentationStyle, width: MENU_WIDTH }}
       >
         <div
           className={SIDEBAR_ADD_CONTEXT_MENU_BODY_CLASS}

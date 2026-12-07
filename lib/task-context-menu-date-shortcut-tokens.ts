@@ -21,7 +21,7 @@ export const TASK_CONTEXT_MENU_DATE_SHORTCUT_DEFAULTS = {
 export const TASK_CONTEXT_MENU_DATE_SHORTCUT_COLOR_HEX = {
   today: TASK_CONTEXT_MENU_COLORS.dateIcon,
   tomorrow: TASK_CONTEXT_MENU_COLORS.sunsetIcon,
-  weekend: TASK_CONTEXT_MENU_COLORS.dateIcon,
+  weekend: "#bcbccd",
   custom: TASK_CONTEXT_MENU_COLORS.calendarPlusIcon,
 } as const satisfies Record<TaskContextMenuDateShortcutId, string>;
 

@@ -26,6 +26,7 @@ import {
   CalendarTaskDragSourcePlaceholder,
   getCalendarTaskDragPreviewTop,
   getTaskTiming,
+  getTaskTimingForCalendarOverlapLayout,
   type CalendarTaskResizePreview,
 } from "./calendar-timed-task-block";
 import {
@@ -67,6 +68,7 @@ import {
   getCalendarTaskDisplayDateKey,
   getCalendarTaskDragPreviewDuration,
   isCalendarTaskAtDragSource,
+  isCalendarTaskDragOccurrence,
   shouldHideCalendarAllDayTaskDuringInternalDrag,
   shouldShowCalendarAllDayExternalDropPreview,
   shouldShowCalendarAllDayInternalDropPreview,
@@ -984,7 +986,12 @@ export function CalendarDayView({
                 const timedTaskOverlapLayout =
                   buildCalendarTimedTaskOverlapLayout(
                     dayTasks.timed,
-                    (timedTask) => getTaskTiming(timedTask, resizePreview),
+                    (timedTask) =>
+                      getTaskTimingForCalendarOverlapLayout(
+                        timedTask,
+                        resizePreview,
+                        draggingTaskPreview,
+                      ),
                     getCalendarTaskKey,
                     "day",
                   );
@@ -999,7 +1006,10 @@ export function CalendarDayView({
                   hourHeightPx,
                   GRID_TOP_OFFSET_PX,
                 );
-                const isDraggingTask = draggingTaskPreview?.taskId === task.id;
+                const isDraggingTask = isCalendarTaskDragOccurrence(
+                  task,
+                  draggingTaskPreview,
+                );
                 const hideDraggedBlock =
                   shouldHideCalendarAllDayTaskDuringInternalDrag(
                     task,

@@ -245,6 +245,14 @@ export function isCalendarTaskAtDragSource(
   );
 }
 
+export function isCalendarTaskDragOccurrence(
+  task: Pick<TaskListItem, "id" | "dueDate" | "calendarOccurrenceDateKey">,
+  dragPreview: CalendarTaskDragPreviewState | null | undefined,
+) {
+  if (!dragPreview || dragPreview.taskId !== task.id) return false;
+  return getCalendarTaskDisplayDateKey(task) === dragPreview.sourceDateKey;
+}
+
 export function shouldShowCalendarInternalDragSlotMarker(
   draggingTask: Pick<TaskListItem, "dueDate" | "dueTimeMinutes"> | null,
   draggingTaskPreview: CalendarTaskDragPreviewState | null,
@@ -369,7 +377,7 @@ export function shouldHideCalendarAllDayTaskDuringInternalDrag(
   }
 
   if (!isCalendarTaskAtDragSource(task, draggingTaskPreview)) {
-    return true;
+    return false;
   }
 
   if (!activeDropSlot) return false;

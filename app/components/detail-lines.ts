@@ -4119,6 +4119,81 @@ function detailLineHasSelectableText(line: HTMLElement): boolean {
   );
 }
 
+function detailLineHasInlineTextColor(line: HTMLElement): boolean {
+  for (const element of line.querySelectorAll("span[style], font[color]")) {
+    if (!(element instanceof HTMLElement)) continue;
+    if (element.style.color.trim() || element.getAttribute("color")?.trim()) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function caretRangeFromClientPoint(
+  clientX: number,
+  clientY: number,
+): Range | null {
+  try {
+    if (typeof document.caretRangeFromPoint === "function") {
+      return document.caretRangeFromPoint(clientX, clientY);
+    }
+
+    const caretPosition = document.caretPositionFromPoint?.(clientX, clientY);
+    if (!caretPosition) return null;
+
+    const range = document.createRange();
+    const { offsetNode, offset } = caretPosition;
+
+    if (offsetNode.nodeType === Node.TEXT_NODE) {
+      const maxOffset = (offsetNode.textContent ?? "").length;
+      range.setStart(offsetNode, Math.min(Math.max(offset, 0), maxOffset));
+    } else if (offsetNode.nodeType === Node.ELEMENT_NODE) {
+      const maxOffset = offsetNode.childNodes.length;
+      range.setStart(offsetNode, Math.min(Math.max(offset, 0), maxOffset));
+    } else {
+      return null;
+    }
+
+    range.collapse(true);
+    return range;
+  } catch {
+    return null;
+  }
+}
+
+function shouldPreferNativeTextSelectionOnLine(
+  editor: HTMLElement,
+  line: HTMLElement,
+  clientX: number,
+  clientY: number,
+): boolean {
+  if (!editor.contains(line) || isTitleLine(editor, line) || isCodeLine(line)) {
+    return false;
+  }
+
+  if (isPointerInListLineMarkerBand(line, clientX, clientY)) {
+    return false;
+  }
+
+  const target = document.elementFromPoint(clientX, clientY);
+  if (!(target instanceof Node) || !line.contains(target)) {
+    return false;
+  }
+
+  const attachmentRoot =
+    target instanceof Element
+      ? target.closest(
+          ".detail-image-wrapper, .detail-file-attachment-wrapper",
+        )
+      : target.parentElement?.closest(
+          ".detail-image-wrapper, .detail-file-attachment-wrapper",
+        );
+  if (attachmentRoot) return false;
+
+  return detailLineHasSelectableText(line);
+}
+
 export function shouldPreferNativeTextSelectionAtPoint(
   editor: HTMLElement,
   clientX: number,
@@ -4135,11 +4210,21 @@ export function shouldPreferNativeTextSelectionAtPoint(
     return true;
   }
 
-  const caret =
-    typeof document.caretRangeFromPoint === "function"
-      ? document.caretRangeFromPoint(clientX, clientY)
-      : null;
-  if (!caret) return false;
+  const caret = caretRangeFromClientPoint(clientX, clientY);
+  if (!caret) {
+    if (
+      lineAtPoint &&
+      shouldPreferNativeTextSelectionOnLine(
+        editor,
+        lineAtPoint,
+        clientX,
+        clientY,
+      )
+    ) {
+      return true;
+    }
+    return false;
+  }
 
   const line = getDetailLineFromNode(caret.startContainer, editor);
   if (!line || !editor.contains(line) || isTitleLine(editor, line)) return false;
@@ -4156,11 +4241,23 @@ export function shouldPreferNativeTextSelectionAtPoint(
   if (attachmentRoot) return false;
 
   if (caret.startContainer.nodeType === Node.TEXT_NODE) {
-    return Boolean(
+    const hasVisibleText = Boolean(
       (caret.startContainer.textContent ?? "")
         .replace(/[\u200B\uFEFF]/g, "")
         .length,
     );
+    if (hasVisibleText) {
+      return true;
+    }
+
+    if (
+      detailLineHasInlineTextColor(line) &&
+      detailLineHasSelectableText(line)
+    ) {
+      return true;
+    }
+
+    return false;
   }
 
   if (
@@ -4171,6 +4268,13 @@ export function shouldPreferNativeTextSelectionAtPoint(
         ? caret.startContainer
         : caret.startContainer.parentElement,
     )
+  ) {
+    return true;
+  }
+
+  if (
+    detailLineHasInlineTextColor(line) &&
+    shouldPreferNativeTextSelectionOnLine(editor, line, clientX, clientY)
   ) {
     return true;
   }

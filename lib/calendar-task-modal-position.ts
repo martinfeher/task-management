@@ -189,9 +189,13 @@ export function findCalendarTaskCloseTarget(
   }
 
   for (const candidate of candidates) {
-    const item = candidate.matches(".calendar-task-item")
-      ? candidate
-      : candidate.closest<HTMLElement>(".calendar-task-item");
+    const item =
+      candidate.matches(".calendar-task-item") ||
+      candidate.matches("[data-calendar-timed-task-block]")
+        ? candidate
+        : candidate.closest<HTMLElement>(
+            ".calendar-task-item, [data-calendar-timed-task-block]",
+          );
     if (!item) continue;
 
     const rect = item.getBoundingClientRect();

@@ -125,7 +125,7 @@ type TaskRowContextMenuProps = {
 const menuRegionClassName = `${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS}`;
 
 /** Min width estimate for viewport flip when flyout is content-sized. */
-const MOVE_FLYOUT_WIDTH_PX = 120;
+const MOVE_FLYOUT_WIDTH_PX = 90;
 /** Gap between menus; was 4px, shifted 3px toward the main menu → 1px. */
 const MOVE_FLYOUT_GAP_PX = 1;
 /** Nudge flyout toward the parent menu (overlaps gap slightly). */
@@ -366,7 +366,7 @@ function MainMenuItems({
             <span className={menuItemIconSlotClassName}>
               <LuListVideo
                 className="tcm-icon size-[19px]! mb-[1.5px] dark:text-zinc-400"
-                style={taskRowContextMenuIconStyle(TASK_CONTEXT_MENU_COLORS.icon350, {
+                style={taskRowContextMenuIconStyle("#b3b3c4", {
                   ["--tcm-icon-hover" as string]: "var(--color-zinc-650)",
                 })}
               />

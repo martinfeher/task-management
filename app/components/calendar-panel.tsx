@@ -2392,8 +2392,9 @@ export function CalendarViewsPanel({
     <CalendarRecurrenceScopePopover
       open={Boolean(recurringCompleteScope)}
       anchorRect={recurringCompleteScope?.anchorRect ?? null}
-      positionMode="viewport"
-      preferSide="right"
+      taskId={recurringCompleteScope?.task.id ?? null}
+      occurrenceDateKey={recurringCompleteScope?.occurrenceDateKey ?? null}
+      positionMode="calendar"
       title="Complete repeating task"
       primaryLabel="Complete this occurrence"
       secondaryLabel="Complete all following tasks"
@@ -2419,8 +2420,9 @@ export function CalendarViewsPanel({
     <CalendarRecurrenceScopePopover
       open={Boolean(recurringDeleteScope)}
       anchorRect={recurringDeleteScope?.anchorRect ?? null}
-      positionMode="viewport"
-      preferSide="right"
+      taskId={recurringDeleteScope?.task.id ?? null}
+      occurrenceDateKey={recurringDeleteScope?.occurrenceDateKey ?? null}
+      positionMode="calendar"
       title="Delete repeating task"
       primaryLabel="Delete this occurrence"
       secondaryLabel="Delete all repeating tasks"

@@ -170,6 +170,37 @@ async function main() {
       );
     }
 
+    if (file.includes("web-inherited-container-colors")) {
+      const expectColor = (text: string, rgb: string) => {
+        const line = parts.find((part) => partPlainText(part.html).includes(text));
+        assert(
+          Boolean(line) && line!.html.replace(/\s/g, "").includes(rgb),
+          `${file}: "${text}" should inherit ${rgb}`,
+        );
+      };
+      expectColor("Blue paragraph", "rgb(37,99,235)");
+      expectColor("Green section", "rgb(22,163,74)");
+      expectColor("Purple quote", "rgb(147,51,234)");
+      expectColor("Orange cell", "rgb(234,88,12)");
+
+      const mixed = parts.find((part) => partPlainText(part.html).includes("black reset"));
+      assert(
+        Boolean(mixed) && !/<span[^>]*>black reset/i.test(mixed!.html),
+        `${file}: explicit black should stop inherited color`,
+      );
+    }
+
+    if (file.includes("strong-with-color")) {
+      assert(parts.length === 1, `${file}: expected 1 line`);
+      assert(/<strong\b/i.test(parts[0]!.html), `${file}: should keep bold`);
+      assert(/color:/i.test(parts[0]!.html), `${file}: should keep color`);
+    }
+
+    if (file.includes("colored-text-fragment")) {
+      assert(parts.length === 1, `${file}: inline fragment should stay 1 line`);
+      assert(/style="color:/i.test(parts[0]!.html), `${file}: should keep color`);
+    }
+
     console.log(`OK  ${file} (${parts.length} parts)`);
   }
 

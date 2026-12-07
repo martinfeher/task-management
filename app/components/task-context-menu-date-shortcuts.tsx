@@ -304,11 +304,11 @@ export function TaskContextMenuDateShortcuts({
   );
 
   return (
-    <div className="overflow-visible px-3 pt-[6px] pb-9">
+    <div className="overflow-visible px-3 pt-[6px] pb-1">
       <div className="flex items-center justify-between">
         <div
-          className="text-[11px] mt-[2px] font-medium dark:text-zinc-500"
-          style={taskContextMenuTextColor("icon350")}
+          className="text-[11px] mt-[1px] font-medium dark:text-zinc-500"
+          style={taskContextMenuTextColor("icon400")}
         >
           Due date
         </div>

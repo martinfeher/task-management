@@ -272,7 +272,7 @@ export function CalendarRecurrenceScopePopover({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onDismiss, open]);
 
-  const menuSurfaceClassName = `w-[min(288px,calc(100vw-24px))] rounded-[14px] p-2 shadow-[0_7px_30px_-8px_rgba(15,23,42,0.28),0_2px_8px_rgba(15,23,42,0.07)] ${TASK_MODAL_CONTEXT_SURFACE_CLASS}`;
+  const menuSurfaceClassName = `w-[min(288px,calc(100vw-24px))] rounded-[18px] p-2 shadow-[0_7px_30px_-8px_rgba(15,23,42,0.28),0_2px_8px_rgba(15,23,42,0.07)] ${TASK_MODAL_CONTEXT_SURFACE_CLASS}`;
 
   const menuBody = (
     <>

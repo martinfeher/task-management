@@ -71,6 +71,7 @@ import {
 } from "./task-row-context-menu";
 import {
   TaskListSortMenu,
+  TASK_LIST_SORT_MENU_MIN_WIDTH_PX,
   MANUAL_SORT_OPTION,
   describeSortOption,
   isManualSortOption,
@@ -4137,7 +4138,10 @@ export function TaskListPanel({
                   </button>
 
                   {isSortMenuOpen ? (
-                    <div className="absolute right-0 top-full z-50 min-w-[209px] pt-1">
+                    <div
+                      className="absolute right-0 top-full z-50 pt-1"
+                      style={{ minWidth: TASK_LIST_SORT_MENU_MIN_WIDTH_PX }}
+                    >
                       <TaskListSortMenu
                         activeSort={activeSort}
                         sortMenuView={sortMenuView}

@@ -4,7 +4,8 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BiChevronLeft } from "react-icons/bi";
 import { LuCheck, LuLayoutList } from "react-icons/lu";
-const GROUP_SUBMENU_MIN_WIDTH = 152;
+export const TASK_LIST_SORT_MENU_MIN_WIDTH_PX = 191;
+const GROUP_SUBMENU_MIN_WIDTH = 134;
 const GROUP_SUBMENU_GAP_PX = 4;
 const GROUP_SUBMENU_EDGE_PADDING = 8;
 
@@ -111,7 +112,7 @@ export function TaskListSortMenu({
   const current = activeSort ?? DEFAULT_SORT_OPTION;
   const isManual = isManualSortOption(current);
   const rowClass =
-    "flex h-[34px] w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-[13px] ptxt-700 transition-colors hover:bg-zinc-100 hover:ptxt-900 dark:ptxt-200 dark:hover:bg-zinc-800/80";
+    "flex h-[26px] w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-[13px] ptxt-700 transition-colors hover:bg-zinc-100 hover:ptxt-900 dark:ptxt-200 dark:hover:bg-zinc-800/80";
   const activeRowClass =
     "bg-[#e6f4ff] font-medium ptxt-900 dark:bg-sky-950/55 dark:ptxt-100";
   const sectionLabelClass =
@@ -288,7 +289,7 @@ export function TaskListSortMenu({
             {groupValue}
           </span>
           <BiChevronLeft
-            className="size-[14px] shrink-0 ptxt-400 dark:ptxt-500"
+            className="size-[14px] shrink-0 rotate-180 ptxt-400 dark:ptxt-500"
             aria-hidden="true"
           />
         </button>
@@ -320,10 +321,11 @@ export function TaskListSortMenu({
         ? createPortal(
             <div
               data-task-list-sort-group-flyout=""
-              className="fixed z-[10050] min-w-[152px]"
+              className="fixed z-[10050]"
               style={{
                 top: groupFlyoutStyle.top,
                 left: groupFlyoutStyle.left,
+                minWidth: GROUP_SUBMENU_MIN_WIDTH,
               }}
               onMouseEnter={() => onSortMenuViewChange("group")}
               onMouseLeave={(event) => {

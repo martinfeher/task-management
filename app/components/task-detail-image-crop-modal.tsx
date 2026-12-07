@@ -763,7 +763,7 @@ export function TaskDetailImageCropModal({
             }
             onClick={attemptClose}
             disabled={isApplying}
-            className={`flex size-[29px] -mt-[3px] -mr-[3px] shrink-0 translate-x-[5px] cursor-pointer items-center justify-center rounded-full bg-zinc-200/30 text-zinc-500 transition-colors hover:text-zinc-600 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+            className={`flex size-[29px] -mt-[4px] -mr-[4px] shrink-0  bg-[#e6e7e9]! translate-x-[5px] cursor-pointer items-center justify-center rounded-full  text-zinc-500 transition-colors hover:text-zinc-600 disabled:cursor-not-allowed disabled:opacity-50 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
           >
             <LuX className="size-[15px]" aria-hidden="true" />
           </button>

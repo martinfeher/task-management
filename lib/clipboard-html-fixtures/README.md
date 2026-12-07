@@ -14,6 +14,8 @@ Used by `npm run verify:clipboard-paste` to regression-test paste structure and 
 | Google Docs | `<b>` wrapper + `<p>` / `<span style="color:…">` | Inline `color` on span or paragraph | Black default often unwrapped |
 | Microsoft Word | `<p class="MsoNormal" style="mso-ansi-font-color:…">` | `mso-ansi-font-color` / `mso-style-textfill-fill-color` on `style` | Often no standard `color:` property |
 | Apple Pages | `<head><style>span.s2 { color: … }</style>` + `<span class="s2">` | Class rules in embedded `<style>`, inlined on paste | Same pattern as many iWork RTF/HTML exports |
+| Web pages | `div`/`section`/`td`/`blockquote` with `color` wrapping text | Inherited container color is baked onto text as `span style="color"` (explicit black stops it) | `web-inherited-container-colors.html` |
+| Partial paragraph | `<span style="color">Red</span> normal` | Stays one line, color kept | `colored-text-fragment.html`, `strong-with-color.html` |
 
 ## Notes
 

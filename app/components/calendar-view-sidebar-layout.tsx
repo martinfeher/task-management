@@ -22,9 +22,8 @@ import {
   getCalendarSidebarUpcomingTasks,
   groupCalendarSidebarTasksByDate,
 } from "@/lib/calendar-task-search";
-import {
-  TaskCompletionCheckbox,
-} from "./task-completion-checkbox";
+import { TaskCompletionCheckbox } from "./task-completion-checkbox";
+import { TASK_LIST_COMPLETION_CHECKBOX_VARIANT } from "@/lib/task-completion-checkbox-catalog";
 import {
   formatDueTimeLabel,
 } from "@/lib/task-due-time";
@@ -154,16 +153,16 @@ function CalendarSidebarTaskLeadingSlot({
 
   if (!onToggleTask) return null;
 
+  const isCheckAnimating = checkAnimatingTaskIds?.has(task.id) ?? false;
+
   return (
     <div className={CALENDAR_SIDEBAR_TASK_CHECKBOX_SLOT_CLASS}>
       <TaskCompletionCheckbox
-        variant="box"
-        checkKey={task.id}
-        checked={task.completed}
+        variant={TASK_LIST_COMPLETION_CHECKBOX_VARIANT}
+        checked={task.completed || isCheckAnimating}
         onChange={() => onToggleTask(task.id)}
         onClick={(event) => event.stopPropagation()}
-        animateCheck={checkAnimatingTaskIds?.has(task.id)}
-        className="calendar-sidebar-task-checkbox"
+        className="calendar-sidebar-task-checkbox task-list-checkbox shrink-0"
         aria-label={`Mark ${task.name} complete`}
       />
     </div>
@@ -324,40 +323,38 @@ function CalendarSidebarDayTasks({
                       task.id === activeModalTaskId;
 
                     return (
-                      <li key={getCalendarSearchResultKey(task)}>
-                        <button
-                          type="button"
-                          onClick={() => onOpenTask?.(task.id)}
-                          onMouseEnter={(event) =>
-                            onHoverTaskStart?.(task.id, event.currentTarget)
-                          }
-                          onMouseLeave={() => onHoverTaskEnd?.()}
-                          className={`${CALENDAR_SIDEBAR_TASK_ROW_BUTTON_CLASS} group flex w-full items-center gap-[5px] rounded-[18px] min-h-[40px] px-2 py-1 border border-[#f8f8fa] text-left transition-colors hover:bg-[#f4f4f8]! dark:hover:bg-zinc-900 cursor-pointer ${getCalendarSidebarTaskRowClassName(
-                            {
-                              isActiveInModal,
-                              isSelected,
-                              isHighlightedFromCalendar,
-                            },
-                          )}`}
-                        >
-                          <CalendarSidebarTaskLeadingSlot
-                            task={task}
-                            onToggleTask={onToggleTask}
-                            checkAnimatingTaskIds={checkAnimatingTaskIds}
-                          />
-                          <span className="min-w-0 flex-1">
-                            <span
-                              className={`${CALENDAR_SIDEBAR_TASK_TITLE_CLASS} text-[14px] leading-5 text-zinc-600 dark:text-zinc-100`}
-                            >
-                              {formatCalendarSidebarTaskTitle(task.name)}
-                            </span>
-                            {dueTimeLabel ? (
-                              <span className="mt-0.5 block text-[11px] leading-none tabular-nums text-zinc-400 dark:text-zinc-500">
-                                {dueTimeLabel}
-                              </span>
-                            ) : null}
+                      <li
+                        key={getCalendarSearchResultKey(task)}
+                        onClick={() => onOpenTask?.(task.id)}
+                        onMouseEnter={(event) =>
+                          onHoverTaskStart?.(task.id, event.currentTarget)
+                        }
+                        onMouseLeave={() => onHoverTaskEnd?.()}
+                        className={`${CALENDAR_SIDEBAR_TASK_ROW_BUTTON_CLASS} group flex w-full items-center gap-[5px] rounded-[18px] min-h-[40px] px-2 py-1 border border-[#f8f8fa] text-left transition-colors hover:bg-[#f4f4f8]! dark:hover:bg-zinc-900 cursor-pointer ${getCalendarSidebarTaskRowClassName(
+                          {
+                            isActiveInModal,
+                            isSelected,
+                            isHighlightedFromCalendar,
+                          },
+                        )}`}
+                      >
+                        <CalendarSidebarTaskLeadingSlot
+                          task={task}
+                          onToggleTask={onToggleTask}
+                          checkAnimatingTaskIds={checkAnimatingTaskIds}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span
+                            className={`${CALENDAR_SIDEBAR_TASK_TITLE_CLASS} text-[14px] leading-5 text-zinc-600 dark:text-zinc-100`}
+                          >
+                            {formatCalendarSidebarTaskTitle(task.name)}
                           </span>
-                        </button>
+                          {dueTimeLabel ? (
+                            <span className="mt-0.5 block text-[11px] leading-none tabular-nums text-zinc-400 dark:text-zinc-500">
+                              {dueTimeLabel}
+                            </span>
+                          ) : null}
+                        </span>
                       </li>
                     );
                   })}
@@ -449,47 +446,45 @@ function CalendarSidebarSearchResults({
                 activeModalTaskId != null && task.id === activeModalTaskId;
 
               return (
-                <li key={getCalendarSearchResultKey(task)}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectSearchTask?.(task);
-                      onOpenTask?.(task.id);
-                    }}
-                    onMouseEnter={(event) =>
-                      onHoverTaskStart?.(task.id, event.currentTarget)
-                    }
-                    onMouseLeave={() => onHoverTaskEnd?.()}
-                    className={`${CALENDAR_SIDEBAR_TASK_ROW_BUTTON_CLASS} group flex w-full items-center gap-2 rounded-[15px] min-h-[39px] px-2.5 py-1 text-left transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-900 cursor-pointer ${getCalendarSidebarTaskRowClassName(
-                      {
-                        isActiveInModal,
-                        isSelected,
-                        isHighlightedFromCalendar: false,
-                      },
-                    )}`}
-                  >
-                    <CalendarSidebarTaskLeadingSlot
-                      task={task}
-                      onToggleTask={onToggleTask}
-                      checkAnimatingTaskIds={checkAnimatingTaskIds}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span
-                        className={`${CALENDAR_SIDEBAR_TASK_TITLE_CLASS} text-sm leading-5 text-zinc-650 dark:text-zinc-100`}
-                      >
-                        {highlightSearchMatch(
-                          formatCalendarSidebarTaskTitle(task.name),
-                          trimmedQuery,
-                          CALENDAR_SIDEBAR_SEARCH_HIGHLIGHT_CLASS,
-                        )}
-                      </span>
-                      {scheduleLabel ? (
-                        <span className="mt-0.5 block truncate text-[11px] leading-none tabular-nums text-zinc-400 dark:text-zinc-500">
-                          {scheduleLabel}
-                        </span>
-                      ) : null}
+                <li
+                  key={getCalendarSearchResultKey(task)}
+                  onClick={() => {
+                    onSelectSearchTask?.(task);
+                    onOpenTask?.(task.id);
+                  }}
+                  onMouseEnter={(event) =>
+                    onHoverTaskStart?.(task.id, event.currentTarget)
+                  }
+                  onMouseLeave={() => onHoverTaskEnd?.()}
+                  className={`${CALENDAR_SIDEBAR_TASK_ROW_BUTTON_CLASS} group flex w-full items-center gap-2 rounded-[15px] min-h-[39px] px-2.5 py-1 text-left transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-900 cursor-pointer ${getCalendarSidebarTaskRowClassName(
+                    {
+                      isActiveInModal,
+                      isSelected,
+                      isHighlightedFromCalendar: false,
+                    },
+                  )}`}
+                >
+                  <CalendarSidebarTaskLeadingSlot
+                    task={task}
+                    onToggleTask={onToggleTask}
+                    checkAnimatingTaskIds={checkAnimatingTaskIds}
+                  />
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={`${CALENDAR_SIDEBAR_TASK_TITLE_CLASS} text-sm leading-5 text-zinc-650 dark:text-zinc-100`}
+                    >
+                      {highlightSearchMatch(
+                        formatCalendarSidebarTaskTitle(task.name),
+                        trimmedQuery,
+                        CALENDAR_SIDEBAR_SEARCH_HIGHLIGHT_CLASS,
+                      )}
                     </span>
-                  </button>
+                    {scheduleLabel ? (
+                      <span className="mt-0.5 block truncate text-[11px] leading-none tabular-nums text-zinc-400 dark:text-zinc-500">
+                        {scheduleLabel}
+                      </span>
+                    ) : null}
+                  </span>
                 </li>
               );
             })}

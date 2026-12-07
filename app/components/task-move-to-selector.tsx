@@ -33,10 +33,10 @@ type TaskMoveToSelectorProps = {
 };
 
 const TASK_CONTEXT_MENU_MOVE_FLYOUT_WIDTH_CLASS =
-  "w-fit min-w-[120px] max-w-[240px]";
+  "w-full max-w-[190px] min-w-0";
 
 const TASK_CONTEXT_MENU_MOVE_ITEM_CLASS =
-  "tcm-menu-item group flex h-[35px] w-full cursor-pointer items-center gap-1.5 pl-2 pr-3 text-left text-[14px] transition-colors hover:text-[#5c5c6a]!";
+  "tcm-menu-item group flex h-[35px] w-full cursor-pointer items-center gap-1.5 pl-[11px] pr-2 text-left text-[14px] transition-colors hover:text-[#5c5c6a]!";
 
 const TASK_CONTEXT_MENU_MOVE_LIST_ICON_STYLE = {
   color: "var(--tcm-icon)",
@@ -129,7 +129,7 @@ export function TaskMoveToSelector({
       <div className="relative z-1 overflow-hidden rounded-[inherit]">
       <div
         className={`border-b ${
-          isContextMenuTone ? "py-2 pl-2 pr-3" : "px-3 py-2.5"
+          isContextMenuTone ? "py-2 pl-3 pr-3" : "px-3 py-2.5"
         } ${
           isFrostedSurface
             ? "border-zinc-200/70 dark:border-zinc-700/70"

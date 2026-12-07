@@ -2972,8 +2972,39 @@ function summarizeLineMetricsForRects(
   return { bestMetric, maxFontSizePx, maxLineHeightPx };
 }
 
+function resolveEditorSelectionHighlightRange(
+  editor: HTMLElement,
+  rangeOverride?: Range | null,
+): Range | null {
+  if (
+    rangeOverride &&
+    !rangeOverride.collapsed &&
+    editor.contains(rangeOverride.commonAncestorContainer) &&
+    editorRangeHasSelectionContent(editor, rangeOverride)
+  ) {
+    return rangeOverride;
+  }
+
+  const selection = window.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) {
+    return null;
+  }
+
+  const range = selection.getRangeAt(0);
+  if (!editor.contains(range.commonAncestorContainer)) {
+    return null;
+  }
+
+  if (!editorRangeHasSelectionContent(editor, range)) {
+    return null;
+  }
+
+  return range;
+}
+
 function getEditorSelectionHighlightRects(
   editor: HTMLElement,
+  rangeOverride?: Range | null,
 ): TaskDetailsSelectionHighlightRect[] {
   if (
     editor.getAttribute("data-format-highlight-menu-open") === "true" ||
@@ -2982,13 +3013,8 @@ function getEditorSelectionHighlightRects(
     return [];
   }
 
-  const selection = window.getSelection();
-  if (!selection?.rangeCount || selection.isCollapsed) {
-    return [];
-  }
-
-  const range = selection.getRangeAt(0);
-  if (!editor.contains(range.commonAncestorContainer)) {
+  const range = resolveEditorSelectionHighlightRange(editor, rangeOverride);
+  if (!range) {
     return [];
   }
 
@@ -3017,13 +3043,37 @@ function getEditorSelectionHighlightRects(
 
   for (const lineRects of lineGroups) {
     const { top, bottom } = boundsFromClientRects(lineRects);
-    const { left, right } = getLineGroupHorizontalTextBounds(
+    let { left, right } = getLineGroupHorizontalTextBounds(
       editor,
       range,
       lineRects,
     );
     const { bestMetric, maxFontSizePx, maxLineHeightPx } =
       summarizeLineMetricsForRects(lineMetrics, lineRects);
+
+    const metricsForLine = lineMetrics.filter((metric) =>
+      lineMetricMatchesClientRects(metric, lineRects),
+    );
+    if (metricsForLine.length > 0) {
+      const metricBounds = boundsFromClientRects(
+        metricsForLine.map((metric) => metric.rect),
+      );
+      if (metricBounds.left !== Infinity) {
+        const clippedWidth = right - left;
+        const metricWidth = metricBounds.right - metricBounds.left;
+        const line = findDetailLineForClientRectGroup(editor, lineRects);
+        const lineWidth =
+          line instanceof HTMLElement ? line.getBoundingClientRect().width : 0;
+        if (
+          metricWidth > 0 &&
+          metricWidth + 8 < clippedWidth &&
+          clippedWidth > lineWidth * 0.55
+        ) {
+          left = metricBounds.left;
+          right = metricBounds.right;
+        }
+      }
+    }
 
     const fontSizePx = maxFontSizePx || editorFontSizePx;
     const lineHeightPx =
@@ -5374,7 +5424,23 @@ export function TaskDetailsPanel({
       setEditorSelectionHighlightRects([]);
       return;
     }
-    setEditorSelectionHighlightRects(getEditorSelectionHighlightRects(editor));
+
+    let rangeOverride: Range | null = null;
+    if (
+      isEditorPointerDownRef.current &&
+      editorPreferNativeDragSelectionRef.current &&
+      pointerDragSelectionRangeRef.current &&
+      editor.contains(
+        pointerDragSelectionRangeRef.current.commonAncestorContainer,
+      ) &&
+      !resolveEditorSelectionHighlightRange(editor)
+    ) {
+      rangeOverride = pointerDragSelectionRangeRef.current;
+    }
+
+    setEditorSelectionHighlightRects(
+      getEditorSelectionHighlightRects(editor, rangeOverride),
+    );
   }, []);
 
   useLayoutEffect(() => {
