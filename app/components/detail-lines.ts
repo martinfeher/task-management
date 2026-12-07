@@ -1283,6 +1283,13 @@ function normalizeCodeLines(editor: HTMLElement) {
   });
 }
 
+/** Normalize block structure and code lines before persisting editor HTML to the server. */
+export function prepareDetailEditorHtmlForPersistence(root: HTMLElement) {
+  ensureBlockLines(root);
+  normalizeCodeLines(root);
+  prepareEditorHtmlForPersistence(root);
+}
+
 function getLineElementForNode(
   editor: HTMLElement,
   node: Node,

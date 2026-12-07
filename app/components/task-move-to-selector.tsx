@@ -35,6 +35,15 @@ type TaskMoveToSelectorProps = {
 const TASK_CONTEXT_MENU_MOVE_FLYOUT_WIDTH_CLASS =
   "w-fit min-w-[120px] max-w-[240px]";
 
+const TASK_CONTEXT_MENU_MOVE_ITEM_CLASS =
+  "tcm-menu-item group flex h-[35px] w-full cursor-pointer items-center gap-1.5 pl-2 pr-3 text-left text-[14px] transition-colors hover:text-[#5c5c6a]!";
+
+const TASK_CONTEXT_MENU_MOVE_LIST_ICON_STYLE = {
+  color: "var(--tcm-icon)",
+  ["--tcm-icon" as string]: "#bdbdca",
+  ["--tcm-icon-hover" as string]: "#787889",
+} as const;
+
 const MOVE_TO_SURFACE_CLASS = {
   solid:
     "bg-white shadow-[0_12px_32px_rgba(0,0,0,0.12)] dark:bg-zinc-900 dark:shadow-[0_12px_32px_rgba(0,0,0,0.32)]",
@@ -96,7 +105,7 @@ export function TaskMoveToSelector({
     : "w-[240px]";
 
   const rootClassName = isTaskListContextMenuSurface
-    ? `${flyoutWidthClass} ${getTaskListContextMenuShellClassName(taskListPanelPopover)}`
+    ? `${flyoutWidthClass} ${getTaskListContextMenuShellClassName(taskListPanelPopover)} ${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS}`
     : `${flyoutWidthClass} overflow-visible rounded-3xl ${MOVE_TO_SURFACE_CLASS[surface]}`;
 
   const rootStyle = isTaskListContextMenuSurface
@@ -117,14 +126,7 @@ export function TaskMoveToSelector({
       onMouseDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >
-      <div
-        className={`overflow-hidden rounded-[inherit] ${
-          isTaskListContextMenuSurface
-            ? `relative z-1 ${TASK_LIST_CONTEXT_MENU_SURFACE_CLASS}`
-            : ""
-        }`}
-        style={isTaskListContextMenuSurface ? surfacePresentationStyle : undefined}
-      >
+      <div className="relative z-1 overflow-hidden rounded-[inherit]">
       <div
         className={`border-b ${
           isContextMenuTone ? "py-2 pl-2 pr-3" : "px-3 py-2.5"
@@ -155,7 +157,7 @@ export function TaskMoveToSelector({
             aria-label="Search lists"
             className={`min-w-0 flex-1 bg-transparent outline-none dark:text-zinc-50 ${
               isContextMenuTone
-                ? "text-xs placeholder:text-[#acacb4]"
+                ? "text-[14px] placeholder:text-[#9090aa]"
                 : "text-sm text-zinc-900 placeholder:text-zinc-400"
             }`}
             style={
@@ -199,9 +201,11 @@ export function TaskMoveToSelector({
                 disabled={showCurrentList && isCurrent}
                 onClick={() => onSelectList(list.id)}
                 className={`flex w-full items-center text-left transition-colors ${
-                  isContextMenuTone
-                    ? "tcm-menu-item h-[34px] gap-1.5 pl-2 pr-3 text-xs"
-                    : "h-[38px] gap-2.5 px-4 text-sm"
+                  isContextMenuTone && isTaskListContextMenuSurface
+                    ? TASK_CONTEXT_MENU_MOVE_ITEM_CLASS
+                    : isContextMenuTone
+                      ? "tcm-menu-item h-[34px] gap-1.5 pl-2 pr-3 text-xs"
+                      : "h-[38px] gap-2.5 px-4 text-sm"
                 } ${
                   showCurrentList && isCurrent
                     ? "cursor-default text-[#4873c7] dark:text-[#7da2ff]"
@@ -226,15 +230,21 @@ export function TaskMoveToSelector({
                 <Icon
                   className={`size-4 shrink-0 ${
                     showCurrentList && isCurrent
-                      ? "text-[#4873c7] dark:text-[#7da2ff]"
-                      : isContextMenuTone
-                        ? "dark:text-zinc-400"
-                        : "text-zinc-500 dark:text-zinc-400"
+                      ? "tcm-icon text-[#4873c7] dark:text-[#7da2ff]"
+                      : isContextMenuTone && isTaskListContextMenuSurface
+                        ? "tcm-icon"
+                        : isContextMenuTone
+                          ? "dark:text-zinc-400"
+                          : "text-zinc-500 dark:text-zinc-400"
                   }`}
                   style={
-                    isContextMenuTone && !(showCurrentList && isCurrent)
-                      ? taskContextMenuTextColor("icon500")
-                      : undefined
+                    showCurrentList && isCurrent
+                      ? undefined
+                      : isContextMenuTone && isTaskListContextMenuSurface
+                        ? TASK_CONTEXT_MENU_MOVE_LIST_ICON_STYLE
+                        : isContextMenuTone
+                          ? taskContextMenuTextColor("icon500")
+                          : undefined
                   }
                 />
                 <span className="min-w-0 flex-1 truncate">{list.name}</span>

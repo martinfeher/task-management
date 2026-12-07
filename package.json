@@ -23,6 +23,7 @@
     "verify:sync": "tsx scripts/verify-sync-api.ts",
     "verify:template-styles-db": "tsx scripts/verify-template-styles-db.ts",
     "verify:clipboard-paste": "tsx scripts/verify-clipboard-paste-fixtures.ts",
+    "verify:code-line-persistence": "tsx scripts/verify-code-line-persistence.ts",
     "qa:gate": "tsx scripts/qa-gate-web.ts",
     "qa:gate:mobile": "tsx scripts/qa-gate-mobile.ts",
     "mobile:start": "npm run start --prefix mobile",

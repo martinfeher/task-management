@@ -17,6 +17,8 @@ const EXTRACT_MODAL_SHIFT_LEFT_PX = 19;
 const EXTRACT_MODAL_BOX_SHADOW =
   "0 7px 30px -8px rgba(15, 23, 42, 0.28), 0 2px 8px rgba(15, 23, 42, 0.07)";
 const EXTRACT_MODAL_ARROW_SIZE_PX = 9;
+/** Modal pointer aimed at the insertion row below the image. */
+const EXTRACT_MODAL_INSERTION_ARROW_COLOR = "#676788";
 const EXTRACT_MODAL_CLOSE_INSET_PX = 4;
 const EXTRACT_MODAL_HEADER_PY_PX = 6;
 const EXTRACT_MODAL_FOOTER_PY_PX = 5.5;
@@ -29,8 +31,10 @@ const EXTRACT_MODAL_DEFAULT_HEIGHT_PX =
   EXTRACT_MODAL_SHELL_OVERHEAD_PX + EXTRACT_MODAL_TEXTAREA_MIN_PX;
 
 function measureExtractTextareaHeight(textarea: HTMLTextAreaElement) {
-  textarea.style.height = "auto";
+  textarea.style.minHeight = "0";
+  textarea.style.height = "0";
   const contentHeight = textarea.scrollHeight;
+  textarea.style.minHeight = "";
   const nextHeight = Math.min(
     EXTRACT_MODAL_TEXTAREA_MAX_PX,
     Math.max(EXTRACT_MODAL_TEXTAREA_MIN_PX, contentHeight),
@@ -218,7 +222,18 @@ export function TaskDetailImageExtractReviewPopup({
 
   useLayoutEffect(() => {
     syncTextareaHeight();
-  }, [text, initialText, syncTextareaHeight]);
+  }, [text, initialText, geometry?.width, syncTextareaHeight]);
+
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+
+    const observer = new ResizeObserver(() => {
+      syncTextareaHeight();
+    });
+    observer.observe(textarea);
+    return () => observer.disconnect();
+  }, [syncTextareaHeight]);
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -265,7 +280,7 @@ export function TaskDetailImageExtractReviewPopup({
   const arrowStyle = {
     top: geometry.arrowTopPx,
     borderWidth: `${EXTRACT_MODAL_ARROW_SIZE_PX}px ${EXTRACT_MODAL_ARROW_SIZE_PX}px ${EXTRACT_MODAL_ARROW_SIZE_PX}px 0`,
-    borderColor: `transparent ${EXTRACT_MODAL_CHROME_COLOR} transparent transparent`,
+    borderColor: `transparent ${EXTRACT_MODAL_INSERTION_ARROW_COLOR} transparent transparent`,
     filter: "drop-shadow(-2px 0 2px rgba(15, 23, 42, 0.06))",
   } as const;
 

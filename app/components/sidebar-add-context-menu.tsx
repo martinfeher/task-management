@@ -37,7 +37,7 @@ const MENU_ROW_GAP = 1;
 const SIDEBAR_ADD_CONTEXT_MENU_Z_CLASS = "z-[10050]";
 
 const SIDEBAR_ADD_CONTEXT_MENU_SHELL_CLASS =
-  "task-list-context-menu sidebar-add-context-menu mt-2 z-1000 w-[130px] overflow-hidden rounded-[22px]! border border-[#e7e9ef] dark:border-zinc-700 task-list-context-menu-popover";
+  "task-list-context-menu sidebar-add-context-menu mt-2 z-1000 w-[130px] overflow-hidden border border-[#e7e9ef] dark:border-zinc-700 task-list-context-menu-popover";
 
 const SIDEBAR_ADD_CONTEXT_MENU_BODY_CLASS = `task-context-window-body ${SIDEBAR_CONTEXT_MENU_SURFACE_CLASS}  px-0 pt-0 pb-0`;
 

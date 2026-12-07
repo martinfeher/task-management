@@ -1521,8 +1521,10 @@ body {
 
 .task-detail-pdf-preview-shell,
 .task-detail-image-extract-review-shell {
-  border-radius: 38px;
-  corner-shape:   ;
+  /* border-radius: 40px; */
+  border-radius: 35px;
+  /* border-radius: 23px; */
+  corner-shape: squircle;
 }
 
 .task-detail-pdf-preview-main-view {
@@ -2387,11 +2389,7 @@ body {
 .task-list-context-menu-surface {
   position: relative;
   isolation: isolate;
-  background-color: rgb(
-    var(--task-list-context-menu-surface-bg) /
-      /* var(--task-list-context-menu-surface-opacity, 1) */
-      var(--task-list-context-menu-surface-opacity, 0.72)
-  );
+  background-color: rgb(247 249 252 / 0.72);
 }
 
 .task-list-context-menu-surface::before {
@@ -2401,8 +2399,14 @@ body {
   z-index: 0;
   border-radius: inherit;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
-  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
+  -webkit-backdrop-filter: blur(10px) saturate(1.12);
+  backdrop-filter: blur(10px) saturate(1.12);
+  background-image: linear-gradient(
+    145deg,
+    #fafcfe62 0%,
+    #f7fafd62 48%,
+    #f1f4f962 100%
+  );
 }
 
 .task-list-context-menu-surface > .task-context-window-header,
@@ -2428,8 +2432,14 @@ body {
   z-index: 0;
   border-radius: inherit;
   pointer-events: none;
-  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
-  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
+  -webkit-backdrop-filter: blur(10px) saturate(1.12);
+  backdrop-filter: blur(10px) saturate(1.12);
+  background-image: linear-gradient(
+    145deg,
+    #fafcfe62 0%,
+    #f7fafd62 48%,
+    #f1f4f962 100%
+  );
 }
 
 .task-context-window-header > *,
@@ -2446,6 +2456,16 @@ body {
 .task-list-context-menu-surface .task-context-window-body .tcm-menu-item::before,
 .task-list-context-menu-surface .task-context-window-footer .tcm-menu-item::before {
   border-radius: 0;
+}
+
+.sidebar-add-context-menu {
+  border-radius: 22px;
+  corner-shape: squircle;
+}
+
+.sidebar-add-context-menu > .task-context-window-body {
+  border-radius: inherit;
+  corner-shape: inherit;
 }
 
 .sidebar-add-context-menu .tcm-menu-item:hover::before,
@@ -2482,7 +2502,6 @@ body {
 }
 
 .dark .task-list-context-menu-surface {
-  /* background-color: rgb(28 31 38 / 1); */
   background-color: rgb(28 31 38 / 0.78);
 }
 
@@ -2490,8 +2509,14 @@ body {
 .dark .task-list-context-menu-surface.task-context-window-header::before,
 .dark .task-list-context-menu-surface.task-context-window-body::before,
 .dark .task-list-context-menu-surface.task-context-window-footer::before {
-  -webkit-backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
-  backdrop-filter: blur(var(--task-list-context-menu-surface-blur, 10px));
+  -webkit-backdrop-filter: blur(10px) saturate(1.12);
+  backdrop-filter: blur(10px) saturate(1.12);
+  background-image: linear-gradient(
+    145deg,
+    rgb(36 39 48 / 0.94) 0%,
+    rgb(28 31 38 / 0.92) 55%,
+    rgb(24 27 34 / 0.9) 100%
+  );
 }
 
 .tcm-menu-item {

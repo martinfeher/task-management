@@ -139,6 +139,7 @@ import {
   isAnimatedDetailImage,
   toggleDetailGifPlayback,
   insertTypedLineBelowLine,
+  prepareDetailEditorHtmlForPersistence,
   prepareEditorHtmlForPersistence,
   stripDetailTableLines,
   stripDetailTableLinesFromHtml,
@@ -13137,7 +13138,7 @@ export function TaskDetailsPanel({
               ariaLabel="Open task in side panel"
               tooltipText="Open in side panel"
               onClick={() => onExpandFromModal()}
-              className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full text-zinc-500 transition-colors bg-zinc-200/30 hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+              className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-full! text-zinc-500 transition-colors bg-zinc-200/30 hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
             >
               <LayoutThreeColumnsIcon className="size-[14px] text-[#9393a1]" />
             </ModalHeaderPortaledTooltipButton>
@@ -13147,7 +13148,7 @@ export function TaskDetailsPanel({
               type="button"
               aria-label="Close task editor"
               onClick={() => void onClose()}
-              className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} -mr-[2px] cursor-pointer rounded-full text-zinc-500 transition-colors bg-zinc-200/30 hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
+              className={`${TASK_DETAILS_HEADER_ICON_HIT_CLASS} -mr-[2px] cursor-pointer rounded-full! text-zinc-500 transition-colors bg-zinc-200/30 hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-100 ${TASK_DETAILS_HEADER_ICON_HOVER_CLASS}`}
             >
               <LuX className="size-[15px]" aria-hidden="true" />
             </button>
@@ -13282,7 +13283,7 @@ export function TaskDetailsPanel({
           type="button"
           aria-label="Mark complete"
           onClick={handleModalMarkCompleteClick}
-          className="flex h-[27px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#c8e8de]/90 bg-[#eff9f5]/80 px-3 text-[11px] font-medium text-[#5f9d88] shadow-[0_1px_0_rgba(255,255,255,0.65)_inset] transition-[color,background-color,border-color] hover:border-[#b5ddd0] hover:bg-[#e4f5ee] hover:text-[#4a8774] dark:border-emerald-800/50 dark:bg-emerald-950/35 dark:text-emerald-300/90 dark:hover:border-emerald-700/60 dark:hover:bg-emerald-950/55 dark:hover:text-emerald-200"
+          className="flex h-[24px] shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#c8e8de]/90 bg-[#eff9f5]/80 px-3 text-[11px] font-medium text-[#5f9d88] shadow-[0_1px_0_rgba(255,255,255,0.65)_inset] transition-[color,background-color,border-color] hover:border-[#b5ddd0] hover:bg-[#e4f5ee] hover:text-[#4a8774] dark:border-emerald-800/50 dark:bg-emerald-950/35 dark:text-emerald-300/90 dark:hover:border-emerald-700/60 dark:hover:bg-emerald-950/55 dark:hover:text-emerald-200"
         >
           Mark complete
         </button>

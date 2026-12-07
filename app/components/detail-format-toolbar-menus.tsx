@@ -301,7 +301,7 @@ const DETAIL_TYPOGRAPHY_PRESETS: DetailTypographyPreset[] = [
 const FORMAT_TOOLBAR_TYPOGRAPHY_MENU_CLASS = `overflow-hidden rounded-[26px] pt-1.5 py-1 cursor-pointer ${FORMAT_TOOLBAR_DROPDOWN_MENU_SURFACE_CLASS} w-[215px] min-w-[215px] hover:bg-white! p-1.5`;
 
 const FORMAT_TOOLBAR_TYPOGRAPHY_TRIGGER_CLASS =
-  `flex h-27px min-w-0 cursor-pointer items-center gap-0.5 rounded-full px-[6px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
+  `flex h-27px min-w-0 cursor-pointer hover:bg-white! items-center gap-0.5 rounded-full px-[6px] ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
 
 const FORMAT_HEADER_TYPOGRAPHY_TRIGGER_CLASS =
   `${TASK_DETAILS_HEADER_ICON_HIT_CLASS} cursor-pointer rounded-[8px] p-0 ${FORMAT_TOOLBAR_ICON_COLOR} transition-colors ${FORMAT_TOOLBAR_CONTROL_HOVER_CLASS}`;
