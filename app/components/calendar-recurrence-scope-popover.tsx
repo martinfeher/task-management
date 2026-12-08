@@ -21,7 +21,11 @@ const RECURRENCE_SCOPE_POPOVER_GAP_PX = 8;
 const RECURRENCE_SCOPE_POPOVER_VIEWPORT_PADDING_PX = 12;
 const RECURRENCE_SCOPE_POPOVER_BACKDROP_Z_CLASS = "z-[10120]";
 const RECURRENCE_SCOPE_POPOVER_MENU_Z_CLASS = "z-[10121]";
-const RECURRENCE_SCOPE_POPOVER_ESTIMATED_WIDTH_PX = 288;
+const RECURRENCE_SCOPE_POPOVER_WIDTH_PX = 228;
+const RECURRENCE_SCOPE_POPOVER_ESTIMATED_WIDTH_PX =
+  RECURRENCE_SCOPE_POPOVER_WIDTH_PX;
+const RECURRENCE_SCOPE_POPOVER_MENU_ITEM_CLASS =
+  "flex w-full cursor-pointer rounded-[10px] px-2.5 py-2 text-left text-[13px] text-[#333] transition-colors hover:bg-[#E3E3EC] dark:text-zinc-100 dark:hover:bg-[#8989af]";
 const RECURRENCE_SCOPE_POPOVER_ESTIMATED_HEIGHT_PX = 120;
 
 function computeSidePopoverPosition(
@@ -272,17 +276,17 @@ export function CalendarRecurrenceScopePopover({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [onDismiss, open]);
 
-  const menuSurfaceClassName = `w-[min(288px,calc(100vw-24px))] rounded-[18px] p-2 shadow-[0_7px_30px_-8px_rgba(15,23,42,0.28),0_2px_8px_rgba(15,23,42,0.07)] ${TASK_MODAL_CONTEXT_SURFACE_CLASS}`;
+  const menuSurfaceClassName = `w-[min(278px,calc(100vw-24px))] rounded-[18px] p-2 shadow-[0_7px_30px_-8px_rgba(15,23,42,0.28),0_2px_8px_rgba(15,23,42,0.07)] ${TASK_MODAL_CONTEXT_SURFACE_CLASS}`;
 
   const menuBody = (
     <>
-      <p className="px-2 pb-1 pt-0.5 text-[11px] font-medium text-[#7e7e85]">
+      <p className="px-2 pb-1 pt-0.5 text-[11px] font-medium text-[#a3a3b1]">
         {title}
       </p>
       <button
         type="button"
         role="menuitem"
-        className="flex w-full cursor-pointer rounded-[10px] px-2.5 py-2 text-left text-[13px] text-[#333] transition-colors hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
+        className={RECURRENCE_SCOPE_POPOVER_MENU_ITEM_CLASS}
         onClick={() => {
           onPrimary();
         }}
@@ -292,7 +296,7 @@ export function CalendarRecurrenceScopePopover({
       <button
         type="button"
         role="menuitem"
-        className="mt-0.5 flex w-full cursor-pointer rounded-[10px] px-2.5 py-2 text-left text-[13px] text-[#333] transition-colors hover:bg-zinc-100 dark:text-zinc-100 dark:hover:bg-zinc-800"
+        className={`mt-0.5 ${RECURRENCE_SCOPE_POPOVER_MENU_ITEM_CLASS}`}
         onClick={() => {
           onSecondary();
         }}

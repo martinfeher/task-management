@@ -168,6 +168,7 @@ export function CalendarTaskModal({
   const wasMinimizedForImagePreviewRef = useRef(false);
   const imagePreviewMinimizedTransformRef = useRef<string | null>(null);
   const detailsSaveControllerRef = useRef<TaskDetailsSaveController | null>(null);
+  const pendingEmptyNewTaskDraftIdRef = useRef<string | null>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLButtonElement>(null);
   const [isClosing, setIsClosing] = useState(false);
@@ -299,11 +300,36 @@ export function CalendarTaskModal({
     [],
   );
 
+  useEffect(() => {
+    if (isNewTaskDraft) {
+      pendingEmptyNewTaskDraftIdRef.current = taskId;
+    }
+  }, [isNewTaskDraft, taskId]);
+
+  useEffect(() => {
+    return () => {
+      const draftId = pendingEmptyNewTaskDraftIdRef.current;
+      if (!draftId) return;
+
+      const saveController = detailsSaveControllerRef.current;
+      if (saveController?.hasCreateTitle?.() === true) {
+        pendingEmptyNewTaskDraftIdRef.current = null;
+        void saveController.flushSave();
+        return;
+      }
+
+      pendingEmptyNewTaskDraftIdRef.current = null;
+      void modalActions?.onDeleteTask?.(draftId);
+      onNewTaskDraftComplete?.();
+    };
+  }, [modalActions, onNewTaskDraftComplete]);
+
   const deleteEmptyNewTaskDraft = useCallback(async (): Promise<boolean> => {
     if (!isNewTaskDraft) return false;
     if (detailsSaveControllerRef.current?.hasCreateTitle?.() === true) {
       return false;
     }
+    pendingEmptyNewTaskDraftIdRef.current = null;
     await modalActions?.onDeleteTask?.(taskId);
     onNewTaskDraftComplete?.();
     return true;
@@ -319,6 +345,7 @@ export function CalendarTaskModal({
       onClose();
       return;
     }
+    pendingEmptyNewTaskDraftIdRef.current = null;
     await detailsSaveControllerRef.current?.flushSave();
     onClose();
   }, [deleteEmptyNewTaskDraft, onClose]);
@@ -468,6 +495,7 @@ export function CalendarTaskModal({
       return;
     }
     await detailsSaveControllerRef.current?.flushSave();
+    pendingEmptyNewTaskDraftIdRef.current = null;
     onNewTaskDraftComplete?.();
     onClose();
   }, [onClose, onNewTaskDraftComplete]);

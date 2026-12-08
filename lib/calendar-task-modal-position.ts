@@ -56,6 +56,8 @@ export const CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX =
 export const CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX = 312;
 /** Horizontal gap between a calendar task block and the recurring task popup. */
 export const CALENDAR_RECURRING_TASK_POPUP_GAP_PX = 2;
+/** Side gap for Complete/Delete/Schedule repeating scope menus beside timed blocks. */
+export const CALENDAR_RECURRENCE_SCOPE_POPOVER_GAP_PX = -2;
 /** Extra editor height so the note area fills the modal body (calendar view). */
 export const CALENDAR_TASK_MODAL_EDITOR_MIN_HEIGHT_EXTRA_PX = 47;
 /** Bottom action row height in the calendar task modal (icons vertically centered). */
@@ -294,7 +296,7 @@ export function computeCalendarRecurrenceScopePopoverPosition(
   menuHeight: number,
   calendarBounds?: { left: number; right: number },
 ): { left: number; top: number } {
-  const gap = CALENDAR_TASK_MODAL_GAP_PX;
+  const gap = CALENDAR_RECURRENCE_SCOPE_POPOVER_GAP_PX;
   const padding = CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX;
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;

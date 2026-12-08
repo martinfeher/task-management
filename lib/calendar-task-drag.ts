@@ -246,7 +246,9 @@ export function isCalendarTaskAtDragSource(
 }
 
 export function isCalendarTaskDragOccurrence(
-  task: Pick<TaskListItem, "id" | "dueDate" | "calendarOccurrenceDateKey">,
+  task: Pick<TaskListItem, "id" | "dueDate"> & {
+    calendarOccurrenceDateKey?: string;
+  },
   dragPreview: CalendarTaskDragPreviewState | null | undefined,
 ) {
   if (!dragPreview || dragPreview.taskId !== task.id) return false;

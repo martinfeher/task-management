@@ -26,6 +26,7 @@ import {
   buildTimedTasksByDateForRange,
   getCalendarRangeFromDays,
   getCalendarTaskKey,
+  type CalendarTimedTasksByDate,
 } from "@/lib/calendar-recurring-tasks";
 import {
   calendarAllDayLabelCellClassName,
@@ -104,6 +105,7 @@ import {
   getCalendarTimedTaskBlockHeight,
   getConsecutiveTimedTaskHeightAdjustments,
   getMinutesFromCalendarGridY,
+  resolveCalendarTimedGridClickMinutes,
   shouldSuppressCalendarNewTaskHoverAtGridY,
   getTopForCalendarMinutes,
   type CalendarDropSlot,
@@ -437,6 +439,9 @@ export function CalendarMultiDayView({
     timeScrollRef,
     hourColumnRef,
     isTimedGridReady,
+    false,
+    undefined,
+    `days-${dayCount}`,
   );
   const [nowLineTop, setNowLineTop] = useState<number | null>(null);
 
@@ -618,10 +623,7 @@ export function CalendarMultiDayView({
 
   const tasksByDate = useMemo(() => {
     if (!calendarRange) {
-      return new Map<
-        string,
-        { allDay: TaskListItem[]; timed: TaskListItem[] }
-      >();
+      return new Map<string, CalendarTimedTasksByDate>();
     }
 
     return buildTimedTasksByDateForRange(tasks, calendarRange);
@@ -751,15 +753,11 @@ export function CalendarMultiDayView({
       return;
     }
 
-    const rect = event.currentTarget.getBoundingClientRect();
-    const y = event.clientY - rect.top;
-    const dueTimeMinutes = getMinutesFromGridY(y);
-    const top = getTopForMinutes(dueTimeMinutes);
-
-    if (
-      top < GRID_TOP_OFFSET_PX ||
-      top > GRID_TOP_OFFSET_PX + hours.length * hourHeightPx
-    ) {
+    const dueTimeMinutes = resolveCalendarTimedGridClickMinutes(
+      event,
+      hours.length,
+    );
+    if (dueTimeMinutes === null) {
       return;
     }
 
@@ -1006,11 +1004,11 @@ export function CalendarMultiDayView({
                     }`;
                     const dayHeaderLabel = (
                       <>
-                        <div className="text-[12.5px] font-medium uppercase tracking-wide text-[#393939] dark:text-zinc-200">
+                        <div className="text-[13.5px] font-medium uppercase tracking-wide text-[#393939] dark:text-zinc-200">
                           {getCalendarWeekdayLabel(day)}
                         </div>
                         <div
-                          className={`mt-px inline-flex size-[31px] pt-px items-center justify-center rounded-full text-[18.5px] ${
+                          className={`mt-px inline-flex size-[32px] pt-px items-center justify-center rounded-full text-[18.5px] ${
                             isToday
                               ? CALENDAR_TODAY_DATE_CIRCLE_CLASS
                               : " text-[#b4bac7] dark:text-zinc-400"
@@ -1358,6 +1356,9 @@ export function CalendarMultiDayView({
                   key={`time-${dateKey}`}
                   data-calendar-day={dateKey}
                   data-calendar-time-grid="true"
+                  data-calendar-hour-metrics-ready={
+                    isHourHeightMeasured ? "true" : undefined
+                  }
                   data-hour-start={GRID_HOUR_START}
                   data-hour-height={hourHeightPx}
                   data-grid-top-offset={GRID_TOP_OFFSET_PX}

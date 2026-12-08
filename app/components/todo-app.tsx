@@ -5134,6 +5134,10 @@ export function TodoApp({
     shouldSkipRecording: () => isCalendarShortcutModalOpenRef.current,
   });
 
+  const clearCalendarSelectedTask = useCallback(() => {
+    return selectTask(null);
+  }, [selectTask]);
+
   const calendarPanelSharedProps = {
     tasks: calendarTasks,
     searchTasks,
@@ -5144,6 +5148,7 @@ export function TodoApp({
     selectedTaskId,
     onToggleTask: toggleTask,
     onSelectTask: selectTask,
+    onClearSelectedTask: clearCalendarSelectedTask,
     onRenameTask: renameTask,
   onSetTaskDueDate: setTaskDueDate,
   onSetTaskDueTime: setTaskDueTime,
@@ -5585,7 +5590,7 @@ export function TodoApp({
                   <button
                     type="button"
                     aria-label="Exit full width task details"
-                    title="Click to return to the 3-panel layout"
+                    title="Click or press Esc to return to the 3-panel layout"
                     tabIndex={-1}
                     className="absolute inset-0 z-10 cursor-pointer border-0 bg-transparent p-0"
                     onClick={handleExitTaskDetailsFullscreen}
@@ -5633,6 +5638,7 @@ export function TodoApp({
                     checkAnimatingTaskIds={checkAnimatingTaskIds}
                     selectedTaskId={selectedTaskId}
                     onSelectTask={handleListCalendarTaskSelect}
+                    onClearSelectedTask={clearCalendarSelectedTask}
                     onToggleTask={toggleTask}
                     onSetTaskDueDate={setTaskDueDate}
                     onSetTaskDueTime={setTaskDueTime}
@@ -5851,6 +5857,7 @@ export function TodoApp({
                     checkAnimatingTaskIds={checkAnimatingTaskIds}
                     selectedTaskId={selectedTaskId}
                     onSelectTask={handleListCalendarTaskSelect}
+                    onClearSelectedTask={clearCalendarSelectedTask}
                     onToggleTask={toggleTask}
                     onSetTaskDueDate={setTaskDueDate}
                     onSetTaskDueTime={setTaskDueTime}

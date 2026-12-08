@@ -4181,14 +4181,9 @@ function shouldPreferNativeTextSelectionOnLine(
     return false;
   }
 
-  const attachmentRoot =
-    target instanceof Element
-      ? target.closest(
-          ".detail-image-wrapper, .detail-file-attachment-wrapper",
-        )
-      : target.parentElement?.closest(
-          ".detail-image-wrapper, .detail-file-attachment-wrapper",
-        );
+  const attachmentRoot = target.closest(
+    ".detail-image-wrapper, .detail-file-attachment-wrapper",
+  );
   if (attachmentRoot) return false;
 
   return detailLineHasSelectableText(line);

@@ -68,6 +68,7 @@ import {
   getCalendarTimedTaskBlockHeight,
   getConsecutiveTimedTaskHeightAdjustments,
   getMinutesFromCalendarGridY,
+  resolveCalendarTimedGridClickMinutes,
   getTopForCalendarMinutes,
   type CalendarDropSlot,
 } from "@/lib/calendar-time-grid";
@@ -387,6 +388,8 @@ export function CalendarWeekView({
     hourColumnRef,
     isTimedGridReady,
     draggingTaskPreview !== null || dropTargetSlot !== null,
+    undefined,
+    `${timedGridScrollView}-${visibleWeekCount}`,
   );
   const [nowLineTop, setNowLineTop] = useState<number | null>(null);
 
@@ -584,27 +587,11 @@ export function CalendarWeekView({
       return;
     }
 
-    const rect = event.currentTarget.getBoundingClientRect();
-    const y = event.clientY - rect.top;
-
-    const dueTimeMinutes = getMinutesFromCalendarGridY(
-      y,
-      gridHourStart,
-      hourHeightPx,
-      CALENDAR_TIME_SLOT_MINUTES,
-      effectiveGridTopOffset,
+    const dueTimeMinutes = resolveCalendarTimedGridClickMinutes(
+      event,
+      hours.length,
     );
-    const top = getTopForCalendarMinutes(
-      dueTimeMinutes,
-      gridHourStart,
-      hourHeightPx,
-      effectiveGridTopOffset,
-    );
-
-    if (
-      top < effectiveGridTopOffset ||
-      top > effectiveGridTopOffset + hours.length * hourHeightPx
-    ) {
+    if (dueTimeMinutes === null) {
       return;
     }
 
@@ -883,7 +870,7 @@ export function CalendarWeekView({
                                   : `${SELECTED_WEEK_DAY_ROW_BORDER_CLASS} bg-white dark:bg-zinc-950`
                               }`}
                             >
-                            <div className="text-[12.5px] font-medium uppercase tracking-wide text-[#393939] dark:text-zinc-200">
+                            <div className="text-[13.5px] font-medium uppercase tracking-wide text-[#393939] dark:text-zinc-200">
                                 {getCalendarWeekdayLabel(day)}
                               </div>
                               <div
@@ -1187,6 +1174,9 @@ export function CalendarWeekView({
                   key={`time-${dateKey}`}
                   data-calendar-day={dateKey}
                   data-calendar-time-grid="true"
+                  data-calendar-hour-metrics-ready={
+                    isHourHeightMeasured ? "true" : undefined
+                  }
                   data-hour-start={gridHourStart}
                   data-hour-height={hourHeightPx}
                   data-grid-top-offset={effectiveGridTopOffset}

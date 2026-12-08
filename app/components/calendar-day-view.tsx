@@ -44,6 +44,7 @@ import {
   getCalendarTimedTaskBlockMinHeightPx,
   getConsecutiveTimedTaskHeightAdjustments,
   getMinutesFromCalendarGridY,
+  resolveCalendarTimedGridClickMinutes,
   getTopForCalendarMinutes,
   isCalendarSlotWithinTimedGrid,
   type CalendarDropSlot,
@@ -306,7 +307,7 @@ export function CalendarDayView({
   useCalendarTimedGridScrollSession(timeScrollRef, "day", isTimedGridReady, {
     restoreScroll: !isSelectedToday,
   });
-  const { hourHeightPx } = useCalendarViewportHourHeight(
+  const { hourHeightPx, isHourHeightMeasured } = useCalendarViewportHourHeight(
     timeScrollRef,
     hourColumnRef,
     isTimedGridReady,
@@ -314,6 +315,7 @@ export function CalendarDayView({
       resizingTaskId !== null ||
       resizePreview !== null,
     DAY_VIEW_VISIBLE_HOUR_COUNT,
+    "day",
   );
 
   useEffect(() => {
@@ -450,23 +452,11 @@ export function CalendarDayView({
 
     if (!onStartCalendarTask || lists.length === 0) return;
 
-    const rect = event.currentTarget.getBoundingClientRect();
-    const y = event.clientY - rect.top;
-    const dueTimeMinutes = getMinutesFromCalendarGridY(
-      y,
-      HOUR_START,
-      hourHeightPx,
-      CALENDAR_TIME_SLOT_MINUTES,
-      GRID_TOP_OFFSET_PX,
+    const dueTimeMinutes = resolveCalendarTimedGridClickMinutes(
+      event,
+      hours.length,
     );
-    const top = getTopForCalendarMinutes(
-      dueTimeMinutes,
-      HOUR_START,
-      hourHeightPx,
-      GRID_TOP_OFFSET_PX,
-    );
-
-    if (top < GRID_TOP_OFFSET_PX || top > GRID_TOP_OFFSET_PX + hours.length * hourHeightPx) {
+    if (dueTimeMinutes === null) {
       return;
     }
 
@@ -954,6 +944,9 @@ export function CalendarDayView({
               ref={timeGridRef}
               data-calendar-day={dateKey}
               data-calendar-time-grid="true"
+              data-calendar-hour-metrics-ready={
+                isHourHeightMeasured ? "true" : undefined
+              }
               data-hour-start={HOUR_START}
               data-hour-height={hourHeightPx}
               data-grid-top-offset={GRID_TOP_OFFSET_PX}

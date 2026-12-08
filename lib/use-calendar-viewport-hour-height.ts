@@ -63,6 +63,8 @@ export function useCalendarViewportHourHeight(
   /** When true, keep the current hour height (e.g. while dragging a task). */
   lock = false,
   visibleHourCount = CALENDAR_DESKTOP_VISIBLE_HOUR_COUNT,
+  /** Remeasure when this changes (e.g. calendar view tab or multi-week layout). */
+  layoutKey?: string,
 ): CalendarViewportHourHeight {
   const [hourHeightPx, setHourHeightPx] = useState(CALENDAR_FALLBACK_HOUR_HEIGHT_PX);
   const [isHourHeightMeasured, setIsHourHeightMeasured] = useState(false);
@@ -77,10 +79,11 @@ export function useCalendarViewportHourHeight(
       return;
     }
 
+    setIsHourHeightMeasured(false);
+
     const scrollEl = scrollRef.current;
     const hourColumn = hourColumnRef.current;
     if (!scrollEl || !hourColumn) {
-      setIsHourHeightMeasured(false);
       return;
     }
 
@@ -162,7 +165,7 @@ export function useCalendarViewportHourHeight(
       observer.disconnect();
       mediaQuery.removeEventListener("change", handleMediaQueryChange);
     };
-  }, [hourColumnRef, lock, ready, scrollRef, visibleHourCount]);
+  }, [hourColumnRef, layoutKey, lock, ready, scrollRef, visibleHourCount]);
 
   return { hourHeightPx, isHourHeightMeasured };
 }

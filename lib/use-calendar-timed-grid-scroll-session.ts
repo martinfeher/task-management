@@ -29,17 +29,19 @@ export function useCalendarTimedGridScrollSession(
   options?: { restoreScroll?: boolean },
 ) {
   const restoreScroll = options?.restoreScroll !== false;
-  const restoredRef = useRef(false);
+  const restoredViewRef = useRef<CalendarViewTab | null>(null);
   const saveTimerRef = useRef<number | null>(null);
 
   useLayoutEffect(() => {
-    if (!ready || restoredRef.current) return;
+    if (!ready) return;
 
     const el = scrollRef.current;
     if (!el) return;
 
+    if (restoredViewRef.current === view) return;
+
     const savedScrollTop = readStoredCalendarTimedGridScrollTop(view);
-    restoredRef.current = true;
+    restoredViewRef.current = view;
     if (restoreScroll && savedScrollTop !== null) {
       el.scrollTop = savedScrollTop;
     }

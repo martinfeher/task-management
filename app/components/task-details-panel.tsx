@@ -12748,6 +12748,47 @@ export function TaskDetailsPanel({
     };
   }, [closeNoteActionsMenu, noteMenuView, showNoteActionsMenu]);
 
+  useEffect(() => {
+    if (!detailsFullscreen || !onExitDetailsFullscreen) return;
+    const exitDetailsFullscreen: () => void = onExitDetailsFullscreen;
+
+    function hasOpenFullscreenEscapeOverlay() {
+      if (isVersionHistoryOpen) return true;
+      if (isImageLightboxOpen) return true;
+      if (isDateMenuOpen) return true;
+      if (isRecurrenceMenuOpenRef.current) return true;
+      if (isReminderMenuOpenRef.current) return true;
+      if (isTimeMenuOpenRef.current) return true;
+      if (formatMenu) return true;
+      if (addBlockMenu) return true;
+      if (slashCommandMenu) return true;
+      if (showNoteActionsMenu && noteMenuView !== null) return true;
+      return false;
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      if (hasOpenFullscreenEscapeOverlay()) return;
+
+      event.preventDefault();
+      exitDetailsFullscreen();
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    addBlockMenu,
+    detailsFullscreen,
+    formatMenu,
+    isDateMenuOpen,
+    isImageLightboxOpen,
+    isVersionHistoryOpen,
+    noteMenuView,
+    onExitDetailsFullscreen,
+    showNoteActionsMenu,
+    slashCommandMenu,
+  ]);
+
   const openNoteMenuLabelView = useCallback(() => {
     if (!noteMenu) return;
 
@@ -13853,7 +13894,7 @@ export function TaskDetailsPanel({
                       role="tooltip"
                       className={TASK_DETAILS_TOOLTIP_CLASS}
                     >
-                      Exit full width
+                      Exit full width (Esc)
                     </span>
                   </div>
                 ) : onEnterDetailsFullscreen ? (
@@ -14601,23 +14642,6 @@ export function TaskDetailsPanel({
                 <div aria-hidden="true" className={FORMAT_TOOLBAR_DIVIDER_CLASS} />
 
                 <FormatToolbarTooltipWrap
-                  label="Add link · remove with Alt"
-                  shortcut={`${getFormatToolbarShortcut("k")} / ${getFormatToolbarModAltShortcut("k")}`}
-                  tooltipId="format-toolbar-link-tooltip"
-                >
-                <button
-                  type="button"
-                  aria-label="Add link"
-                    aria-describedby="format-toolbar-link-tooltip"
-                  className={FORMAT_TOOLBAR_UTILITY_ICON_BUTTON_CLASS}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={openLinkMenu}
-                >
-                    <BiLink className={FORMAT_TOOLBAR_ICON_SIZE_CLASS} />
-                </button>
-                </FormatToolbarTooltipWrap>
-
-                <FormatToolbarTooltipWrap
                   label="Remove formatting"
                   shortcut={getFormatToolbarShortcut("\\")}
                   tooltipId="format-toolbar-clear-tooltip"
@@ -14648,6 +14672,7 @@ export function TaskDetailsPanel({
                     }
                   }}
                   menuRef={formatOverflowMenuRef}
+                  onLink={openLinkMenu}
                   onUnderline={() => applyFormat("underline")}
                   onStrikethrough={() => applyFormat("strikeThrough")}
                   onSuperscript={() => applyFormat("superscript")}

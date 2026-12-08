@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import {
   CALENDAR_TASK_FONT_CLASS,
   CALENDAR_TASK_TITLE_TEXT_CLASS,
@@ -124,7 +125,7 @@ export function shouldSuppressCalendarNewTaskHoverAtGridY(
 }
 
 export const CALENDAR_NEW_TASK_PREVIEW_CLASS =
-  `calendar-new-task-hover-preview pointer-events-none absolute z-10 flex items-center overflow-hidden rounded-[7px] border border-[#EAEAF2] bg-[#F3F3FD]/50 px-1.5 text-left leading-none ${CALENDAR_TASK_TITLE_TEXT_CLASS} ${CALENDAR_TASK_FONT_CLASS}`;
+  `calendar-new-task-hover-preview pointer-events-none absolute z-10 flex items-center overflow-hidden rounded-[7px] border border-[#EAEAF2] bg-[#e9e9f2] px-1.5 text-left leading-none ${CALENDAR_TASK_TITLE_TEXT_CLASS} ${CALENDAR_TASK_FONT_CLASS}`;
 
 export const CALENDAR_NEW_TASK_MARKER_LINE_CLASS = "relative h-px bg-[#aaaaaa]";
 
@@ -291,6 +292,113 @@ export function getTopForCalendarMinutes(
 ) {
   const offset = gridTopOffsetPx ?? hourHeightPx;
   return offset + (minutes / 60 - hourStart) * hourHeightPx;
+}
+
+function readLiveHourHeightPxFromTimedGrid(timeColumn: HTMLElement): number | null {
+  const firstHourInColumn = timeColumn.firstElementChild;
+  if (firstHourInColumn instanceof HTMLElement) {
+    const height = firstHourInColumn.getBoundingClientRect().height;
+    if (height > 0) {
+      return height;
+    }
+  }
+
+  const grid = timeColumn.parentElement;
+  const hourColumn = grid?.firstElementChild;
+  if (hourColumn instanceof HTMLElement && hourColumn !== timeColumn) {
+    const firstHour = hourColumn.firstElementChild;
+    if (firstHour instanceof HTMLElement) {
+      const height = firstHour.getBoundingClientRect().height;
+      if (height > 0) {
+        return height;
+      }
+    }
+  }
+
+  const fromAttribute = Number(timeColumn.getAttribute("data-hour-height"));
+  return Number.isFinite(fromAttribute) && fromAttribute > 0
+    ? fromAttribute
+    : null;
+}
+
+export function readCalendarTimedGridColumnMetrics(column: HTMLElement): CalendarGridMetrics | null {
+  const metricsReady =
+    column.getAttribute("data-calendar-hour-metrics-ready") === "true";
+  const hourHeightPx = readLiveHourHeightPxFromTimedGrid(column);
+
+  if (!metricsReady && hourHeightPx === null) {
+    return null;
+  }
+
+  const resolvedHourHeightPx =
+    hourHeightPx ?? Number(column.getAttribute("data-hour-height"));
+  if (!Number.isFinite(resolvedHourHeightPx) || resolvedHourHeightPx <= 0) {
+    return null;
+  }
+
+  const hourStart = Number(
+    column.getAttribute("data-hour-start") ?? String(CALENDAR_COLLAPSE_EARLY_END_HOUR),
+  );
+  const gridTopOffsetRaw = column.getAttribute("data-grid-top-offset");
+  const gridTopOffsetPx =
+    gridTopOffsetRaw === null || gridTopOffsetRaw === ""
+      ? resolvedHourHeightPx
+      : Number(gridTopOffsetRaw);
+
+  if (
+    !Number.isFinite(hourStart) ||
+    !Number.isFinite(gridTopOffsetPx)
+  ) {
+    return null;
+  }
+
+  return {
+    hourStart,
+    hourHeightPx: resolvedHourHeightPx,
+    gridTopOffsetPx,
+  };
+}
+
+/** Click-to-create timed tasks: same DOM metrics as drag/drop slot resolution. */
+export function resolveCalendarTimedGridClickMinutes(
+  event: MouseEvent<HTMLElement>,
+  hourCount: number,
+): number | null {
+  const column = event.currentTarget;
+  if (!(column instanceof HTMLElement)) {
+    return null;
+  }
+
+  const metrics = readCalendarTimedGridColumnMetrics(column);
+  if (!metrics) {
+    return null;
+  }
+
+  const { hourStart, hourHeightPx, gridTopOffsetPx } = metrics;
+  const rect = column.getBoundingClientRect();
+  const y = event.clientY - rect.top;
+  const dueTimeMinutes = getMinutesFromCalendarGridY(
+    y,
+    hourStart,
+    hourHeightPx,
+    CALENDAR_TIME_SLOT_MINUTES,
+    gridTopOffsetPx,
+  );
+  const top = getTopForCalendarMinutes(
+    dueTimeMinutes,
+    hourStart,
+    hourHeightPx,
+    gridTopOffsetPx,
+  );
+
+  if (
+    top < gridTopOffsetPx ||
+    top > gridTopOffsetPx + hourCount * hourHeightPx
+  ) {
+    return null;
+  }
+
+  return dueTimeMinutes;
 }
 
 export function getCalendarTimedGridHeightPx(

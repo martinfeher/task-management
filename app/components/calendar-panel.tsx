@@ -236,6 +236,7 @@ type CalendarPanelProps = {
   selectedTaskId: string | null;
   onToggleTask: (taskId: string) => void;
   onSelectTask: (taskId: string) => void;
+  onClearSelectedTask?: () => void | Promise<void>;
   onRenameTask: (taskId: string, name: string) => void;
   onSetTaskDueDate?: (taskId: string, dateValue: string | null) => void;
   onSetTaskDueTime?: (taskId: string, dueTime: TaskDueTime) => void;
@@ -1238,6 +1239,7 @@ type CalendarViewsPanelProps = {
   checkAnimatingTaskIds?: Set<string>;
   selectedTaskId: string | null;
   onSelectTask: (taskId: string) => void;
+  onClearSelectedTask?: () => void | Promise<void>;
   onToggleTask: (taskId: string) => void;
   onRequestCalendarTaskComplete?: CalendarRecurringOccurrenceActionRequest;
   onSetTaskDueDate?: (taskId: string, dateValue: string | null) => void;
@@ -1315,6 +1317,7 @@ export function CalendarViewsPanel({
   checkAnimatingTaskIds,
   selectedTaskId,
   onSelectTask,
+  onClearSelectedTask,
   onToggleTask,
   onRequestCalendarTaskComplete: onRequestCalendarTaskCompleteProp,
   onSetTaskDueDate,
@@ -1701,6 +1704,14 @@ export function CalendarViewsPanel({
   const [newCalendarTaskDraftId, setNewCalendarTaskDraftId] = useState<
     string | null
   >(null);
+  const discardEmptyNewCalendarTaskDraft = useCallback(async () => {
+    const draftId = newCalendarTaskDraftId;
+    if (!draftId) return;
+    const draftTask = tasks.find((task) => task.id === draftId);
+    if (draftTask && !draftTask.name.trim()) {
+      await onDeleteTask?.(draftId);
+    }
+  }, [newCalendarTaskDraftId, onDeleteTask, tasks]);
   const closeTaskEditorModal = useCallback(() => {
     setTaskEditorModalId(null);
     setNewCalendarTaskDraftId(null);
@@ -1713,10 +1724,23 @@ export function CalendarViewsPanel({
       skipCloseEditorOnActiveViewChangeRef.current = false;
       return;
     }
-    setTaskEditorModalId(null);
-    setNewCalendarTaskDraftId(null);
-    clearCalendarTaskEditorSession();
-  }, [activeView]);
+
+    const modalTaskId = taskEditorModalId;
+    void (async () => {
+      await discardEmptyNewCalendarTaskDraft();
+      closeTaskEditorModal();
+      if (modalTaskId && modalTaskId === selectedTaskId) {
+        await onClearSelectedTask?.();
+      }
+    })();
+  }, [
+    activeView,
+    closeTaskEditorModal,
+    discardEmptyNewCalendarTaskDraft,
+    onClearSelectedTask,
+    selectedTaskId,
+    taskEditorModalId,
+  ]);
   const handleExpandCalendarTaskToPanel = useCallback(
     async (taskId: string) => {
       if (!onExpandCalendarTaskToPanel) return;
@@ -1756,6 +1780,8 @@ export function CalendarViewsPanel({
       const listId = defaultListId ?? lists[0]?.id ?? null;
       if (!listId) return;
 
+      await discardEmptyNewCalendarTaskDraft();
+
       const taskId = await onStartCalendarTask({
         dueDate: toCalendarDueDateKey(options.date),
         listId,
@@ -1770,6 +1796,7 @@ export function CalendarViewsPanel({
     [
       closeTaskEditorModal,
       defaultListId,
+      discardEmptyNewCalendarTaskDraft,
       handleCalendarSelectTask,
       lists,
       newCalendarTaskDraftId,
@@ -2460,6 +2487,7 @@ export function CalendarPanel({
   selectedTaskId,
   onToggleTask,
   onSelectTask,
+  onClearSelectedTask,
   onRenameTask,
   onSetTaskDueDate,
   onSetTaskDueTime,
@@ -2513,6 +2541,7 @@ export function CalendarPanel({
         checkAnimatingTaskIds={checkAnimatingTaskIds}
         selectedTaskId={selectedTaskId}
         onSelectTask={onSelectTask}
+        onClearSelectedTask={onClearSelectedTask}
         onToggleTask={onToggleTask}
         onSetTaskDueDate={onSetTaskDueDate}
         onSetTaskDueTime={onSetTaskDueTime}

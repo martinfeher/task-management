@@ -14,6 +14,7 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { BiLink } from "react-icons/bi";
 import { AiOutlineLineHeight } from "react-icons/ai";
 import { HiNumberedList } from "react-icons/hi2";
 import { IoTextOutline } from "react-icons/io5";
@@ -1978,6 +1979,7 @@ type DetailFormatOverflowMenuProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   menuRef?: RefObject<HTMLDivElement | null>;
+  onLink: () => void;
   onUnderline: () => void;
   onStrikethrough: () => void;
   onSuperscript: () => void;
@@ -1988,6 +1990,7 @@ export function DetailFormatOverflowMenu({
   open,
   onOpenChange,
   menuRef,
+  onLink,
   onUnderline,
   onStrikethrough,
   onSuperscript,
@@ -2012,6 +2015,26 @@ export function DetailFormatOverflowMenu({
       }
     >
       <div ref={menuRef}>
+        <button
+          type="button"
+          role="menuitem"
+          className={`${FORMAT_TOOLBAR_OVERFLOW_MENU_ITEM_CLASS} flex items-center gap-2`}
+          style={{ fontSize: "13px" }}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => {
+            onLink();
+            onOpenChange(false);
+          }}
+        >
+          <BiLink
+            className={`${FORMAT_TOOLBAR_OVERFLOW_MENU_ICON_CLASS} ${FORMAT_TOOLBAR_ICON_SIZE_CLASS} -translate-x-[2px] ${FORMAT_TOOLBAR_ICON_COLOR_MUTED}`}
+            aria-hidden
+          />
+          <span className="min-w-0 flex-1 truncate text-left">Add link</span>
+          <span className="ml-auto shrink-0 text-[11px] font-normal text-zinc-400 dark:text-zinc-500">
+            {getFormatToolbarShortcut("k")}
+          </span>
+        </button>
         <button
           type="button"
           role="menuitem"
