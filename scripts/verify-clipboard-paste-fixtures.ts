@@ -49,7 +49,7 @@ async function main() {
   const files = readdirSync(fixtureDir).filter((name) => name.endsWith(".html"));
 
   const indentStructureFixture =
-    /nested-list|indented-paragraph|blockquote-margin-indent|mso-list-levels|class-margin|nbsp-indented|markdown-nested-ol-ul/i;
+    /nested-list|indented-paragraph|blockquote-margin-indent|mso-list-levels|class-margin|nbsp-indented|markdown-nested-ol-ul|font-size/i;
 
   for (const file of files) {
     const html = readFileSync(join(fixtureDir, file), "utf8");
@@ -298,6 +298,55 @@ async function main() {
       assert(
         !chosen.some((part) => /<(strong|b)\b/i.test(part.html)),
         `${file}: no bold added to list lines`,
+      );
+    }
+
+    if (file.includes("wikipedia-chrome-font-size-line-height")) {
+      assert(parts.length === 3, `${file}: expected 3 lines, got ${parts.length}`);
+      assert(
+        /font-size:\s*16px/.test(parts[0]!.html) && parts[0]!.lineHeight === "1.63",
+        `${file}: body 16px / 26px → 1.63 (${parts[0]!.lineHeight})`,
+      );
+      assert(
+        /href="https:\/\/de\.wikipedia\.org/.test(parts[0]!.html),
+        `${file}: links kept`,
+      );
+      assert(
+        parts[1]!.lineType === "h2" &&
+          /font-size:\s*24px/.test(parts[1]!.html) &&
+          parts[1]!.lineHeight === "1.38",
+        `${file}: h2 1.5em of 16px → 24px, line-height 1.375`,
+      );
+      assert(/font-size:\s*13px/.test(parts[0]!.html), `${file}: reference sup 12.8px → 13px`);
+      const chosenWiki = choosePasteLineParts(
+        html,
+        "Parthenon (altgriechisch παρθενών) bezeichnet den griechischen Tempel der Pallas Athena[1].\nVorparthenon\nBereits vor dem Bau des Parthenon stand an dieser Stelle ein Tempel.\n",
+      );
+      assert(
+        /<b\b[^>]*>(?:<span[^>]*>)*Parthenon/.test(chosenWiki[0]!.html),
+        `${file}: bold lead word "Parthenon" kept (${chosenWiki[0]!.html.slice(0, 120)})`,
+      );
+    }
+
+    if (file.includes("safari-span-font-size-line-height")) {
+      assert(
+        /font-size:\s*18px/.test(parts[0]!.html) && parts[0]!.lineHeight === "1.5",
+        `${file}: 18px / 27px span → 1.5`,
+      );
+      assert(
+        /font-size:\s*18px/.test(parts[1]!.html) &&
+          /font-size:\s*11px/.test(parts[1]!.html) &&
+          parts[1]!.lineHeight === "1.5",
+        `${file}: 13.5pt → 18px, mixed 11px run, 150% line-height`,
+      );
+      assert(/font-size:\s*24px/.test(parts[2]!.html), `${file}: <font size=5> → 24px`);
+    }
+
+    if (file.includes("apple-pages-class-font-size")) {
+      assert(/font-size:\s*20px/.test(parts[0]!.html), `${file}: class font shorthand 20px`);
+      assert(
+        /font-size:\s*13px/.test(parts[1]!.html) && parts[1]!.lineHeight === "1.5",
+        `${file}: class font 13px/19.5px → 1.5`,
       );
     }
 

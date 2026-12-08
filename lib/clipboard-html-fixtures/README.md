@@ -68,3 +68,16 @@ document.addEventListener("paste", (e) => console.log(e.clipboardData.getData("t
 ```
 
 Disable debug: `localStorage.removeItem("todolist.debugEditorPaste")`
+
+## Font size and line height
+
+| Fixture | Source pattern | Expected |
+|---------|----------------|----------|
+| `wikipedia-chrome-font-size-line-height.html` | Chrome copy: computed `font-size: 16px; line-height: 26px` on `<p>`, author `font-size: 1.5em; line-height: 1.375` on `<h2>` | Text runs wrapped in `span style="font-size:16px"` / `24px`; `lineHeight` 1.63 / 1.38 |
+| `safari-span-font-size-line-height.html` | Safari / WebKit: size and line height on inner `<span>`, `pt` units, `<font size>` | 18px, 13.5pt → 18px, `<font size=5>` → 24px; line height read from the main text span |
+| `apple-pages-class-font-size.html` | Pages / TextEdit `p.p2 { font: 13px/19.5px … }` in `<style>` | Class `font` shorthand inlined → 13px, `lineHeight` 1.5 |
+
+- Font size resolves through ancestors (px, pt, em, %, rem, keywords, `font` shorthand, `<font size>`), rounded and clamped to 4–60px (the editor's font size range). Firefox copies carry no styles, so its pastes keep the editor defaults.
+- Line height is stored per line as a unitless ratio (px values divided by the font size), clamped to 1–2.5, and snapped to the editor's 0.1 steps when inserted.
+- Code blocks and inline code never take a source font size.
+

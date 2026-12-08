@@ -426,6 +426,7 @@ export function normalizeMultiLinePasteBoldParts(
     }
 
     if (
+      hasBoldBleed &&
       index === 0 &&
       parts.length > 2 &&
       plainLine &&
@@ -917,6 +918,228 @@ function bakeInheritedTextColors(doc: Document) {
   }
 }
 
+export const MIN_PASTE_FONT_SIZE_PX = 4;
+export const MAX_PASTE_FONT_SIZE_PX = 60;
+
+const FONT_SIZE_KEYWORDS_PX: Record<string, number> = {
+  "xx-small": 9,
+  "x-small": 10,
+  small: 13,
+  medium: 16,
+  large: 18,
+  "x-large": 24,
+  "xx-large": 32,
+  "xxx-large": 48,
+};
+
+/** HTML `<font size="1..7">` in px (browser defaults). */
+const FONT_TAG_SIZE_PX = [10, 13, 16, 18, 24, 32, 48];
+
+const ASSUMED_ROOT_FONT_SIZE_PX = 16;
+
+/** `font: italic 700 13px/1.4 Helvetica` → size and line-height parts. */
+function parseFontShorthand(value: string | null) {
+  if (!value) return null;
+  const match = value.match(
+    /(?:^|\s)((?:[\d.]+(?:px|pt|em|rem|%))|xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large)(?:\s*\/\s*([\d.]+(?:px|pt|em|rem|%)?|normal))?(?=\s|$)/i,
+  );
+  if (!match) return null;
+  return { size: match[1], lineHeight: match[2] ?? null };
+}
+
+function readSourceFontSizeDeclaration(element: HTMLElement) {
+  const styleAttr = element.getAttribute("style");
+  const longhand = readCssPropertyFromStyleAttr(styleAttr, "font-size");
+  if (longhand) return longhand.replace(/\s*!important$/i, "").trim();
+  return parseFontShorthand(readCssPropertyFromStyleAttr(styleAttr, "font"))
+    ?.size ?? null;
+}
+
+function readSourceLineHeightDeclaration(element: HTMLElement) {
+  const styleAttr = element.getAttribute("style");
+  const longhand = readCssPropertyFromStyleAttr(styleAttr, "line-height");
+  if (longhand) return longhand.replace(/\s*!important$/i, "").trim();
+  return parseFontShorthand(readCssPropertyFromStyleAttr(styleAttr, "font"))
+    ?.lineHeight ?? null;
+}
+
+/**
+ * Effective source font size in px for an element, from inline styles on it
+ * and its ancestors (clipboard HTML carries no page stylesheet). Relative
+ * units resolve against the parent. `null` when the source states no size.
+ */
+function resolveSourceFontSizePx(
+  element: HTMLElement,
+  cache: Map<HTMLElement, number | null>,
+): number | null {
+  if (cache.has(element)) return cache.get(element)!;
+
+  const parent = element.parentElement;
+  const parentPx =
+    parent && parent.tagName !== "HTML"
+      ? resolveSourceFontSizePx(parent, cache)
+      : null;
+  const base = parentPx ?? ASSUMED_ROOT_FONT_SIZE_PX;
+
+  let px = parentPx;
+  const declared = readSourceFontSizeDeclaration(element)?.toLowerCase();
+
+  if (declared && declared !== "inherit" && declared !== "initial") {
+    const relative = declared.match(/^([\d.]+)(em|%|rem)$/);
+    if (relative) {
+      const amount = Number.parseFloat(relative[1]);
+      if (relative[2] === "em") px = base * amount;
+      else if (relative[2] === "%") px = (base * amount) / 100;
+      else px = ASSUMED_ROOT_FONT_SIZE_PX * amount;
+    } else if (declared in FONT_SIZE_KEYWORDS_PX) {
+      px = FONT_SIZE_KEYWORDS_PX[declared]!;
+    } else if (declared === "smaller") {
+      px = base / 1.2;
+    } else if (declared === "larger") {
+      px = base * 1.2;
+    } else {
+      px = parseCssLengthToPx(declared) ?? parentPx;
+    }
+  } else if (element.tagName === "FONT" && element.hasAttribute("size")) {
+    const size = Number.parseInt(element.getAttribute("size") ?? "", 10);
+    if (Number.isFinite(size)) {
+      px = FONT_TAG_SIZE_PX[Math.max(1, Math.min(7, size)) - 1]!;
+    }
+  }
+
+  const result = px !== null && Number.isFinite(px) && px > 0 ? px : null;
+  cache.set(element, result);
+  return result;
+}
+
+function clampPasteFontSizePx(px: number) {
+  return Math.max(
+    MIN_PASTE_FONT_SIZE_PX,
+    Math.min(MAX_PASTE_FONT_SIZE_PX, Math.round(px)),
+  );
+}
+
+/** A safe px font size from an inline `font-size` value (px/pt only). */
+export function sanitizePasteFontSize(value: string | null | undefined) {
+  if (!value?.trim()) return null;
+  const trimmed = value.trim().toLowerCase();
+  if (!/^[\d.]+\s*(px|pt)$/.test(trimmed)) return null;
+  const px = parseCssLengthToPx(trimmed);
+  if (px === null || px <= 0) return null;
+  return `${clampPasteFontSizePx(px)}px`;
+}
+
+/**
+ * Source line height for a block as a unitless ratio (e.g. "1.6"), resolved
+ * from inline styles on it or its ancestors. `px` values are divided by the
+ * block's font size so the ratio scales with the pasted text.
+ */
+function resolveSourceLineHeightRatio(
+  element: HTMLElement,
+  cache: Map<HTMLElement, number | null>,
+): string | undefined {
+  const own = resolveDeclaredLineHeightRatio(element, cache);
+  if (own !== null) return own;
+
+  // Safari / WebKit put the line height on the inner text span instead of
+  // the paragraph: use the span holding most of the block's text.
+  let best: HTMLElement | null = null;
+  let bestLength = 0;
+  for (const candidate of element.querySelectorAll("[style]")) {
+    if (!(candidate instanceof HTMLElement)) continue;
+    if (!readSourceLineHeightDeclaration(candidate)) continue;
+    const length = candidate.textContent?.trim().length ?? 0;
+    if (length > bestLength) {
+      best = candidate;
+      bestLength = length;
+    }
+  }
+  const totalLength = element.textContent?.trim().length ?? 0;
+  if (best && bestLength * 2 >= totalLength) {
+    return resolveDeclaredLineHeightRatio(best, cache) ?? undefined;
+  }
+  return undefined;
+}
+
+/** `null` when no ancestor declares a line height; `undefined` for normal. */
+function resolveDeclaredLineHeightRatio(
+  element: HTMLElement,
+  cache: Map<HTMLElement, number | null>,
+): string | undefined | null {
+  for (
+    let current: HTMLElement | null = element;
+    current && current.tagName !== "HTML";
+    current = current.parentElement
+  ) {
+    const declared = readSourceLineHeightDeclaration(current)?.toLowerCase();
+    if (!declared || declared === "inherit") continue;
+    if (declared === "normal" || declared === "initial") return undefined;
+
+    let ratio: number | null = null;
+    if (/^[\d.]+$/.test(declared)) {
+      ratio = Number.parseFloat(declared);
+    } else if (/^[\d.]+%$/.test(declared)) {
+      ratio = Number.parseFloat(declared) / 100;
+    } else if (/^[\d.]+r?em$/.test(declared)) {
+      ratio = Number.parseFloat(declared);
+    } else {
+      const lineHeightPx = parseCssLengthToPx(declared);
+      const fontPx =
+        resolveSourceFontSizePx(current, cache) ?? ASSUMED_ROOT_FONT_SIZE_PX;
+      if (lineHeightPx !== null) ratio = lineHeightPx / fontPx;
+    }
+
+    if (ratio === null || !Number.isFinite(ratio) || ratio <= 0) {
+      return undefined;
+    }
+    const clamped = Math.max(1, Math.min(2.5, ratio));
+    return String(Math.round(clamped * 100) / 100);
+  }
+
+  return null;
+}
+
+/**
+ * Wraps each pasted text run in `<span style="font-size:Npx">` with its
+ * resolved source size (same representation as the editor's font size
+ * control), so sizes survive per-line sanitization.
+ */
+function bakeSourceFontSizes(
+  doc: Document,
+  cache: Map<HTMLElement, number | null>,
+) {
+  const body = doc.body;
+  if (!body) return;
+
+  const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  const textNodes: Text[] = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text;
+    if (node.textContent?.trim()) textNodes.push(node);
+  }
+
+  for (const textNode of textNodes) {
+    const parent = textNode.parentElement;
+    if (!parent || parent.closest("pre, code, style, script")) continue;
+
+    const px = resolveSourceFontSizePx(parent, cache);
+    if (px === null) continue;
+
+    const size = `${clampPasteFontSizePx(px)}px`;
+    if (
+      parent.tagName === "SPAN" &&
+      sanitizePasteFontSize(parent.style.fontSize) === size
+    ) {
+      continue;
+    }
+
+    const span = doc.createElement("span");
+    span.style.fontSize = size;
+    textNode.parentNode?.insertBefore(span, textNode);
+    span.appendChild(textNode);
+  }
+}
+
 const STYLESHEET_INDENT_TARGET_TAGS = new Set([
   "P",
   "DIV",
@@ -939,6 +1162,10 @@ const STYLESHEET_INDENT_TARGET_TAGS = new Set([
  */
 function applyClipboardStylesheetIndents(doc: Document) {
   const rules = new Map<string, number>();
+  const typeRules = new Map<
+    string,
+    { fontSize: string | null; lineHeight: string | null }
+  >();
 
   for (const style of doc.querySelectorAll("style")) {
     const cssText = (style.textContent ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
@@ -946,16 +1173,44 @@ function applyClipboardStylesheetIndents(doc: Document) {
       const openBrace = block.indexOf("{");
       if (openBrace === -1) continue;
 
-      const px = readBlockStartIndentPxFromStyleAttr(
-        block.slice(openBrace + 1).replace(/\s+/g, " "),
+      const declarations = block.slice(openBrace + 1).replace(/\s+/g, " ");
+      const px = readBlockStartIndentPxFromStyleAttr(declarations);
+      const shorthand = parseFontShorthand(
+        readCssPropertyFromStyleAttr(declarations, "font"),
       );
-      if (px === null) continue;
+      const fontSize =
+        readCssPropertyFromStyleAttr(declarations, "font-size") ??
+        shorthand?.size ??
+        null;
+      const lineHeight =
+        readCssPropertyFromStyleAttr(declarations, "line-height") ??
+        shorthand?.lineHeight ??
+        null;
 
       for (const rawSelector of block.slice(0, openBrace).split(",")) {
         const key = normalizeClipboardStylesheetSelector(rawSelector);
-        if (key?.includes(".")) {
-          rules.set(key, px);
+        if (!key?.includes(".")) continue;
+        if (px !== null) rules.set(key, px);
+        if (fontSize || lineHeight) typeRules.set(key, { fontSize, lineHeight });
+      }
+    }
+  }
+
+  if (typeRules.size > 0) {
+    for (const element of doc.body.querySelectorAll("[class]")) {
+      if (!(element instanceof HTMLElement)) continue;
+      for (const className of element.classList) {
+        const rule =
+          typeRules.get(`${element.tagName.toLowerCase()}.${className}`) ??
+          typeRules.get(`.${className}`);
+        if (!rule) continue;
+        if (rule.fontSize && !readSourceFontSizeDeclaration(element)) {
+          element.style.setProperty("font-size", rule.fontSize);
         }
+        if (rule.lineHeight && !readSourceLineHeightDeclaration(element)) {
+          element.style.setProperty("line-height", rule.lineHeight);
+        }
+        break;
       }
     }
   }
@@ -1499,6 +1754,13 @@ function applySourceInlineFormatting(source: HTMLElement, target: HTMLElement) {
     target.style.fontStyle = fontStyle;
   }
 
+  if (!BLOCK_PASTE_TAGS.has(target.tagName)) {
+    const safeFontSize = sanitizePasteFontSize(source.style.fontSize);
+    if (safeFontSize) {
+      target.style.fontSize = safeFontSize;
+    }
+  }
+
   applySafeTextColor(source, target);
 }
 
@@ -1509,6 +1771,10 @@ function retainOnlySafeTextColorStyle(
   const safeColor = readSourceTextColor(element);
   const fontWeight = element.style.fontWeight;
   const fontStyle = element.style.fontStyle;
+  const safeFontSize =
+    options.mode !== "externalCode" && !BLOCK_PASTE_TAGS.has(element.tagName)
+      ? sanitizePasteFontSize(element.style.fontSize)
+      : null;
   const safeLineHeight =
     options.mode === "externalBody"
       ? sanitizeLineHeight(element.style.lineHeight)
@@ -1527,6 +1793,10 @@ function retainOnlySafeTextColorStyle(
 
   if (safeInlineCodeBackground) {
     element.style.backgroundColor = safeInlineCodeBackground;
+  }
+
+  if (safeFontSize) {
+    element.style.fontSize = safeFontSize;
   }
 
   if (safeLineHeight && BLOCK_PASTE_TAGS.has(element.tagName)) {
@@ -1644,7 +1914,6 @@ function normalizeInlineFormatting(
     element.style.removeProperty("background-color");
     element.style.removeProperty("background");
     element.style.removeProperty("font-family");
-    element.style.removeProperty("font-size");
     element.style.removeProperty("line-height");
     element.style.removeProperty("text-decoration");
     for (const property of getInlineStylePropertyNames(element)) {
@@ -2523,6 +2792,7 @@ function processPasteListItems(
         "checklist",
         isListItemChecked(item),
         level > 0 ? level : undefined,
+        sourceLineHeightFor(item),
       );
 
       for (const nestedList of item.querySelectorAll(":scope > ul, :scope > ol")) {
@@ -2554,6 +2824,7 @@ function processPasteListItems(
       listLineType,
       undefined,
       level > 0 ? level : undefined,
+      sourceLineHeightFor(item),
     );
 
     for (const nestedList of item.querySelectorAll(":scope > ul, :scope > ol")) {
@@ -2613,8 +2884,7 @@ function processPasteBlockNode(
   }
 
   if (BLOCK_PASTE_TAGS.has(node.tagName)) {
-    const lineHeight =
-      readLineHeightFromStyleAttr(node.getAttribute("style")) ?? undefined;
+    const lineHeight = sourceLineHeightFor(node);
     const wordList = takeWordListParagraphInfo(node);
     if (wordList) {
       pushPasteLineSegments(
@@ -3247,6 +3517,13 @@ function splitNonBlockClipboardHtml(cleaned: string): string[] {
   return [cleaned.trim() || "<br>"];
 }
 
+/** Font-size resolution cache for the paste currently being converted. */
+let pasteFontSizeCache: Map<HTMLElement, number | null> | null = null;
+
+function sourceLineHeightFor(element: HTMLElement) {
+  return resolveSourceLineHeightRatio(element, pasteFontSizeCache ?? new Map());
+}
+
 export function htmlToPasteLineParts(html: string): PasteLinePart[] {
   // Structure (list nesting, indentation) is extracted from the lightly
   // cleaned — but not yet attribute-stripped — HTML, since full
@@ -3274,12 +3551,20 @@ export function htmlToPasteLineParts(html: string): PasteLinePart[] {
   }
 
   const doc = parseClipboardHtmlDocument(cleaned);
+  // Line heights are resolved against the source sizes before text runs are
+  // wrapped, so both read the same inline styles.
+  pasteFontSizeCache = new Map();
+  bakeSourceFontSizes(doc, pasteFontSizeCache);
 
   const lines: PasteLinePart[] = [];
   const indentTracker = createListIndentTracker();
 
-  for (const child of [...doc.body.childNodes]) {
-    processPasteBlockNode(child, lines, indentTracker);
+  try {
+    for (const child of [...doc.body.childNodes]) {
+      processPasteBlockNode(child, lines, indentTracker);
+    }
+  } finally {
+    pasteFontSizeCache = null;
   }
 
   if (lines.length === 0) {

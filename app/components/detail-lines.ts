@@ -2663,15 +2663,18 @@ function createLineFromPastePart(
     }
   }
 
-  if (part.lineHeight && part.lineType !== "code") {
-    const normalized = normalizeDetailLineHeight(part.lineHeight);
-    if (!isDefaultDetailLineHeight(normalized)) {
-      line.style.setProperty("--detail-line-height", String(normalized));
-      line.style.lineHeight = String(normalized);
-    }
-  }
+  applyPastePartLineHeight(line, part);
 
   return line;
+}
+
+function applyPastePartLineHeight(line: HTMLElement, part: PasteLinePart) {
+  if (!part.lineHeight || part.lineType === "code" || isCodeLine(line)) return;
+  const normalized = normalizeDetailLineHeight(part.lineHeight);
+  if (!isDefaultDetailLineHeight(normalized)) {
+    line.style.setProperty("--detail-line-height", String(normalized));
+    line.style.lineHeight = String(normalized);
+  }
 }
 
 /**
@@ -2693,6 +2696,8 @@ function applyPastePartToExistingLine(
   }
 
   if (!pasteStartsLine) return;
+
+  applyPastePartLineHeight(line, part);
 
   if (isListBlockLine(line)) {
     if (part.listIndent && part.listIndent > 0) {
