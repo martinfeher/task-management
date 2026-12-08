@@ -42,16 +42,21 @@ async function main() {
     pastedClipboardHtmlHasTextColor,
     pastedHtmlHasExternalRichContent,
     pasteLinePartsIncludeCode,
+    plainTextToPasteLineParts,
     shouldPreferHtmlPasteParts,
   } = await import("../app/components/detail-paste");
 
   const files = readdirSync(fixtureDir).filter((name) => name.endsWith(".html"));
 
+  const indentStructureFixture =
+    /nested-list|indented-paragraph|blockquote-margin-indent|mso-list-levels|class-margin|nbsp-indented|markdown-nested-ol-ul/i;
+
   for (const file of files) {
     const html = readFileSync(join(fixtureDir, file), "utf8");
     assert(
       pastedHtmlHasExternalRichContent(html) ||
-        pastedClipboardHtmlHasTextColor(html),
+        pastedClipboardHtmlHasTextColor(html) ||
+        indentStructureFixture.test(file),
       `${file}: expected external rich content detection`,
     );
 
@@ -201,8 +206,185 @@ async function main() {
       assert(/style="color:/i.test(parts[0]!.html), `${file}: should keep color`);
     }
 
+    if (file.includes("docs-flat-nested-list")) {
+      assert(parts.length === 3, `${file}: expected 3 list lines`);
+      assert(
+        parts.every((part) => part.lineType === "bullet"),
+        `${file}: expected bullet line types`,
+      );
+      assert(
+        parts[0]!.listIndent === undefined,
+        `${file}: first item should be indent level 0`,
+      );
+      assert(parts[1]!.listIndent === 1, `${file}: second item should be indent 1`);
+      assert(parts[2]!.listIndent === 2, `${file}: third item should be indent 2`);
+    }
+
+    if (file.includes("google-docs-indented-paragraph")) {
+      assert(parts.length === 2, `${file}: expected 2 lines`);
+      assert(
+        parts[0]!.textIndent !== undefined && parts[0]!.textIndent >= 1,
+        `${file}: first paragraph should have textIndent`,
+      );
+      assert(
+        parts[1]!.textIndent === undefined,
+        `${file}: second paragraph should have no textIndent`,
+      );
+    }
+
+    if (file.includes("blockquote-margin-indent")) {
+      const quote = parts.find((part) => part.html.includes("Indented quote"));
+      assert(
+        Boolean(quote) && quote!.textIndent !== undefined && quote!.textIndent >= 1,
+        `${file}: blockquote should map margin to textIndent`,
+      );
+    }
+
+    if (file.includes("word-mso-list-levels")) {
+      const describe = parts.map(
+        (part) => `${part.lineType ?? "text"}:${part.listIndent ?? 0}:${part.textIndent ?? 0}`,
+      );
+      assert(parts.length === 5, `${file}: expected 5 lines, got ${describe}`);
+      assert(
+        parts[1]!.lineType === "bullet" && parts[1]!.listIndent === undefined,
+        `${file}: level1 bullet (${describe})`,
+      );
+      assert(
+        parts[2]!.lineType === "bullet" && parts[2]!.listIndent === 1,
+        `${file}: level2 bullet → listIndent 1 (${describe})`,
+      );
+      assert(
+        parts[3]!.lineType === "numbered",
+        `${file}: "1." marker → numbered (${describe})`,
+      );
+      assert(
+        !/·|>o</.test(parts[1]!.html + parts[2]!.html) &&
+          !parts[3]!.html.includes("1."),
+        `${file}: list glyphs removed`,
+      );
+      assert(
+        (parts[4]!.textIndent ?? 0) === 2,
+        `${file}: margin-left .5in paragraph → textIndent 2 (${describe})`,
+      );
+    }
+
+    if (file.includes("markdown-nested-ol-ul")) {
+      const plain = [
+        "Preserve Text Formatting and Indentation When Pasting",
+        "In the web application, ensure that text formatting and indentation are preserved when users copy content from external sources and paste it into the task detail editing window.",
+        "Requirements:",
+        "",
+        "1. Preserve indentation",
+        "   * When users copy text from external sources, such as documents, websites, or AI-generated responses, retain the original indentation.",
+        "   * Text that is indented or positioned further to the right in the original source should maintain the same indentation when pasted into the task detail editor.",
+        "2. Preserve text structure",
+        "   * Maintain the original paragraph structure, line breaks, spacing and indentation levels.",
+        "   * Preserve nested lists and hierarchical text structures where possible.",
+        "3. Paste behaviour",
+        "   * Ensure that the editor correctly processes clipboard formatting rather than stripping indentation or converting all pasted content into plain text.",
+        "   * Support both formatted text (HTML) and plain-text clipboard content where applicable.",
+        "",
+        "Expected behaviour:",
+      ].join("\n");
+      const chosen = choosePasteLineParts(html, plain);
+      const shape = chosen
+        .filter((part) => part.lineType === "numbered" || part.lineType === "bullet")
+        .map((part) => `${part.lineType}:${part.listIndent ?? 0}`);
+      assert(
+        shape.join(",") ===
+          "numbered:0,bullet:1,bullet:1,numbered:0,bullet:1,bullet:1,numbered:0,bullet:1,bullet:1",
+        `${file}: numbered items with nested bullets (got ${shape})`,
+      );
+      assert(
+        !chosen.some((part) => /<(strong|b)\b/i.test(part.html)),
+        `${file}: no bold added to list lines`,
+      );
+    }
+
+    if (file.includes("apple-notes-class-margin")) {
+      const indents = parts.map((part) => part.textIndent ?? 0);
+      assert(
+        indents.join(",") === "0,2,3,0",
+        `${file}: class margins → textIndent 0,2,3,0 (got ${indents})`,
+      );
+    }
+
+    if (file.includes("nbsp-indented-lines")) {
+      const indents = parts.map((part) => part.textIndent ?? 0);
+      assert(
+        indents.join(",") === "0,2,1,0",
+        `${file}: leading nbsp → textIndent 0,2,1,0 (got ${indents})`,
+      );
+      assert(
+        !parts[1]!.html.includes("&nbsp;") && parts[1]!.html.startsWith("Indented"),
+        `${file}: leading nbsp stripped (${parts[1]!.html})`,
+      );
+      assert(/<(b|strong)\b/i.test(parts[2]!.html), `${file}: bold kept`);
+    }
+
     console.log(`OK  ${file} (${parts.length} parts)`);
   }
+
+  const plainNestedBullets = plainTextToPasteLineParts(
+    "Top\n  - nested one\n    - nested two\n",
+  );
+  assert(plainNestedBullets.length === 3, "plain nested bullets: 3 lines");
+  assert(
+    plainNestedBullets[1]!.lineType === "bullet" && plainNestedBullets[1]!.listIndent === 1,
+    "plain nested bullets: second line listIndent 1",
+  );
+  assert(
+    plainNestedBullets[2]!.lineType === "bullet" && plainNestedBullets[2]!.listIndent === 2,
+    "plain nested bullets: third line listIndent 2",
+  );
+
+  const plainIndentedParagraph = plainTextToPasteLineParts("Normal\n    Indented body\n");
+  assert(
+    plainIndentedParagraph[1]!.textIndent === 2,
+    "plain indented paragraph: 4 leading spaces → textIndent 2",
+  );
+  assert(
+    plainIndentedParagraph[1]!.html.includes("Indented body"),
+    "plain indented paragraph: content without leading spaces",
+  );
+
+  const plainNestedNumbered = plainTextToPasteLineParts("1. one\n  2. two\n");
+  assert(
+    plainNestedNumbered[1]!.lineType === "numbered" &&
+      plainNestedNumbered[1]!.listIndent === 1,
+    "plain nested numbered: listIndent 1",
+  );
+
+  const plainIndentedCode = plainTextToPasteLineParts(
+    "function demo() {\n  $items = [\n    'alpha' => 1,\n  ];\n}\n",
+  );
+  assert(
+    plainIndentedCode.every((part) => part.lineType === "code"),
+    `plain indented code: all lines stay code (${plainIndentedCode.map((p) => p.lineType)})`,
+  );
+  assert(
+    plainIndentedCode[2]!.html.startsWith("    ") &&
+      plainIndentedCode[2]!.textIndent === undefined,
+    "plain indented code: continuation keeps its leading spaces",
+  );
+
+  const docsIndentWithBlankPlain = choosePasteLineParts(
+    '<b id="docs-internal-guid-1"><p dir="ltr">Intro</p><p dir="ltr" style="margin-left:36pt">Indented</p></b>',
+    "Intro\n\nIndented\n",
+  );
+  assert(
+    docsIndentWithBlankPlain.some((part) => (part.textIndent ?? 0) > 0),
+    "choosePasteLineParts: HTML indent wins over longer plain text",
+  );
+
+  const plainOnlyIndent = choosePasteLineParts(
+    "<div>Top</div><div>Child</div>",
+    "Top\n    Child\n",
+  );
+  assert(
+    plainOnlyIndent[1]!.textIndent === 2 && plainOnlyIndent[0]!.textIndent === undefined,
+    "choosePasteLineParts: plain-text indent merged onto matching HTML line",
+  );
 
   const coloredHtml =
     '<p><span style="color:#e06666">Red segment</span></p>';

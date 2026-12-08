@@ -45,6 +45,7 @@ const ALLOWED_PASTE_TAGS = new Set([
   "H4",
   "H5",
   "H6",
+  "BLOCKQUOTE",
   "IMG",
   "FONT",
 ]);
@@ -61,6 +62,7 @@ const BLOCK_PASTE_TAGS = new Set([
   "H4",
   "H5",
   "H6",
+  "BLOCKQUOTE",
 ]);
 
 /** Sanitized inline `code` from prose (not full code blocks). */
@@ -104,6 +106,13 @@ export type PasteLinePart = {
     | "code";
   checked?: boolean;
   listIndent?: number;
+  /** Block indent for text / heading lines (`data-text-indent`). */
+  textIndent?: number;
+  /**
+   * Original leading whitespace that was converted to `textIndent`; restored
+   * if the line later turns out to be code.
+   */
+  leadingWhitespace?: string;
   /** Safe CSS line-height for body lines from external paste (e.g. 1.6). */
   lineHeight?: string;
 };
@@ -174,6 +183,7 @@ function detailLineElementToPastePart(element: HTMLElement): PasteLinePart {
       ? (rawType as PasteLinePart["lineType"])
       : undefined;
   const listIndent = Number.parseInt(element.dataset.listIndent ?? "0", 10);
+  const textIndent = Number.parseInt(element.dataset.textIndent ?? "0", 10);
 
   return {
     html: getDetailLinePasteHtml(element),
@@ -183,6 +193,7 @@ function detailLineElementToPastePart(element: HTMLElement): PasteLinePart {
         ? element.dataset.checked === "true"
         : undefined,
     listIndent: listIndent > 0 ? listIndent : undefined,
+    textIndent: textIndent > 0 ? textIndent : undefined,
   };
 }
 
@@ -379,6 +390,10 @@ function getPlainTextLines(plainText: string) {
   return lines;
 }
 
+function isPasteListLineType(lineType: PasteLinePart["lineType"]) {
+  return lineType === "bullet" || lineType === "numbered" || lineType === "checklist";
+}
+
 export function normalizeMultiLinePasteBoldParts(
   parts: PasteLinePart[],
   plainText?: string | null,
@@ -393,6 +408,9 @@ export function normalizeMultiLinePasteBoldParts(
   ).length;
   const fullyBoldParts = parts.filter((part) => lineHtmlIsFullyBold(part.html));
   const hasBoldBleed = fullyBoldParts.length > expectedBoldLines;
+  // Index-based plain/HTML matching is only meaningful when line counts agree
+  // (plain text often has blank lines the HTML parts do not).
+  const plainLinesAlignWithParts = plainLines.length === parts.length;
 
   return parts.map((part, index) => {
     const plainLine = plainLines[index]?.trim() ?? "";
@@ -417,7 +435,13 @@ export function normalizeMultiLinePasteBoldParts(
       html = unboldFirstWordInLineHtml(html);
     }
 
-    if (plainLine && plainLineShouldRetainBold(plainLine) && !lineHtmlIsFullyBold(html)) {
+    if (
+      plainLinesAlignWithParts &&
+      !isPasteListLineType(part.lineType) &&
+      plainLine &&
+      plainLineShouldRetainBold(plainLine) &&
+      !lineHtmlIsFullyBold(html)
+    ) {
       html = `<strong>${html}</strong>`;
     }
 
@@ -550,6 +574,53 @@ function expandHtmlPartsToPlainLineCount(
   }));
 }
 
+/** HTML parts carry indentation or list nesting the plain text cannot. */
+function pasteLinePartsHaveStructure(parts: PasteLinePart[]) {
+  return parts.some(
+    (part) =>
+      (part.textIndent ?? 0) > 0 ||
+      (part.listIndent ?? 0) > 0 ||
+      part.lineType === "bullet" ||
+      part.lineType === "numbered",
+  );
+}
+
+function normalizePasteComparisonText(text: string) {
+  return text.replace(/[\s\u00a0]+/g, " ").trim();
+}
+
+/**
+ * Some sources put indentation only in the plain-text flavor (leading spaces
+ * or tabs collapse in their HTML). When HTML and plain lines align 1:1 with
+ * the same text, carry the plain-text indent onto the HTML line.
+ */
+function mergePlainTextIndentIntoHtmlParts(
+  htmlParts: PasteLinePart[],
+  plainParts: PasteLinePart[],
+) {
+  if (htmlParts.length !== plainParts.length) return htmlParts;
+  if (pasteLinePartsHaveStructure(htmlParts)) return htmlParts;
+  if (!plainParts.some((part) => (part.textIndent ?? 0) > 0)) return htmlParts;
+
+  return htmlParts.map((part, index) => {
+    const plain = plainParts[index]!;
+    if (!plain.textIndent || (part.lineType && part.lineType !== "text")) {
+      return part;
+    }
+    if (
+      normalizePasteComparisonText(pastePartPlainText(part)) !==
+      normalizePasteComparisonText(pastePartPlainText(plain))
+    ) {
+      return part;
+    }
+    return {
+      ...part,
+      textIndent: plain.textIndent,
+      leadingWhitespace: plain.leadingWhitespace,
+    };
+  });
+}
+
 export function choosePasteLineParts(html: string, plainText?: string | null) {
   const hasHtml = Boolean(html?.trim());
   const htmlParts = hasHtml ? htmlToPasteLineParts(html) : [];
@@ -562,7 +633,10 @@ export function choosePasteLineParts(html: string, plainText?: string | null) {
     const plainParts = plainTextToPasteLineParts(plainText);
     if (!hasHtml) {
       parts = plainParts;
-    } else if (shouldPreferHtmlPasteParts(html)) {
+    } else if (
+      shouldPreferHtmlPasteParts(html) ||
+      pasteLinePartsHaveStructure(htmlParts)
+    ) {
       parts = htmlParts.length > 0 ? htmlParts : plainParts;
     } else if (htmlParts.length >= plainParts.length) {
       parts = htmlParts;
@@ -571,6 +645,9 @@ export function choosePasteLineParts(html: string, plainText?: string | null) {
     }
 
     parts = expandHtmlPartsToPlainLineCount(parts, plainText);
+    if (parts !== plainParts) {
+      parts = mergePlainTextIndentIntoHtmlParts(parts, plainParts);
+    }
   }
 
   parts = normalizeMultiLinePasteBoldParts(parts, plainText);
@@ -840,8 +917,81 @@ function bakeInheritedTextColors(doc: Document) {
   }
 }
 
+const STYLESHEET_INDENT_TARGET_TAGS = new Set([
+  "P",
+  "DIV",
+  "LI",
+  "UL",
+  "OL",
+  "BLOCKQUOTE",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "H5",
+  "H6",
+]);
+
+/**
+ * Class-based indentation from clipboard `<style>` (Apple Notes / TextEdit /
+ * Pages `p.p2 { margin: 0 0 0 36px }`, Word `MsoListParagraph`), inlined as
+ * `margin-left` so block structure extraction can read it.
+ */
+function applyClipboardStylesheetIndents(doc: Document) {
+  const rules = new Map<string, number>();
+
+  for (const style of doc.querySelectorAll("style")) {
+    const cssText = (style.textContent ?? "").replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const block of cssText.split("}")) {
+      const openBrace = block.indexOf("{");
+      if (openBrace === -1) continue;
+
+      const px = readBlockStartIndentPxFromStyleAttr(
+        block.slice(openBrace + 1).replace(/\s+/g, " "),
+      );
+      if (px === null) continue;
+
+      for (const rawSelector of block.slice(0, openBrace).split(",")) {
+        const key = normalizeClipboardStylesheetSelector(rawSelector);
+        if (key?.includes(".")) {
+          rules.set(key, px);
+        }
+      }
+    }
+  }
+
+  if (rules.size === 0) return;
+
+  for (const element of doc.body.querySelectorAll("[class]")) {
+    if (!(element instanceof HTMLElement)) continue;
+    if (!STYLESHEET_INDENT_TARGET_TAGS.has(element.tagName)) continue;
+    if (
+      readBlockStartIndentPxFromStyleAttr(element.getAttribute("style")) !== null
+    ) {
+      continue;
+    }
+
+    for (const className of element.classList) {
+      const px =
+        rules.get(`${element.tagName.toLowerCase()}.${className}`) ??
+        rules.get(`.${className}`);
+      if (px !== undefined) {
+        if (px > 0) {
+          const existing = element.getAttribute("style")?.trim() ?? "";
+          element.setAttribute(
+            "style",
+            `${existing}${existing && !existing.endsWith(";") ? ";" : ""}margin-left:${px}px`,
+          );
+        }
+        break;
+      }
+    }
+  }
+}
+
 function parseClipboardHtmlDocument(cleaned: string) {
   const doc = new DOMParser().parseFromString(cleaned, "text/html");
+  applyClipboardStylesheetIndents(doc);
   applyClipboardStylesheetColors(doc);
   bakeInheritedTextColors(doc);
   doc
@@ -1860,7 +2010,10 @@ function headingLineType(tagName: string): PasteLinePart["lineType"] | undefined
 function parseCssLengthToPx(value: string | null | undefined): number | null {
   if (!value) return null;
 
-  const match = value.trim().match(/^(-?[\d.]+)\s*(px|pt|in|cm|mm|pc|q)?$/i);
+  const match = value
+    .trim()
+    .replace(/\s*!important$/i, "")
+    .match(/^(-?[\d.]+)\s*(px|pt|in|cm|mm|pc|q|em|rem)?$/i);
   if (!match) return null;
 
   const num = Number.parseFloat(match[1]);
@@ -1880,6 +2033,9 @@ function parseCssLengthToPx(value: string | null | undefined): number | null {
       return num * 16;
     case "q":
       return num * (96 / 101.6);
+    case "em":
+    case "rem":
+      return num * 16;
     default:
       return num;
   }
@@ -1905,6 +2061,54 @@ function readCssLengthFromStyleAttr(
   return parseCssLengthToPx(match[1].trim());
 }
 
+/** Left (start) value of a `margin` / `padding` shorthand, in px. */
+function readCssShorthandStartFromStyleAttr(
+  styleAttr: string | null,
+  property: "margin" | "padding",
+): number | null {
+  if (!styleAttr) return null;
+
+  const pattern = new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`, "i");
+  const match = styleAttr.match(pattern);
+  if (!match) return null;
+
+  const values = match[1]
+    .trim()
+    .replace(/\s*!important$/i, "")
+    .split(/\s+/);
+  const start =
+    values.length === 4
+      ? values[3]
+      : values.length >= 2
+        ? values[1]
+        : values[0];
+  return parseCssLengthToPx(start);
+}
+
+/**
+ * Start-side block indentation from a raw `style` attribute: explicit
+ * longhands first, then `margin` + `padding` shorthands (Apple Notes /
+ * TextEdit / Pages write `margin: 0px 0px 0px 36px`).
+ */
+function readBlockStartIndentPxFromStyleAttr(
+  styleAttr: string | null,
+): number | null {
+  if (!styleAttr) return null;
+
+  const longhand =
+    readCssLengthFromStyleAttr(styleAttr, "padding-inline-start") ??
+    readCssLengthFromStyleAttr(styleAttr, "margin-inline-start") ??
+    readCssLengthFromStyleAttr(styleAttr, "-webkit-padding-start") ??
+    readCssLengthFromStyleAttr(styleAttr, "padding-left") ??
+    readCssLengthFromStyleAttr(styleAttr, "margin-left");
+  if (longhand !== null) return longhand;
+
+  const margin = readCssShorthandStartFromStyleAttr(styleAttr, "margin");
+  const padding = readCssShorthandStartFromStyleAttr(styleAttr, "padding");
+  if (margin === null && padding === null) return null;
+  return Math.max(0, margin ?? 0) + Math.max(0, padding ?? 0);
+}
+
 /**
  * Many word processors (Google Docs in particular) represent multi-level
  * bullet/numbered lists as a *flat* sequence of sibling `<ul>`/`<ol>`
@@ -1922,10 +2126,7 @@ function getListElementIndentPx(listElement: HTMLElement): number | null {
     if (!candidate) continue;
 
     const styleAttr = candidate.getAttribute("style");
-    const px =
-      readCssLengthFromStyleAttr(styleAttr, "padding-inline-start") ??
-      readCssLengthFromStyleAttr(styleAttr, "padding-left") ??
-      readCssLengthFromStyleAttr(styleAttr, "margin-left");
+    const px = readBlockStartIndentPxFromStyleAttr(styleAttr);
 
     if (px !== null && px > 0) {
       return px;
@@ -1969,6 +2170,48 @@ function createListIndentTracker() {
 }
 
 type ListIndentTracker = ReturnType<typeof createListIndentTracker>;
+
+/** Matches `TEXT_BLOCK_INDENT_STEP_REM` at a 16px root (1.5rem). */
+const TEXT_BLOCK_INDENT_STEP_PX = 24;
+const MAX_PASTE_TEXT_BLOCK_INDENT = 12;
+
+function getBlockElementIndentPx(element: HTMLElement): number | null {
+  const styleAttr = element.getAttribute("style");
+  const blockPx = readBlockStartIndentPxFromStyleAttr(styleAttr);
+  // Hanging indents (`margin-left:.5in; text-indent:-.25in`) still start at
+  // the margin; a positive first-line indent alone counts as an indent.
+  const firstLinePx = readCssLengthFromStyleAttr(styleAttr, "text-indent");
+  const px =
+    blockPx !== null && blockPx > 0
+      ? blockPx
+      : firstLinePx !== null && firstLinePx > 0
+        ? firstLinePx
+        : null;
+
+  // Ignore sub-step offsets (e.g. 4px paragraph insets from web pages).
+  if (px !== null && px >= TEXT_BLOCK_INDENT_STEP_PX / 2) {
+    return px;
+  }
+
+  return null;
+}
+
+function blockIndentPxToLevel(px: number): number {
+  return Math.max(
+    1,
+    Math.min(
+      MAX_PASTE_TEXT_BLOCK_INDENT,
+      Math.round(px / TEXT_BLOCK_INDENT_STEP_PX),
+    ),
+  );
+}
+
+function blockIndentLevelForElement(element: HTMLElement): number | undefined {
+  const px = getBlockElementIndentPx(element);
+  if (px === null) return undefined;
+  const level = blockIndentPxToLevel(px);
+  return level > 0 ? level : undefined;
+}
 
 function isMonospaceFontFamily(value: string) {
   return /mono|courier|consolas|menlo|monaco|sfmono|lucida\s+console/i.test(
@@ -2233,6 +2476,7 @@ function pushPasteLine(
   checked?: boolean,
   listIndent?: number,
   lineHeight?: string,
+  textIndent?: number,
 ) {
   const trimmed = html.trim();
   lines.push({
@@ -2240,6 +2484,7 @@ function pushPasteLine(
     lineType,
     checked,
     listIndent,
+    textIndent,
     lineHeight,
   });
 }
@@ -2289,19 +2534,31 @@ function processPasteListItems(
     return;
   }
 
-  // External bullet/numbered lists become plain text lines so pasted content
-  // keeps inline formatting (bold, etc.) without turning on app list blocks.
+  const isOrdered = listElement.tagName === "OL";
+  const measuredIndentPx = getListElementIndentPx(listElement);
+  const level =
+    measuredIndentPx !== null ? indentTracker.levelFor(measuredIndentPx) : depth;
+  const listLineType: PasteLinePart["lineType"] = isOrdered
+    ? "numbered"
+    : "bullet";
+
   for (const item of listElement.querySelectorAll(":scope > li")) {
     if (!(item instanceof HTMLElement)) continue;
 
     const inlineHtml = getListItemInlineHtml(item);
     if (isEmptyPasteLineHtml(inlineHtml)) continue;
 
-    pushPasteLine(lines, inlineHtml);
+    pushPasteLine(
+      lines,
+      inlineHtml,
+      listLineType,
+      undefined,
+      level > 0 ? level : undefined,
+    );
 
     for (const nestedList of item.querySelectorAll(":scope > ul, :scope > ol")) {
       if (nestedList instanceof HTMLElement) {
-        processPasteListItems(nestedList, lines, 0, indentTracker);
+        processPasteListItems(nestedList, lines, level + 1, indentTracker);
       }
     }
   }
@@ -2311,6 +2568,7 @@ function processPasteBlockNode(
   node: Node,
   lines: PasteLinePart[],
   indentTracker: ListIndentTracker,
+  inheritedTextIndent?: number,
 ) {
   if (node.nodeType === Node.TEXT_NODE) {
     const text = (node.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -2344,8 +2602,12 @@ function processPasteBlockNode(
   // structure (and each list's bullet/numbered semantics) intact instead of
   // collapsing everything into one flattened line.
   if (elementHasDirectBlockChild(node)) {
+    const childTextIndent =
+      node.tagName === "BLOCKQUOTE"
+        ? (blockIndentLevelForElement(node) ?? inheritedTextIndent)
+        : inheritedTextIndent;
     for (const child of [...node.childNodes]) {
-      processPasteBlockNode(child, lines, indentTracker);
+      processPasteBlockNode(child, lines, indentTracker, childTextIndent);
     }
     return;
   }
@@ -2353,18 +2615,137 @@ function processPasteBlockNode(
   if (BLOCK_PASTE_TAGS.has(node.tagName)) {
     const lineHeight =
       readLineHeightFromStyleAttr(node.getAttribute("style")) ?? undefined;
+    const wordList = takeWordListParagraphInfo(node);
+    if (wordList) {
+      pushPasteLineSegments(
+        lines,
+        getBlockLineHtmlForPaste(node),
+        wordList.lineType,
+        undefined,
+        wordList.level > 0 ? wordList.level : undefined,
+        lineHeight,
+      );
+      return;
+    }
+    const headingType = headingLineType(node.tagName);
+    const textIndent =
+      headingType === undefined
+        ? (blockIndentLevelForElement(node) ?? inheritedTextIndent)
+        : undefined;
     pushPasteLineSegments(
       lines,
       getBlockLineHtmlForPaste(node),
-      headingLineType(node.tagName),
+      headingType,
       undefined,
       undefined,
       lineHeight,
+      textIndent,
     );
     return;
   }
 
   pushPasteLineSegments(lines, getInlineLineHtml(node));
+}
+
+const WORD_LIST_MARKER_STYLE = /mso-list\s*:\s*ignore/i;
+const WORD_NUMBERED_MARKER = /^\(?([0-9]+|[a-z]{1,2}|[ivxlc]+)[.)]$/i;
+
+/**
+ * Microsoft Word / Outlook copy list items as `<p style="mso-list:l0 level2
+ * lfo1">` with the bullet glyph in a `mso-list:Ignore` span. Removes that
+ * glyph from `element` and returns the list type and zero-based level.
+ */
+function takeWordListParagraphInfo(
+  element: HTMLElement,
+): { lineType: "bullet" | "numbered"; level: number } | null {
+  const match = element
+    .getAttribute("style")
+    ?.match(/mso-list\s*:\s*l\d+\s+level(\d+)/i);
+  if (!match) return null;
+
+  let marker = "";
+  for (const candidate of element.querySelectorAll("[style]")) {
+    if (WORD_LIST_MARKER_STYLE.test(candidate.getAttribute("style") ?? "")) {
+      marker += candidate.textContent ?? "";
+      candidate.remove();
+    }
+  }
+
+  const level = Math.max(0, (Number.parseInt(match[1], 10) || 1) - 1);
+  const markerText = marker.replace(/[\s\u00a0]+/g, "");
+  return {
+    lineType: WORD_NUMBERED_MARKER.test(markerText) ? "numbered" : "bullet",
+    level,
+  };
+}
+
+/**
+ * Converts leading spaces / non-breaking spaces / tabs at the start of a
+ * text line (VS Code, terminals, `white-space: pre` spans, `&nbsp;` runs) to
+ * a block indent so the editor shows it as real indentation.
+ */
+function extractLeadingWhitespaceIndent(
+  html: string,
+): { html: string; level: number; whitespace: string } | null {
+  if (typeof DOMParser === "undefined") return null;
+  if (!/^(?:\s|&nbsp;|&#160;|\u00a0|<[^>]+>)*?(?:[ \t]|&nbsp;|&#160;|\u00a0)/i.test(html)) {
+    return null;
+  }
+
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, "text/html");
+  const root = doc.body.firstElementChild;
+  if (!root) return null;
+
+  const walker = doc.createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+  );
+  let whitespace = "";
+  const consumed: Array<{ node: Text; length: number }> = [];
+  let foundContent = false;
+
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      const tag = (node as Element).tagName;
+      if (tag === "IMG" || tag === "BR") return null;
+      continue;
+    }
+
+    const text = node.textContent ?? "";
+    const leading = text.match(/^[ \t\u00a0]*/)?.[0] ?? "";
+    whitespace += leading;
+    consumed.push({ node: node as Text, length: leading.length });
+    if (leading.length < text.length) {
+      foundContent = true;
+      break;
+    }
+  }
+
+  if (!foundContent) return null;
+
+  const normalized = whitespace.replace(/\u00a0/g, " ");
+  const level = plainTextListIndentLevel(normalized);
+  if (level < 1) return null;
+
+  for (const { node, length } of consumed) {
+    node.textContent = (node.textContent ?? "").slice(length);
+  }
+
+  return { html: root.innerHTML, level, whitespace: normalized };
+}
+
+function applyLeadingWhitespaceIndents(lines: PasteLinePart[]) {
+  for (const line of lines) {
+    if (line.lineType && line.lineType !== "text") continue;
+    if (line.textIndent) continue;
+
+    const extracted = extractLeadingWhitespaceIndent(line.html);
+    if (!extracted) continue;
+
+    line.html = extracted.html.trim() || "<br>";
+    line.textIndent = Math.min(MAX_PASTE_TEXT_BLOCK_INDENT, extracted.level);
+    line.leadingWhitespace = extracted.whitespace;
+  }
 }
 
 type PasteFormatFrame = {
@@ -2514,15 +2895,32 @@ function pushPasteLineSegments(
   checked?: boolean,
   listIndent?: number,
   lineHeight?: string,
+  textIndent?: number,
 ) {
   if (!/<br\b/i.test(html)) {
-    pushPasteLine(lines, html, lineType, checked, listIndent, lineHeight);
+    pushPasteLine(
+      lines,
+      html,
+      lineType,
+      checked,
+      listIndent,
+      lineHeight,
+      textIndent,
+    );
     return;
   }
 
   for (const segment of splitHtmlOnBreaksToSegments(html)) {
     if (isEmptyPasteLineHtml(segment)) continue;
-    pushPasteLine(lines, segment, lineType, checked, listIndent, lineHeight);
+    pushPasteLine(
+      lines,
+      segment,
+      lineType,
+      checked,
+      listIndent,
+      lineHeight,
+      textIndent,
+    );
   }
 }
 
@@ -2550,16 +2948,37 @@ export function plainTextLineToPastePart(line: string): PasteLinePart {
 
   const bulletMatch = line.match(PLAIN_BULLET_LINE);
   if (bulletMatch) {
+    const listIndent = plainTextListIndentLevel(bulletMatch[1]);
     return {
       html: escapeHtml(bulletMatch[3].trim()) || "<br>",
+      lineType: "bullet",
+      listIndent: listIndent > 0 ? listIndent : undefined,
     };
   }
 
   const numberedMatch = line.match(PLAIN_NUMBERED_LINE);
   if (numberedMatch) {
+    const listIndent = plainTextListIndentLevel(numberedMatch[1]);
     return {
       html: escapeHtml(numberedMatch[3].trim()) || "<br>",
+      lineType: "numbered",
+      listIndent: listIndent > 0 ? listIndent : undefined,
     };
+  }
+
+  if (line && !plainTextLineLooksLikeCode(line)) {
+    const leadingMatch = line.match(/^(\s+)(\S[\s\S]*)$/);
+    if (leadingMatch) {
+      const textIndent = plainTextListIndentLevel(leadingMatch[1]);
+      const content = leadingMatch[2];
+      if (textIndent > 0 && content.trim()) {
+        return {
+          html: escapeHtml(content) || "<br>",
+          textIndent,
+          leadingWhitespace: leadingMatch[1],
+        };
+      }
+    }
   }
 
   return {
@@ -2604,6 +3023,22 @@ function plainTextLineLooksLikeCode(line: string) {
   return false;
 }
 
+/** Turns a text part into a code line, restoring indent stripped earlier. */
+function pastePartAsCodeLine(part: PasteLinePart): PasteLinePart {
+  if (part.lineType && part.lineType !== "text") {
+    return part;
+  }
+
+  const { textIndent, leadingWhitespace, ...rest } = part;
+  const indent =
+    leadingWhitespace ?? (textIndent ? " ".repeat(textIndent * 2) : "");
+  return {
+    ...rest,
+    html: indent ? `${escapeHtml(indent)}${rest.html}` : rest.html,
+    lineType: "code",
+  };
+}
+
 function applyPlainTextCodeBlockHeuristics(parts: PasteLinePart[]) {
   if (parts.length === 0) return parts;
 
@@ -2611,13 +3046,7 @@ function applyPlainTextCodeBlockHeuristics(parts: PasteLinePart[]) {
     parts.length === 1 &&
     plainTextLineLooksLikeCode(pastePartPlainText(parts[0]!))
   ) {
-    const part = parts[0]!;
-    return [
-      {
-        ...part,
-        lineType: part.lineType && part.lineType !== "text" ? part.lineType : "code",
-      },
-    ];
+    return [pastePartAsCodeLine(parts[0]!)];
   }
 
   const result: PasteLinePart[] = [];
@@ -2665,7 +3094,11 @@ function applyPlainTextCodeBlockHeuristics(parts: PasteLinePart[]) {
         break;
       }
 
-      if (!plainTextLineLooksLikeCode(linePlain) && !/^\s{2,}/.test(linePlain)) {
+      if (
+        !plainTextLineLooksLikeCode(linePlain) &&
+        !/^\s{2,}/.test(linePlain) &&
+        !part.textIndent
+      ) {
         break;
       }
 
@@ -2675,12 +3108,7 @@ function applyPlainTextCodeBlockHeuristics(parts: PasteLinePart[]) {
     const runLength = end - index;
     if (runLength >= 2) {
       for (let runIndex = index; runIndex < end; runIndex += 1) {
-        const part = parts[runIndex]!;
-        result.push({
-          ...part,
-          lineType:
-            part.lineType && part.lineType !== "text" ? part.lineType : "code",
-        });
+        result.push(pastePartAsCodeLine(parts[runIndex]!));
       }
     } else {
       result.push(current);
@@ -2869,6 +3297,8 @@ export function htmlToPasteLineParts(html: string): PasteLinePart[] {
       line.html = sanitizePastedHtml(line.html).trim() || "<br>";
     }
   }
+
+  applyLeadingWhitespaceIndents(lines);
 
   return lines;
 }

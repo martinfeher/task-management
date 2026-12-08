@@ -17,6 +17,29 @@ Used by `npm run verify:clipboard-paste` to regression-test paste structure and 
 | Web pages | `div`/`section`/`td`/`blockquote` with `color` wrapping text | Inherited container color is baked onto text as `span style="color"` (explicit black stops it) | `web-inherited-container-colors.html` |
 | Partial paragraph | `<span style="color">Red</span> normal` | Stays one line, color kept | `colored-text-fragment.html`, `strong-with-color.html` |
 
+## Indent fixtures (structure, not color)
+
+| Fixture | Source pattern | Expected |
+|---------|----------------|----------|
+| `docs-flat-nested-list.html` | Google Docs flat sibling `<ul>` with increasing `padding-inline-start` | `lineType: bullet` with `listIndent` 0, 1, 2 |
+| `google-docs-indented-paragraph.html` | Docs `<p style="padding-left:36pt">` | `textIndent` on first line |
+| `blockquote-margin-indent.html` | `<blockquote style="margin-left:48px">` | `textIndent` on quote line |
+| `word-mso-list-levels.html` | Word `<p style="mso-list:l0 level2">` + `mso-list:Ignore` glyph | `bullet`/`numbered` with `listIndent` = level − 1, glyph removed; `margin-left:.5in` paragraph → `textIndent` 2 |
+| `apple-notes-class-margin.html` | Apple Notes / TextEdit `p.p2 { margin: 0 0 0 36px }` in `<style>` | Class margins inlined → `textIndent` 0, 2, 3, 0 |
+| `markdown-nested-ol-ul.html` | Markdown-rendered `<ol><li>text<ul><li>…` (AI chat / markdown viewers) | `numbered` level 0 + nested `bullet` `listIndent` 1, no stray bold |
+| `nbsp-indented-lines.html` | Leading `&nbsp;` runs (VS Code, web) | Leading whitespace stripped → `textIndent` (2 spaces = 1 level) |
+
+Indent levels: one level = 24px (1.5rem). Indents read from `padding-inline-start`, `margin-inline-start`, `padding-left`, `margin-left`, `margin`/`padding` shorthands, or a positive `text-indent`; units px/pt/in/cm/mm/em/rem.
+When clipboard HTML has no indent but the plain-text flavor does, and lines match 1:1, the plain-text indent is carried onto the HTML line. If an indented line later becomes a code line, its original leading spaces are restored.
+
+Plain-text indent (no HTML fixture file): `plainTextToPasteLineParts` maps leading spaces to `listIndent` (lists) or `textIndent` (paragraphs); covered in `verify-clipboard-paste-fixtures.ts`.
+
+| Plain source | Pattern |
+|--------------|---------|
+| Terminal / IDE | Leading spaces on non-code lines → `textIndent` |
+| Markdown-style lists | `  - item` / `  1.` → `listIndent` + list line types |
+| Slack / Notion export | Often plain text with space-indented bullets |
+
 ## Notes
 
 - Clipboard HTML almost never includes page stylesheets; **class-only** tokens without inline `color` will not paste with hues (Pages/Word class colors are inlined from embedded `<style>` in `detail-paste.ts` before classes are stripped).

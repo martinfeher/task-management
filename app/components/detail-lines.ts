@@ -1018,14 +1018,25 @@ export function clearListBlockTypesFromLines(lines: HTMLElement[]) {
 
 export function renumberNumberedLines(editor: HTMLElement) {
   const lines = getLineElements(editor);
-  let counter = 0;
+  // One counter per list indent level, so `1.` / nested bullets / `2.`
+  // continues at 2 instead of restarting after the nested lines.
+  const counters: number[] = [];
 
   for (const line of lines) {
-    if (line.dataset.lineType === "numbered") {
-      counter += 1;
-      line.dataset.listNumber = String(counter);
+    const type = line.dataset.lineType;
+    if (type !== "numbered" && type !== "bullet" && type !== "checklist") {
+      counters.length = 0;
+      continue;
+    }
+
+    const level = getListIndentLevel(line);
+    if (type === "numbered") {
+      counters.length = Math.min(counters.length, level + 1);
+      while (counters.length <= level) counters.push(0);
+      counters[level] += 1;
+      line.dataset.listNumber = String(counters[level]);
     } else {
-      counter = 0;
+      counters.length = Math.min(counters.length, level);
     }
   }
 }
@@ -2645,6 +2656,13 @@ function createLineFromPastePart(
     inheritLineBlockTypeFromSource(line, sourceLine, editor);
   }
 
+  if (part.textIndent && part.textIndent > 0) {
+    const blockType = line.dataset.lineType ?? "text";
+    if (blockType !== "code" && !isListBlockLine(line)) {
+      setTextBlockIndentStart(line, part.textIndent);
+    }
+  }
+
   if (part.lineHeight && part.lineType !== "code") {
     const normalized = normalizeDetailLineHeight(part.lineHeight);
     if (!isDefaultDetailLineHeight(normalized)) {
@@ -2654,6 +2672,48 @@ function createLineFromPastePart(
   }
 
   return line;
+}
+
+/**
+ * Applies a pasted part's block type and indentation to an existing line
+ * (the line the caret was in). Indentation is only taken over when the paste
+ * starts the line, so pasting mid-sentence never shifts existing text.
+ */
+function applyPastePartToExistingLine(
+  line: HTMLElement,
+  part: PasteLinePart,
+  editor: HTMLElement,
+  pasteStartsLine: boolean,
+) {
+  if (part.lineType && part.lineType !== "text") {
+    applyBlockTypeToLine(line, part.lineType, getLineElements(editor));
+    if (part.lineType === "checklist") {
+      line.dataset.checked = part.checked ? "true" : "false";
+    }
+  }
+
+  if (!pasteStartsLine) return;
+
+  if (isListBlockLine(line)) {
+    if (part.listIndent && part.listIndent > 0) {
+      setListIndentLevel(line, part.listIndent);
+    }
+    return;
+  }
+
+  if (
+    part.textIndent &&
+    part.textIndent > 0 &&
+    (line.dataset.lineType ?? "text") !== "code"
+  ) {
+    setTextBlockIndentStart(line, part.textIndent);
+  }
+}
+
+function htmlHasVisibleText(html: string) {
+  const wrapper = document.createElement("div");
+  wrapper.innerHTML = html;
+  return Boolean(wrapper.textContent?.replace(/\u00a0/g, " ").trim());
 }
 
 function markPasteBatchSubtree(root: HTMLElement, pasteId: string) {
@@ -2906,15 +2966,22 @@ function insertLinePartsAtSelection(
 
   if (selectedLines.length <= 1) {
     if (parts.length === 1) {
+      const lineStartRange = document.createRange();
+      lineStartRange.selectNodeContents(activeLine);
+      lineStartRange.setEnd(range.startContainer, range.startOffset);
+      const pasteStartsLine = !lineStartRange
+        .toString()
+        .replace(/\u00a0/g, " ")
+        .trim();
       insertHtmlFragmentAtRange(range, parts[0].html);
       selection.removeAllRanges();
       selection.addRange(range);
-      if (parts[0].lineType && parts[0].lineType !== "text") {
-        applyBlockTypeToLine(activeLine, parts[0].lineType, getLineElements(editor));
-        if (parts[0].lineType === "checklist") {
-          activeLine.dataset.checked = parts[0].checked ? "true" : "false";
-        }
-      }
+      applyPastePartToExistingLine(
+        activeLine,
+        parts[0],
+        editor,
+        pasteStartsLine,
+      );
       if (pasteId) {
         markPasteBatchSubtree(activeLine, pasteId);
       }
@@ -2940,12 +3007,12 @@ function insertLinePartsAtSelection(
     range.deleteContents();
 
     activeLine.innerHTML = mergeLineHtml(beforeHtml, parts[0].html);
-    if (parts[0].lineType && parts[0].lineType !== "text") {
-      applyBlockTypeToLine(activeLine, parts[0].lineType, getLineElements(editor));
-      if (parts[0].lineType === "checklist") {
-        activeLine.dataset.checked = parts[0].checked ? "true" : "false";
-      }
-    }
+    applyPastePartToExistingLine(
+      activeLine,
+      parts[0],
+      editor,
+      !htmlHasVisibleText(beforeHtml),
+    );
     if (pasteId) {
       markPasteBatchSubtree(activeLine, pasteId);
     }
@@ -3009,12 +3076,12 @@ function insertLinePartsAtSelection(
       mergeLineHtml(beforeHtml, parts[0].html),
       afterHtml,
     );
-    if (parts[0].lineType && parts[0].lineType !== "text") {
-      applyBlockTypeToLine(firstLine, parts[0].lineType, getLineElements(editor));
-      if (parts[0].lineType === "checklist") {
-        firstLine.dataset.checked = parts[0].checked ? "true" : "false";
-      }
-    }
+    applyPastePartToExistingLine(
+      firstLine,
+      parts[0],
+      editor,
+      !htmlHasVisibleText(beforeHtml),
+    );
     if (pasteId) {
       markPasteBatchSubtree(firstLine, pasteId);
     }
@@ -3023,12 +3090,12 @@ function insertLinePartsAtSelection(
   }
 
   firstLine.innerHTML = mergeLineHtml(beforeHtml, parts[0].html);
-  if (parts[0].lineType && parts[0].lineType !== "text") {
-    applyBlockTypeToLine(firstLine, parts[0].lineType, getLineElements(editor));
-    if (parts[0].lineType === "checklist") {
-      firstLine.dataset.checked = parts[0].checked ? "true" : "false";
-    }
-  }
+  applyPastePartToExistingLine(
+    firstLine,
+    parts[0],
+    editor,
+    !htmlHasVisibleText(beforeHtml),
+  );
   if (pasteId) {
     markPasteBatchSubtree(firstLine, pasteId);
   }
