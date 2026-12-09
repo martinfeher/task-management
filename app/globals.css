@@ -228,6 +228,11 @@
     color: var(--panel-text-list-nav-inbox);
   }
 
+  .ptxt-list-nav-all {
+    color: var(--panel-text-list-nav-all);
+    font-size: 12px;
+  }
+
   .ptxt-list-nav-important {
     color: var(--panel-text-list-nav-important);
   }
@@ -428,6 +433,7 @@
   --panel-text-list-search: #3f3f46;
   --panel-text-list-nav-today: #3f3f46;
   --panel-text-list-nav-inbox: #3f3f46;
+  --panel-text-list-nav-all: #5f5f66;
   --panel-text-list-nav-important: #3f3f46;
   --panel-text-list-nav-calendar: #3f3f46;
   --panel-text-list-nav-today-icon: #3f3f46;
@@ -4937,14 +4943,28 @@ body {
 
 .calendar-task-modal {
   --panel-text-task-detail-textarea-background: #ffffff;
+  --calendar-task-modal-scrollbar-size: 4px;
   /* --panel-text-task-detail-textarea-background: #D7D7D7; */
   border-radius: 24px;
   border: 1px solid rgb(235 235 235);
   box-shadow: 0 10px 23px rgba(0, 0, 0, 0.09);
+  overflow: hidden;
 }
 
 .calendar-task-modal .task-details-panel-background {
   background-color: var(--panel-text-task-modal-chrome-background);
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.calendar-task-modal .task-details-chrome-header {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}
+
+.calendar-task-modal .task-details-chrome-footer {
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
 }
 
 .dark .calendar-task-modal .task-details-panel-background {
@@ -5067,43 +5087,53 @@ body {
   box-shadow: var(--task-detail-image-shadow);
 }
 
+.calendar-task-modal .task-details-editor--calendar-modal {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(198 205 218 / 0.88) transparent;
+}
+
+.calendar-task-modal .task-details-editor--calendar-modal::-webkit-scrollbar {
+  width: var(--calendar-task-modal-scrollbar-size);
+}
+
+.calendar-task-modal .task-details-editor--calendar-modal::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.calendar-task-modal .task-details-editor--calendar-modal::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background-color: rgb(198 205 218 / 0.88);
+}
+
+.calendar-task-modal .task-details-editor--calendar-modal::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(161 170 190 / 0.95);
+}
+
 .calendar-task-modal .task-details-editor {
   background-color: #ffffff !important;
   /* background-color: #D7D7D7 !important; */
   border-color: transparent !important;
-  scrollbar-gutter: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(238 238 243 / 0.6);
 }
 
-.calendar-task-modal .task-details-editor::-webkit-scrollbar {
-  width: 2px;
-}
-
-.calendar-task-modal .task-details-editor::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.calendar-task-modal .task-details-editor::-webkit-scrollbar-thumb {
-  background-color: rgba(234 234 237 / 0.7);
-  border-radius: 9999px;
-}
-
-.calendar-task-modal .task-details-editor::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(161 161 170 / 0.95);
+.dark .calendar-task-modal .task-details-editor--calendar-modal {
+  scrollbar-color: rgb(82 82 91 / 0.85) transparent;
 }
 
 .dark .calendar-task-modal .task-details-editor {
   background-color: rgb(9 9 11) !important;
   border-color: transparent !important;
-  scrollbar-color: rgb(82 82 91 / 0.75) transparent;
 }
 
-.dark .calendar-task-modal .task-details-editor::-webkit-scrollbar-thumb {
+.dark
+  .calendar-task-modal
+  .task-details-editor--calendar-modal::-webkit-scrollbar-thumb {
   background-color: rgb(82 82 91 / 0.85);
 }
 
-.dark .calendar-task-modal .task-details-editor::-webkit-scrollbar-thumb:hover {
+.dark
+  .calendar-task-modal
+  .task-details-editor--calendar-modal::-webkit-scrollbar-thumb:hover {
   background-color: rgb(113 113 122 / 0.95);
 }
 

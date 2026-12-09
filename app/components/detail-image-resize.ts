@@ -32,6 +32,45 @@ const MIN_IMAGE_HEIGHT = 60;
 /** Minimum display width for a newly inserted task-detail image. */
 export const MIN_DETAIL_IMAGE_DISPLAY_WIDTH = 250;
 
+/** Cap initial uploaded image width to this fraction of the task details panel. */
+export const DETAIL_IMAGE_MAX_PANEL_WIDTH_RATIO = 0.75;
+
+function resolveTaskDetailsPanelWidth(
+  editor: HTMLElement | null | undefined,
+): number | null {
+  if (!editor) return null;
+
+  const panel = editor.closest<HTMLElement>("[data-task-details-panel]");
+  const width = panel?.clientWidth ?? editor.clientWidth;
+  if (!Number.isFinite(width) || width <= 0) return null;
+
+  return width;
+}
+
+export function resolveMaxDetailImageDisplayWidth(
+  editor: HTMLElement | null | undefined,
+): number | null {
+  const panelWidth = resolveTaskDetailsPanelWidth(editor);
+  if (panelWidth == null) return null;
+
+  return Math.max(1, Math.floor(panelWidth * DETAIL_IMAGE_MAX_PANEL_WIDTH_RATIO));
+}
+
+function clampDetailImageDisplayWidth(
+  width: number,
+  maxDisplayWidth?: number | null,
+): number {
+  if (
+    maxDisplayWidth == null ||
+    !Number.isFinite(maxDisplayWidth) ||
+    maxDisplayWidth <= 0
+  ) {
+    return width;
+  }
+
+  return Math.min(width, maxDisplayWidth);
+}
+
 /** First image in the editor (no existing detail images): scale tiny sources up. */
 const FIRST_DETAIL_IMAGE_WIDTH_SCALE_UNDER_300 = 2;
 const FIRST_DETAIL_IMAGE_WIDTH_SCALE_UNDER_500 = 1.5;
@@ -395,15 +434,21 @@ export function collectDetailImageDisplayWidths(
  * - When this is the first image: scale from the original pixel width —
  *   2× if original &lt; 300px, 1.5× if original &lt; 500px, otherwise natural width —
  *   then enforce the same minimum.
+ * - Never wider than {@link DETAIL_IMAGE_MAX_PANEL_WIDTH_RATIO} of the task details panel
+ *   when {@link maxDisplayWidth} is provided.
  *
  * Height is always derived from width using the original aspect ratio.
  */
 export function computeInitialDetailImageDisplayWidth(
   naturalWidth: number,
   existingDisplayWidths: number[],
+  maxDisplayWidth?: number | null,
 ): number {
   if (!Number.isFinite(naturalWidth) || naturalWidth <= 0) {
-    return MIN_DETAIL_IMAGE_DISPLAY_WIDTH;
+    return clampDetailImageDisplayWidth(
+      MIN_DETAIL_IMAGE_DISPLAY_WIDTH,
+      maxDisplayWidth,
+    );
   }
 
   let targetWidth: number;
@@ -421,20 +466,24 @@ export function computeInitialDetailImageDisplayWidth(
     targetWidth = naturalWidth;
   }
 
-  return Math.max(
+  const width = Math.max(
     MIN_DETAIL_IMAGE_DISPLAY_WIDTH,
     Math.round(targetWidth),
   );
+
+  return clampDetailImageDisplayWidth(width, maxDisplayWidth);
 }
 
 export function computeInitialDetailImageDisplaySize(
   naturalWidth: number,
   naturalHeight: number,
   existingDisplayWidths: number[],
+  maxDisplayWidth?: number | null,
 ): { width: number; height: number } {
   const width = computeInitialDetailImageDisplayWidth(
     naturalWidth,
     existingDisplayWidths,
+    maxDisplayWidth,
   );
   const height = Math.max(
     1,
@@ -458,10 +507,12 @@ export function applyInitialImageDisplaySize(
   const existingDisplayWidths = host
     ? collectDetailImageDisplayWidths(host, image)
     : [];
+  const maxDisplayWidth = resolveMaxDetailImageDisplayWidth(host);
   const { width, height } = computeInitialDetailImageDisplaySize(
     naturalWidth,
     naturalHeight,
     existingDisplayWidths,
+    maxDisplayWidth,
   );
 
   applyImageSize(image, width, height);

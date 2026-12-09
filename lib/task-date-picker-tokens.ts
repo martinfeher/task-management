@@ -36,7 +36,7 @@ export const TASK_DATE_PICKER_SHELL_BORDER_COLOR = "#e7e9ef";
 /** Repeat flyout — slightly larger than the trigger, anchored to its edge. */
 export const TASK_PICKER_FOOTER_SUBMENU_SCALE = 1.15;
 /** Wider than the Reminder trigger (on-screen px). */
-export const TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX = 25;
+export const TASK_PICKER_REMINDER_MENU_EXTRA_WIDTH_PX = 32;
 /** When the repeat flyout opens below the trigger, shift it right (layout px; picker uses zoom). */
 export const TASK_PICKER_RECURRENCE_MENU_ABOVE_RIGHT_SHIFT_LAYOUT_PX = 20;
 export const TASK_PICKER_RECURRENCE_MENU_BELOW_RIGHT_SHIFT_LAYOUT_PX = 140;
@@ -64,12 +64,20 @@ export const TASK_PICKER_FOOTER_HOVER_CLOSE_DELAY_MS = 120;
 export const TASK_PICKER_QUICK_OPTION_ICON_SIZE_PX = 22;
 export const TASK_PICKER_QUICK_OPTION_ICON_COLOR = "#9090a9";
 export const TASK_DATE_PICKER_DESIGN_WIDTH = 340;
+/** Task details header picker — narrower than default (on-screen px). */
+export const TASK_DATE_PICKER_TASK_DETAILS_WIDTH_DECREASE_SCREEN_PX = 7;
+export const TASK_DATE_PICKER_TASK_DETAILS_DESIGN_WIDTH =
+  TASK_DATE_PICKER_DESIGN_WIDTH -
+  TASK_DATE_PICKER_TASK_DETAILS_WIDTH_DECREASE_SCREEN_PX /
+    TASK_DATE_PICKER_SCALE;
 /** Conservative max height for flip/clamp before the menu is measured (pre-scale). */
 export const TASK_DATE_PICKER_DESIGN_HEIGHT = 520;
 /** Layout footprint after scaling — used for viewport positioning. */
 export const TASK_DATE_PICKER_WIDTH = Math.round(
   TASK_DATE_PICKER_DESIGN_WIDTH * TASK_DATE_PICKER_SCALE,
 );
+export const TASK_DATE_PICKER_TASK_DETAILS_WIDTH =
+  TASK_DATE_PICKER_WIDTH - TASK_DATE_PICKER_TASK_DETAILS_WIDTH_DECREASE_SCREEN_PX;
 export const TASK_DATE_PICKER_GAP = 4;
 /** Task list row: horizontal gap from the date icon when the picker opens beside it. */
 export const TASK_DATE_PICKER_LIST_PANEL_BESIDE_GAP = 30;

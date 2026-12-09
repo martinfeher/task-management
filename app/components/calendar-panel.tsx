@@ -1749,26 +1749,45 @@ export function CalendarViewsPanel({
     selectedTaskId,
     taskEditorModalId,
   ]);
-  const previousActiveViewRef = useRef(activeView);
-  useEffect(() => {
-    if (previousActiveViewRef.current === activeView) return;
-    previousActiveViewRef.current = activeView;
+  const timedGridLayoutKey = `${activeView}:${multiDayCount}:${multiWeekCount}`;
+  const previousTimedGridLayoutKeyRef = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (previousTimedGridLayoutKeyRef.current === null) {
+      previousTimedGridLayoutKeyRef.current = timedGridLayoutKey;
+      return;
+    }
+    if (previousTimedGridLayoutKeyRef.current === timedGridLayoutKey) {
+      return;
+    }
+    previousTimedGridLayoutKeyRef.current = timedGridLayoutKey;
 
+    const staleDraftId = newCalendarTaskDraftIdRef.current;
     const {
-      closeTaskEditorModal: closeEditor,
-      discardEmptyNewCalendarTaskDraft: discardDraft,
       onClearSelectedTask: clearSelectedTask,
       selectedTaskId: currentSelectedTaskId,
       taskEditorModalId: modalTaskId,
     } = closeEditorOnActiveViewChangeRef.current;
+
+    // Clear synchronously so the first grid click after a tab change creates a
+    // task instead of treating stale editor state as an open side popup.
+    taskEditorModalIdRef.current = null;
+    newCalendarTaskDraftIdRef.current = null;
+    clearCalendarTaskEditorSession();
+    setTaskEditorModalId(null);
+    setNewCalendarTaskDraftId(null);
+
     void (async () => {
-      await discardDraft();
-      closeEditor();
+      if (staleDraftId) {
+        const draftTask = tasks.find((task) => task.id === staleDraftId);
+        if (draftTask && !draftTask.name.trim()) {
+          await onDeleteTask?.(staleDraftId);
+        }
+      }
       if (modalTaskId && modalTaskId === currentSelectedTaskId) {
         await clearSelectedTask?.();
       }
     })();
-  }, [activeView]);
+  }, [timedGridLayoutKey, tasks, onDeleteTask]);
   const handleExpandCalendarTaskToPanel = useCallback(
     async (taskId: string) => {
       if (!onExpandCalendarTaskToPanel) return;
@@ -1796,9 +1815,13 @@ export function CalendarViewsPanel({
         openEditorModalId !== null
           ? (tasks.find((task) => task.id === openEditorModalId) ?? null)
           : null;
+      const isOpenEditorNewTaskDraft =
+        openEditorModalId !== null &&
+        (openEditorModalId === newCalendarTaskDraftIdRef.current ||
+          openEditorModalId === newCalendarTaskDraftId);
       if (
         isCalendarRecurringSidePopupOpen(openEditorModalId, openEditorTask, {
-          isNewTaskDraft: openEditorModalId === newCalendarTaskDraftId,
+          isNewTaskDraft: isOpenEditorNewTaskDraft,
         })
       ) {
         closeTaskEditorModal();

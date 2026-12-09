@@ -408,7 +408,7 @@ export function resolveCalendarTimedGridClickMinutes(
   );
 }
 
-const CALENDAR_TIMED_GRID_CLICK_RETRY_MAX_ATTEMPTS = 4;
+const CALENDAR_TIMED_GRID_CLICK_RETRY_MAX_ATTEMPTS = 32;
 
 /** Retry on the next frames when hour metrics are still settling after a view mount. */
 export function runCalendarTimedGridClickCreate(

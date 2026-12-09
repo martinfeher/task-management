@@ -86,6 +86,7 @@ import {
   TASK_DATE_PICKER_SHELL_BORDER_COLOR,
   TASK_DATE_PICKER_SHELL_BORDER_RADIUS_PX,
   TASK_DATE_PICKER_SHELL_BOTTOM_BORDER_RADIUS_PX,
+  TASK_DATE_PICKER_TASK_DETAILS_DESIGN_WIDTH,
   TASK_DATE_PICKER_WIDTH,
   TASK_TIME_MENU_BORDER_COLOR,
   TASK_TIME_MENU_BORDER_RADIUS_PX,
@@ -1964,9 +1965,13 @@ export function TaskDatePicker({
   const pickerScale = compactForTaskList
     ? TASK_DATE_PICKER_LIST_PANEL_SCALE
     : TASK_DATE_PICKER_SCALE;
+  const useTaskDetailsNarrowWidth =
+    fromTaskDetails && !fromCalendarTaskModal && !compactForTaskList;
   const pickerDesignWidth = compactForTaskList
     ? TASK_DATE_PICKER_LIST_PANEL_DESIGN_WIDTH
-    : TASK_DATE_PICKER_DESIGN_WIDTH;
+    : useTaskDetailsNarrowWidth
+      ? TASK_DATE_PICKER_TASK_DETAILS_DESIGN_WIDTH
+      : TASK_DATE_PICKER_DESIGN_WIDTH;
   const timeMenuDesignWidth = compactForTaskList
     ? TASK_TIME_MENU_LIST_PANEL_DESIGN_WIDTH
     : TASK_DATE_PICKER_DESIGN_WIDTH;

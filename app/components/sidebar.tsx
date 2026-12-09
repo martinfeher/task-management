@@ -153,7 +153,7 @@ const NAV_ITEM_TEXT_CLASS = {
   today: "ptxt-list-nav-today",
   upcoming: "ptxt-list-nav-today",
   inbox: "ptxt-list-nav-inbox",
-  all: "ptxt-list-nav-inbox",
+  all: "ptxt-list-nav-all",
   important: "ptxt-list-nav-important",
   calendar: "ptxt-list-nav-calendar",
 } as const;
@@ -2463,7 +2463,7 @@ export function Sidebar({
               item.action === "all"
                 ? (navIconClass ?? "ptxt-list-nav-all-icon")
                 : isNavItemSelected
-                  ? "text-[#BCBCCA]"
+                  ? "text-[#9999AC]"
                   : navIconClass ?? "##B2B3C1";
 
             return (
