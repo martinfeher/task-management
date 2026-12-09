@@ -68,8 +68,9 @@ import {
   useApplyCalendarDateNavigationRestore,
   useRecordCalendarDateNavigation,
   useSyncCalendarDateNavigationAnchor,
-} from "./calendar-date-navigation-undo";
+} from "@/app/components/calendar-date-navigation-undo";
 import type { CalendarDateNavigationSnapshot } from "@/lib/calendar-date-navigation-undo";
+import { useCloseTaskModalWhenCalendarAnchorChanges } from "@/lib/calendar-close-task-modal-on-nav";
 import {
   bindCalendarTaskDrag,
   CALENDAR_ALL_DAY_TO_TIMED_DEFAULT_DURATION_MINUTES,
@@ -869,10 +870,11 @@ export function CalendarMultiDayView({
     });
   }
 
-  useEffect(() => {
-    if (!rangeStart) return;
-    closeTaskModal();
-  }, [rangeStart, dayCount]);
+  useCloseTaskModalWhenCalendarAnchorChanges(
+    rangeStart,
+    closeTaskModal,
+    String(dayCount),
+  );
 
   useLayoutEffect(() => {
     if (!showGlobalNowLine || currentTimeTop === null) {

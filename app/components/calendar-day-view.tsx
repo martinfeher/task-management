@@ -61,6 +61,7 @@ import {
   useSyncCalendarDateNavigationAnchor,
 } from "./calendar-date-navigation-undo";
 import type { CalendarDateNavigationSnapshot } from "@/lib/calendar-date-navigation-undo";
+import { useCloseTaskModalWhenCalendarAnchorChanges } from "@/lib/calendar-close-task-modal-on-nav";
 import {
   bindCalendarTaskDrag,
   getActiveCalendarDropSlot,
@@ -427,10 +428,7 @@ export function CalendarDayView({
     setSelectedDay(startOfDay(sidebarFocusDate));
   }, [sidebarFocusDate, sidebarJumpRequestId]);
 
-  useEffect(() => {
-    if (!selectedDay) return;
-    closeTaskModal();
-  }, [selectedDay]);
+  useCloseTaskModalWhenCalendarAnchorChanges(selectedDay, closeTaskModal);
 
   function handleAllDayClick(_event: React.MouseEvent<HTMLElement>) {
     if (!selectedDay) return;

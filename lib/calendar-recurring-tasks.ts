@@ -83,7 +83,12 @@ export function expandTaskForCalendarRange(
   task: TaskListItem,
   range: CalendarDateRange,
 ): CalendarTaskOccurrence[] {
-  if (!task.dueDate || !task.name.trim()) return [];
+  if (!task.dueDate) return [];
+
+  const hasName = task.name.trim().length > 0;
+  const hasTimedSchedule =
+    normalizeDueTimeMinutes(task.dueTimeMinutes) !== null;
+  if (!hasName && !hasTimedSchedule) return [];
 
   const anchorDateKey = task.dueDate.slice(0, 10);
   const rule = parseRecurrenceRule(task.recurrenceRule);

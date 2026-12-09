@@ -38,6 +38,7 @@ import {
   useSyncCalendarDateNavigationAnchor,
 } from "./calendar-date-navigation-undo";
 import type { CalendarDateNavigationSnapshot } from "@/lib/calendar-date-navigation-undo";
+import { useCloseTaskModalWhenCalendarAnchorChanges } from "@/lib/calendar-close-task-modal-on-nav";
 import {
   CalendarTaskHoverButton,
   useCalendarTaskDragPreview,
@@ -470,10 +471,11 @@ export function CalendarMultiWeekView({
     document.addEventListener("pointercancel", onPointerUp);
   }
 
-  useEffect(() => {
-    if (!rangeStart) return;
-    closeTaskModal();
-  }, [rangeStart, weekCount]);
+  useCloseTaskModalWhenCalendarAnchorChanges(
+    rangeStart,
+    closeTaskModal,
+    String(weekCount),
+  );
 
   if (!rangeStart || !today) {
     return (

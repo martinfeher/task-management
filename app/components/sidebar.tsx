@@ -1,6 +1,7 @@
 "use client";
 
-import { HiOutlineSquare3Stack3D } from "react-icons/hi2";
+// import { GrDocumentTime } from "react-icons/gr";
+import { HiOutlineDocumentText } from "react-icons/hi2";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -2529,8 +2530,8 @@ export function Sidebar({
                   strokeWidth={1}
                 />
               ) : item.action === "all" ? (
-                <HiOutlineSquare3Stack3D
-                  className={`size-[18px] shrink-0 ${navIconColor}`}
+                <HiOutlineDocumentText
+                  className={`size-[15px] shrink-0 ${navIconColor}`}
                   aria-hidden="true"
                 />
               ) : item.action === "important" ? (

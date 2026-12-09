@@ -144,7 +144,7 @@ import { useTaskListBackground } from "@/lib/task-list-background";
 import { LiaTagSolid } from "react-icons/lia";
 import { computeAnchoredMenuPosition } from "@/lib/anchored-menu-position";
 import {
-  formatRecentEditTime,
+  formatRecentEditTimeDetail,
   getContentEditedAtMs,
   getRecentEditGroupLabel,
 } from "@/lib/recent-edits";
@@ -944,6 +944,9 @@ export function TaskListPanel({
   const canReorder = showAddTask && Boolean(listId && onReorderTasks);
   const enableSidebarListDragDrop =
     Boolean(onMoveTaskToList) && lists.length > 1;
+  const allowTaskRowDrag =
+    !recentEditsView &&
+    (canReorder || enableCalendarDragDrop || enableSidebarListDragDrop);
 
   const pinnedTasks = useMemo(
     () =>
@@ -3677,7 +3680,7 @@ export function TaskListPanel({
     taskId: string,
     section: "pinned" | "unpinned",
   ) {
-    if ((!canReorder && !enableCalendarDragDrop && !enableSidebarListDragDrop) || event.button !== 0) return;
+    if (!allowTaskRowDrag || event.button !== 0) return;
     if (!shouldStartRowDrag(event.target)) return;
 
     const list =
@@ -3837,7 +3840,7 @@ export function TaskListPanel({
           editingTaskId={editingTaskId}
           titleDraft={titleDraft}
           selectAllTitleOnEdit={selectAllTitleEditTaskId === task.id}
-          showDragHandle={canReorder || enableCalendarDragDrop || enableSidebarListDragDrop}
+          showDragHandle={allowTaskRowDrag}
           onTitleEditReady={handleTitleEditReady}
           openDatePickerTaskId={openDatePickerTaskId}
           isPointerMenuOpen={pointerContextMenu?.taskId === task.id}
@@ -3856,20 +3859,16 @@ export function TaskListPanel({
           taskPriorityMenuRef={taskPriorityMenuRef}
           taskContextMenuRef={taskContextMenuRef}
           dueDateLabel={formatTaskDueDateLabel(task.dueDate)}
-          recentEditSubline={
+          recentEditTimeDetail={
             recentEditsView
-              ? [
-                  task.listName,
-                  formatRecentEditTime(
-                    getContentEditedAtMs(task),
-                    recentEditsNow,
-                    timeFormatPreference,
-                  ),
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
+              ? formatRecentEditTimeDetail(
+                  getContentEditedAtMs(task),
+                  recentEditsNow,
+                  timeFormatPreference,
+                )
               : null
           }
+          recentEditListName={recentEditsView ? (task.listName ?? null) : null}
           onTaskClick={handleTaskClick}
           onTaskContextMenu={handleTaskContextMenu}
           onToggleTask={onToggleTask}
@@ -4291,6 +4290,7 @@ export function TaskListPanel({
             </header>
           )}
 
+          {!recentEditsView ? (
           <div
             className={`relative flex flex-col overflow-visible pl-[8px] pr-[10px] pt-2 pb-[5px] min-h-[50px] ${
               isAddTaskMetadataPopoverOpen ? "z-[10050]" : "z-20"
@@ -4616,6 +4616,7 @@ export function TaskListPanel({
               </div>
             ) : null}
           </div>
+          ) : null}
 
           <div
             ref={taskListScrollRef}

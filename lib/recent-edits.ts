@@ -3,8 +3,8 @@ import { formatClockTimeFromDate } from "@/lib/display-time-format";
 import type { TimeFormatPreference } from "@/lib/time-format-preference";
 
 /**
- * Helpers for the "All" view: incomplete tasks ordered by the last time their
- * title or content changed (`contentUpdatedAt`), grouped under quiet date
+ * Helpers for the "All" view: incomplete tasks and notes ordered by the last
+ * time their title or content changed (`contentUpdatedAt`), grouped under quiet date
  * headings.
  */
 
@@ -45,10 +45,9 @@ export function getContentEditedAtMs(task: RecentEditCandidate): number {
   return Number.isFinite(ms) ? ms : Number.POSITIVE_INFINITY;
 }
 
-/** Whether an item belongs in the "All" (recent edits) view. */
+/** Whether an item belongs in the "All" (recent edits) view; tasks and notes alike. */
 export function isRecentEditCandidate(task: RecentEditCandidate) {
   if (task.parentId) return false;
-  if (task.isNote) return false;
   if (task.completed) return false;
   if (!task.name.trim() && !task.hasDetails) return false;
   return true;
@@ -98,29 +97,38 @@ export function getRecentEditGroupLabel(
     : `${month} ${edited.getFullYear()}`;
 }
 
+/** Time portion only: "just now", "12 min ago", "14:05", "Mon", "4 Aug". */
+export function formatRecentEditTimeDetail(
+  editedAtMs: number,
+  now: number = Date.now(),
+  preference?: TimeFormatPreference,
+) {
+  if (!Number.isFinite(editedAtMs)) return "just now";
+
+  const elapsed = Math.max(0, now - editedAtMs);
+  if (elapsed < MINUTE_MS) return "just now";
+  if (elapsed < 60 * MINUTE_MS) {
+    return `${Math.floor(elapsed / MINUTE_MS)} min ago`;
+  }
+
+  const edited = new Date(editedAtMs);
+  const today = startOfLocalDay(now);
+  if (editedAtMs >= today - DAY_MS) {
+    return formatClockTimeFromDate(edited, preference);
+  }
+  if (editedAtMs >= today - 6 * DAY_MS) {
+    return SHORT_WEEKDAYS[edited.getDay()];
+  }
+  return edited.getFullYear() === new Date(now).getFullYear()
+    ? formatShortDayMonth(edited)
+    : formatShortDayMonthYear(edited);
+}
+
 /** "edited just now", "edited 12 min ago", "edited 14:05", "edited Mon", "edited 4 Aug". */
 export function formatRecentEditTime(
   editedAtMs: number,
   now: number = Date.now(),
   preference?: TimeFormatPreference,
 ) {
-  if (!Number.isFinite(editedAtMs)) return "edited just now";
-
-  const elapsed = Math.max(0, now - editedAtMs);
-  if (elapsed < MINUTE_MS) return "edited just now";
-  if (elapsed < 60 * MINUTE_MS) {
-    return `edited ${Math.floor(elapsed / MINUTE_MS)} min ago`;
-  }
-
-  const edited = new Date(editedAtMs);
-  const today = startOfLocalDay(now);
-  if (editedAtMs >= today - DAY_MS) {
-    return `edited ${formatClockTimeFromDate(edited, preference)}`;
-  }
-  if (editedAtMs >= today - 6 * DAY_MS) {
-    return `edited ${SHORT_WEEKDAYS[edited.getDay()]}`;
-  }
-  return edited.getFullYear() === new Date(now).getFullYear()
-    ? `edited ${formatShortDayMonth(edited)}`
-    : `edited ${formatShortDayMonthYear(edited)}`;
+  return `edited ${formatRecentEditTimeDetail(editedAtMs, now, preference)}`;
 }

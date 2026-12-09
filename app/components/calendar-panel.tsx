@@ -1723,6 +1723,10 @@ export function CalendarViewsPanel({
     setNewCalendarTaskDraftId(null);
     clearCalendarTaskEditorSession();
   }, []);
+  const closeTaskEditorModalWithDraftCleanup = useCallback(() => {
+    void discardEmptyNewCalendarTaskDraft();
+    closeTaskEditorModal();
+  }, [closeTaskEditorModal, discardEmptyNewCalendarTaskDraft]);
 
   // Close the editor only when the calendar view (Day/Week/…) changes. The
   // latest values live in a ref so that opening a task (which changes
@@ -2259,7 +2263,7 @@ export function CalendarViewsPanel({
             selectedTaskId={selectedTaskId}
             onSelectTask={handleCalendarSelectTask}
             onOpenTaskEditor={handleCalendarSelectTask}
-            onCloseTaskEditor={closeTaskEditorModal}
+            onCloseTaskEditor={closeTaskEditorModalWithDraftCleanup}
             onToggleTask={onToggleTask}
             onRequestCalendarTaskComplete={onRequestCalendarTaskComplete}
             onSetTaskDueDate={onSetTaskDueDate}
@@ -2289,7 +2293,7 @@ export function CalendarViewsPanel({
             selectedTaskId={selectedTaskId}
             onSelectTask={handleCalendarSelectTask}
             onOpenTaskEditor={handleCalendarSelectTask}
-            onCloseTaskEditor={closeTaskEditorModal}
+            onCloseTaskEditor={closeTaskEditorModalWithDraftCleanup}
             onToggleTask={onToggleTask}
             onRequestCalendarTaskComplete={onRequestCalendarTaskComplete}
             onSetTaskDueDate={onSetTaskDueDate}
@@ -2324,7 +2328,7 @@ export function CalendarViewsPanel({
             selectedTaskId={selectedTaskId}
             onSelectTask={handleCalendarSelectTask}
             onOpenTaskEditor={handleCalendarSelectTask}
-            onCloseTaskEditor={closeTaskEditorModal}
+            onCloseTaskEditor={closeTaskEditorModalWithDraftCleanup}
             onToggleTask={onToggleTask}
             onRequestCalendarTaskComplete={onRequestCalendarTaskComplete}
             onSetTaskDueDate={onSetTaskDueDate}
@@ -2357,7 +2361,7 @@ export function CalendarViewsPanel({
             dayCount={multiDayCount}
             onSelectTask={handleCalendarSelectTask}
             onOpenTaskEditor={handleCalendarSelectTask}
-            onCloseTaskEditor={closeTaskEditorModal}
+            onCloseTaskEditor={closeTaskEditorModalWithDraftCleanup}
             onToggleTask={onToggleTask}
             onRequestCalendarTaskComplete={onRequestCalendarTaskComplete}
             completingTaskIds={completingTaskIds}
@@ -2398,7 +2402,7 @@ export function CalendarViewsPanel({
               weekCount={2}
               onSelectTask={handleCalendarSelectTask}
               onOpenTaskEditor={handleCalendarSelectTask}
-              onCloseTaskEditor={closeTaskEditorModal}
+              onCloseTaskEditor={closeTaskEditorModalWithDraftCleanup}
               onToggleTask={onToggleTask}
               onRequestCalendarTaskComplete={onRequestCalendarTaskComplete}
               onSetTaskDueDate={onSetTaskDueDate}
@@ -2429,7 +2433,7 @@ export function CalendarViewsPanel({
               weekCount={multiWeekCount}
               onSelectTask={handleCalendarSelectTask}
               onOpenTaskEditor={handleCalendarSelectTask}
-              onCloseTaskEditor={closeTaskEditorModal}
+              onCloseTaskEditor={closeTaskEditorModalWithDraftCleanup}
               onToggleTask={onToggleTask}
               onSetTaskDueDate={onSetTaskDueDate}
               onSetTaskDueTime={onSetTaskDueTime}

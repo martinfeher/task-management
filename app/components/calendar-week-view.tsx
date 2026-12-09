@@ -107,6 +107,7 @@ import {
   useSyncCalendarDateNavigationAnchor,
 } from "./calendar-date-navigation-undo";
 import type { CalendarDateNavigationSnapshot } from "@/lib/calendar-date-navigation-undo";
+import { useCloseTaskModalWhenCalendarAnchorChanges } from "@/lib/calendar-close-task-modal-on-nav";
 import {
   bindCalendarTaskDrag,
   getActiveCalendarDropSlot,
@@ -693,10 +694,11 @@ export function CalendarWeekView({
     });
   }
 
-  useEffect(() => {
-    if (!weekStart) return;
-    closeTaskModal();
-  }, [weekStart]);
+  useCloseTaskModalWhenCalendarAnchorChanges(
+    weekStart,
+    closeTaskModal,
+    String(weekCount),
+  );
 
   const isViewingToday = useMemo(() => {
     if (!today) return true;

@@ -112,8 +112,10 @@ type TaskListTaskRowProps = {
   taskPriorityMenuRef: RefObject<HTMLDivElement | null>;
   taskContextMenuRef: RefObject<HTMLDivElement | null>;
   dueDateLabel: string | null;
-  /** "All" view: list name and when the title / content was last edited. */
-  recentEditSubline?: string | null;
+  /** "All Recent": time detail after the "edited" label (e.g. "33 min ago"). */
+  recentEditTimeDetail?: string | null;
+  /** "All Recent": source list name after the edited time. */
+  recentEditListName?: string | null;
   onTaskClick: (task: TaskListItem, event?: React.MouseEvent) => void;
   onTaskContextMenu: (
     event: React.MouseEvent<HTMLLIElement>,
@@ -389,7 +391,8 @@ export function TaskListTaskRow({
   taskPriorityMenuRef,
   taskContextMenuRef,
   dueDateLabel,
-  recentEditSubline = null,
+  recentEditTimeDetail = null,
+  recentEditListName = null,
   onTaskClick,
   onTaskContextMenu,
   onToggleTask,
@@ -651,7 +654,7 @@ export function TaskListTaskRow({
     Boolean(onToggleSubtasksExpanded);
   const showSublineRow = showDueSchedule || showSubtaskCollapse;
   const showRecentEditSubline =
-    Boolean(recentEditSubline) && !showSublineRow && depth === 0;
+    Boolean(recentEditTimeDetail) && !showSublineRow && depth === 0;
   const hasSubtasksWithoutSchedule = showSubtaskCollapse && !showDueSchedule;
   const hasRecurrence = Boolean(parseRecurrenceRule(task.recurrenceRule));
   const rowMinHeightClass =
@@ -1006,8 +1009,19 @@ export function TaskListTaskRow({
           </span>
         )}
         {showRecentEditSubline ? (
-          <span className="mt-0.5 block max-w-full truncate text-[11.5px] leading-[1.3] text-[#b4b4c4] dark:text-zinc-500">
-            {recentEditSubline}
+          <span className="mt-0.5 flex max-w-full min-w-0 items-baseline gap-1 truncate leading-[1.3] text-[#b4b4c4] dark:text-zinc-500">
+            <span className="shrink-0 text-[8.5px]">edited</span>
+            <span className="shrink-0 text-[11.5px]">{recentEditTimeDetail}</span>
+            {recentEditListName ? (
+              <>
+                <span className="shrink-0 text-[11.5px]! opacity-60" aria-hidden="true">
+                  ·
+                </span>
+                <span className="min-w-0 truncate text-[11.5px]!">
+                  {recentEditListName}
+                </span>
+              </>
+            ) : null}
           </span>
         ) : null}
         {showSublineRow ? (

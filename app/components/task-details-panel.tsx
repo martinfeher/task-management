@@ -474,6 +474,8 @@ function buildTaskDetailsFromSnapshot(
 
 export type TaskDetailsSaveController = {
   flushSave: () => Promise<void>;
+  /** Calendar grid new-task modal — persist title before closing the draft. */
+  commitNewTaskDraftCreate?: () => Promise<boolean>;
   hasCreateTitle?: () => boolean;
 };
 
@@ -5227,6 +5229,59 @@ export function TaskDetailsPanel({
     waitForSaveIdle,
   ]);
 
+  const commitNewTaskDraftCreate = useCallback(async (): Promise<boolean> => {
+    const currentTaskId = taskIdRef.current;
+    if (!currentTaskId || !isReadyRef.current) return false;
+
+    if (titleSyncTimerRef.current !== null) {
+      window.clearTimeout(titleSyncTimerRef.current);
+      titleSyncTimerRef.current = null;
+    }
+
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+
+    await waitForSaveIdle();
+
+    const snapshot = captureTaskSnapshotForSwitch(currentTaskId);
+    const titleTrimmed = snapshot.title.trim();
+    if (!titleTrimmed) return false;
+
+    const savedDetailsBaseline = savedDetailsRef.current;
+    const savedNameBaseline = taskNameRef.current;
+
+    if (
+      titleTrimmed === savedNameBaseline.trim() &&
+      snapshot.details === savedDetailsBaseline
+    ) {
+      return true;
+    }
+
+    saveInFlightRef.current = true;
+    try {
+      const savedSomething = await persistTaskContent(currentTaskId, snapshot, {
+        details: savedDetailsBaseline,
+        name: savedNameBaseline,
+      });
+      return Boolean(savedSomething) || titleTrimmed === taskNameRef.current.trim();
+    } catch {
+      rememberPendingLocalSave();
+      saveStatusRef.current = "error";
+      setSaveStatus("error");
+      setSaveErrorMessage("Something went wrong while saving.");
+      return false;
+    } finally {
+      saveInFlightRef.current = false;
+    }
+  }, [
+    captureTaskSnapshotForSwitch,
+    persistTaskContent,
+    rememberPendingLocalSave,
+    waitForSaveIdle,
+  ]);
+
   const hasCreateTitle = useCallback(() => {
     const editor = editorRef.current;
     return Boolean(editor && getEditorTitle(editor));
@@ -5250,13 +5305,21 @@ export function TaskDetailsPanel({
 
     registerSaveController({
       flushSave,
-      ...(modalCreateAction ? { hasCreateTitle } : {}),
+      ...(modalCreateAction
+        ? { hasCreateTitle, commitNewTaskDraftCreate }
+        : {}),
     });
 
     return () => {
       registerSaveController(null);
     };
-  }, [flushSave, hasCreateTitle, modalCreateAction, registerSaveController]);
+  }, [
+    commitNewTaskDraftCreate,
+    flushSave,
+    hasCreateTitle,
+    modalCreateAction,
+    registerSaveController,
+  ]);
 
   const updateLineControls = useCallback(() => {
     const editor = editorRef.current;
@@ -5615,8 +5678,10 @@ export function TaskDetailsPanel({
       return;
     }
 
-    const hasOverflow = editor.scrollHeight > editor.clientHeight + 1;
-    const scrolledDown = editor.scrollTop > 2;
+    const scrollContainer = getTaskDetailsEditorScrollContainer(editor);
+    const hasOverflow =
+      scrollContainer.scrollHeight > scrollContainer.clientHeight + 1;
+    const scrolledDown = scrollContainer.scrollTop > 2;
     setShowCalendarModalEditorScrollTopFade(hasOverflow && scrolledDown);
   }, [isModalLayout]);
 
@@ -8159,14 +8224,28 @@ export function TaskDetailsPanel({
     const editor = editorRef.current;
     if (!editor) return;
 
+    const scrollContainer = getTaskDetailsEditorScrollContainer(editor);
+
     syncCalendarModalEditorScrollTopFade();
+
+    const handleScroll = () => {
+      syncCalendarModalEditorScrollTopFade();
+    };
+
+    scrollContainer.addEventListener("scroll", handleScroll, { passive: true });
 
     const resizeObserver = new ResizeObserver(() => {
       syncCalendarModalEditorScrollTopFade();
     });
-    resizeObserver.observe(editor);
+    resizeObserver.observe(scrollContainer);
+    if (scrollContainer !== editor) {
+      resizeObserver.observe(editor);
+    }
 
-    return () => resizeObserver.disconnect();
+    return () => {
+      scrollContainer.removeEventListener("scroll", handleScroll);
+      resizeObserver.disconnect();
+    };
   }, [
     isDetailsBodyLoading,
     isModalLayout,
