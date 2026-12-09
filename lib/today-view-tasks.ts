@@ -72,6 +72,26 @@ export function splitTasksForTodayView<T extends TodayViewTaskLike>(
   return { overdue, today };
 }
 
+export function isTimedTaskForTodayDaySection(task: TodayViewTaskLike): boolean {
+  return normalizeDueTimeMinutes(task.dueTimeMinutes ?? null) !== null;
+}
+
+/** Split today-due tasks into scheduled-time rows vs all-day / no-time rows (order preserved). */
+export function splitTodayDaySectionTasks<T extends TodayViewTaskLike>(
+  tasks: readonly T[],
+): { timed: T[]; anytime: T[] } {
+  const timed: T[] = [];
+  const anytime: T[] = [];
+  for (const task of tasks) {
+    if (isTimedTaskForTodayDaySection(task)) {
+      timed.push(task);
+    } else {
+      anytime.push(task);
+    }
+  }
+  return { timed, anytime };
+}
+
 type TodayViewListRef = { id: string; name: string };
 
 export function buildTodayViewSectionsFromLists<

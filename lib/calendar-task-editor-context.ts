@@ -51,6 +51,24 @@ export function clearCalendarTaskEditorSession() {
   lastCalendarTaskEditorSession = null;
 }
 
+/** Calendar grid create or tracked draft — show Create in the task modal. */
+export function isCalendarNewTaskModalDraft(
+  taskId: string | null,
+  taskName: string | null | undefined,
+  trackedDraftId: string | null,
+  trackedDraftIdRefValue: string | null = null,
+) {
+  if (!taskId) return false;
+  if (
+    taskId === trackedDraftId ||
+    (trackedDraftIdRefValue !== null && taskId === trackedDraftIdRefValue)
+  ) {
+    return true;
+  }
+  if (taskName?.trim()) return false;
+  return Boolean(peekCalendarTaskEditorSession(taskId)?.anchorRect);
+}
+
 export function openCalendarTaskEditorFromClick(
   event: { stopPropagation: () => void; currentTarget: HTMLElement },
   task: {

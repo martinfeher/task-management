@@ -43,6 +43,7 @@ import {
 } from "@/lib/task-date-picker-hover-zone";
 import { ConfirmModal } from "./confirm-modal";
 import { TaskListCompletedSection } from "./task-list-completed-section";
+import { TaskListTodayAnytimeDivider } from "./task-list-today-anytime-divider";
 import {
   TaskListTaskRow,
   getTaskListItemDividerClass,
@@ -98,6 +99,7 @@ import {
   type SidebarListDragTarget,
 } from "@/lib/sidebar-list-drag";
 import { formatTodayTaskListHeaderDate } from "@/lib/date-format";
+import { splitTodayDaySectionTasks } from "@/lib/today-view-tasks";
 import { formatTaskDueDateLabel } from "@/lib/task-due-date";
 import { openInNewTabFromClick } from "@/lib/open-in-new-tab";
 import { buildTodoPath } from "@/lib/todo-routes";
@@ -3963,6 +3965,25 @@ export function TaskListPanel({
     });
   }
 
+  function renderTodaySectionTaskItems() {
+    const taskItems = canReorder
+      ? filteredUnpinnedVisibleTasks
+      : filteredListTasks.map((task) => ({ ...task, depth: 0 }));
+    const { timed, anytime } = splitTodayDaySectionTasks(taskItems);
+
+    return (
+      <>
+        {timed.length > 0 ? renderTaskItems(timed, "unpinned") : null}
+        {anytime.length > 0 ? (
+          <>
+            <TaskListTodayAnytimeDivider />
+            {renderTaskItems(anytime, "unpinned")}
+          </>
+        ) : null}
+      </>
+    );
+  }
+
   const pointerMenuSession =
     pointerContextMenu ?? lastPointerContextMenuRef.current;
   const pointerMenuTask = pointerMenuSession?.task ?? null;
@@ -4678,7 +4699,7 @@ export function TaskListPanel({
               </div>
               {isTodayOverdueExpanded ? (
                 <ul
-                  className="relative flex max-h-[min(40vh,290px)] flex-col overflow-y-auto overflow-x-hidden"
+                  className="relative flex max-h-[min(40vh,265px)] flex-col overflow-y-auto overflow-x-hidden"
                   onContextMenu={handleTaskListContextMenu}
                 >
                   {renderTaskItems(filteredOverdueVisibleTasks, "unpinned", {
@@ -4748,6 +4769,8 @@ export function TaskListPanel({
                 </li>
               ) : recentEditsView ? (
                 renderRecentEditGroups(filteredListTasks)
+              ) : title === "Today" ? (
+                renderTodaySectionTaskItems()
               ) : (
                 renderTaskItems(
                   canReorder ? filteredUnpinnedVisibleTasks : filteredListTasks,

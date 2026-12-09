@@ -596,6 +596,13 @@ export function CalendarViewSidebarLayout({
   const isPinnedModal = Boolean(modalTaskId || centerModalTaskId);
   const activeSidebarModalTaskId = modalTaskId ?? centerModalTaskId ?? null;
 
+  useEffect(() => {
+    if (!centerModalIsNewTaskDraft || !centerModalTaskId) return;
+    setModalTaskId((current) =>
+      current !== null && current !== centerModalTaskId ? null : current,
+    );
+  }, [centerModalIsNewTaskDraft, centerModalTaskId]);
+
   const handleSidebarTaskHoverStart = useCallback(
     (taskId: string, anchor: HTMLElement) => {
       if (isPinnedModal && taskId === activeSidebarModalTaskId) {
@@ -951,7 +958,9 @@ export function CalendarViewSidebarLayout({
         <CalendarTaskModal
           taskId={visibleTaskId}
           taskSnapshot={modalTaskSnapshot}
-          preferStandardTaskModalLayout={Boolean(modalTaskId)}
+          preferStandardTaskModalLayout={
+            Boolean(modalTaskId) || taskModalIsNewTaskDraft
+          }
           isNewTaskDraft={taskModalIsNewTaskDraft}
           onNewTaskDraftComplete={onCenterModalNewTaskDraftComplete}
           sidebarBackdropClip={

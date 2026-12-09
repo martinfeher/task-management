@@ -28,6 +28,7 @@ import {
 } from "./calendar-task-modal";
 import {
   clearCalendarTaskEditorSession,
+  isCalendarNewTaskModalDraft,
   openCalendarTaskEditorFromClick,
   rememberCalendarTaskEditorSession,
 } from "@/lib/calendar-task-editor-context";
@@ -2133,11 +2134,12 @@ export function CalendarViewsPanel({
         sidebarMinViewportWidth={sidebarMinViewportWidth}
         sidebarOpen={sidebarOpen}
         centerModalTaskId={taskEditorModalId}
-        centerModalIsNewTaskDraft={
-          taskEditorModalId !== null &&
-          (taskEditorModalId === newCalendarTaskDraftId ||
-            taskEditorModalId === newCalendarTaskDraftIdRef.current)
-        }
+        centerModalIsNewTaskDraft={isCalendarNewTaskModalDraft(
+          taskEditorModalId,
+          tasks.find((task) => task.id === taskEditorModalId)?.name,
+          newCalendarTaskDraftId,
+          newCalendarTaskDraftIdRef.current,
+        )}
         onCenterModalNewTaskDraftComplete={handleCenterModalNewTaskDraftComplete}
         onCloseCenterModal={closeTaskEditorModal}
         centerModalNavigableTaskIds={calendarModalNavigableTaskIds}

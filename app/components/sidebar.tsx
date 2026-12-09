@@ -2463,8 +2463,8 @@ export function Sidebar({
               item.action === "all"
                 ? (navIconClass ?? "ptxt-list-nav-all-icon")
                 : isNavItemSelected
-                  ? "text-[#7474bb]"
-                  : navIconClass ?? "ptxt-400";
+                  ? "text-[#BCBCCA]"
+                  : navIconClass ?? "##B2B3C1";
 
             return (
             item.action !== "search" ? (

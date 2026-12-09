@@ -25,7 +25,10 @@ import {
   parseRecurrenceRule,
   type TaskRecurrenceRule,
 } from "@/lib/task-recurrence";
-import { peekCalendarTaskEditorSession } from "@/lib/calendar-task-editor-context";
+import {
+  isCalendarNewTaskModalDraft,
+  peekCalendarTaskEditorSession,
+} from "@/lib/calendar-task-editor-context";
 import {
   CALENDAR_TASK_MODAL_CONTENT_SWITCH_MS,
   CALENDAR_TASK_MODAL_CLOSE_TRANSITION_EASING,
@@ -136,7 +139,7 @@ export function CalendarTaskModal({
   taskId,
   taskSnapshot = null,
   anchorRect: _anchorRect = null,
-  isNewTaskDraft = false,
+  isNewTaskDraft: isNewTaskDraftProp = false,
   isHoverPreview = false,
   hoverPreviewVisible = true,
   showBackdrop = true,
@@ -176,12 +179,29 @@ export function CalendarTaskModal({
   const pendingContentSwitchTaskIdRef = useRef<string | null>(null);
   const contentSwitchStartedAtRef = useRef(0);
   const modalActions = useCalendarTaskModalActions();
-  const shouldAnimateTaskContentSwitch = !isHoverPreview && !isNewTaskDraft;
   const [displayedTaskId, setDisplayedTaskId] = useState(taskId);
   const [contentSwitchPhase, setContentSwitchPhase] = useState<
     "idle" | "out" | "in"
   >("idle");
   const modalTask = useCalendarTaskModalTask(displayedTaskId);
+  const isNewTaskDraft = useMemo(
+    () =>
+      isNewTaskDraftProp ||
+      (!isHoverPreview &&
+        isCalendarNewTaskModalDraft(
+          taskId,
+          modalTask?.name ?? taskSnapshot?.name,
+          null,
+        )),
+    [
+      isHoverPreview,
+      isNewTaskDraftProp,
+      modalTask?.name,
+      taskId,
+      taskSnapshot?.name,
+    ],
+  );
+  const shouldAnimateTaskContentSwitch = !isHoverPreview && !isNewTaskDraft;
   const hasRecurrenceRule = useMemo(
     () =>
       Boolean(
