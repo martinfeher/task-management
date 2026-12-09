@@ -97,6 +97,7 @@ import {
   resolveSidebarListFromPoint,
   type SidebarListDragTarget,
 } from "@/lib/sidebar-list-drag";
+import { formatTodayTaskListHeaderDate } from "@/lib/date-format";
 import { formatTaskDueDateLabel } from "@/lib/task-due-date";
 import { openInNewTabFromClick } from "@/lib/open-in-new-tab";
 import { buildTodoPath } from "@/lib/todo-routes";
@@ -161,7 +162,7 @@ function getTaskListTitleIconClassName(kind: TaskListTitleIconKind) {
   }
 
   if (kind === "today") {
-    return `${TASK_LIST_TITLE_ICON_BASE_CLASS} size-[20px] text-[#C3C3C6]!`;
+    return `${TASK_LIST_TITLE_ICON_BASE_CLASS} size-[20px] text-[#70757a]!`;
   }
 
   return `${TASK_LIST_TITLE_ICON_BASE_CLASS} size-[16px] text-[#C3C3C6]!`;
@@ -1119,6 +1120,10 @@ export function TaskListPanel({
 
   const showTodayOverdueSection =
     title === "Today" && filteredOverdueVisibleTasks.length > 0;
+  const isTodayViewHeader = title === "Today";
+  const todayHeaderDateLabel = isTodayViewHeader
+    ? formatTodayTaskListHeaderDate(new Date())
+    : null;
 
   const filteredCompletedTasks = useMemo(
     () =>
@@ -3721,11 +3726,15 @@ export function TaskListPanel({
   function renderTaskItems(
     taskItems: Array<TaskListItem & { depth?: number }>,
     section: "pinned" | "unpinned",
-    options?: { showRescheduleToTodayButton?: boolean },
+    options?: {
+      showRescheduleToTodayButton?: boolean;
+      hideTaskPriorityUi?: boolean;
+    },
   ) {
     const showRescheduleToTodayButton =
       Boolean(options?.showRescheduleToTodayButton) &&
       Boolean(onRescheduleTaskToToday);
+    const hideTaskPriorityUi = Boolean(options?.hideTaskPriorityUi);
     const hasLabelActions = Boolean(onToggleTaskLabel);
     const hasMoveActions = Boolean(onMoveTaskToList) && lists.length > 1;
     const useWiderRowPadding = title === "Today" || title === "Important";
@@ -3860,6 +3869,7 @@ export function TaskListPanel({
               ? () => onRescheduleTaskToToday?.(task.id)
               : undefined
           }
+          hideTaskPriorityUi={hideTaskPriorityUi}
         />
       );
     });
@@ -4052,11 +4062,19 @@ export function TaskListPanel({
                   )
                 ) : null}
                 <h1
-                  className={`min-w-0 flex-1 overflow-hidden ml-[2px] mr-1 ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS} flex items-center`}
+                  className={`min-w-0 overflow-hidden ml-[2px] mr-1 ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS} flex items-center ${
+                    isTodayViewHeader ? "shrink-0" : "flex-1"
+                  }`}
                 >
                   <span
-                    className="block w-full truncate text-[19px] font-semibold leading-none ptxt-task-list-title"
-                    style={taskListTitleGradientTextStyle}
+                    className={`block w-full truncate text-[19px] font-semibold leading-none ${
+                      isTodayViewHeader
+                        ? "text-[#202124] dark:text-zinc-100"
+                        : "ptxt-task-list-title"
+                    }`}
+                    style={
+                      isTodayViewHeader ? undefined : taskListTitleGradientTextStyle
+                    }
                     title={title}
                   >
                     {title}
@@ -4100,6 +4118,14 @@ export function TaskListPanel({
               <div
                 className={`flex shrink-0 items-center gap-1 ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS}`}
               >
+              {todayHeaderDateLabel ? (
+                <span
+                  className="mr-1 whitespace-nowrap text-[15px] font-normal leading-none text-[#70757a] dark:text-zinc-400"
+                  suppressHydrationWarning
+                >
+                  {todayHeaderDateLabel}
+                </span>
+              ) : null}
               {showSortButton && orderedTasks.length >= 2 ? (
                 <div
                   className={`relative flex shrink-0 items-center justify-center rounded-[6px] bg-[#fbfbfc] border border-[#e7e7eb] shadow-[0_7px_17px_rgba(0,0,0,0.06)] ${TASK_LIST_PANEL_HEADER_ROW_HEIGHT_CLASS} w-[29px]`}
@@ -4569,6 +4595,7 @@ export function TaskListPanel({
                 >
                   {renderTaskItems(filteredOverdueVisibleTasks, "unpinned", {
                     showRescheduleToTodayButton: true,
+                    hideTaskPriorityUi: true,
                   })}
                 </ul>
               ) : null}

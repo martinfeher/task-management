@@ -22,3 +22,14 @@ export function formatShortDayMonth(date: Date) {
 export function formatShortDayMonthYear(date: Date) {
   return `${formatShortDayMonth(date)} ${date.getFullYear()}`;
 }
+
+/** Full calendar date for Today task list header, e.g. "Wednesday 9 December". */
+export function formatTodayTaskListHeaderDate(date: Date) {
+  const weekday = new Intl.DateTimeFormat(undefined, {
+    weekday: "long",
+  }).format(date);
+  const month = new Intl.DateTimeFormat(undefined, { month: "long" }).format(
+    date,
+  );
+  return `${weekday} ${date.getDate()} ${month}`;
+}

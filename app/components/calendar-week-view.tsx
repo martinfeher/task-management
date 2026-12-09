@@ -14,11 +14,9 @@ import { CalendarTaskTitle } from "./calendar-task-title";
 import { CalendarPeriodNavigation } from "./calendar-period-navigation";
 import { CalendarCurrentTimeLine } from "./calendar-current-time-line";
 import type { CalendarStartTaskOptions } from "@/lib/calendar-start-task";
-import {
-  getCalendarTaskClickAnchorRect,
-  type CalendarTaskEditorCallbacks,
-} from "./calendar-task-modal";
-import { rememberCalendarTaskEditorSession } from "@/lib/calendar-task-editor-context";
+import { type CalendarTaskEditorCallbacks } from "./calendar-task-modal";
+import { openCalendarTaskEditorFromClick } from "@/lib/calendar-task-editor-context";
+import type { CalendarTaskModalAnchorRect } from "@/lib/calendar-task-modal-position";
 import type { TaskListItem, TodoList } from "./todo-app";
 import type { TaskDueTime } from "@/lib/task-due-time";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
@@ -68,7 +66,7 @@ import {
   getCalendarTimedTaskBlockHeight,
   getConsecutiveTimedTaskHeightAdjustments,
   getMinutesFromCalendarGridY,
-  resolveCalendarTimedGridClickMinutes,
+  bindCalendarTimedGridCreateGesture,
   getTopForCalendarMinutes,
   type CalendarDropSlot,
 } from "@/lib/calendar-time-grid";
@@ -94,6 +92,7 @@ import {
 import {
   CalendarTaskHoverButton,
   useCalendarTaskDragPreview,
+  useHideCalendarTaskHoverPreview,
 } from "./calendar-task-hover-preview";
 import { useRecordCalendarTaskMove } from "./calendar-task-move-undo";
 import {
@@ -168,6 +167,7 @@ type CalendarWeekViewProps = {
   selectedTaskId: string | null;
   weekCount?: number;
   onSelectTask: (taskId: string) => void;
+  onOpenTaskEditor?: (taskId: string) => void;
   onCloseTaskEditor?: () => void;
   onToggleTask?: (taskId: string) => void;
   onRequestCalendarTaskComplete?: import("@/lib/calendar-recurring-occurrence-action").CalendarRecurringOccurrenceActionRequest;
@@ -308,6 +308,7 @@ export function CalendarWeekView({
   selectedTaskId,
   weekCount = 1,
   onSelectTask,
+  onOpenTaskEditor,
   onCloseTaskEditor,
   onToggleTask,
   onRequestCalendarTaskComplete,
@@ -342,6 +343,8 @@ export function CalendarWeekView({
   function closeTaskModal() {
     onCloseTaskEditor?.();
   }
+  const hideTaskHoverPreview = useHideCalendarTaskHoverPreview();
+  const openTaskEditor = onOpenTaskEditor ?? onSelectTask;
   const { defaultColor: calendarTaskDefaultColor } =
     useCalendarTaskDefaultColor();
   const { timeFormatPreference } = useTimeFormatPreference();
@@ -564,38 +567,58 @@ export function CalendarWeekView({
     _event: React.MouseEvent<HTMLElement>,
     day: Date,
   ) {
-    closeTaskModal();
-
     if (!onStartCalendarTask || lists.length === 0) return;
 
     void onStartCalendarTask({ date: day, dueTimeMinutes: null });
   }
 
-  function handleTimeGridClick(
-    event: React.MouseEvent<HTMLDivElement>,
+  const canCreateTimedTask = Boolean(onStartCalendarTask && lists.length > 0);
+
+  function commitTimedGridNewTask(
     day: Date,
+    dueTimeMinutes: number,
+    dueDurationMinutes: number | null,
+    anchorRect: CalendarTaskModalAnchorRect | null,
   ) {
-    if (suppressTaskClickRef.current) {
-      suppressTaskClickRef.current = false;
-      return;
-    }
-
-    event.stopPropagation();
-    closeTaskModal();
-
     if (!onStartCalendarTask || lists.length === 0) {
       return;
     }
 
-    const dueTimeMinutes = resolveCalendarTimedGridClickMinutes(
-      event,
-      hours.length,
-    );
-    if (dueTimeMinutes === null) {
+    void onStartCalendarTask({
+      date: day,
+      dueTimeMinutes,
+      dueDurationMinutes,
+      anchorRect,
+    });
+  }
+
+  function handleTimeGridPointerDown(
+    event: React.PointerEvent<HTMLDivElement>,
+    day: Date,
+  ) {
+    if (
+      !canCreateTimedTask ||
+      recurringSchedulePromptOpen ||
+      draggingTaskPreview !== null ||
+      resizingTaskId !== null ||
+      resizePreview !== null
+    ) {
       return;
     }
 
-    void onStartCalendarTask({ date: day, dueTimeMinutes });
+    bindCalendarTimedGridCreateGesture(event, {
+      hourCount: hours.length,
+      suppressTaskClickRef,
+      isBlocked: () => Boolean(recurringSchedulePromptOpen),
+      onCommit: ({ dueTimeMinutes, dueDurationMinutes, anchorRect }) => {
+        commitTimedGridNewTask(
+          day,
+          dueTimeMinutes,
+          dueDurationMinutes,
+          anchorRect,
+        );
+      },
+    });
   }
 
   function handleCalendarTaskClick(
@@ -603,20 +626,11 @@ export function CalendarWeekView({
     task: TaskListItem,
     day: Date,
   ) {
-    event.stopPropagation();
-
-    if (suppressTaskClickRef.current) {
-      suppressTaskClickRef.current = false;
-      return;
-    }
-
-    const occurrenceDateKey = getCalendarTaskDisplayDateKey(task) ?? toDateKey(day);
-    rememberCalendarTaskEditorSession({
-      taskId: task.id,
-      occurrenceDateKey,
-      anchorRect: getCalendarTaskClickAnchorRect(event.currentTarget),
+    openCalendarTaskEditorFromClick(event, task, day, toDateKey, {
+      suppressTaskClickRef,
+      openTaskEditor,
+      hideHoverPreview: hideTaskHoverPreview,
     });
-    onSelectTask(task.id);
   }
 
   function handleSetDropTargetSlot(slot: CalendarDropSlot | null) {
@@ -1183,7 +1197,7 @@ export function CalendarWeekView({
                   className={`relative ${getWeekDayColumnDividerClass(dayIndex, weekDays, isSelectedWeekDay)} ${
                     isSelectedDay ? SELECTED_WEEK_DAY_COLUMN_CLASS : ""
                   }`}
-                  onClick={(event) => handleTimeGridClick(event, day)}
+                  onPointerDown={(event) => handleTimeGridPointerDown(event, day)}
                 >
                   {hours.map((hour) => (
                     <div

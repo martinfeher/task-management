@@ -1491,6 +1491,8 @@ body {
   display: block;
   max-width: 100%;
   height: auto;
+  object-fit: contain;
+  object-position: center;
   border: 1.5px solid var(--task-detail-image-border);
   border-radius: var(--task-detail-image-radius);
   box-shadow: var(--task-detail-image-shadow);

@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { Inter, Lora, Great_Vibes } from "next/font/google";
 import localFont from "next/font/local";
 import { APP_FONT_STORAGE_KEY, parseAppFont } from "@/lib/app-font";
 import "./globals.css";
 
-const inter = Inter({
-  subsets: ["latin"],
+const inter = localFont({
+  src: "../external/fonts/inter/inter-latin-wght-normal.woff2",
   variable: "--font-inter",
   display: "swap",
+  weight: "100 900",
 });
 
 const sfPro = localFont({
@@ -45,17 +45,18 @@ const euclidCircular = localFont({
   weight: "300",
 });
 
-const lora = Lora({
-  subsets: ["latin"],
+const lora = localFont({
+  src: "../external/fonts/lora/lora-latin-wght-normal.woff2",
   variable: "--font-lora",
   display: "swap",
+  weight: "400 700",
 });
 
-const greatVibes = Great_Vibes({
-  weight: "400",
-  subsets: ["latin"],
+const greatVibes = localFont({
+  src: "../external/fonts/great_vibes/great-vibes-latin-400-normal.woff2",
   variable: "--font-great-vibes",
   display: "swap",
+  weight: "400",
 });
 
 export const metadata: Metadata = {

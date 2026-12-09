@@ -306,6 +306,13 @@ export function CalendarTaskModal({
     }
   }, [isNewTaskDraft, taskId]);
 
+  const onDeleteTaskRef = useRef(modalActions?.onDeleteTask);
+  const onNewTaskDraftCompleteRef = useRef(onNewTaskDraftComplete);
+  useEffect(() => {
+    onDeleteTaskRef.current = modalActions?.onDeleteTask;
+    onNewTaskDraftCompleteRef.current = onNewTaskDraftComplete;
+  });
+
   useEffect(() => {
     return () => {
       const draftId = pendingEmptyNewTaskDraftIdRef.current;
@@ -319,10 +326,10 @@ export function CalendarTaskModal({
       }
 
       pendingEmptyNewTaskDraftIdRef.current = null;
-      void modalActions?.onDeleteTask?.(draftId);
-      onNewTaskDraftComplete?.();
+      void onDeleteTaskRef.current?.(draftId);
+      onNewTaskDraftCompleteRef.current?.();
     };
-  }, [modalActions, onNewTaskDraftComplete]);
+  }, []);
 
   const deleteEmptyNewTaskDraft = useCallback(async (): Promise<boolean> => {
     if (!isNewTaskDraft) return false;

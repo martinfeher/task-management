@@ -1757,17 +1757,17 @@ export async function deleteTask(
   taskId: string,
 ): Promise<ArchivedTaskItem[]> {
   const { id: userId } = await requireUser();
-  await requireOwnedTask(taskId, userId);
 
   const existing = await prisma.task.findFirst({
     where: { id: taskId, userId },
     select: { id: true, name: true, details: true },
   });
 
-  if (
-    existing &&
-    isTaskTitleAndDetailsEmpty(existing.name, existing.details)
-  ) {
+  if (!existing) {
+    return [];
+  }
+
+  if (isTaskTitleAndDetailsEmpty(existing.name, existing.details)) {
     const permanentDeleteIds = await collectPermanentDeleteIds(userId, taskId, {
       archivedChildrenOnly: false,
     });

@@ -14,11 +14,10 @@ import { CalendarTaskTitle } from "./calendar-task-title";
 import { CalendarPeriodNavigation } from "./calendar-period-navigation";
 import { CalendarCurrentTimeLine } from "./calendar-current-time-line";
 import type { CalendarStartTaskOptions } from "@/lib/calendar-start-task";
-import {
-  getCalendarTaskClickAnchorRect,
-  type CalendarTaskEditorCallbacks,
-} from "./calendar-task-modal";
-import { rememberCalendarTaskEditorSession } from "@/lib/calendar-task-editor-context";
+import { type CalendarTaskEditorCallbacks } from "./calendar-task-modal";
+import { openCalendarTaskEditorFromClick } from "@/lib/calendar-task-editor-context";
+import type { CalendarTaskModalAnchorRect } from "@/lib/calendar-task-modal-position";
+import { useHideCalendarTaskHoverPreview } from "./calendar-task-hover-preview";
 import type { TaskListItem, TodoList } from "./todo-app";
 import type { TaskDueTime } from "@/lib/task-due-time";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
@@ -105,7 +104,7 @@ import {
   getCalendarTimedTaskBlockHeight,
   getConsecutiveTimedTaskHeightAdjustments,
   getMinutesFromCalendarGridY,
-  resolveCalendarTimedGridClickMinutes,
+  bindCalendarTimedGridCreateGesture,
   shouldSuppressCalendarNewTaskHoverAtGridY,
   getTopForCalendarMinutes,
   type CalendarDropSlot,
@@ -184,6 +183,7 @@ type CalendarMultiDayViewProps = {
   selectedTaskId: string | null;
   dayCount: number;
   onSelectTask: (taskId: string) => void;
+  onOpenTaskEditor?: (taskId: string) => void;
   onCloseTaskEditor?: () => void;
   onToggleTask: (taskId: string) => void;
   onRequestCalendarTaskComplete?: import("@/lib/calendar-recurring-occurrence-action").CalendarRecurringOccurrenceActionRequest;
@@ -298,6 +298,7 @@ export function CalendarMultiDayView({
   selectedTaskId,
   dayCount,
   onSelectTask,
+  onOpenTaskEditor,
   onCloseTaskEditor,
   onToggleTask,
   onRequestCalendarTaskComplete,
@@ -330,6 +331,8 @@ export function CalendarMultiDayView({
   dateNavigationRestoreRequestId,
   dateNavigationRestoreSnapshot,
 }: CalendarMultiDayViewProps) {
+  const hideTaskHoverPreview = useHideCalendarTaskHoverPreview();
+  const openTaskEditor = onOpenTaskEditor ?? onSelectTask;
   const { defaultColor: calendarTaskDefaultColor } =
     useCalendarTaskDefaultColor();
   const { timeFormatPreference } = useTimeFormatPreference();
@@ -371,6 +374,11 @@ export function CalendarMultiDayView({
   const [newTaskHoverSlot, setNewTaskHoverSlot] = useState<{
     dateKey: string;
     dueTimeMinutes: number;
+  } | null>(null);
+  const [newTaskDragRange, setNewTaskDragRange] = useState<{
+    dateKey: string;
+    startMinutes: number;
+    endMinutes: number;
   } | null>(null);
   const {
     maskedAllDayTaskId,
@@ -468,6 +476,7 @@ export function CalendarMultiDayView({
 
   const clearNewTaskHoverSlot = useCallback(() => {
     setNewTaskHoverSlot(null);
+    setNewTaskDragRange(null);
   }, []);
 
   useEffect(() => {
@@ -725,43 +734,66 @@ export function CalendarMultiDayView({
       return;
     }
 
-    closeTaskModal();
-
     if (!onStartCalendarTask || lists.length === 0) return;
 
     void onStartCalendarTask({ date: day, dueTimeMinutes: null });
   }
 
-  function handleTimeGridClick(
-    event: React.MouseEvent<HTMLDivElement>,
+  function commitTimedGridNewTask(
     day: Date,
+    dueTimeMinutes: number,
+    dueDurationMinutes: number | null,
+    anchorRect: CalendarTaskModalAnchorRect | null,
   ) {
-    if (suppressTaskClickRef.current) {
-      suppressTaskClickRef.current = false;
-      return;
-    }
-
-    if (recurringSchedulePromptOpen) {
-      return;
-    }
-
-    event.stopPropagation();
-    closeTaskModal();
     clearNewTaskHoverSlot();
 
     if (!onStartCalendarTask || lists.length === 0) {
       return;
     }
 
-    const dueTimeMinutes = resolveCalendarTimedGridClickMinutes(
-      event,
-      hours.length,
-    );
-    if (dueTimeMinutes === null) {
+    void onStartCalendarTask({
+      date: day,
+      dueTimeMinutes,
+      dueDurationMinutes,
+      anchorRect,
+    });
+  }
+
+  function handleTimeGridPointerDown(
+    event: React.PointerEvent<HTMLDivElement>,
+    day: Date,
+  ) {
+    if (!canCreateTimedTask || recurringSchedulePromptOpen) {
       return;
     }
 
-    void onStartCalendarTask({ date: day, dueTimeMinutes });
+    if (
+      draggingTaskPreview !== null ||
+      resizingTaskId !== null ||
+      resizePreview !== null
+    ) {
+      return;
+    }
+
+    const dateKey = toDateKey(day);
+    bindCalendarTimedGridCreateGesture(event, {
+      hourCount: hours.length,
+      suppressTaskClickRef,
+      isBlocked: () => Boolean(recurringSchedulePromptOpen),
+      onRangeChange: (range) => {
+        setNewTaskDragRange(
+          range ? { dateKey, ...range } : null,
+        );
+      },
+      onCommit: ({ dueTimeMinutes, dueDurationMinutes, anchorRect }) => {
+        commitTimedGridNewTask(
+          day,
+          dueTimeMinutes,
+          dueDurationMinutes,
+          anchorRect,
+        );
+      },
+    });
   }
 
   function handleCalendarTaskClick(
@@ -769,20 +801,11 @@ export function CalendarMultiDayView({
     task: TaskListItem,
     day: Date,
   ) {
-    event.stopPropagation();
-
-    if (suppressTaskClickRef.current) {
-      suppressTaskClickRef.current = false;
-      return;
-    }
-
-    const occurrenceDateKey = getCalendarTaskDisplayDateKey(task) ?? toDateKey(day);
-    rememberCalendarTaskEditorSession({
-      taskId: task.id,
-      occurrenceDateKey,
-      anchorRect: getCalendarTaskClickAnchorRect(event.currentTarget),
+    openCalendarTaskEditorFromClick(event, task, day, toDateKey, {
+      suppressTaskClickRef,
+      openTaskEditor,
+      hideHoverPreview: hideTaskHoverPreview,
     });
-    onSelectTask(task.id);
   }
 
   function handleSetDropTargetSlot(slot: CalendarDropSlot | null) {
@@ -1372,7 +1395,7 @@ export function CalendarMultiDayView({
                             isDaySelected,
                           )
                   }`}
-                  onClick={(event) => handleTimeGridClick(event, day)}
+                  onPointerDown={(event) => handleTimeGridPointerDown(event, day)}
                   onMouseMove={(event) => handleTimedGridMouseMove(event, day)}
                   onMouseLeave={clearNewTaskHoverSlot}
                 >
@@ -1389,7 +1412,22 @@ export function CalendarMultiDayView({
                   ))}
 
                   {canCreateTimedTask &&
-                  newTaskHoverSlot?.dateKey === dateKey ? (
+                  newTaskDragRange?.dateKey === dateKey ? (
+                    <div
+                      aria-hidden="true"
+                      className={CALENDAR_NEW_TASK_PREVIEW_CLASS}
+                      style={{
+                        top: getTopForMinutes(newTaskDragRange.startMinutes),
+                        height: getCalendarTaskPreviewHeight(
+                          newTaskDragRange.endMinutes -
+                            newTaskDragRange.startMinutes,
+                          hourHeightPx,
+                          getCalendarNewTaskPreviewHeight(hourHeightPx),
+                        ),
+                      }}
+                    />
+                  ) : canCreateTimedTask &&
+                    newTaskHoverSlot?.dateKey === dateKey ? (
                     <div
                       aria-hidden="true"
                       className={CALENDAR_NEW_TASK_PREVIEW_CLASS}

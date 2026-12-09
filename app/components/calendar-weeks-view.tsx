@@ -5,6 +5,7 @@ import { CalendarTaskPriorityFlag } from "./calendar-task-title";
 import type { CalendarStartTaskOptions } from "@/lib/calendar-start-task";
 import { CalendarPeriodNavigation } from "./calendar-period-navigation";
 import { type CalendarTaskEditorCallbacks } from "./calendar-task-modal";
+import { openCalendarTaskEditorFromClick } from "@/lib/calendar-task-editor-context";
 import type { TaskListItem, TodoList } from "./todo-app";
 import type { TaskDueTime } from "@/lib/task-due-time";
 import { resolveCalendarDayFromPoint } from "@/lib/calendar-drag";
@@ -40,6 +41,7 @@ import type { CalendarDateNavigationSnapshot } from "@/lib/calendar-date-navigat
 import {
   CalendarTaskHoverButton,
   useCalendarTaskDragPreview,
+  useHideCalendarTaskHoverPreview,
 } from "./calendar-task-hover-preview";
 import {
   buildTasksByDateForRange,
@@ -53,6 +55,7 @@ type CalendarMultiWeekViewProps = {
   selectedTaskId: string | null;
   weekCount: number;
   onSelectTask: (taskId: string) => void;
+  onOpenTaskEditor?: (taskId: string) => void;
   onCloseTaskEditor?: () => void;
   onToggleTask?: (taskId: string) => void;
   onSetTaskDueDate?: (taskId: string, dateValue: string | null) => void;
@@ -170,6 +173,7 @@ export function CalendarMultiWeekView({
   selectedTaskId,
   weekCount,
   onSelectTask,
+  onOpenTaskEditor,
   onCloseTaskEditor,
   onToggleTask,
   onSetTaskDueDate,
@@ -202,6 +206,8 @@ export function CalendarMultiWeekView({
   );
   const dragStateRef = useRef<CalendarTaskDragState | null>(null);
   const suppressTaskClickRef = useRef(false);
+  const hideTaskHoverPreview = useHideCalendarTaskHoverPreview();
+  const openTaskEditor = onOpenTaskEditor ?? onSelectTask;
   const { beginTaskDrag, endDragPreview } = useCalendarTaskDragPreview();
   const { defaultColor: calendarTaskDefaultColor } =
     useCalendarTaskDefaultColor();
@@ -351,15 +357,13 @@ export function CalendarMultiWeekView({
   function handleCalendarTaskClick(
     event: React.MouseEvent<HTMLButtonElement>,
     task: TaskListItem,
+    day: Date,
   ) {
-    event.stopPropagation();
-
-    if (suppressTaskClickRef.current) {
-      suppressTaskClickRef.current = false;
-      return;
-    }
-
-    onSelectTask(task.id);
+    openCalendarTaskEditorFromClick(event, task, day, toDateKey, {
+      suppressTaskClickRef,
+      openTaskEditor,
+      hideHoverPreview: hideTaskHoverPreview,
+    });
   }
 
   function handleCalendarTaskPointerDown(
@@ -566,7 +570,7 @@ export function CalendarMultiWeekView({
                         task={task}
                         onClick={(event) => {
                           event.stopPropagation();
-                          handleCalendarTaskClick(event, task);
+                          handleCalendarTaskClick(event, task, day);
                         }}
                         onPointerDown={(event) => {
                           event.stopPropagation();

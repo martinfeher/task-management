@@ -3300,8 +3300,14 @@ export function TodoApp({
     dueDate: string;
     listId: string;
     dueTimeMinutes?: number | null;
+    dueDurationMinutes?: number | null;
   }): Promise<string | null> {
-    const { dueDate, listId, dueTimeMinutes = null } = payload;
+    const {
+      dueDate,
+      listId,
+      dueTimeMinutes = null,
+      dueDurationMinutes = null,
+    } = payload;
     if (!listId) return null;
 
     const list = lists.find((item) => item.id === listId);
@@ -3318,7 +3324,7 @@ export function TodoApp({
     if (dueTimeMinutes !== null && dueTimeMinutes !== undefined) {
       const updated = await updateTaskDueTimeInDb(task.id, {
         dueTimeMinutes,
-        dueDurationMinutes: null,
+        dueDurationMinutes,
         dueTimeZone: "floating",
       });
       resolvedDueTimeMinutes = updated.dueTimeMinutes;

@@ -1,4 +1,8 @@
-import type { CalendarTaskModalAnchorRect } from "./calendar-task-modal-position";
+import {
+  getCalendarTaskClickAnchorRect,
+  type CalendarTaskModalAnchorRect,
+} from "./calendar-task-modal-position";
+import { getCalendarTaskDisplayDateKey } from "./calendar-task-date-key";
 
 export type CalendarTaskEditorSession = {
   taskId: string;
@@ -45,4 +49,38 @@ export function peekCalendarTaskEditorSession(
 
 export function clearCalendarTaskEditorSession() {
   lastCalendarTaskEditorSession = null;
+}
+
+export function openCalendarTaskEditorFromClick(
+  event: { stopPropagation: () => void; currentTarget: HTMLElement },
+  task: {
+    id: string;
+    dueDate?: string | null;
+    calendarOccurrenceDateKey?: string;
+  },
+  day: Date,
+  toDateKey: (date: Date) => string,
+  options: {
+    suppressTaskClickRef: { current: boolean };
+    openTaskEditor: (taskId: string) => void;
+    hideHoverPreview?: () => void;
+  },
+) {
+  event.stopPropagation();
+
+  if (options.suppressTaskClickRef.current) {
+    options.suppressTaskClickRef.current = false;
+    return;
+  }
+
+  options.hideHoverPreview?.();
+
+  const occurrenceDateKey =
+    getCalendarTaskDisplayDateKey(task) ?? toDateKey(day);
+  rememberCalendarTaskEditorSession({
+    taskId: task.id,
+    occurrenceDateKey,
+    anchorRect: getCalendarTaskClickAnchorRect(event.currentTarget),
+  });
+  options.openTaskEditor(task.id);
 }

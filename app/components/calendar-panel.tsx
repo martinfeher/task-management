@@ -28,6 +28,7 @@ import {
 } from "./calendar-task-modal";
 import {
   clearCalendarTaskEditorSession,
+  openCalendarTaskEditorFromClick,
   rememberCalendarTaskEditorSession,
 } from "@/lib/calendar-task-editor-context";
 import {
@@ -123,6 +124,7 @@ import {
   CalendarTaskHoverButton,
   CalendarTaskHoverPreviewProvider,
   useCalendarTaskDragPreview,
+  useHideCalendarTaskHoverPreview,
 } from "./calendar-task-hover-preview";
 import { CalendarTaskColorMenuProvider } from "./calendar-task-color-menu";
 import { CalendarAllDayTaskImageThumbs } from "./calendar-task-image-thumbs";
@@ -613,6 +615,7 @@ export function CalendarMonthView({
   checkAnimatingTaskIds,
   selectedTaskId,
   onSelectTask,
+  onOpenTaskEditor,
   onCloseTaskEditor,
   onToggleTask,
   onRequestCalendarTaskComplete,
@@ -644,6 +647,7 @@ export function CalendarMonthView({
   checkAnimatingTaskIds?: Set<string>;
   selectedTaskId: string | null;
   onSelectTask: (taskId: string) => void;
+  onOpenTaskEditor?: (taskId: string) => void;
   onCloseTaskEditor?: () => void;
   onToggleTask: (taskId: string) => void;
   onRequestCalendarTaskComplete?: CalendarRecurringOccurrenceActionRequest;
@@ -677,6 +681,8 @@ export function CalendarMonthView({
   );
   const dragStateRef = useRef<CalendarTaskDragState | null>(null);
   const suppressTaskClickRef = useRef(false);
+  const hideTaskHoverPreview = useHideCalendarTaskHoverPreview();
+  const openTaskEditor = onOpenTaskEditor ?? onSelectTask;
   const lastSidebarJumpRequestIdRef = useRef<number | undefined>(undefined);
   const { beginTaskDrag, endDragPreview } = useCalendarTaskDragPreview();
   const recordCalendarTaskMove = useRecordCalendarTaskMove();
@@ -908,21 +914,12 @@ export function CalendarMonthView({
     task: TaskListItem,
     day: Date,
   ) {
-    event.stopPropagation();
-
-    if (suppressTaskClickRef.current) {
-      suppressTaskClickRef.current = false;
-      return;
-    }
-
-    const occurrenceDateKey = getCalendarTaskDisplayDateKey(task) ?? toDateKey(day);
-    rememberCalendarTaskEditorSession({
-      taskId: task.id,
-      occurrenceDateKey,
-      anchorRect: getCalendarTaskClickAnchorRect(event.currentTarget),
-    });
     setSelectedDate(day);
-    onSelectTask(task.id);
+    openCalendarTaskEditorFromClick(event, task, day, toDateKey, {
+      suppressTaskClickRef,
+      openTaskEditor,
+      hideHoverPreview: hideTaskHoverPreview,
+    });
   }
 
   function handleCalendarTaskPointerDown(
@@ -1595,6 +1592,7 @@ export function CalendarViewsPanel({
   const [taskEditorModalId, setTaskEditorModalId] = useState<string | null>(
     null,
   );
+  const taskEditorModalIdRef = useRef<string | null>(null);
   const [recurringScheduleChangeRequest, setRecurringScheduleChangeRequest] =
     useState<CalendarRecurringScheduleChangeRequest | null>(null);
   const [recurringCompleteScope, setRecurringCompleteScope] =
@@ -1712,7 +1710,11 @@ export function CalendarViewsPanel({
       await onDeleteTask?.(draftId);
     }
   }, [newCalendarTaskDraftId, onDeleteTask, tasks]);
+  const handleCenterModalNewTaskDraftComplete = useCallback(() => {
+    setNewCalendarTaskDraftId(null);
+  }, []);
   const closeTaskEditorModal = useCallback(() => {
+    taskEditorModalIdRef.current = null;
     setTaskEditorModalId(null);
     setNewCalendarTaskDraftId(null);
     clearCalendarTaskEditorSession();
@@ -1751,6 +1753,7 @@ export function CalendarViewsPanel({
   );
   const handleCalendarSelectTask = useCallback(
     (taskId: string) => {
+      taskEditorModalIdRef.current = taskId;
       onSelectTask(taskId);
       setTaskEditorModalId(taskId);
     },
@@ -1762,13 +1765,14 @@ export function CalendarViewsPanel({
         return;
       }
 
+      const openEditorModalId = taskEditorModalIdRef.current;
       const openEditorTask =
-        taskEditorModalId !== null
-          ? (tasks.find((task) => task.id === taskEditorModalId) ?? null)
+        openEditorModalId !== null
+          ? (tasks.find((task) => task.id === openEditorModalId) ?? null)
           : null;
       if (
-        isCalendarRecurringSidePopupOpen(taskEditorModalId, openEditorTask, {
-          isNewTaskDraft: taskEditorModalId === newCalendarTaskDraftId,
+        isCalendarRecurringSidePopupOpen(openEditorModalId, openEditorTask, {
+          isNewTaskDraft: openEditorModalId === newCalendarTaskDraftId,
         })
       ) {
         closeTaskEditorModal();
@@ -1786,9 +1790,17 @@ export function CalendarViewsPanel({
         dueDate: toCalendarDueDateKey(options.date),
         listId,
         dueTimeMinutes: options.dueTimeMinutes ?? null,
+        dueDurationMinutes: options.dueDurationMinutes ?? null,
       });
 
       if (taskId) {
+        if (options.anchorRect) {
+          rememberCalendarTaskEditorSession({
+            taskId,
+            occurrenceDateKey: toCalendarDueDateKey(options.date),
+            anchorRect: options.anchorRect,
+          });
+        }
         setNewCalendarTaskDraftId(taskId);
         handleCalendarSelectTask(taskId);
       }
@@ -1813,6 +1825,7 @@ export function CalendarViewsPanel({
 
   const handleCalendarModalNavigateTask = useCallback(
     (taskId: string) => {
+      taskEditorModalIdRef.current = taskId;
       onSelectTask(taskId);
       setTaskEditorModalId(taskId);
     },
@@ -2095,7 +2108,7 @@ export function CalendarViewsPanel({
         sidebarOpen={sidebarOpen}
         centerModalTaskId={taskEditorModalId}
         centerModalIsNewTaskDraft={taskEditorModalId === newCalendarTaskDraftId}
-        onCenterModalNewTaskDraftComplete={() => setNewCalendarTaskDraftId(null)}
+        onCenterModalNewTaskDraftComplete={handleCenterModalNewTaskDraftComplete}
         onCloseCenterModal={closeTaskEditorModal}
         centerModalNavigableTaskIds={calendarModalNavigableTaskIds}
         onCenterModalNavigateTask={handleCalendarModalNavigateTask}
@@ -2190,6 +2203,7 @@ export function CalendarViewsPanel({
             checkAnimatingTaskIds={checkAnimatingTaskIds}
             selectedTaskId={selectedTaskId}
             onSelectTask={handleCalendarSelectTask}
+            onOpenTaskEditor={handleCalendarSelectTask}
             onCloseTaskEditor={closeTaskEditorModal}
             onToggleTask={onToggleTask}
             onRequestCalendarTaskComplete={onRequestCalendarTaskComplete}
@@ -2219,6 +2233,7 @@ export function CalendarViewsPanel({
             checkAnimatingTaskIds={checkAnimatingTaskIds}
             selectedTaskId={selectedTaskId}
             onSelectTask={handleCalendarSelectTask}
+            onOpenTaskEditor={handleCalendarSelectTask}
             onCloseTaskEditor={closeTaskEditorModal}
             onToggleTask={onToggleTask}
             onRequestCalendarTaskComplete={onRequestCalendarTaskComplete}
@@ -2253,6 +2268,7 @@ export function CalendarViewsPanel({
             checkAnimatingTaskIds={checkAnimatingTaskIds}
             selectedTaskId={selectedTaskId}
             onSelectTask={handleCalendarSelectTask}
+            onOpenTaskEditor={handleCalendarSelectTask}
             onCloseTaskEditor={closeTaskEditorModal}
             onToggleTask={onToggleTask}
             onRequestCalendarTaskComplete={onRequestCalendarTaskComplete}
@@ -2285,6 +2301,7 @@ export function CalendarViewsPanel({
             selectedTaskId={selectedTaskId}
             dayCount={multiDayCount}
             onSelectTask={handleCalendarSelectTask}
+            onOpenTaskEditor={handleCalendarSelectTask}
             onCloseTaskEditor={closeTaskEditorModal}
             onToggleTask={onToggleTask}
             onRequestCalendarTaskComplete={onRequestCalendarTaskComplete}
@@ -2325,6 +2342,7 @@ export function CalendarViewsPanel({
               selectedTaskId={selectedTaskId}
               weekCount={2}
               onSelectTask={handleCalendarSelectTask}
+              onOpenTaskEditor={handleCalendarSelectTask}
               onCloseTaskEditor={closeTaskEditorModal}
               onToggleTask={onToggleTask}
               onRequestCalendarTaskComplete={onRequestCalendarTaskComplete}
@@ -2355,6 +2373,7 @@ export function CalendarViewsPanel({
               selectedTaskId={selectedTaskId}
               weekCount={multiWeekCount}
               onSelectTask={handleCalendarSelectTask}
+              onOpenTaskEditor={handleCalendarSelectTask}
               onCloseTaskEditor={closeTaskEditorModal}
               onToggleTask={onToggleTask}
               onSetTaskDueDate={onSetTaskDueDate}

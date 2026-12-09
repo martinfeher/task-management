@@ -2722,9 +2722,9 @@ const FORMAT_MENU_ESTIMATED_HEIGHT = 44;
 const TASK_DETAILS_SELECTION_HORIZONTAL_PAD_PX = 5.5;
 const TASK_DETAILS_SELECTION_TEXT_HORIZONTAL_INSET_PX = 3;
 const TASK_DETAILS_SELECTION_HEIGHT_RATIO = 0.92;
-const TASK_DETAILS_IMAGE_SELECTION_HIGHLIGHT_BACKGROUND = "#d5d5de";
 const TASK_DETAILS_IMAGE_SELECTION_EXTRA_BOTTOM_PX = 5;
-const TASK_DETAILS_IMAGE_SELECTION_EXTRA_RIGHT_PX = 8;
+/** Distance from the image’s right edge to the selection highlight’s right edge. */
+const TASK_DETAILS_IMAGE_SELECTION_RIGHT_EDGE_OUTSET_PX = 15;
 /** Extra highlight height below the text, as a fraction of line height. */
 const TASK_DETAILS_SELECTION_UNDER_TEXT_EXTRA_LINE_HEIGHT_RATIO = 0.1;
 
@@ -2858,6 +2858,18 @@ function horizontalSelectionHighlightBounds(left: number, right: number) {
     left: left - pad + inset,
     width: right - left + pad * 2 - inset * 2,
   };
+}
+
+function getDetailImageWrapperSelectionHighlightHorizontalBounds(rect: DOMRect) {
+  const textHighlightOutsetBeyondContent =
+    TASK_DETAILS_SELECTION_HORIZONTAL_PAD_PX -
+    TASK_DETAILS_SELECTION_TEXT_HORIZONTAL_INSET_PX;
+  return horizontalSelectionHighlightBounds(
+    rect.left,
+    rect.right +
+      TASK_DETAILS_IMAGE_SELECTION_RIGHT_EDGE_OUTSET_PX -
+      textHighlightOutsetBeyondContent,
+  );
 }
 
 function getDetailLineTextBlockStartX(line: HTMLElement) {
@@ -3018,26 +3030,31 @@ function getEditorSelectionHighlightRects(
     return [];
   }
 
-  const pad = TASK_DETAILS_SELECTION_HORIZONTAL_PAD_PX;
-  const clientRects = Array.from(range.getClientRects()).filter(
-    (rect) => rect.width > 0 && rect.height > 0,
-  );
   const selectedImageWrappers = getDetailImageWrappersInRange(editor, range);
-  if (clientRects.length === 0 && selectedImageWrappers.length === 0) {
+  const selectedEmptyLines = getSelectedEmptyLinesForHighlight(editor, range);
+  const clientRects = filterSelectionClientRectsForHighlight(
+    Array.from(range.getClientRects()),
+    selectedImageWrappers,
+    selectedEmptyLines,
+  );
+  if (
+    clientRects.length === 0 &&
+    selectedImageWrappers.length === 0 &&
+    selectedEmptyLines.length === 0
+  ) {
     return [];
   }
 
   const lineMetrics = getSelectionTextRectLineMetrics(range);
   const editorFontSizePx =
     Number.parseFloat(window.getComputedStyle(editor).fontSize) || 15;
-  const selectionIncludesImage = selectedImageWrappers.length > 0;
-  const selectionBackgroundColor = selectionIncludesImage
-    ? TASK_DETAILS_IMAGE_SELECTION_HIGHLIGHT_BACKGROUND
-    : resolveSelectionHighlightBackground(
-        getSelectionHighlightBaseColor(),
-        getAverageForegroundColorInRange(editor, range),
-        getSelectionTextBrightnessCoefficient(),
-      );
+  // One colour for the whole selection (text, empty lines and images), so the
+  // highlight does not change tone when a drag reaches an image.
+  const selectionBackgroundColor = resolveSelectionHighlightBackground(
+    getSelectionHighlightBaseColor(),
+    getAverageForegroundColorInRange(editor, range),
+    getSelectionTextBrightnessCoefficient(),
+  );
   const highlights: TaskDetailsSelectionHighlightRect[] = [];
   const lineGroups = groupSelectionClientRectsByLine(clientRects);
 
@@ -3108,14 +3125,21 @@ function getEditorSelectionHighlightRects(
     lineGroups,
   );
 
+  for (const line of selectedEmptyLines) {
+    highlights.push(getEmptyLineSelectionHighlight(line, selectionBackgroundColor));
+  }
+
   for (const wrapper of selectedImageWrappers) {
     const rect = wrapper.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) continue;
 
+    const horizontal =
+      getDetailImageWrapperSelectionHighlightHorizontalBounds(rect);
+
     highlights.push({
-      left: rect.left - pad,
+      left: horizontal.left,
       top: rect.top,
-      width: rect.width + pad + TASK_DETAILS_IMAGE_SELECTION_EXTRA_RIGHT_PX,
+      width: horizontal.width,
       height: rect.height + TASK_DETAILS_IMAGE_SELECTION_EXTRA_BOTTOM_PX,
       borderRadius: 8,
       backgroundColor: selectionBackgroundColor,
@@ -3123,6 +3147,116 @@ function getEditorSelectionHighlightRects(
   }
 
   return highlights;
+}
+
+function clientRectsMatch(a: DOMRect, b: DOMRect) {
+  return (
+    Math.abs(a.left - b.left) < 0.5 &&
+    Math.abs(a.top - b.top) < 0.5 &&
+    Math.abs(a.width - b.width) < 0.5 &&
+    Math.abs(a.height - b.height) < 0.5
+  );
+}
+
+/** Empty rows inside the selection (they report a full-width element box). */
+function getSelectedEmptyLinesForHighlight(editor: HTMLElement, range: Range) {
+  return getLineElements(editor).filter((line) => {
+    if (line.querySelector(".detail-image-wrapper, .detail-file-attachment-wrapper")) {
+      return false;
+    }
+    if (!isDetailLineEmpty(line)) return false;
+    try {
+      // Only rows the selection passes through, not the row it merely touches.
+      return (
+        range.intersectsNode(line) &&
+        range.comparePoint(line, 0) <= 0 &&
+        range.comparePoint(line, line.childNodes.length) >= 0 &&
+        !(range.endContainer === line && range.endOffset === 0) &&
+        !(range.startContainer === line && range.startOffset === line.childNodes.length)
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * `range.getClientRects()` also returns boxes for elements the selection fully
+ * contains: image wrappers, their (hidden) toolbar labels and empty rows. Those
+ * are drawn separately, so drop them here.
+ */
+function filterSelectionClientRectsForHighlight(
+  rects: DOMRect[],
+  imageWrappers: HTMLElement[],
+  emptyLines: HTMLElement[],
+) {
+  const excluded: DOMRect[] = [];
+  for (const wrapper of imageWrappers) {
+    excluded.push(...Array.from(wrapper.getClientRects()));
+    const line = wrapper.closest(".detail-line");
+    if (line) excluded.push(...Array.from(line.getClientRects()));
+    for (const node of wrapper.querySelectorAll("*")) {
+      excluded.push(...Array.from(node.getClientRects()));
+    }
+  }
+  const wrapperBounds = imageWrappers.map((wrapper) =>
+    wrapper.getBoundingClientRect(),
+  );
+  for (const line of emptyLines) {
+    excluded.push(...Array.from(line.getClientRects()));
+    for (const node of line.querySelectorAll("*")) {
+      excluded.push(...Array.from(node.getClientRects()));
+    }
+  }
+
+  return rects.filter((rect) => {
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    if (excluded.some((other) => clientRectsMatch(rect, other))) return false;
+    // Text rects that sit inside an image wrapper (toolbar labels).
+    return !wrapperBounds.some(
+      (bounds) =>
+        rect.left >= bounds.left - 1 &&
+        rect.right <= bounds.right + 1 &&
+        rect.top >= bounds.top - 40 &&
+        rect.bottom <= bounds.bottom + 1,
+    );
+  });
+}
+
+/** A short rounded "newline" mark at the start of an empty selected row. */
+function getEmptyLineSelectionHighlight(
+  line: HTMLElement,
+  backgroundColor: string,
+): TaskDetailsSelectionHighlightRect {
+  const style = window.getComputedStyle(line);
+  const fontSizePx = Number.parseFloat(style.fontSize) || 15;
+  const parsedLineHeight = Number.parseFloat(style.lineHeight);
+  const lineHeightPx = Number.isFinite(parsedLineHeight)
+    ? parsedLineHeight
+    : fontSizePx * getDefaultDetailLineHeight();
+  const lineRect = line.getBoundingClientRect();
+  const contentLeft = getDetailLineTextBlockStartX(line);
+  const top = lineRect.top;
+  const { highlightTop, highlightHeight } = computeSelectionHighlightBandForLine(
+    top,
+    top + lineHeightPx,
+    { rect: lineRect, lineHeightPx, fontSizePx },
+    lineHeightPx,
+  );
+  const horizontal = horizontalSelectionHighlightBounds(
+    contentLeft,
+    contentLeft + fontSizePx * 0.35,
+  );
+  const lineHeightRatio = fontSizePx > 0 ? lineHeightPx / fontSizePx : 1;
+
+  return {
+    left: horizontal.left,
+    top: highlightTop,
+    width: horizontal.width,
+    height: highlightHeight,
+    borderRadius: (fontSizePx / 6.5) * lineHeightRatio,
+    backgroundColor,
+  };
 }
 
 type SelectionTextRectLineMetric = {

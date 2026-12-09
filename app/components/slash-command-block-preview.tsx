@@ -4,7 +4,7 @@ import type { LineBlockType } from "./detail-lines";
 
 export type SlashCommandPreviewBlockType = Extract<
   LineBlockType,
-  "h1" | "h2" | "h3" | "bullet" | "numbered" | "checklist"
+  "h1" | "h2" | "h3" | "bullet" | "numbered" | "checklist" | "code"
 >;
 
 const SLASH_COMMAND_PREVIEW_BLOCK_TYPES = new Set<SlashCommandPreviewBlockType>([
@@ -14,6 +14,7 @@ const SLASH_COMMAND_PREVIEW_BLOCK_TYPES = new Set<SlashCommandPreviewBlockType>(
   "bullet",
   "numbered",
   "checklist",
+  "code",
 ]);
 
 export function isSlashCommandPreviewBlockType(
@@ -31,6 +32,7 @@ const PREVIEW_CAPTIONS: Record<SlashCommandPreviewBlockType, string> = {
   bullet: "Bulleted list",
   numbered: "Numbered list",
   checklist: "Checklist",
+  code: "Code",
 };
 
 const SLASH_COMMAND_MENU_ROW_HEIGHT = 36;
@@ -183,6 +185,20 @@ function PreviewEditorContent({ type }: { type: SlashCommandPreviewBlockType }) 
           </div>
         </>
       );
+    case "code":
+      return (
+        <>
+          <div className="detail-line" data-line-type="code">
+            {`const greet = (name) => {`}
+          </div>
+          <div className="detail-line" data-line-type="code">
+            {`  return \`Hello, \${name}\`;`}
+          </div>
+          <div className="detail-line" data-line-type="code">
+            {`};`}
+          </div>
+        </>
+      );
     default:
       return null;
   }
@@ -203,7 +219,7 @@ export function SlashCommandBlockPreview({
         style={{ height: SLASH_COMMAND_PREVIEW_CONTENT_HEIGHT_PX }}
       >
         <div
-          className="task-details-editor pointer-events-none box-border h-full overflow-hidden border-0 bg-transparent py-[5px] px-[8px]! text-[13px] leading-snug [&_.detail-line[data-line-type=h1]]:text-[18px] [&_.detail-line[data-line-type=h1]]:leading-[22px] [&_.detail-line[data-line-type=h2]]:text-[15px] [&_.detail-line[data-line-type=h2]]:leading-[19px] [&_.detail-line[data-line-type=h3]]:text-[14px] [&_.detail-line[data-line-type=h3]]:leading-[18px] [&_.detail-line[data-line-type=bullet]]:leading-[18px] [&_.detail-line[data-line-type=numbered]]:leading-[18px] [&_.detail-line[data-line-type=checklist]]:leading-[18px]"
+          className="task-details-editor pointer-events-none box-border h-full overflow-hidden border-0 bg-transparent py-[5px] px-[8px]! text-[13px] leading-snug [&_.detail-line[data-line-type=code]]:text-[11px] [&_.detail-line[data-line-type=code]]:leading-[15px] [&_.detail-line[data-line-type=h1]]:text-[18px] [&_.detail-line[data-line-type=h1]]:leading-[22px] [&_.detail-line[data-line-type=h2]]:text-[15px] [&_.detail-line[data-line-type=h2]]:leading-[19px] [&_.detail-line[data-line-type=h3]]:text-[14px] [&_.detail-line[data-line-type=h3]]:leading-[18px] [&_.detail-line[data-line-type=bullet]]:leading-[18px] [&_.detail-line[data-line-type=numbered]]:leading-[18px] [&_.detail-line[data-line-type=checklist]]:leading-[18px]"
         >
           <PreviewEditorContent type={type} />
         </div>

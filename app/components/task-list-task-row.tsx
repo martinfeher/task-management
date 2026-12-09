@@ -185,6 +185,8 @@ type TaskListTaskRowProps = {
   onToggleSubtasksExpanded?: () => void;
   showSubtaskCollapseToggle?: boolean;
   onRescheduleToToday?: () => void;
+  /** Hides hover priority icon and priority pill in the row action column. */
+  hideTaskPriorityUi?: boolean;
 };
 
 const TASK_LABEL_SELECTOR_GAP = 4;
@@ -442,6 +444,7 @@ export function TaskListTaskRow({
   onToggleSubtasksExpanded,
   showSubtaskCollapseToggle = false,
   onRescheduleToToday,
+  hideTaskPriorityUi = false,
 }: TaskListTaskRowProps) {
   const { timeFormatPreference } = useTimeFormatPreference();
   const { showTimeRange } = useTaskListShowTimeRange();
@@ -586,9 +589,12 @@ export function TaskListTaskRow({
   const showHoverLabelIcon =
     !isCompleting && task.labels.length === 0 && hasLabelActions;
   const showHoverPriorityIcon =
-    !isCompleting && task.priority == null && hasPriorityActions;
+    !hideTaskPriorityUi &&
+    !isCompleting &&
+    task.priority == null &&
+    hasPriorityActions;
   const showPriorityPillInActionColumn =
-    !isCompleting && task.priority != null;
+    !hideTaskPriorityUi && !isCompleting && task.priority != null;
   const showPriorityActionSlot =
     showHoverPriorityIcon || showPriorityPillInActionColumn;
   const taskRowRescheduleTodayReservePx = onRescheduleToToday ? 58 : 0;

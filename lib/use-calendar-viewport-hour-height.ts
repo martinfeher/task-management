@@ -84,6 +84,8 @@ export function useCalendarViewportHourHeight(
     const scrollEl = scrollRef.current;
     const hourColumn = hourColumnRef.current;
     if (!scrollEl || !hourColumn) {
+      setHourHeightPx(CALENDAR_FALLBACK_HOUR_HEIGHT_PX);
+      setIsHourHeightMeasured(true);
       return;
     }
 

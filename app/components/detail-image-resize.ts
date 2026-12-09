@@ -28,7 +28,15 @@ const RESIZE_HANDLES: ImageResizeHandle[] = [
 
 const MIN_IMAGE_WIDTH = 80;
 const MIN_IMAGE_HEIGHT = 60;
-export const DEFAULT_IMAGE_DISPLAY_HEIGHT = 400;
+
+/** Minimum display width for a newly inserted task-detail image. */
+export const MIN_DETAIL_IMAGE_DISPLAY_WIDTH = 250;
+
+/** First image in the editor (no existing detail images): scale tiny sources up. */
+const FIRST_DETAIL_IMAGE_WIDTH_SCALE_UNDER_300 = 2;
+const FIRST_DETAIL_IMAGE_WIDTH_SCALE_UNDER_500 = 1.5;
+const FIRST_DETAIL_IMAGE_SMALL_ORIGINAL_MAX = 300;
+const FIRST_DETAIL_IMAGE_MEDIUM_ORIGINAL_MAX = 500;
 
 const CURSOR_BY_HANDLE: Record<ImageResizeHandle, string> = {
   n: "ns-resize",
@@ -302,10 +310,6 @@ function computeResizeSize(
   };
 }
 
-function clampDimension(value: number, min: number) {
-  return Math.max(min, Math.round(value));
-}
-
 function getImageDimensions(image: HTMLImageElement) {
   const rect = image.getBoundingClientRect();
   const width = image.offsetWidth || rect.width;
@@ -318,43 +322,205 @@ function getImageDimensions(image: HTMLImageElement) {
 }
 
 function applyImageSize(image: HTMLImageElement, width: number, height: number) {
-  image.style.width = `${clampDimension(width, MIN_IMAGE_WIDTH)}px`;
-  image.style.height = `${clampDimension(height, MIN_IMAGE_HEIGHT)}px`;
+  if (!Number.isFinite(width) || !Number.isFinite(height) || height <= 0) {
+    return;
+  }
+
+  const ratio = width / height;
+  let w = Math.max(MIN_IMAGE_WIDTH, Math.round(width));
+  let h = Math.max(MIN_IMAGE_HEIGHT, Math.round(height));
+
+  if (h < MIN_IMAGE_HEIGHT) {
+    h = MIN_IMAGE_HEIGHT;
+    w = Math.max(MIN_IMAGE_WIDTH, Math.round(h * ratio));
+  }
+  if (w < MIN_IMAGE_WIDTH) {
+    w = MIN_IMAGE_WIDTH;
+    h = Math.max(MIN_IMAGE_HEIGHT, Math.round(w / ratio));
+  }
+
+  image.style.width = `${w}px`;
+  image.style.height = "auto";
+  image.style.aspectRatio = `${w} / ${h}`;
   image.style.maxWidth = "100%";
+  image.style.objectFit = "contain";
 }
 
-export function applyInitialImageDisplaySize(image: HTMLImageElement) {
+function readDetailImageDisplayWidth(image: HTMLImageElement): number | null {
+  const inlineWidth = Number.parseFloat(image.style.width);
+  if (Number.isFinite(inlineWidth) && inlineWidth > 0) {
+    return inlineWidth;
+  }
+
+  const wrapper = image.closest(".detail-image-wrapper");
+  if (wrapper instanceof HTMLElement) {
+    const freeWidth = Number.parseFloat(wrapper.getAttribute("data-free-w") ?? "");
+    if (Number.isFinite(freeWidth) && freeWidth > 0) {
+      return freeWidth;
+    }
+  }
+
+  if (image.complete && image.naturalWidth > 0 && image.offsetWidth > 0) {
+    return image.offsetWidth;
+  }
+
+  return null;
+}
+
+export function collectDetailImageDisplayWidths(
+  editor: HTMLElement,
+  excludeImage?: HTMLImageElement | null,
+): number[] {
+  const widths: number[] = [];
+
+  editor.querySelectorAll("img.detail-image").forEach((node) => {
+    if (!(node instanceof HTMLImageElement)) return;
+    if (excludeImage && node === excludeImage) return;
+    if (node.closest(".detail-file-attachment-wrapper")) return;
+
+    const width = readDetailImageDisplayWidth(node);
+    if (width != null) {
+      widths.push(width);
+    }
+  });
+
+  return widths;
+}
+
+/**
+ * Display width for a task-detail image being inserted or normalized.
+ *
+ * - When other images already exist in the editor: average their display widths,
+ *   but never below {@link MIN_DETAIL_IMAGE_DISPLAY_WIDTH}.
+ * - When this is the first image: scale from the original pixel width —
+ *   2× if original &lt; 300px, 1.5× if original &lt; 500px, otherwise natural width —
+ *   then enforce the same minimum.
+ *
+ * Height is always derived from width using the original aspect ratio.
+ */
+export function computeInitialDetailImageDisplayWidth(
+  naturalWidth: number,
+  existingDisplayWidths: number[],
+): number {
+  if (!Number.isFinite(naturalWidth) || naturalWidth <= 0) {
+    return MIN_DETAIL_IMAGE_DISPLAY_WIDTH;
+  }
+
+  let targetWidth: number;
+
+  if (existingDisplayWidths.length > 0) {
+    const averageWidth =
+      existingDisplayWidths.reduce((sum, value) => sum + value, 0) /
+      existingDisplayWidths.length;
+    targetWidth = Math.max(MIN_DETAIL_IMAGE_DISPLAY_WIDTH, averageWidth);
+  } else if (naturalWidth < FIRST_DETAIL_IMAGE_SMALL_ORIGINAL_MAX) {
+    targetWidth = naturalWidth * FIRST_DETAIL_IMAGE_WIDTH_SCALE_UNDER_300;
+  } else if (naturalWidth < FIRST_DETAIL_IMAGE_MEDIUM_ORIGINAL_MAX) {
+    targetWidth = naturalWidth * FIRST_DETAIL_IMAGE_WIDTH_SCALE_UNDER_500;
+  } else {
+    targetWidth = naturalWidth;
+  }
+
+  return Math.max(
+    MIN_DETAIL_IMAGE_DISPLAY_WIDTH,
+    Math.round(targetWidth),
+  );
+}
+
+export function computeInitialDetailImageDisplaySize(
+  naturalWidth: number,
+  naturalHeight: number,
+  existingDisplayWidths: number[],
+): { width: number; height: number } {
+  const width = computeInitialDetailImageDisplayWidth(
+    naturalWidth,
+    existingDisplayWidths,
+  );
+  const height = Math.max(
+    1,
+    Math.round((width * naturalHeight) / naturalWidth),
+  );
+
+  return { width, height };
+}
+
+export function applyInitialImageDisplaySize(
+  image: HTMLImageElement,
+  editor?: HTMLElement | null,
+) {
   const naturalWidth = image.naturalWidth;
   const naturalHeight = image.naturalHeight;
 
   if (!naturalWidth || !naturalHeight) return false;
 
-  const scale = DEFAULT_IMAGE_DISPLAY_HEIGHT / naturalHeight;
-  applyImageSize(
-    image,
-    naturalWidth * scale,
-    DEFAULT_IMAGE_DISPLAY_HEIGHT,
+  const host =
+    editor ?? image.closest<HTMLElement>(".task-details-editor");
+  const existingDisplayWidths = host
+    ? collectDetailImageDisplayWidths(host, image)
+    : [];
+  const { width, height } = computeInitialDetailImageDisplaySize(
+    naturalWidth,
+    naturalHeight,
+    existingDisplayWidths,
   );
 
+  applyImageSize(image, width, height);
+
+  return true;
+}
+
+/** Re-apply width + aspect-ratio from inline styles (fixes legacy fixed-height markup). */
+export function normalizeDetailImageDisplaySize(image: HTMLImageElement) {
+  const w = Number.parseFloat(image.style.width);
+  if (!Number.isFinite(w) || w <= 0) return false;
+
+  let h = Number.parseFloat(image.style.height);
+  if (
+    (!Number.isFinite(h) || h <= 0) &&
+    image.naturalWidth > 0 &&
+    image.naturalHeight > 0
+  ) {
+    h = Math.round((w * image.naturalHeight) / image.naturalWidth);
+  }
+  if (!Number.isFinite(h) || h <= 0) return false;
+
+  applyImageSize(image, w, h);
   return true;
 }
 
 export function waitForInitialImageDisplaySize(
   image: HTMLImageElement,
+  editor?: HTMLElement | null,
 ): Promise<void> {
   return new Promise((resolve) => {
-    const apply = () => {
-      applyInitialImageDisplaySize(image);
-      resolve();
+    const tryApply = () => {
+      if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+        applyInitialImageDisplaySize(image, editor);
+        resolve();
+        return true;
+      }
+      return false;
     };
 
-    if (image.complete) {
-      apply();
+    const onReady = () => {
+      if (tryApply()) {
+        image.removeEventListener("load", onReady);
+      }
+    };
+
+    if (tryApply()) {
       return;
     }
 
-    image.addEventListener("load", apply, { once: true });
-    image.addEventListener("error", () => resolve(), { once: true });
+    image.addEventListener("load", onReady);
+    image.addEventListener(
+      "error",
+      () => {
+        image.removeEventListener("load", onReady);
+        resolve();
+      },
+      { once: true },
+    );
   });
 }
 

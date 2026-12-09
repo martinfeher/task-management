@@ -155,7 +155,11 @@ export function getAverageForegroundColorInRange(
   const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
   let textNode = walker.nextNode();
   while (textNode) {
-    if (range.intersectsNode(textNode) && textNode.parentElement) {
+    if (
+      range.intersectsNode(textNode) &&
+      textNode.parentElement &&
+      !textNode.parentElement.closest(".detail-image-wrapper")
+    ) {
       addSample(
         resolveForegroundRgbFromElement(textNode.parentElement, editor),
       );
@@ -166,6 +170,7 @@ export function getAverageForegroundColorInRange(
   for (const element of editor.querySelectorAll("span, font, mark, a")) {
     if (!(element instanceof HTMLElement)) continue;
     if (!range.intersectsNode(element)) continue;
+    if (element.closest(".detail-image-wrapper")) continue;
     addSample(resolveForegroundRgbFromElement(element, editor));
   }
 

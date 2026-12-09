@@ -1,9 +1,10 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent, MutableRefObject, PointerEvent as ReactPointerEvent } from "react";
 import {
   CALENDAR_TASK_FONT_CLASS,
   CALENDAR_TASK_TITLE_TEXT_CLASS,
 } from "@/lib/calendar-layout";
 import { formatMinutesForDisplay } from "@/lib/display-time-format";
+import type { CalendarTaskModalAnchorRect } from "@/lib/calendar-task-modal-position";
 import type { TimeFormatPreference } from "@/lib/time-format-preference";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
 
@@ -322,13 +323,7 @@ function readLiveHourHeightPxFromTimedGrid(timeColumn: HTMLElement): number | nu
 }
 
 export function readCalendarTimedGridColumnMetrics(column: HTMLElement): CalendarGridMetrics | null {
-  const metricsReady =
-    column.getAttribute("data-calendar-hour-metrics-ready") === "true";
   const hourHeightPx = readLiveHourHeightPxFromTimedGrid(column);
-
-  if (!metricsReady && hourHeightPx === null) {
-    return null;
-  }
 
   const resolvedHourHeightPx =
     hourHeightPx ?? Number(column.getAttribute("data-hour-height"));
@@ -360,15 +355,11 @@ export function readCalendarTimedGridColumnMetrics(column: HTMLElement): Calenda
 }
 
 /** Click-to-create timed tasks: same DOM metrics as drag/drop slot resolution. */
-export function resolveCalendarTimedGridClickMinutes(
-  event: MouseEvent<HTMLElement>,
+export function resolveCalendarTimedGridClickMinutesAtClientY(
+  column: HTMLElement,
+  clientY: number,
   hourCount: number,
 ): number | null {
-  const column = event.currentTarget;
-  if (!(column instanceof HTMLElement)) {
-    return null;
-  }
-
   const metrics = readCalendarTimedGridColumnMetrics(column);
   if (!metrics) {
     return null;
@@ -376,7 +367,7 @@ export function resolveCalendarTimedGridClickMinutes(
 
   const { hourStart, hourHeightPx, gridTopOffsetPx } = metrics;
   const rect = column.getBoundingClientRect();
-  const y = event.clientY - rect.top;
+  const y = clientY - rect.top;
   const dueTimeMinutes = getMinutesFromCalendarGridY(
     y,
     hourStart,
@@ -399,6 +390,270 @@ export function resolveCalendarTimedGridClickMinutes(
   }
 
   return dueTimeMinutes;
+}
+
+export function resolveCalendarTimedGridClickMinutes(
+  event: MouseEvent<HTMLElement>,
+  hourCount: number,
+): number | null {
+  const column = event.currentTarget;
+  if (!(column instanceof HTMLElement)) {
+    return null;
+  }
+
+  return resolveCalendarTimedGridClickMinutesAtClientY(
+    column,
+    event.clientY,
+    hourCount,
+  );
+}
+
+const CALENDAR_TIMED_GRID_CLICK_RETRY_MAX_ATTEMPTS = 4;
+
+/** Retry on the next frames when hour metrics are still settling after a view mount. */
+export function runCalendarTimedGridClickCreate(
+  column: HTMLElement,
+  clientY: number,
+  hourCount: number,
+  create: (dueTimeMinutes: number) => void,
+) {
+  let attemptsLeft = CALENDAR_TIMED_GRID_CLICK_RETRY_MAX_ATTEMPTS;
+
+  const attempt = () => {
+    const dueTimeMinutes = resolveCalendarTimedGridClickMinutesAtClientY(
+      column,
+      clientY,
+      hourCount,
+    );
+    if (dueTimeMinutes !== null) {
+      create(dueTimeMinutes);
+      return;
+    }
+
+    attemptsLeft -= 1;
+    if (attemptsLeft > 0) {
+      requestAnimationFrame(attempt);
+    }
+  };
+
+  attempt();
+}
+
+export type CalendarTimedGridCreateResult = {
+  dueTimeMinutes: number;
+  dueDurationMinutes: number | null;
+  anchorRect: CalendarTaskModalAnchorRect | null;
+};
+
+export function getCalendarTimedGridCreateAnchorRect(
+  column: HTMLElement,
+  dueTimeMinutes: number,
+  hourCount: number,
+  dueDurationMinutes: number | null,
+): CalendarTaskModalAnchorRect | null {
+  const metrics = readCalendarTimedGridColumnMetrics(column);
+  if (!metrics) {
+    return null;
+  }
+
+  const { hourStart, hourHeightPx, gridTopOffsetPx } = metrics;
+  const slotTop = getTopForCalendarMinutes(
+    dueTimeMinutes,
+    hourStart,
+    hourHeightPx,
+    gridTopOffsetPx,
+  );
+  if (
+    slotTop < gridTopOffsetPx ||
+    slotTop > gridTopOffsetPx + hourCount * hourHeightPx
+  ) {
+    return null;
+  }
+
+  const previewTop = getCalendarNewTaskPreviewTop(slotTop);
+  const previewHeight =
+    dueDurationMinutes != null && dueDurationMinutes > 0
+      ? getCalendarTaskPreviewHeight(
+          dueDurationMinutes,
+          hourHeightPx,
+          getCalendarNewTaskPreviewHeight(hourHeightPx),
+        )
+      : getCalendarNewTaskPreviewHeight(hourHeightPx);
+
+  const columnRect = column.getBoundingClientRect();
+  const top = columnRect.top + previewTop;
+  const left = columnRect.left;
+  const width = columnRect.width;
+  const height = previewHeight;
+
+  return {
+    top,
+    left,
+    right: left + width,
+    bottom: top + height,
+    width,
+    height,
+  };
+}
+
+/** Resolves a drag-release or click on the timed grid, retrying while hour metrics settle. */
+export function runCalendarTimedGridCreateCommit(
+  column: HTMLElement,
+  startClientY: number,
+  endClientY: number,
+  hourCount: number,
+  dragged: boolean,
+  commit: (result: CalendarTimedGridCreateResult) => void,
+) {
+  let attemptsLeft = CALENDAR_TIMED_GRID_CLICK_RETRY_MAX_ATTEMPTS;
+
+  const attempt = () => {
+    const startMinutes = resolveCalendarTimedGridClickMinutesAtClientY(
+      column,
+      startClientY,
+      hourCount,
+    );
+    const endMinutes = resolveCalendarTimedGridClickMinutesAtClientY(
+      column,
+      endClientY,
+      hourCount,
+    );
+
+    if (startMinutes === null || endMinutes === null) {
+      attemptsLeft -= 1;
+      if (attemptsLeft > 0) {
+        requestAnimationFrame(attempt);
+      }
+      return;
+    }
+
+    if (dragged && endMinutes !== startMinutes) {
+      const dueTimeMinutes = Math.min(startMinutes, endMinutes);
+      const dueDurationMinutes = Math.abs(endMinutes - startMinutes);
+      commit({
+        dueTimeMinutes,
+        dueDurationMinutes,
+        anchorRect: getCalendarTimedGridCreateAnchorRect(
+          column,
+          dueTimeMinutes,
+          hourCount,
+          dueDurationMinutes,
+        ),
+      });
+      return;
+    }
+
+    commit({
+      dueTimeMinutes: endMinutes,
+      dueDurationMinutes: null,
+      anchorRect: getCalendarTimedGridCreateAnchorRect(
+        column,
+        endMinutes,
+        hourCount,
+        null,
+      ),
+    });
+  };
+
+  attempt();
+}
+
+const CALENDAR_TIMED_GRID_CREATE_DRAG_THRESHOLD_PX = 3;
+
+export type BindCalendarTimedGridCreateGestureOptions = {
+  hourCount: number;
+  suppressTaskClickRef: MutableRefObject<boolean>;
+  isBlocked?: () => boolean;
+  onRangeChange?: (
+    range: { startMinutes: number; endMinutes: number } | null,
+  ) => void;
+  onCommit: (result: CalendarTimedGridCreateResult) => void;
+};
+
+/** Pointer drag/click on empty grid space — commits on pointer up (click often won't fire after drag). */
+export function bindCalendarTimedGridCreateGesture(
+  event: ReactPointerEvent<HTMLElement>,
+  options: BindCalendarTimedGridCreateGestureOptions,
+) {
+  if (event.button !== 0) return;
+
+  const column = event.currentTarget;
+  if (!(column instanceof HTMLElement)) return;
+
+  if (
+    event.target instanceof Element &&
+    event.target.closest("[data-calendar-timed-task-block]")
+  ) {
+    return;
+  }
+
+  if (options.isBlocked?.()) return;
+
+  const pointerId = event.pointerId;
+  const startClientY = event.clientY;
+  const startClientX = event.clientX;
+  let dragStarted = false;
+
+  function cleanup() {
+    options.onRangeChange?.(null);
+    document.removeEventListener("pointermove", onPointerMove);
+    document.removeEventListener("pointerup", onPointerUp);
+    document.removeEventListener("pointercancel", onPointerUp);
+  }
+
+  function onPointerMove(moveEvent: PointerEvent) {
+    if (moveEvent.pointerId !== pointerId) return;
+
+    if (!dragStarted) {
+      const dx = moveEvent.clientX - startClientX;
+      const dy = moveEvent.clientY - startClientY;
+      if (Math.hypot(dx, dy) < CALENDAR_TIMED_GRID_CREATE_DRAG_THRESHOLD_PX) {
+        return;
+      }
+      dragStarted = true;
+    }
+
+    const startMinutes = resolveCalendarTimedGridClickMinutesAtClientY(
+      column,
+      startClientY,
+      options.hourCount,
+    );
+    const endMinutes = resolveCalendarTimedGridClickMinutesAtClientY(
+      column,
+      moveEvent.clientY,
+      options.hourCount,
+    );
+    if (startMinutes === null || endMinutes === null) return;
+
+    options.onRangeChange?.({
+      startMinutes: Math.min(startMinutes, endMinutes),
+      endMinutes: Math.max(startMinutes, endMinutes),
+    });
+  }
+
+  function onPointerUp(upEvent: PointerEvent) {
+    if (upEvent.pointerId !== pointerId) return;
+
+    cleanup();
+
+    if (options.isBlocked?.()) return;
+
+    runCalendarTimedGridCreateCommit(
+      column,
+      startClientY,
+      upEvent.clientY,
+      options.hourCount,
+      dragStarted,
+      (result) => {
+        options.suppressTaskClickRef.current = true;
+        options.onCommit(result);
+      },
+    );
+  }
+
+  document.addEventListener("pointermove", onPointerMove);
+  document.addEventListener("pointerup", onPointerUp);
+  document.addEventListener("pointercancel", onPointerUp);
 }
 
 export function getCalendarTimedGridHeightPx(

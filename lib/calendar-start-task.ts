@@ -1,12 +1,17 @@
+import type { CalendarTaskModalAnchorRect } from "@/lib/calendar-task-modal-position";
+
 export type CalendarStartTaskOptions = {
   date: Date;
   dueTimeMinutes?: number | null;
+  dueDurationMinutes?: number | null;
+  anchorRect?: CalendarTaskModalAnchorRect | null;
 };
 
 export type StartCalendarTaskRequest = {
   dueDate: string;
   listId: string;
   dueTimeMinutes?: number | null;
+  dueDurationMinutes?: number | null;
 };
 
 export function toCalendarDueDateKey(date: Date) {

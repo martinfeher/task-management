@@ -1,6 +1,7 @@
 import {
   applyInitialImageDisplaySize,
   ensureImageResizeHandles,
+  normalizeDetailImageDisplaySize,
   waitForInitialImageDisplaySize,
 } from "./detail-image-resize";
 import {
@@ -6012,7 +6013,7 @@ export async function insertImagesIntoEditor(
         }
         ensureAnimatedImageChrome(wrapper, image);
       }
-      await waitForInitialImageDisplaySize(image);
+      await waitForInitialImageDisplaySize(image, editor);
     }
 
     insertImageWrapperIntoLine(editor, targetLine, wrapper);
@@ -6074,18 +6075,28 @@ function normalizeImageLines(editor: HTMLElement) {
 
       if (!image.style.width) {
         if (image.complete && image.naturalWidth > 0) {
-          applyInitialImageDisplaySize(image);
+          applyInitialImageDisplaySize(image, editor);
         } else {
           image.addEventListener(
             "load",
             () => {
               if (!image.style.width) {
-                applyInitialImageDisplaySize(image);
+                applyInitialImageDisplaySize(image, editor);
               }
             },
             { once: true },
           );
         }
+      } else if (image.complete && image.naturalWidth > 0) {
+        normalizeDetailImageDisplaySize(image);
+      } else if (image.style.width) {
+        image.addEventListener(
+          "load",
+          () => {
+            normalizeDetailImageDisplaySize(image);
+          },
+          { once: true },
+        );
       }
     }
 
