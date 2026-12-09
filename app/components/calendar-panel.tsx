@@ -1702,6 +1702,7 @@ export function CalendarViewsPanel({
   const [newCalendarTaskDraftId, setNewCalendarTaskDraftId] = useState<
     string | null
   >(null);
+  const newCalendarTaskDraftIdRef = useRef<string | null>(null);
   const discardEmptyNewCalendarTaskDraft = useCallback(async () => {
     const draftId = newCalendarTaskDraftId;
     if (!draftId) return;
@@ -1711,38 +1712,62 @@ export function CalendarViewsPanel({
     }
   }, [newCalendarTaskDraftId, onDeleteTask, tasks]);
   const handleCenterModalNewTaskDraftComplete = useCallback(() => {
+    newCalendarTaskDraftIdRef.current = null;
     setNewCalendarTaskDraftId(null);
   }, []);
   const closeTaskEditorModal = useCallback(() => {
     taskEditorModalIdRef.current = null;
+    newCalendarTaskDraftIdRef.current = null;
     setTaskEditorModalId(null);
     setNewCalendarTaskDraftId(null);
     clearCalendarTaskEditorSession();
   }, []);
 
-  const skipCloseEditorOnActiveViewChangeRef = useRef(true);
+  // Close the editor only when the calendar view (Day/Week/…) changes. The
+  // latest values live in a ref so that opening a task (which changes
+  // taskEditorModalId / selectedTaskId) does not re-run this and close it.
+  const closeEditorOnActiveViewChangeRef = useRef({
+    closeTaskEditorModal,
+    discardEmptyNewCalendarTaskDraft,
+    onClearSelectedTask,
+    selectedTaskId,
+    taskEditorModalId,
+  });
   useEffect(() => {
-    if (skipCloseEditorOnActiveViewChangeRef.current) {
-      skipCloseEditorOnActiveViewChangeRef.current = false;
-      return;
-    }
-
-    const modalTaskId = taskEditorModalId;
-    void (async () => {
-      await discardEmptyNewCalendarTaskDraft();
-      closeTaskEditorModal();
-      if (modalTaskId && modalTaskId === selectedTaskId) {
-        await onClearSelectedTask?.();
-      }
-    })();
+    closeEditorOnActiveViewChangeRef.current = {
+      closeTaskEditorModal,
+      discardEmptyNewCalendarTaskDraft,
+      onClearSelectedTask,
+      selectedTaskId,
+      taskEditorModalId,
+    };
   }, [
-    activeView,
     closeTaskEditorModal,
     discardEmptyNewCalendarTaskDraft,
     onClearSelectedTask,
     selectedTaskId,
     taskEditorModalId,
   ]);
+  const previousActiveViewRef = useRef(activeView);
+  useEffect(() => {
+    if (previousActiveViewRef.current === activeView) return;
+    previousActiveViewRef.current = activeView;
+
+    const {
+      closeTaskEditorModal: closeEditor,
+      discardEmptyNewCalendarTaskDraft: discardDraft,
+      onClearSelectedTask: clearSelectedTask,
+      selectedTaskId: currentSelectedTaskId,
+      taskEditorModalId: modalTaskId,
+    } = closeEditorOnActiveViewChangeRef.current;
+    void (async () => {
+      await discardDraft();
+      closeEditor();
+      if (modalTaskId && modalTaskId === currentSelectedTaskId) {
+        await clearSelectedTask?.();
+      }
+    })();
+  }, [activeView]);
   const handleExpandCalendarTaskToPanel = useCallback(
     async (taskId: string) => {
       if (!onExpandCalendarTaskToPanel) return;
@@ -1801,6 +1826,7 @@ export function CalendarViewsPanel({
             anchorRect: options.anchorRect,
           });
         }
+        newCalendarTaskDraftIdRef.current = taskId;
         setNewCalendarTaskDraftId(taskId);
         handleCalendarSelectTask(taskId);
       }
@@ -2107,7 +2133,11 @@ export function CalendarViewsPanel({
         sidebarMinViewportWidth={sidebarMinViewportWidth}
         sidebarOpen={sidebarOpen}
         centerModalTaskId={taskEditorModalId}
-        centerModalIsNewTaskDraft={taskEditorModalId === newCalendarTaskDraftId}
+        centerModalIsNewTaskDraft={
+          taskEditorModalId !== null &&
+          (taskEditorModalId === newCalendarTaskDraftId ||
+            taskEditorModalId === newCalendarTaskDraftIdRef.current)
+        }
         onCenterModalNewTaskDraftComplete={handleCenterModalNewTaskDraftComplete}
         onCloseCenterModal={closeTaskEditorModal}
         centerModalNavigableTaskIds={calendarModalNavigableTaskIds}

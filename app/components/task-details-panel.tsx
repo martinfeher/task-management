@@ -13180,6 +13180,28 @@ export function TaskDetailsPanel({
     requestSave("immediate");
   }
 
+  function renderModalCreateButton(className = "") {
+    if (!modalCreateAction) return null;
+
+    return (
+      <button
+        type="button"
+        disabled={
+          modalCreateAction.disabled === true ||
+          saveStatus === "loading" ||
+          !modalCreateHasTitle
+        }
+        onClick={() => {
+          if (!modalCreateHasTitle) return;
+          void modalCreateAction.onClick();
+        }}
+        className={`flex shrink-0 cursor-pointer items-center justify-center rounded-full border border-transparent bg-[#688bd0] py-[5px] pl-3 pr-3 text-[12px] font-medium text-white transition-colors hover:bg-[#3f68bd] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#688bd0] dark:hover:bg-[#3f68bd] ${className}`}
+      >
+        {modalCreateAction.label}
+      </button>
+    );
+  }
+
   function renderModalHeaderActions() {
     if (!isModalLayout || !task) return null;
 
@@ -13201,23 +13223,7 @@ export function TaskDetailsPanel({
             {saveStatus === "pending" ? "Saving…" : "Update"}
           </button>
         ) : null}
-        {modalCreateAction ? (
-          <button
-            type="button"
-            disabled={
-              modalCreateAction.disabled === true ||
-              saveStatus === "loading" ||
-              !modalCreateHasTitle
-            }
-            onClick={() => {
-              if (!modalCreateHasTitle) return;
-              void modalCreateAction.onClick();
-            }}
-            className="flex cursor-pointer items-center justify-center rounded-full border border-transparent bg-[#688bd0] py-[5px] pl-3 pr-3 text-[12px] font-medium text-white transition-colors hover:bg-[#3f68bd] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#688bd0] dark:hover:bg-[#3f68bd]"
-          >
-            {modalCreateAction.label}
-          </button>
-        ) : showModalMarkComplete && !isRecurringCalendarModal ? (
+        {showModalMarkComplete && !isRecurringCalendarModal ? (
           <button
             ref={markCompleteScopeAnchorRef}
             type="button"
@@ -13610,9 +13616,11 @@ export function TaskDetailsPanel({
         <div
           className={`relative flex shrink-0 ${TASK_DETAILS_HEADER_BAR_HEIGHT_CLASS} items-center justify-between overflow-visible ml-[6px] px-2.5 ${
             isModalLayout
-              ? isModalFormatToolbarOpen
-                ? "pr-[22rem]"
-                : "pr-48"
+              ? modalCreateAction
+                ? "pr-12"
+                : isModalFormatToolbarOpen
+                  ? "pr-[22rem]"
+                  : "pr-48"
               : ""
           }`}
         >
@@ -13959,7 +13967,8 @@ export function TaskDetailsPanel({
           )}
         </div>
         {task ? (
-          <div className="flex shrink-0 items-center">
+          <div className="flex shrink-0 items-center gap-1">
+            {isModalLayout ? renderModalCreateButton() : null}
             {onToggleTask &&
             !task.completed &&
             !task.isNote &&

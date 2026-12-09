@@ -1684,6 +1684,15 @@ export function CalendarTimedTaskBlock({
                   onDragComplete?.(didMove, payload, options);
                 },
                 onCalendarTaskMoved: recordCalendarTaskMove ?? undefined,
+                onTaskTap: (target) => {
+                  onTaskClick(
+                    {
+                      stopPropagation: () => {},
+                      currentTarget: target,
+                    } as React.MouseEvent<HTMLDivElement>,
+                    task,
+                  );
+                },
               },
             );
           }}

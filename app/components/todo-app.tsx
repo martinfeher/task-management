@@ -130,6 +130,7 @@ import {
   type AppNavigationCalendarPanelState,
   type AppNavigationSnapshot,
 } from "@/lib/app-navigation-history";
+import type { SettingsSection } from "./settings-modal";
 import { Sidebar } from "./sidebar";
 import { CalendarPanel, CalendarViewsPanel } from "./calendar-panel";
 import {
@@ -1108,6 +1109,10 @@ export function TodoApp({
   const pendingPathRef = useRef<string | null>(null);
   const currentRouteRef = useRef<TodoRoute>(bootRoute);
   const isApplyingAppNavigationRef = useRef(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [settingsModalSection, setSettingsModalSection] =
+    useState<SettingsSection>("account");
+  const [settingsModalNonce, setSettingsModalNonce] = useState(0);
   const [calendarAppNavigationPanelState, setCalendarAppNavigationPanelState] =
     useState<AppNavigationCalendarPanelState | null>(null);
   const [
@@ -1138,6 +1143,15 @@ export function TodoApp({
     },
     [],
   );
+  const handleRequestOpenSettingsModal = useCallback(
+    (section: SettingsSection) => {
+      setSettingsModalNonce((nonce) => nonce + 1);
+      setSettingsModalSection(section);
+      setSettingsModalOpen(true);
+    },
+    [],
+  );
+
   const handleListCalendarAppNavigationStateChange = useCallback(
     (state: AppNavigationCalendarPanelState) => {
       setListCalendarAppNavigationPanelState(state);
@@ -5029,6 +5043,8 @@ export function TodoApp({
         isListCalendarOpen || isListCalendarPreview
           ? (listCalendar?.dateNavigation ?? null)
           : null,
+      settingsModalOpen,
+      settingsModalSection,
     };
   }, [
     activeView,
@@ -5048,6 +5064,8 @@ export function TodoApp({
     selectedListId,
     selectedTaskId,
     taskDetailsFullscreen,
+    settingsModalOpen,
+    settingsModalSection,
   ]);
 
   const applyAppNavigationSnapshot = useCallback(
@@ -5056,6 +5074,12 @@ export function TodoApp({
 
       setIsCalendarShortcutModalOpen(false);
       setSidebarHoverPreview(null);
+
+      setSettingsModalOpen(snapshot.settingsModalOpen);
+      setSettingsModalSection(snapshot.settingsModalSection);
+      if (snapshot.settingsModalOpen) {
+        setSettingsModalNonce((nonce) => nonce + 1);
+      }
 
       setActiveView(snapshot.activeView);
       setSelectedListId(snapshot.selectedListId);
@@ -5264,6 +5288,11 @@ export function TodoApp({
           canNavigateForward={appNavigation.canGoForward}
           onNavigateBack={appNavigation.goBack}
           onNavigateForward={appNavigation.goForward}
+          settingsModalOpen={settingsModalOpen}
+          settingsModalSection={settingsModalSection}
+          settingsModalNonce={settingsModalNonce}
+          onSettingsModalOpenChange={setSettingsModalOpen}
+          onRequestOpenSettingsModal={handleRequestOpenSettingsModal}
         />
         ) : (
           <div
@@ -5338,6 +5367,11 @@ export function TodoApp({
               canNavigateForward={appNavigation.canGoForward}
               onNavigateBack={appNavigation.goBack}
               onNavigateForward={appNavigation.goForward}
+              settingsModalOpen={settingsModalOpen}
+              settingsModalSection={settingsModalSection}
+              settingsModalNonce={settingsModalNonce}
+              onSettingsModalOpenChange={setSettingsModalOpen}
+              onRequestOpenSettingsModal={handleRequestOpenSettingsModal}
             />
           </div>
         )}

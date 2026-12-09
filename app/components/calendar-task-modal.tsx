@@ -182,10 +182,6 @@ export function CalendarTaskModal({
     "idle" | "out" | "in"
   >("idle");
   const modalTask = useCalendarTaskModalTask(displayedTaskId);
-  const editorSession = useMemo(
-    () => peekCalendarTaskEditorSession(taskId),
-    [taskId],
-  );
   const hasRecurrenceRule = useMemo(
     () =>
       Boolean(
@@ -221,10 +217,31 @@ export function CalendarTaskModal({
     return () => window.removeEventListener("resize", syncViewportSize);
   }, []);
 
-  const calendarTaskModalWidthPx = useCompactRecurringModalLayout
+  const gridCreateAnchorRect = useMemo(() => {
+    if (
+      !isNewTaskDraft ||
+      isHoverPreview ||
+      preferStandardTaskModalLayout
+    ) {
+      return null;
+    }
+
+    return (
+      peekCalendarTaskEditorSession(displayedTaskId)?.anchorRect ?? null
+    );
+  }, [
+    displayedTaskId,
+    isHoverPreview,
+    isNewTaskDraft,
+    preferStandardTaskModalLayout,
+  ]);
+  const isNewTaskGridPopup = Boolean(gridCreateAnchorRect);
+  const useCompactPopupModalLayout =
+    useCompactRecurringModalLayout || isNewTaskGridPopup;
+  const calendarTaskModalWidthPx = useCompactPopupModalLayout
     ? CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX
     : getCalendarTaskModalWidthPx(viewportSize.height, viewportSize.width);
-  const calendarTaskModalHeightPx = useCompactRecurringModalLayout
+  const calendarTaskModalHeightPx = useCompactPopupModalLayout
     ? CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX
     : getCalendarTaskModalHeightPx(viewportSize.height);
   const [recurringPopupStyle, setRecurringPopupStyle] =
@@ -259,7 +276,12 @@ export function CalendarTaskModal({
       recurringSideAnchorRect &&
       !preferStandardTaskModalLayout,
   );
-  const showPinnedModalBackdrop = showBackdrop && !isRecurringSidePopup;
+  const isCalendarAnchoredPopup = isRecurringSidePopup || isNewTaskGridPopup;
+  const anchoredPopupAnchorRect = isRecurringSidePopup
+    ? recurringSideAnchorRect
+    : gridCreateAnchorRect;
+  const showPinnedModalBackdrop =
+    showBackdrop && !isCalendarAnchoredPopup;
   const navPreviewClearTimerRef = useRef<number | null>(null);
   const [navigationPreview, setNavigationPreview] = useState<{
     task: TaskListItem;
@@ -362,7 +384,7 @@ export function CalendarTaskModal({
   // a plain close when there is no visible item to shrink into.
   const handleCloseAnimated = useCallback(async () => {
     if (isClosing) return;
-    if (isRecurringSidePopup) {
+    if (isCalendarAnchoredPopup) {
       await handleClose();
       return;
     }
@@ -474,9 +496,9 @@ export function CalendarTaskModal({
     isClosing,
     isHoverPreview,
     isImagePreviewOpen,
+    isCalendarAnchoredPopup,
     isNewTaskDraft,
     onClose,
-    isRecurringSidePopup,
     showPinnedModalBackdrop,
   ]);
 
@@ -798,12 +820,12 @@ export function CalendarTaskModal({
   }, [displayedTaskId, isHoverPreview]);
 
   useLayoutEffect(() => {
-    if (!isRecurringSidePopup || !recurringSideAnchorRect) {
+    if (!isCalendarAnchoredPopup || !anchoredPopupAnchorRect) {
       setRecurringPopupStyle(null);
       return;
     }
 
-    const fallbackAnchorRect = recurringSideAnchorRect;
+    const fallbackAnchorRect = anchoredPopupAnchorRect;
 
     function resolveCalendarBounds(): { left: number; right: number } | undefined {
       const gridBounds = resolveCalendarGridContentBounds();
@@ -834,6 +856,13 @@ export function CalendarTaskModal({
     }
 
     function resolveAnchorRect(): CalendarTaskModalAnchorRect {
+      if (isNewTaskGridPopup) {
+        return (
+          peekCalendarTaskEditorSession(displayedTaskId)?.anchorRect ??
+          fallbackAnchorRect
+        );
+      }
+
       const session = peekCalendarTaskEditorSession(displayedTaskId);
       const occurrenceKey =
         session?.occurrenceDateKey ?? recurrenceOccurrenceDateKey;
@@ -861,9 +890,10 @@ export function CalendarTaskModal({
       window.removeEventListener("scroll", updatePosition, true);
     };
   }, [
+    anchoredPopupAnchorRect,
     displayedTaskId,
-    isRecurringSidePopup,
-    recurringSideAnchorRect,
+    isCalendarAnchoredPopup,
+    isNewTaskGridPopup,
     recurrenceOccurrenceDateKey,
     sidebarBackdropClip?.enabled,
     sidebarBackdropClip?.sidebarPosition,
@@ -1131,9 +1161,9 @@ export function CalendarTaskModal({
   return createPortal(
     <div
       className={`fixed inset-0 ${
-        isRecurringSidePopup ? "" : "flex items-center justify-center"
+        isCalendarAnchoredPopup ? "" : "flex items-center justify-center"
       } ${isImagePreviewModalAnimating ? "z-[10080]" : "z-[10050]"} ${
-        isRecurringSidePopup ||
+        isCalendarAnchoredPopup ||
         allowBackgroundInteraction ||
         leaveSidebarInteractive ||
         isMinimizedForImagePreview ||
@@ -1142,7 +1172,7 @@ export function CalendarTaskModal({
           : ""
       }`}
       style={
-        isRecurringSidePopup
+        isCalendarAnchoredPopup
           ? undefined
           : { padding: CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX }
       }
@@ -1178,9 +1208,9 @@ export function CalendarTaskModal({
         aria-modal={allowBackgroundInteraction ? undefined : true}
         aria-label={isHoverPreview ? "Task preview" : "Edit task"}
         className={`${dialogClassName} ${
-          isRecurringSidePopup ? "calendar-task-modal--recurring-popup" : ""
+          isCalendarAnchoredPopup ? "calendar-task-modal--recurring-popup" : ""
         } ${
-          useCompactRecurringModalLayout && !isRecurringSidePopup
+          useCompactRecurringModalLayout && !isCalendarAnchoredPopup
             ? "calendar-task-modal--recurring"
             : ""
         } ${
@@ -1190,31 +1220,31 @@ export function CalendarTaskModal({
                   ? "scale-100 opacity-100"
                   : "scale-[0.985] opacity-0"
               }`
-            : isRecurringSidePopup
+            : isCalendarAnchoredPopup
               ? "pointer-events-auto shadow-[0_10px_23px_rgba(0,0,0,0.09)] ring-1 ring-zinc-200/80 dark:ring-zinc-800"
               : `transition-[transform,box-shadow] motion-reduce:transition-none ${
                   leaveSidebarInteractive ||
                   isMinimizedForImagePreview ||
                   isRestoringFromImagePreview ||
-                  isRecurringSidePopup
+                  isCalendarAnchoredPopup
                     ? "pointer-events-auto"
                     : ""
                 }`
         }`}
         style={{
           width: calendarTaskModalWidthPx,
-          ...(useCompactRecurringModalLayout
+          ...(useCompactPopupModalLayout
             ? {
                 ["--calendar-task-modal-height" as string]: `${calendarTaskModalHeightPx}px`,
               }
             : null),
-          ...(isRecurringSidePopup ? (recurringPopupStyle ?? {}) : null),
+          ...(isCalendarAnchoredPopup ? (recurringPopupStyle ?? {}) : null),
           ...(isHoverPreview
             ? {
                 minHeight: CALENDAR_TASK_MODAL_MIN_HEIGHT_PX,
                 transitionDuration: `${CALENDAR_SIDEBAR_HOVER_PREVIEW_TRANSITION_MS}ms`,
               }
-            : isRecurringSidePopup
+            : isCalendarAnchoredPopup
               ? null
               : {
                   ["--calendar-task-modal-height" as string]: `${calendarTaskModalHeightPx}px`,
@@ -1295,7 +1325,7 @@ export function CalendarTaskModal({
             modalCreateAction={modalCreateAction}
             modalTaskNavigation={modalTaskNavigation}
             hideModalFormatToggle
-            hideModalHeaderInlineFormatting={isRecurringSidePopup}
+            hideModalHeaderInlineFormatting={isCalendarAnchoredPopup}
             isRecurringCalendarModal={useCompactRecurringModalLayout}
             onImagePreviewOpenChange={setIsImagePreviewOpen}
             imagePreviewCloseRequest={imagePreviewCloseRequest}

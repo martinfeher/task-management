@@ -280,6 +280,11 @@ type SidebarProps = {
   canNavigateForward?: boolean;
   onNavigateBack?: () => void;
   onNavigateForward?: () => void;
+  settingsModalOpen?: boolean;
+  settingsModalSection?: SettingsModalSection;
+  settingsModalNonce?: number;
+  onSettingsModalOpenChange?: (open: boolean) => void;
+  onRequestOpenSettingsModal?: (section: SettingsModalSection) => void;
 };
 
 const LIST_DRAG_THRESHOLD_PX = 5;
@@ -507,6 +512,11 @@ export function Sidebar({
   canNavigateForward = false,
   onNavigateBack,
   onNavigateForward,
+  settingsModalOpen = false,
+  settingsModalSection = "account",
+  settingsModalNonce = 0,
+  onSettingsModalOpenChange,
+  onRequestOpenSettingsModal,
 }: SidebarProps) {
   const { presentation: sidebarBackground } = useSidebarBackground();
   const { importantEnabled } = useImportantEnabled();
@@ -539,10 +549,6 @@ export function Sidebar({
     x: number;
     y: number;
   } | null>(null);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [settingsInitialSection, setSettingsInitialSection] =
-    useState<SettingsModalSection>("account");
-  const [settingsModalNonce, setSettingsModalNonce] = useState(0);
   const [settingsRevealOrigin, setSettingsRevealOrigin] = useState<{
     x: number;
     y: number;
@@ -831,10 +837,8 @@ export function Sidebar({
     origin: { x: number; y: number },
     section: SettingsModalSection = "account",
   ) {
-    setSettingsModalNonce((n) => n + 1);
-    setSettingsInitialSection(section);
     setSettingsRevealOrigin(origin);
-    setIsSettingsOpen(true);
+    onRequestOpenSettingsModal?.(section);
     setIsProfileMenuOpen(false);
   }
 
@@ -3056,10 +3060,10 @@ export function Sidebar({
 
       <SettingsModal
         key={settingsModalNonce}
-        open={isSettingsOpen}
+        open={settingsModalOpen}
         revealOrigin={settingsRevealOrigin}
-        initialSection={settingsInitialSection}
-        onClose={() => setIsSettingsOpen(false)}
+        initialSection={settingsModalSection}
+        onClose={() => onSettingsModalOpenChange?.(false)}
         onArchiveTask={onArchiveTask}
         onUncompleteTask={onUncompleteTaskFromStorage}
         onTasksRestored={onArchivedTasksRestored}

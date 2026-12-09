@@ -11,6 +11,7 @@ import {
   calendarDateNavigationSnapshotsEqual,
   type CalendarDateNavigationSnapshot,
 } from "@/lib/calendar-date-navigation-undo";
+import type { SettingsSection } from "@/app/components/settings-modal";
 import type { ListCalendarView } from "@/lib/todo-routes";
 
 /** Live calendar panel scale + visible period for back/forward navigation. */
@@ -49,6 +50,8 @@ export type AppNavigationSnapshot = {
   calendarDateNavigation: CalendarDateNavigationSnapshot | null;
   /** Visible calendar period when a list-embedded calendar is active. */
   listCalendarDateNavigation: CalendarDateNavigationSnapshot | null;
+  settingsModalOpen: boolean;
+  settingsModalSection: SettingsSection;
 };
 
 const MAX_APP_NAVIGATION_HISTORY = 50;
@@ -67,7 +70,10 @@ export function appNavigationSnapshotsShareSameRoute(
     left.isListCalendarPreview === right.isListCalendarPreview &&
     left.listCalendarShowingDetails === right.listCalendarShowingDetails &&
     left.kanbanModalTaskId === right.kanbanModalTaskId &&
-    left.taskDetailsFullscreen === right.taskDetailsFullscreen
+    left.taskDetailsFullscreen === right.taskDetailsFullscreen &&
+    left.settingsModalOpen === right.settingsModalOpen &&
+    (!left.settingsModalOpen ||
+      left.settingsModalSection === right.settingsModalSection)
   );
 }
 
@@ -98,7 +104,9 @@ export function areAppNavigationSnapshotsEqual(
     appNavigationCalendarDateSnapshotsEqual(
       left.listCalendarDateNavigation,
       right.listCalendarDateNavigation,
-    )
+    ) &&
+    left.settingsModalOpen === right.settingsModalOpen &&
+    left.settingsModalSection === right.settingsModalSection
   );
 }
 

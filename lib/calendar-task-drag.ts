@@ -577,6 +577,8 @@ type BindCalendarTaskDragOptions = {
   onRecurringScheduleChange?: (
     request: CalendarRecurringScheduleChangeRequest,
   ) => boolean;
+  /** Fired on pointer up when the gesture did not become a drag (click often does not fire after pointerdown). */
+  onTaskTap?: (target: HTMLElement) => void;
 };
 
 export function bindCalendarTaskDrag(
@@ -598,6 +600,7 @@ export function bindCalendarTaskDrag(
     onDragEnd,
     onCalendarTaskMoved,
     onRecurringScheduleChange,
+    onTaskTap,
   }: BindCalendarTaskDragOptions,
 ) {
   if (
@@ -801,7 +804,19 @@ export function bindCalendarTaskDrag(
         // Ignore if the element was already released or disconnected.
       }
     }
+    const wasTap = !dragStarted;
     clearPendingListeners();
+    if (wasTap) {
+      if (onTaskTap) {
+        if (suppressTaskClickRef.current) {
+          suppressTaskClickRef.current = false;
+        } else {
+          onTaskTap(taskButton);
+        }
+      } else if (suppressTaskClickRef.current) {
+        suppressTaskClickRef.current = false;
+      }
+    }
   }
 
   document.addEventListener("pointermove", onPointerMove);
