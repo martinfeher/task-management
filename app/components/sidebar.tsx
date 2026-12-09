@@ -2752,7 +2752,7 @@ export function Sidebar({
             })}
             <div
               ref={bottomAddMenuRef}
-              className="relative ml-[3px] w-fit mt-[2px]"
+              className="relative ml-[3px] w-fit mt-[6.5px]"
               onMouseLeave={scheduleCloseBottomAddMenuOnHover}
             >
               <button
