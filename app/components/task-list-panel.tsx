@@ -141,6 +141,22 @@ import {
 import { useTaskListBackground } from "@/lib/task-list-background";
 import { LiaTagSolid } from "react-icons/lia";
 import { computeAnchoredMenuPosition } from "@/lib/anchored-menu-position";
+import {
+  formatRecentEditTime,
+  getContentEditedAtMs,
+  getRecentEditGroupLabel,
+} from "@/lib/recent-edits";
+import { useTimeFormatPreference } from "@/lib/time-format-settings";
+
+const RECENT_EDITS_ENTITY_SCOPE_STORAGE_KEY = "todolist.allViewEntityScope";
+
+function readRecentEditsEntityScope(): TaskListEntityScope {
+  if (typeof window === "undefined") return "all";
+  const stored = window.localStorage.getItem(
+    RECENT_EDITS_ENTITY_SCOPE_STORAGE_KEY,
+  );
+  return stored === "notes" || stored === "tasks" ? stored : "all";
+}
 
 export const TASK_LIST_PANEL_DEFAULT_WIDTH = 520;
 export const TASK_LIST_PANEL_NARROW_DEFAULT_WIDTH = 346;
@@ -558,6 +574,12 @@ type TaskListPanelProps = {
   showHeader?: boolean;
   showSortButton?: boolean;
   showAddTask?: boolean;
+  /**
+   * "All" view: items are already ordered by last title / content edit.
+   * Shows date group headings, an "edited …" subline and the All / Notes /
+   * Tasks filter (remembered between visits).
+   */
+  recentEditsView?: boolean;
   isLabelFilter?: boolean;
   preselectedLabelId?: string | null;
   preselectedLabelName?: string | null;
@@ -651,6 +673,7 @@ export function TaskListPanel({
   showHeader = true,
   showSortButton = true,
   showAddTask = false,
+  recentEditsView = false,
   isLabelFilter = false,
   preselectedLabelId = null,
   preselectedLabelName = null,
@@ -796,6 +819,7 @@ export function TaskListPanel({
   const [bulkSelectedTaskIds, setBulkSelectedTaskIds] = useState<string[]>([]);
   const bulkRangeAnchorIdRef = useRef<string | null>(null);
   const [entityScope, setEntityScope] = useState<TaskListEntityScope>("all");
+  const { timeFormatPreference } = useTimeFormatPreference();
   const [openDatePickerTaskId, setOpenDatePickerTaskId] = useState<string | null>(
     null,
   );
@@ -1046,6 +1070,7 @@ export function TaskListPanel({
   const showEntityFilter = useMemo(() => {
     const scopedTasks = [...overdueTasks, ...orderedTasks];
     if (scopedTasks.length === 0) return false;
+    if (recentEditsView) return true;
 
     const hasIncompleteNote = scopedTasks.some(
       (task) => task.isNote && !task.completed,
@@ -1055,7 +1080,7 @@ export function TaskListPanel({
     );
 
     return hasIncompleteNote && hasIncompleteTask;
-  }, [orderedTasks, overdueTasks]);
+  }, [orderedTasks, overdueTasks, recentEditsView]);
 
   const filterTaskByEntityScope = useCallback(
     (task: TaskListItem) => taskMatchesEntityScope(task.isNote, entityScope),
@@ -1306,9 +1331,17 @@ export function TaskListPanel({
     sortUndoStackRef.current = [];
     sortRedoStackRef.current = [];
     setIsCompletedOpen(false);
-    setEntityScope("all");
+    setEntityScope(recentEditsView ? readRecentEditsEntityScope() : "all");
     finishTitleEdit();
   }, [viewResetKey, preselectedLabelId]);
+
+  useEffect(() => {
+    if (!recentEditsView || typeof window === "undefined") return;
+    window.localStorage.setItem(
+      RECENT_EDITS_ENTITY_SCOPE_STORAGE_KEY,
+      entityScope,
+    );
+  }, [entityScope, recentEditsView]);
 
   useEffect(() => {
     if (!showEntityFilter && entityScope !== "all") {
@@ -3723,6 +3756,45 @@ export function TaskListPanel({
     document.addEventListener("pointercancel", onPointerUp);
   }
 
+  function renderRecentEditGroups(
+    taskItems: Array<TaskListItem & { depth?: number }>,
+  ) {
+    const now = Date.now();
+    const groups: Array<{
+      label: string;
+      items: Array<TaskListItem & { depth?: number }>;
+    }> = [];
+
+    // The order is frozen while the view is open, so an item edited in place
+    // can carry a newer label than its neighbours; keep it in the current
+    // group instead of repeating a heading.
+    const seenLabels = new Set<string>();
+    for (const task of taskItems) {
+      const label = getRecentEditGroupLabel(getContentEditedAtMs(task), now);
+      const last = groups[groups.length - 1];
+      if (last && (last.label === label || seenLabels.has(label))) {
+        last.items.push(task);
+      } else {
+        seenLabels.add(label);
+        groups.push({ label, items: [task] });
+      }
+    }
+
+    return groups.map((group, index) => (
+      <Fragment key={group.label}>
+        <li
+          aria-hidden="true"
+          className={`pointer-events-none select-none px-4 pb-[3px] text-[10.5px] font-semibold uppercase tracking-wide text-[#b9b9d2] dark:ptxt-400 ${
+            index === 0 ? "pt-[5px]" : "pt-3"
+          }`}
+        >
+          {group.label}
+        </li>
+        {renderTaskItems(group.items, "unpinned")}
+      </Fragment>
+    ));
+  }
+
   function renderTaskItems(
     taskItems: Array<TaskListItem & { depth?: number }>,
     section: "pinned" | "unpinned",
@@ -3737,7 +3809,9 @@ export function TaskListPanel({
     const hideTaskPriorityUi = Boolean(options?.hideTaskPriorityUi);
     const hasLabelActions = Boolean(onToggleTaskLabel);
     const hasMoveActions = Boolean(onMoveTaskToList) && lists.length > 1;
-    const useWiderRowPadding = title === "Today" || title === "Important";
+    const useWiderRowPadding =
+      title === "Today" || title === "Important" || recentEditsView;
+    const recentEditsNow = recentEditsView ? Date.now() : 0;
     return taskItems.map((task) => {
       const depth = task.depth ?? 0;
       const parentSubtaskCountForTask = subtaskCountByParentId.get(task.id) ?? 0;
@@ -3781,6 +3855,20 @@ export function TaskListPanel({
           taskPriorityMenuRef={taskPriorityMenuRef}
           taskContextMenuRef={taskContextMenuRef}
           dueDateLabel={formatTaskDueDateLabel(task.dueDate)}
+          recentEditSubline={
+            recentEditsView
+              ? [
+                  task.listName,
+                  formatRecentEditTime(
+                    getContentEditedAtMs(task),
+                    recentEditsNow,
+                    timeFormatPreference,
+                  ),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : null
+          }
           onTaskClick={handleTaskClick}
           onTaskContextMenu={handleTaskContextMenu}
           onToggleTask={onToggleTask}
@@ -4641,6 +4729,8 @@ export function TaskListPanel({
                     //   ? "No tasks in the next 7 days"
                     : title === "Important"
                       ? "No important tasks"
+                      : recentEditsView
+                        ? "Notes and tasks you edit appear here"
                       : title === "Calendar"
                         ? "No scheduled tasks"
                         : isLabelFilter
@@ -4656,6 +4746,8 @@ export function TaskListPanel({
                       ? "No notes"
                       : "No tasks"}
                 </li>
+              ) : recentEditsView ? (
+                renderRecentEditGroups(filteredListTasks)
               ) : (
                 renderTaskItems(
                   canReorder ? filteredUnpinnedVisibleTasks : filteredListTasks,

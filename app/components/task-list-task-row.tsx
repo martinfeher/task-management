@@ -112,6 +112,8 @@ type TaskListTaskRowProps = {
   taskPriorityMenuRef: RefObject<HTMLDivElement | null>;
   taskContextMenuRef: RefObject<HTMLDivElement | null>;
   dueDateLabel: string | null;
+  /** "All" view: list name and when the title / content was last edited. */
+  recentEditSubline?: string | null;
   onTaskClick: (task: TaskListItem, event?: React.MouseEvent) => void;
   onTaskContextMenu: (
     event: React.MouseEvent<HTMLLIElement>,
@@ -387,6 +389,7 @@ export function TaskListTaskRow({
   taskPriorityMenuRef,
   taskContextMenuRef,
   dueDateLabel,
+  recentEditSubline = null,
   onTaskClick,
   onTaskContextMenu,
   onToggleTask,
@@ -647,6 +650,8 @@ export function TaskListTaskRow({
     subtaskCount > 0 &&
     Boolean(onToggleSubtasksExpanded);
   const showSublineRow = showDueSchedule || showSubtaskCollapse;
+  const showRecentEditSubline =
+    Boolean(recentEditSubline) && !showSublineRow && depth === 0;
   const hasSubtasksWithoutSchedule = showSubtaskCollapse && !showDueSchedule;
   const hasRecurrence = Boolean(parseRecurrenceRule(task.recurrenceRule));
   const rowMinHeightClass =
@@ -654,7 +659,7 @@ export function TaskListTaskRow({
       ? showDueSchedule
         ? "min-h-[32px]"
         : "min-h-[34px]"
-      : showSublineRow
+      : showSublineRow || showRecentEditSubline
         ? subtaskCount > 0
           ? "h-[44px]"
           : "min-h-[43px]"
@@ -1000,6 +1005,11 @@ export function TaskListTaskRow({
             {task.name}
           </span>
         )}
+        {showRecentEditSubline ? (
+          <span className="mt-0.5 block max-w-full truncate text-[11.5px] leading-[1.3] text-[#b4b4c4] dark:text-zinc-500">
+            {recentEditSubline}
+          </span>
+        ) : null}
         {showSublineRow ? (
           <div className="mt-0.5 inline-flex w-fit max-w-full self-start items-center gap-0.5">
             {showSubtaskCollapse ? (

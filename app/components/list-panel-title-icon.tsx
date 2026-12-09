@@ -1,3 +1,4 @@
+import { HiOutlineSquare3Stack3D } from "react-icons/hi2";
 import { IoMdPricetag } from "react-icons/io";
 import { LuInbox, LuList, LuStar } from "react-icons/lu";
 import { TodayCalendarIcon } from "./today-calendar-icon";
@@ -5,6 +6,7 @@ import { TodayCalendarIcon } from "./today-calendar-icon";
 export type TaskListTitleIconKind =
   | "today"
   | "inbox"
+  | "all"
   | "important"
   | "list"
   | "label";
@@ -39,6 +41,15 @@ export function TaskListTitleIcon({
             className ?? `size-[15px] shrink-0 ${NAV_SELECTED_ICON_COLOR}`
           }
           strokeWidth={1}
+          aria-hidden="true"
+        />
+      );
+    case "all":
+      return (
+        <HiOutlineSquare3Stack3D
+          className={
+            className ?? `size-[16px] shrink-0 ${NAV_SELECTED_ICON_COLOR}`
+          }
           aria-hidden="true"
         />
       );

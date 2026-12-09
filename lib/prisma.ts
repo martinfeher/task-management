@@ -32,6 +32,12 @@ function assertGeneratedClientSupportsSchema() {
     );
   }
 
+  if (!("contentUpdatedAt" in Prisma.TaskScalarFieldEnum)) {
+    throw new Error(
+      "Prisma client is out of date (missing Task.contentUpdatedAt). Run: npx prisma migrate deploy && npx prisma generate",
+    );
+  }
+
   if (!("titleColor" in Prisma.CalendarTaskTemplateSettingScalarFieldEnum)) {
     throw new Error(
       "Prisma client is out of date. Run: npx prisma generate",

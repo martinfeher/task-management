@@ -1,0 +1,37 @@
+---
+description: Route Handlers and Server Actions — auth, ownership, CORS, validation
+globs: app/api/**/*.ts,app/actions/**/*.ts
+alwaysApply: false
+---
+
+# API routes & Server Actions
+
+Route Handler shape (copy an existing route such as `app/api/tasks/[taskId]/route.ts`):
+
+```ts
+type RouteContext = { params: Promise<{ taskId: string }> };
+
+export async function PATCH(request: Request, context: RouteContext) {
+  const { taskId } = await context.params;
+  let userId: string;
+  try {
+    ({ id: userId } = await requireUser());
+  } catch {
+    return jsonWithCors({ error: "Not signed in" }, { status: 401 });
+  }
+  // parse JSON in try/catch → 400 { error } on bad input; narrow `unknown` explicitly
+  // query with { id: taskId, userId } — never findUnique by id alone
+  return jsonWithCors({ ... });
+}
+
+export async function OPTIONS() {
+  return optionsWithCors();
+}
+```
+
+- Reuse the Server Actions in `app/actions/todo.ts` from routes instead of duplicating write logic (that's what `lib/sync-apply.ts` does too).
+- Every task write → `stampTaskFields(ids, fields)`. Title/details writes → `persistTaskRename` / `persistTaskDetailsUpdate`.
+- Soft delete: set `deletedAt`; reads must filter `deletedAt: null`.
+- Error responses are `{ error: string }` with a correct status (400, 401, 404, 413). Don't leak stack traces.
+- If the request/response shape changes, update `docs/mobile-api.md` or `docs/details-api.md` and the `mobile/` client, and run `npm run verify:api` / `verify:sync`.
+- Server Actions must start with `"use server"` and call `requireUser()` themselves — being called from our own UI is not authorization.

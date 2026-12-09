@@ -177,6 +177,8 @@ model Task {
   deletedAt          DateTime?
   /// Per-field last-write timestamps (epoch ms) used by offline sync conflict resolution.
   fieldUpdatedAt     Json?
+  /// Last time the title or content changed (not moves, reorders or flags). Drives the "All" view.
+  contentUpdatedAt   DateTime      @default(now())
   userId             String?
   user               User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt          DateTime      @default(now())
@@ -186,6 +188,7 @@ model Task {
   @@index([userId, dueDate])
   @@index([userId, deletedAt])
   @@index([userId, updatedAt])
+  @@index([userId, deletedAt, contentUpdatedAt])
   @@index([parentId])
 }
 

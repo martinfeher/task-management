@@ -26,6 +26,7 @@ export type AppNavigationActiveView =
   | "today"
   | "upcoming"
   | "inbox"
+  | "all"
   | "important"
   | "calendar"
   | null;

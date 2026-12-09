@@ -1,0 +1,16 @@
+---
+description: Prisma schema, migrations and database access
+globs: prisma/**,lib/prisma.ts,lib/todo-data.ts,lib/mobile-api-data.ts,lib/app-backup.ts
+alwaysApply: false
+---
+
+# Prisma & database
+
+- Postgres only. `prisma/migrations-sqlite/` and `prisma/dev.db` are legacy — don't touch.
+- New schema change: edit `schema.prisma`, then `npm run db:migrate -- --name <snake_case_description>`. Commit schema + migration + dependent code together. Never edit an applied migration; never `db push` / `migrate reset` against the dev DB (it holds real data).
+- New columns need sensible defaults so existing rows and older mobile clients keep working.
+- If code depends on a new column, add a check to `assertGeneratedClientSupportsSchema()` in `lib/prisma.ts`.
+- Import the client from `@/lib/prisma` only (server-side). Types come from `@/app/generated/prisma/client`.
+- Select only the fields you need (`select: {}`) — `details` / `detailsDoc` can be large; the list view loads them lazily.
+- Add an `@@index` for new query patterns filtered by `userId` + something else.
+- When adding a `Task` field, walk the checklist in `AGENTS.md` §6 (todo-data, mobile-api-data, sync-apply, app-backup, docs).

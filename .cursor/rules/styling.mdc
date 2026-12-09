@@ -1,0 +1,13 @@
+---
+description: Tailwind v4 and CSS conventions
+globs: **/*.css,app/components/**/*.tsx
+alwaysApply: false
+---
+
+# Styling
+
+- Tailwind CSS **v4**: configuration lives in CSS (`app/globals.css`), there is no `tailwind.config.js`. Don't use v3 syntax/docs.
+- Class names must be statically present in source. If a class is built dynamically (e.g. `rounded-[${n}px]`), add it with `@source inline("…")` in `app/globals.css`.
+- `app/globals.css` is already ~6.5k lines — put new feature CSS in `app/styles/<feature>.css` and `@import` it (use `layer(components)` where appropriate).
+- Prefer existing color/shadow tokens from `lib/*-colors.ts`, `lib/*-surface.ts`, `lib/*-shadow.ts` over new hard-coded values.
+- Respect user-customisable backgrounds/text shades (sidebar, task list, calendar task, panel text shade) — test on both light and dark custom backgrounds.

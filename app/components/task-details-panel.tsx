@@ -13223,6 +13223,7 @@ export function TaskDetailsPanel({
             {saveStatus === "pending" ? "Saving…" : "Update"}
           </button>
         ) : null}
+        {renderModalCreateButton("mr-1")}
         {showModalMarkComplete && !isRecurringCalendarModal ? (
           <button
             ref={markCompleteScopeAnchorRef}
@@ -13617,7 +13618,7 @@ export function TaskDetailsPanel({
           className={`relative flex shrink-0 ${TASK_DETAILS_HEADER_BAR_HEIGHT_CLASS} items-center justify-between overflow-visible ml-[6px] px-2.5 ${
             isModalLayout
               ? modalCreateAction
-                ? "pr-12"
+                ? "pr-[11.5rem]"
                 : isModalFormatToolbarOpen
                   ? "pr-[22rem]"
                   : "pr-48"
@@ -13968,7 +13969,6 @@ export function TaskDetailsPanel({
         </div>
         {task ? (
           <div className="flex shrink-0 items-center gap-1">
-            {isModalLayout ? renderModalCreateButton() : null}
             {onToggleTask &&
             !task.completed &&
             !task.isNote &&

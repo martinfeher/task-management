@@ -1,0 +1,15 @@
+---
+description: Offline sync protocol between web/mobile clients and the server
+globs: lib/sync-apply.ts,lib/task-field-clock.ts,app/api/sync/**,mobile/**,scripts/verify-sync-api.ts
+alwaysApply: false
+---
+
+# Offline sync
+
+- Conflict resolution is per-field last-write-wins using `Task.fieldUpdatedAt` (epoch ms per `TaskClockField`).
+- `stampTaskFields()` must run after **every** task write, also when only related rows change (tags → `labelIds`, ordering → `position`). It bumps `updatedAt`, which is what `/api/sync/pull` diffs on.
+- A new client-editable field needs: a `TaskClockField` entry, handling in `applySyncMutations`, and inclusion in `SyncTaskPayload` / `syncTaskSelect` / `toSyncTask`.
+- Client stamps are clamped (`MAX_CLOCK_SKEW_MS`); ids prefixed `local_` are client-created and must be mapped to server ids.
+- Mutations are idempotent (recorded in `SyncMutation`) — replaying a push must not duplicate work.
+- The payload is a public contract with installed mobile apps: add fields, don't rename or remove them without a migration path.
+- Run `npm run verify:sync` (dev server + `DEV_MOBILE_SESSION_SECRET`) after any change here.

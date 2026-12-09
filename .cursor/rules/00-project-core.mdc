@@ -1,0 +1,17 @@
+---
+description: Core project rules — always applied
+alwaysApply: true
+---
+
+# Project core
+
+The full project guide is `AGENTS.md` at the repo root — read it for anything non-trivial. These are the rules that must never be broken:
+
+- **Next.js 16.2 / React 19.2.** Your training data is outdated. Check `node_modules/next/dist/docs/` before using a Next API. `proxy.ts` replaced `middleware.ts`; route `params` and `headers()` are async.
+- **Auth:** every Server Action / Route Handler calls `requireUser()` (`lib/require-user.ts`) and scopes every Prisma query by `userId`. Never trust a client-sent `userId`.
+- **Sync:** after any task write call `stampTaskFields(...)` (`lib/task-field-clock.ts`), or mobile clients never see the change.
+- **Schema:** change via a new Prisma migration; never edit an applied one; never edit `app/generated/prisma`.
+- **Don't touch / don't search:** `.history/`, `import/`, `external/`, `external_data/`, `backups/`, `uploads/`, `.next/`.
+- **Huge files** (`task-details-panel.tsx`, `todo-app.tsx`, `task-list-panel.tsx`, …): edit surgically; put new logic in a new `lib/` or `app/components/<feature>-*.tsx` module instead of growing them.
+- **Verify:** `npx tsc --noEmit`, `npm run lint`, plus the matching `npm run verify:*` script.
+- No new dependencies without asking.

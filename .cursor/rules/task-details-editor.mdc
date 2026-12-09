@@ -1,0 +1,14 @@
+---
+description: Task details rich-text editor, task document model and paste handling
+globs: app/components/detail-*.ts,app/components/detail-*.tsx,app/components/task-details-*.tsx,app/components/task-detail-*.tsx,lib/task-document/**,lib/task-details-*.ts,lib/clipboard-html-fixtures/**
+alwaysApply: false
+---
+
+# Task details editor
+
+- `task-details-panel.tsx` is ~15k lines. Find the handler with grep and edit only that region. New behaviour goes into a `detail-*.ts` helper module (pure functions where possible) and is imported.
+- Content is stored twice: HTML (`Task.details`) and the structured doc (`Task.detailsDoc` + `schemaVersion`). All conversion goes through `lib/task-document/` (`htmlToDoc`, `docToHtml`, `docToPlainText`, `validateTaskDoc`). Shape changes → bump `CURRENT_SCHEMA_VERSION` and keep reading old versions.
+- Persist via `persistTaskDetailsUpdate` so version history and content hashes stay right.
+- Paste: every fix needs an HTML fixture in `lib/clipboard-html-fixtures/` + a README row, then `npm run verify:clipboard-paste`. Preserve font size, line height, colors and indent behaviour that existing fixtures assert.
+- Code blocks: run `npm run verify:code-line-persistence` after touching line handling.
+- Check undo/redo (`lib/editor-history-labels.ts`), selection restore, and reload persistence after editor changes.

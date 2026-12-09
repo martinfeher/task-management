@@ -1,5 +1,6 @@
 "use client";
 
+import { HiOutlineSquare3Stack3D } from "react-icons/hi2";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -152,6 +153,7 @@ const NAV_ITEM_TEXT_CLASS = {
   today: "ptxt-list-nav-today",
   upcoming: "ptxt-list-nav-today",
   inbox: "ptxt-list-nav-inbox",
+  all: "ptxt-list-nav-inbox",
   important: "ptxt-list-nav-important",
   calendar: "ptxt-list-nav-calendar",
 } as const;
@@ -160,6 +162,7 @@ const NAV_ITEM_ICON_CLASS = {
   today: "ptxt-list-nav-today-icon",
   upcoming: "ptxt-list-nav-today-icon",
   inbox: "ptxt-list-nav-inbox-icon",
+  all: "ptxt-list-nav-all-icon",
   important: "ptxt-list-nav-important-icon",
   calendar: "ptxt-list-nav-calendar-icon",
 } as const;
@@ -167,8 +170,11 @@ const NAV_ITEM_ICON_CLASS = {
 const NAV_ITEMS = [
   { label: "Search", action: "search" as const },
   { label: "Today", action: "today" as const },
+  { label: "All Recent", action: "all" as const },
   { label: "Inbox", action: "inbox" as const },
   // { label: "Next 7 days", action: "next7days" as const },
+  // "All" takes the slot Important used to have; Important follows it only
+  // when enabled in Settings → General.
   { label: "Important", action: "important" as const },
   { label: "Upcoming", action: "upcoming" as const },
   { label: "Calendar", action: "calendar" as const },
@@ -222,6 +228,7 @@ type SidebarProps = {
   isUpcomingSelected: boolean;
   isInboxSelected: boolean;
   // isNext7DaysSelected: boolean;
+  isAllSelected: boolean;
   isImportantSelected: boolean;
   isCalendarSelected: boolean;
   selectedTaskId: string | null;
@@ -231,6 +238,7 @@ type SidebarProps = {
   onSelectUpcoming: () => void;
   onSelectInbox: () => void;
   // onSelectNext7Days: () => void;
+  onSelectAll: () => void;
   onSelectImportant: () => void;
   onSelectCalendar: () => void;
   onSelectCompletedTask: (taskId: string, listId: string) => void;
@@ -468,6 +476,7 @@ export function Sidebar({
   isUpcomingSelected,
   isInboxSelected,
   // isNext7DaysSelected,
+  isAllSelected,
   isImportantSelected,
   isCalendarSelected,
   selectedTaskId,
@@ -477,6 +486,7 @@ export function Sidebar({
   onSelectUpcoming,
   onSelectInbox,
   // onSelectNext7Days,
+  onSelectAll,
   onSelectImportant,
   onSelectCalendar,
   onSelectCompletedTask,
@@ -1057,6 +1067,7 @@ export function Sidebar({
     return (
       !isTodaySelected &&
       !isInboxSelected &&
+      !isAllSelected &&
       !isImportantSelected &&
       !isCalendarSelected &&
       !selectedLabelId &&
@@ -2437,6 +2448,7 @@ export function Sidebar({
               (item.action === "upcoming" && isUpcomingSelected) ||
               (item.action === "inbox" && isInboxSelected) ||
               // (item.action === "next7days" && isNext7DaysSelected) ||
+              (item.action === "all" && isAllSelected) ||
               (item.action === "important" && isImportantSelected) ||
               (item.action === "calendar" && isCalendarSelected);
             const navTextClass =
@@ -2447,9 +2459,12 @@ export function Sidebar({
               item.action !== "search"
                 ? NAV_ITEM_ICON_CLASS[item.action]
                 : null;
-            const navIconColor = isNavItemSelected
-              ? "text-[#7474bb]"
-              : navIconClass ?? "ptxt-400";
+            const navIconColor =
+              item.action === "all"
+                ? (navIconClass ?? "ptxt-list-nav-all-icon")
+                : isNavItemSelected
+                  ? "text-[#7474bb]"
+                  : navIconClass ?? "ptxt-400";
 
             return (
             item.action !== "search" ? (
@@ -2473,6 +2488,7 @@ export function Sidebar({
                 if (item.action === "today") onSelectToday();
                 else if (item.action === "upcoming") onSelectUpcoming();
                 else if (item.action === "inbox") onSelectInbox();
+                else if (item.action === "all") onSelectAll();
                 else if (item.action === "important") onSelectImportant();
                 else onSelectCalendar();
                 closeDrawer();
@@ -2483,6 +2499,7 @@ export function Sidebar({
                 if (item.action === "today") onSelectToday();
                 else if (item.action === "upcoming") onSelectUpcoming();
                 else if (item.action === "inbox") onSelectInbox();
+                else if (item.action === "all") onSelectAll();
                 else if (item.action === "important") onSelectImportant();
                 else onSelectCalendar();
                 closeDrawer();
@@ -2510,6 +2527,11 @@ export function Sidebar({
                   className={`size-[18px]! shrink-0 ${navIconColor}`}
                   aria-hidden="true"
                   strokeWidth={1}
+                />
+              ) : item.action === "all" ? (
+                <HiOutlineSquare3Stack3D
+                  className={`size-[18px] shrink-0 ${navIconColor}`}
+                  aria-hidden="true"
                 />
               ) : item.action === "important" ? (
                 <LuStar

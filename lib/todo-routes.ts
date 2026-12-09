@@ -120,6 +120,7 @@ export type TodoRoute =
   | { kind: "today" }
   | { kind: "upcoming" }
   | { kind: "inbox" }
+  | { kind: "all" }
   | { kind: "important" }
   | {
       kind: "calendar";
@@ -158,6 +159,8 @@ export function buildTodoPath(route: TodoRoute): string {
       return "/upcoming";
     case "inbox":
       return "/inbox";
+    case "all":
+      return "/all";
     case "important":
       return "/important";
     case "calendar":
@@ -182,6 +185,7 @@ export function parseTodoPath(
   if (pathname === "/today") return { kind: "today" };
   if (pathname === "/upcoming") return { kind: "upcoming" };
   if (pathname === "/inbox") return { kind: "inbox" };
+  if (pathname === "/all") return { kind: "all" };
   if (pathname === "/important") return { kind: "important" };
 
   const calendarMatch = pathname.match(
@@ -249,6 +253,7 @@ export type TodoRouteAppState = {
     | "today"
     | "upcoming"
     | "inbox"
+    | "all"
     | "important"
     | "calendar"
     | null;
@@ -286,6 +291,10 @@ export function getRouteFromAppState(
 
   if (state.activeView === "inbox") {
     return { kind: "inbox" };
+  }
+
+  if (state.activeView === "all") {
+    return { kind: "all" };
   }
 
   if (state.activeView === "important") {

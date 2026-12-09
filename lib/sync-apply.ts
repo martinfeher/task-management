@@ -75,6 +75,7 @@ export type SyncTaskPayload = {
   schemaVersion: number;
   deletedAt: string | null;
   updatedAt: string;
+  contentUpdatedAt: string;
 };
 
 export type SyncMutationResult = {
@@ -110,6 +111,7 @@ const syncTaskSelect = {
   schemaVersion: true,
   deletedAt: true,
   updatedAt: true,
+  contentUpdatedAt: true,
   list: { select: { name: true } },
   tags: {
     include: {
@@ -149,6 +151,7 @@ function toSyncTask(task: SyncTaskRecord): SyncTaskPayload {
     schemaVersion: task.schemaVersion,
     deletedAt: task.deletedAt ? task.deletedAt.toISOString() : null,
     updatedAt: task.updatedAt.toISOString(),
+    contentUpdatedAt: task.contentUpdatedAt.toISOString(),
   };
 }
 

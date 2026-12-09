@@ -242,6 +242,10 @@
     color: var(--panel-text-list-nav-inbox-icon);
   }
 
+  .ptxt-list-nav-all-icon {
+    color: var(--panel-text-list-nav-all-icon);
+  }
+
   .ptxt-list-nav-important-icon {
     color: var(--panel-text-list-nav-important-icon);
   }
@@ -426,6 +430,7 @@
   --panel-text-list-nav-calendar: #3f3f46;
   --panel-text-list-nav-today-icon: #3f3f46;
   --panel-text-list-nav-inbox-icon: #3f3f46;
+  --panel-text-list-nav-all-icon: #9f9fb0;
   --panel-text-list-nav-important-icon: #3f3f46;
   --panel-text-list-nav-calendar-icon: #3f3f46;
   --panel-text-list-items: #27272a;

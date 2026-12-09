@@ -1,0 +1,17 @@
+---
+description: React client components and UI conventions
+globs: app/components/**/*.tsx,app/**/page.tsx,app/**/layout.tsx
+alwaysApply: false
+---
+
+# React components
+
+- Components are client components (`"use client"`); route `page.tsx` files stay thin and render `<TodoAppPage initialRoute=… />`.
+- Never import `@/lib/prisma` or any `import "server-only"` module into a client component — go through Server Actions or `/api` routes.
+- File naming: kebab-case with a feature prefix (`calendar-*`, `task-list-*`, `task-detail-*`, `sidebar-*`). Keep new components small; extract pure logic into `lib/`.
+- Don't grow the giant components (`todo-app.tsx`, `task-list-panel.tsx`, `sidebar.tsx`, `calendar-panel.tsx`, `task-details-panel.tsx`); add a new file and import it.
+- Optimistic updates: update local state first, call the action, roll back on error — follow existing patterns in `todo-app.tsx`.
+- Reuse existing surfaces/tokens (`lib/frosted-popover-surface.ts`, `*-context-menu-surface.ts`, `*-shadow.ts`, `context-window-motion-variants.ts`) and existing menus/modals before creating new ones.
+- New keyboard shortcuts: register in `lib/keyboard-shortcuts-catalog.ts` and respect the Mac/other platform override.
+- Accessibility: real `<button>`s, `aria-label` on icon-only buttons, Escape closes popovers/modals, focus returns to the trigger.
+- Use `app/dev/ui/*` labs to iterate on a component in isolation.

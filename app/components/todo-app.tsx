@@ -105,6 +105,10 @@ import {
   resolveTaskSourceListId,
 } from "@/lib/task-move-lists";
 import { useImportantEnabled } from "@/lib/important-settings";
+import {
+  compareByContentEditedDesc,
+  isRecentEditCandidate,
+} from "@/lib/recent-edits";
 import { useListPreviewEnabled } from "@/lib/list-preview-settings";
 import { useSubtasksEnabled } from "@/lib/subtasks-settings";
 import type { CalendarViewTab } from "@/lib/calendar-view-settings";
@@ -231,6 +235,8 @@ export type Task = {
   labels: TaskLabel[];
   /** ISO timestamp from the server; used for completed-section grouping. */
   updatedAt?: string | null;
+  /** ISO timestamp of the last title / content edit; orders the "All" view. */
+  contentUpdatedAt?: string | null;
 };
 
 export type ListFolder = {
@@ -467,11 +473,41 @@ type ActiveView =
   | "upcoming"
   | "inbox"
   // | "next7days"
+  | "all"
   | "important"
   | "calendar"
   | null;
 
 export type TodoActiveView = ActiveView;
+
+type AllViewOrderSnapshot = { key: string; ids: string[] };
+
+/**
+ * Keeps the "All" view from reshuffling while it is open: rows keep the order
+ * they had when the view was entered, and items edited for the first time
+ * since then appear at the top. A new `key` (re-entering the view) re-sorts.
+ */
+function keepAllViewOrderStable(
+  snapshotRef: { current: AllViewOrderSnapshot | null },
+  key: string,
+  freshlySorted: TaskListItem[],
+): TaskListItem[] {
+  const snapshot = snapshotRef.current;
+  if (!snapshot || snapshot.key !== key) {
+    snapshotRef.current = { key, ids: freshlySorted.map((task) => task.id) };
+    return freshlySorted;
+  }
+
+  const byId = new Map(freshlySorted.map((task) => [task.id, task]));
+  const known = new Set(snapshot.ids);
+  const added = freshlySorted.filter((task) => !known.has(task.id));
+  const kept = snapshot.ids
+    .map((id) => byId.get(id))
+    .filter((task): task is TaskListItem => Boolean(task));
+  const ordered = [...added, ...kept];
+  snapshotRef.current = { key, ids: ordered.map((task) => task.id) };
+  return ordered;
+}
 
 function getVisibleTasks(
   activeView: ActiveView,
@@ -524,6 +560,21 @@ function getVisibleTasks(
       });
   }
   */
+
+  if (activeView === "all") {
+    const now = Date.now();
+    return lists
+      .flatMap((list) =>
+        (tasksByList[list.id] ?? [])
+          .filter((task) => isRecentEditCandidate(task, now))
+          .map((task) => ({
+            ...task,
+            listId: list.id,
+            listName: list.name,
+          })),
+      )
+      .sort(compareByContentEditedDesc);
+  }
 
   if (activeView === "important") {
     return lists.flatMap((list) =>
@@ -679,6 +730,20 @@ function resolveStateFromRoute(
         selectedListId: null,
         selectedTaskId: getFirstVisibleTaskId(
           "inbox",
+          null,
+          null,
+          lists,
+          tasksByList,
+        ),
+        selectedLabelId: null,
+        ...closedCalendar,
+      };
+    case "all":
+      return {
+        activeView: "all" as ActiveView,
+        selectedListId: null,
+        selectedTaskId: getFirstVisibleTaskId(
+          "all",
           null,
           null,
           lists,
@@ -1367,6 +1432,8 @@ export function TodoApp({
       ? "Today"
       : activeView === "inbox"
         ? "Inbox"
+        : activeView === "all"
+          ? "All"
         : activeView === "important"
           ? "Important"
           : activeView === "calendar"
@@ -1377,11 +1444,15 @@ export function TodoApp({
     if (selectedLabel) return "label" as const;
     if (activeView === "today") return "today" as const;
     if (activeView === "inbox") return "inbox" as const;
+    if (activeView === "all") return "all" as const;
     if (activeView === "important") return "important" as const;
     if (activeView === "calendar") return null;
     if (selectedList) return "list" as const;
     return null;
   }, [selectedLabel, activeView, selectedList]);
+
+  const allViewOrderRef = useRef<AllViewOrderSnapshot | null>(null);
+  const [allViewRefreshNonce, setAllViewRefreshNonce] = useState(0);
 
   const taskListViewResetKey = [
     displayedListId ?? "",
@@ -1398,15 +1469,25 @@ export function TodoApp({
       tasksByList,
     );
 
+    if (displayedActiveView === "all") {
+      return keepAllViewOrderStable(
+        allViewOrderRef,
+        `${taskListViewResetKey}:${allViewRefreshNonce}`,
+        visibleTasks,
+      );
+    }
+
     if (!subtasksEnabled) return visibleTasks;
 
     return appendSubtasksForVisibleParents(visibleTasks, tasksByList);
   }, [
+    allViewRefreshNonce,
     displayedActiveView,
     displayedListId,
     displayedLabelId,
     lists,
     subtasksEnabled,
+    taskListViewResetKey,
     tasksByList,
   ]);
 
@@ -2373,6 +2454,16 @@ export function TodoApp({
   }
   */
 
+  function selectAll() {
+    setAllViewRefreshNonce((current) => current + 1);
+    setActiveView("all");
+    setSelectedLabelId(null);
+    setSelectedListId(null);
+    setSelectedTaskId(
+      getFirstVisibleTaskId("all", null, null, lists, tasksByList),
+    );
+  }
+
   function selectImportant() {
     setActiveView("important");
     setSelectedLabelId(null);
@@ -2385,11 +2476,11 @@ export function TodoApp({
   useEffect(() => {
     if (importantEnabled || activeView !== "important") return;
 
-    setActiveView("inbox");
+    setActiveView("all");
     setSelectedLabelId(null);
     setSelectedListId(null);
     setSelectedTaskId(
-      getFirstVisibleTaskId("inbox", null, null, lists, tasksByList),
+      getFirstVisibleTaskId("all", null, null, lists, tasksByList),
     );
   }, [importantEnabled, activeView, lists, tasksByList]);
 
@@ -3119,6 +3210,7 @@ export function TodoApp({
       (displayedActiveView === "inbox" ? inboxListId : null) ??
       (displayedLabelId ||
       displayedActiveView === "today" ||
+      displayedActiveView === "all" ||
       displayedActiveView === "important"
         ? inboxListId
         : null);
@@ -3531,7 +3623,16 @@ export function TodoApp({
       for (const listId of Object.keys(next)) {
         next[listId] = next[listId].map((task) =>
           task.id === taskId
-            ? { ...task, details, hasDetails, imageSrcs }
+            ? {
+                ...task,
+                details,
+                hasDetails,
+                imageSrcs,
+                contentUpdatedAt:
+                  task.details === details
+                    ? task.contentUpdatedAt
+                    : new Date().toISOString(),
+              }
             : task,
         );
       }
@@ -3571,7 +3672,9 @@ export function TodoApp({
 
       for (const listId of Object.keys(next)) {
         next[listId] = next[listId].map((task) =>
-          task.id === taskId ? { ...task, name } : task,
+          task.id === taskId && task.name !== name
+            ? { ...task, name, contentUpdatedAt: new Date().toISOString() }
+            : task,
         );
       }
 
@@ -4804,6 +4907,7 @@ export function TodoApp({
       displayedLabelId !== null ||
       displayedActiveView === "today" ||
       displayedActiveView === "inbox" ||
+      displayedActiveView === "all" ||
       displayedActiveView === "important");
   const showListCalendar = isListCalendarOpen || isListCalendarPreview;
   const showTaskDetails =
@@ -5243,6 +5347,7 @@ export function TodoApp({
           isUpcomingSelected={activeView === "upcoming"}
           isInboxSelected={activeView === "inbox"}
           // isNext7DaysSelected={activeView === "next7days"}
+          isAllSelected={activeView === "all"}
           isImportantSelected={activeView === "important"}
           isCalendarSelected={activeView === "calendar"}
           selectedTaskId={selectedTaskId}
@@ -5252,6 +5357,7 @@ export function TodoApp({
           onSelectUpcoming={selectUpcoming}
           onSelectInbox={selectInbox}
           // onSelectNext7Days={selectNext7Days}
+          onSelectAll={selectAll}
           onSelectImportant={selectImportant}
           onSelectCalendar={selectCalendar}
           onSelectCompletedTask={selectCompletedTask}
@@ -5323,6 +5429,7 @@ export function TodoApp({
               isTodaySelected={activeView === "today"}
               isUpcomingSelected={activeView === "upcoming"}
               isInboxSelected={activeView === "inbox"}
+              isAllSelected={activeView === "all"}
               isImportantSelected={activeView === "important"}
               isCalendarSelected={activeView === "calendar"}
               selectedTaskId={selectedTaskId}
@@ -5331,6 +5438,7 @@ export function TodoApp({
               onSelectToday={selectToday}
               onSelectUpcoming={selectUpcoming}
               onSelectInbox={selectInbox}
+              onSelectAll={selectAll}
               onSelectImportant={selectImportant}
               onSelectCalendar={selectCalendar}
               onSelectCompletedTask={selectCompletedTask}
@@ -5533,6 +5641,8 @@ export function TodoApp({
                   onMouseEnter={commitSidebarHoverSelection}
                 >
                 <TaskListPanel
+                  recentEditsView={displayedActiveView === "all"}
+                  showSortButton={displayedActiveView !== "all"}
                   title={taskListTitle}
                   titleIconKind={taskListTitleIconKind}
                   viewResetKey={taskListViewResetKey}
@@ -5791,6 +5901,8 @@ export function TodoApp({
               onMouseEnter={commitSidebarHoverSelection}
             >
               <TaskListPanel
+                recentEditsView={displayedActiveView === "all"}
+                showSortButton={displayedActiveView !== "all"}
                 title={taskListTitle}
                 titleIconKind={taskListTitleIconKind}
                 viewResetKey={taskListViewResetKey}
