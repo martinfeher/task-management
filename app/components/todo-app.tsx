@@ -562,11 +562,10 @@ function getVisibleTasks(
   */
 
   if (activeView === "all") {
-    const now = Date.now();
     return lists
       .flatMap((list) =>
         (tasksByList[list.id] ?? [])
-          .filter((task) => isRecentEditCandidate(task, now))
+          .filter((task) => isRecentEditCandidate(task))
           .map((task) => ({
             ...task,
             listId: list.id,

@@ -47,6 +47,70 @@ export function plainTextToTaskDetails(text: string) {
 const TASK_IMAGE_URL_PATTERN =
   /\/api\/task-images\/[a-z0-9]+\/[a-z0-9-]+\.(?:jpe?g|png|gif|webp|svg|bmp|avif|heic|heif)/gi;
 
+const TASK_RASTER_IMAGE_URL_PATTERN =
+  /\/api\/task-images\/[a-z0-9]+\/[a-z0-9-]+\.(?:jpe?g|png|gif|webp|bmp|avif|heic|heif)/i;
+
+const PDF_PREVIEW_ATTR_PATTERN =
+  /data-detail-file-preview=["']([^"']+)["']/i;
+
+const PDF_PREVIEW_IMAGE_PATTERNS = [
+  /<img[^>]*class=["'][^"']*detail-file-attachment-preview-image[^"']*["'][^>]*src=["']([^"']+)["'][^>]*>/i,
+  /<img[^>]*src=["']([^"']+)["'][^>]*class=["'][^"']*detail-file-attachment-preview-image[^"']*["'][^>]*>/i,
+] as const;
+
+function normalizeTaskImageApiPath(src: string) {
+  const trimmed = src.trim();
+  const match = trimmed.match(/\/api\/task-images\/[a-z0-9]+\/[a-z0-9-]+\.[a-z0-9]+/i);
+  return match?.[0] ?? (trimmed.startsWith("/api/task-images/") ? trimmed.split("?")[0] : null);
+}
+
+function isVectorTaskImagePath(path: string) {
+  return /\.svg(?:\?|$)/i.test(path);
+}
+
+/** First-page JPEG/PNG stored for a PDF attachment (`data-detail-file-preview` or preview img). */
+export function extractPdfAttachmentPreviewImageSrc(details: string): string | null {
+  if (!details) return null;
+
+  const fromAttr = PDF_PREVIEW_ATTR_PATTERN.exec(details)?.[1];
+  if (fromAttr) {
+    const normalized = normalizeTaskImageApiPath(fromAttr);
+    if (normalized) return normalized;
+  }
+
+  for (const pattern of PDF_PREVIEW_IMAGE_PATTERNS) {
+    const src = pattern.exec(details)?.[1];
+    if (!src) continue;
+    const normalized = normalizeTaskImageApiPath(src);
+    if (normalized) return normalized;
+  }
+
+  return null;
+}
+
+/**
+ * Thumbnail for task lists / search: prefer a PDF first-page raster, then the first
+ * non-SVG task image (skip vector placeholders when a raster exists).
+ */
+export function extractTaskListPreviewImage(details: string): string | null {
+  const pdfPreview = extractPdfAttachmentPreviewImageSrc(details);
+  if (pdfPreview) return pdfPreview;
+
+  if (!details?.includes("/api/task-images/")) return null;
+
+  let fallbackSvg: string | null = null;
+  for (const match of details.matchAll(TASK_IMAGE_URL_PATTERN)) {
+    const path = match[0];
+    if (isVectorTaskImagePath(path)) {
+      fallbackSvg ??= path;
+      continue;
+    }
+    return path;
+  }
+
+  return fallbackSvg;
+}
+
 /** Stored task image URLs referenced in details HTML, in document order (unique). */
 export function extractTaskDetailImageSrcs(details: string): string[] {
   if (!details || !details.includes("/api/task-images/")) return [];
@@ -61,6 +125,20 @@ export function extractTaskDetailImageSrcs(details: string): string[] {
   }
 
   return srcs;
+}
+
+/** Like {@link extractTaskDetailImageSrcs} but lists the list-preview image first when set. */
+export function extractTaskDetailImageSrcsForListPreview(details: string): string[] {
+  const srcs = extractTaskDetailImageSrcs(details);
+  const preview = extractTaskListPreviewImage(details);
+  if (!preview || srcs[0] === preview) {
+    return srcs;
+  }
+  return [preview, ...srcs.filter((path) => path !== preview)];
+}
+
+export function isTaskRasterImageApiPath(path: string) {
+  return TASK_RASTER_IMAGE_URL_PATTERN.test(path);
 }
 
 /** No title and no meaningful body (used for completed/archive cleanup). */

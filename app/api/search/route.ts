@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { jsonWithCors, optionsWithCors } from "@/lib/api-cors";
 import {
+  extractTaskListPreviewImage,
   taskDetailsHasContent,
   taskDetailsToPlainText,
 } from "@/lib/task-details-content";
@@ -50,8 +51,10 @@ export async function GET(request: Request) {
           id: task.id,
           name: task.name,
           completed: task.completed,
+          details: task.details,
           detailsText,
           hasDetails: taskDetailsHasContent(task.details),
+          previewImage: extractTaskListPreviewImage(task.details),
           dueDate: task.dueDate ? task.dueDate.toISOString() : null,
           pinned: task.pinned,
           important: task.important,

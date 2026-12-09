@@ -24,7 +24,7 @@ import {
   stampTaskFields,
   type TaskClockField,
 } from "@/lib/task-field-clock";
-import { extractTaskDetailImageSrcs } from "@/lib/task-details-content";
+import { extractTaskListPreviewImage } from "@/lib/task-details-content";
 import {
   MAX_REMINDER_OFFSET_MINUTES,
   normalizeDueTimeZone,
@@ -145,7 +145,7 @@ function toSyncTask(task: SyncTaskRecord): SyncTaskPayload {
       .map((entry) => ({ id: entry.tag.id, label: entry.tag.label, color: entry.tag.color })),
     listId: task.listId,
     listName: task.list?.name ?? "",
-    previewImage: extractTaskDetailImageSrcs(task.details)[0] ?? null,
+    previewImage: extractTaskListPreviewImage(task.details),
     details: task.details,
     detailsDoc: task.detailsDoc ?? null,
     schemaVersion: task.schemaVersion,

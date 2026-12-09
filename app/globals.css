@@ -58,6 +58,8 @@
 @source inline("right-[250px]");
 @source inline("backdrop-blur-[5px]");
 @source inline("hover:bg-[#f1f1f4]");
+@source inline("hover:bg-[#C6CDE6]");
+@source inline("group-hover:bg-[#C6CDE6]");
 @source inline("bg-[#282830]");
 @source inline("hover:bg-[#282830]");
 @source inline("dark:hover:bg-[#282830]");

@@ -1072,7 +1072,6 @@ export function TaskListPanel({
   const showEntityFilter = useMemo(() => {
     const scopedTasks = [...overdueTasks, ...orderedTasks];
     if (scopedTasks.length === 0) return false;
-    if (recentEditsView) return true;
 
     const hasIncompleteNote = scopedTasks.some(
       (task) => task.isNote && !task.completed,
@@ -1082,7 +1081,7 @@ export function TaskListPanel({
     );
 
     return hasIncompleteNote && hasIncompleteTask;
-  }, [orderedTasks, overdueTasks, recentEditsView]);
+  }, [orderedTasks, overdueTasks]);
 
   const filterTaskByEntityScope = useCallback(
     (task: TaskListItem) => taskMatchesEntityScope(task.isNote, entityScope),
@@ -4229,7 +4228,7 @@ export function TaskListPanel({
               >
               {todayHeaderDateLabel ? (
                 <span
-                  className="mr-1 whitespace-nowrap text-[15px] font-normal leading-none text-[#70757a] dark:text-zinc-400"
+                  className="mr-1 whitespace-nowrap text-[13.5px] mt-[1.5px] ml-1 font-normal leading-none text-[#939AA1] dark:text-zinc-400"
                   suppressHydrationWarning
                 >
                   {todayHeaderDateLabel}

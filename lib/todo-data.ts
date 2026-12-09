@@ -7,7 +7,7 @@ import {
   PRIORITY_TAGS,
 } from "@/lib/task-tags";
 import { normalizeDueTimeZone } from "@/lib/task-due-time";
-import { extractTaskDetailImageSrcs } from "@/lib/task-details-content";
+import { extractTaskDetailImageSrcsForListPreview } from "@/lib/task-details-content";
 
 /**
  * Creates this user's priority tags (high/medium/low, etc.) if they don't
@@ -114,7 +114,7 @@ export async function getTodoData(userId: string) {
   const imageSrcsByTaskId = new Map(
     tasksWithImages.map((task) => [
       task.id,
-      extractTaskDetailImageSrcs(task.details),
+      extractTaskDetailImageSrcsForListPreview(task.details),
     ]),
   );
 

@@ -5,8 +5,6 @@
   Keep it current: when a rule here turns out wrong, fix it in the same PR.
 -->
 
-# This is NOT the Next.js you know
-
 This version (Next **16.2**, React **19.2**) has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 
 Useful entry points:

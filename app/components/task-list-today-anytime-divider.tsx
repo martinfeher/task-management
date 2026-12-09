@@ -3,13 +3,12 @@ export function TaskListTodayAnytimeDivider() {
   return (
     <li
       aria-hidden="true"
-      className="pointer-events-none list-none select-none px-4 pb-[3px] pt-3"
+      className="pointer-events-none list-none select-none px-4 pb-[2px] pt-2"
     >
       <div
-        className="border-t border-dashed border-zinc-200 dark:border-zinc-700/90"
-        role="presentation"
+        className="border-t border-dashed border-zinc-150 dark:border-zinc-700/90"
       />
-      <p className="pt-[9px] text-[10.5px] font-semibold uppercase tracking-wide text-[#bebec7] dark:ptxt-400">
+      <p className="pt-[5px] text-[9px] font-semibold uppercase tracking-wide text-[#dadae5] dark:ptxt-400">
         Anytime today
       </p>
     </li>

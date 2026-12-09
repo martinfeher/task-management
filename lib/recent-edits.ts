@@ -3,16 +3,13 @@ import { formatClockTimeFromDate } from "@/lib/display-time-format";
 import type { TimeFormatPreference } from "@/lib/time-format-preference";
 
 /**
- * Helpers for the "All" view: notes and tasks ordered by the last time their
+ * Helpers for the "All" view: incomplete tasks ordered by the last time their
  * title or content changed (`contentUpdatedAt`), grouped under quiet date
  * headings.
  */
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
-
-/** Completed tasks stay in "All" this long after their last edit. */
-export const RECENT_COMPLETED_TASK_WINDOW_DAYS = 7;
 
 const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const LONG_MONTHS = [
@@ -48,20 +45,12 @@ export function getContentEditedAtMs(task: RecentEditCandidate): number {
   return Number.isFinite(ms) ? ms : Number.POSITIVE_INFINITY;
 }
 
-/** Whether a task or note belongs in the "All" view. */
-export function isRecentEditCandidate(
-  task: RecentEditCandidate,
-  now: number = Date.now(),
-) {
+/** Whether an item belongs in the "All" (recent edits) view. */
+export function isRecentEditCandidate(task: RecentEditCandidate) {
   if (task.parentId) return false;
+  if (task.isNote) return false;
+  if (task.completed) return false;
   if (!task.name.trim() && !task.hasDetails) return false;
-  if (task.completed && !task.isNote) {
-    const editedAt = getContentEditedAtMs(task);
-    return (
-      Number.isFinite(editedAt) &&
-      now - editedAt <= RECENT_COMPLETED_TASK_WINDOW_DAYS * DAY_MS
-    );
-  }
   return true;
 }
 
