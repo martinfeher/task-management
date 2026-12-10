@@ -300,6 +300,7 @@ import {
   applyDetailBackgroundColor,
   applyDetailFontFamily,
   applyDetailFontSize,
+  applyDetailFontSizeLivePreview,
   applyDetailTextColor,
   getAppFontFamilyId,
   getDefaultDetailFontSizeOption,
@@ -4087,6 +4088,14 @@ export function TaskDetailsPanel({
   const savedFormatSelectionRef = useRef<Range | null>(null);
   const textColorPreviewBaselineRef = useRef<string | null>(null);
   const textColorPreviewMarkersPlacedRef = useRef(false);
+  const fontSizeLivePreviewRafRef = useRef<number | null>(null);
+  const fontSizeLivePreviewPendingRef = useRef<DetailFontSizeOption | null>(
+    null,
+  );
+  const fontSizeSliderDragActiveRef = useRef(false);
+  const fontSizeLivePreviewLastAppliedRef = useRef<DetailFontSizeOption | null>(
+    null,
+  );
   const savedFormatLineIdsRef = useRef<string[]>([]);
   const openFormatDropdownRef = useRef<FormatToolbarDropdown | null>(null);
   openFormatDropdownRef.current = openFormatDropdown;
@@ -5623,6 +5632,10 @@ export function TaskDetailsPanel({
       return;
     }
 
+    if (fontSizeSliderDragActiveRef.current) {
+      return;
+    }
+
     let rangeOverride: Range | null = null;
     if (
       isEditorPointerDownRef.current &&
@@ -6211,27 +6224,50 @@ export function TaskDetailsPanel({
     ],
   );
 
-  const previewFontSizeOnSelection = useCallback(
-    (size: DetailFontSizeOption) => {
+  const runFontSizeSelectionPreview = useCallback(
+    (size: DetailFontSizeOption, live: boolean) => {
       const editor = editorRef.current;
       if (!editor) return;
+
+      if (
+        live &&
+        fontSizeSliderDragActiveRef.current &&
+        fontSizeLivePreviewLastAppliedRef.current === size
+      ) {
+        return;
+      }
 
       setTextColorPreviewHoverActive(true);
 
       const contentRange = ensureTextColorPreviewSetup();
-      if (!contentRange || textColorPreviewBaselineRef.current === null) return;
+      if (!contentRange || textColorPreviewBaselineRef.current === null) {
+        return;
+      }
 
-      const previewRange = restoreTextColorPreviewBaseline(editor);
-      if (!previewRange || previewRange.collapsed) return;
+      let didApply = false;
 
-      if (
-        applyDetailFontSize(editor, size, previewRange.cloneRange(), {
+      if (live) {
+        didApply = applyDetailFontSizeLivePreview(editor, size, contentRange);
+      } else {
+        const previewRange = restoreTextColorPreviewBaseline(editor);
+        if (!previewRange || previewRange.collapsed) return;
+
+        didApply = applyDetailFontSize(editor, size, previewRange.cloneRange(), {
           animate: false,
-        })
-      ) {
-        const styledRange = getTextColorPreviewContentRange(editor);
-        if (styledRange) {
-          rememberFormatSelection(editor, styledRange);
+        });
+      }
+
+      if (didApply) {
+        if (live) {
+          fontSizeLivePreviewLastAppliedRef.current = size;
+        }
+
+        if (!fontSizeSliderDragActiveRef.current) {
+          normalizeTextColorPreviewEditorStructure(editor);
+          const styledRange = getTextColorPreviewContentRange(editor);
+          if (styledRange) {
+            rememberFormatSelection(editor, styledRange);
+          }
         }
       }
     },
@@ -6240,6 +6276,51 @@ export function TaskDetailsPanel({
       rememberFormatSelection,
       restoreTextColorPreviewBaseline,
     ],
+  );
+
+  const flushFontSizeLivePreview = useCallback(() => {
+    if (fontSizeLivePreviewRafRef.current !== null) {
+      window.cancelAnimationFrame(fontSizeLivePreviewRafRef.current);
+      fontSizeLivePreviewRafRef.current = null;
+    }
+
+    const pending = fontSizeLivePreviewPendingRef.current;
+    if (pending === null) return;
+
+    fontSizeLivePreviewPendingRef.current = null;
+    runFontSizeSelectionPreview(pending, true);
+  }, [runFontSizeSelectionPreview]);
+
+  const previewFontSizeOnSelection = useCallback(
+    (size: DetailFontSizeOption, options?: { live?: boolean }) => {
+      if (options?.live) {
+        fontSizeLivePreviewPendingRef.current = size;
+        if (fontSizeLivePreviewRafRef.current !== null) return;
+
+        fontSizeLivePreviewRafRef.current = window.requestAnimationFrame(() => {
+          fontSizeLivePreviewRafRef.current = null;
+          const pending = fontSizeLivePreviewPendingRef.current;
+          if (pending === null) return;
+
+          fontSizeLivePreviewPendingRef.current = null;
+          runFontSizeSelectionPreview(pending, true);
+        });
+        return;
+      }
+
+      flushFontSizeLivePreview();
+      runFontSizeSelectionPreview(size, false);
+    },
+    [flushFontSizeLivePreview, runFontSizeSelectionPreview],
+  );
+
+  useEffect(
+    () => () => {
+      if (fontSizeLivePreviewRafRef.current !== null) {
+        window.cancelAnimationFrame(fontSizeLivePreviewRafRef.current);
+      }
+    },
+    [],
   );
 
   const setFormatDropdownOpen = useCallback(
@@ -6322,6 +6403,23 @@ export function TaskDetailsPanel({
     syncHeaderClearFormattingState,
     syncHeaderTypographyFormattingVisibility,
   ]);
+
+  const handleFontSizeSliderDragChange = useCallback(
+    (dragging: boolean) => {
+      fontSizeSliderDragActiveRef.current = dragging;
+      if (dragging) {
+        fontSizeLivePreviewLastAppliedRef.current = null;
+        formatMenuAnchorPositionLockedRef.current = true;
+        ensureTextColorPreviewSetup();
+        return;
+      }
+
+      fontSizeLivePreviewLastAppliedRef.current = null;
+      syncFormatMenuSelectionState();
+      syncEditorSelectionHighlights();
+    },
+    [ensureTextColorPreviewSetup, syncEditorSelectionHighlights, syncFormatMenuSelectionState],
+  );
 
   const syncFormatMenuFontState = useCallback(() => {
     const editor = editorRef.current;
@@ -8811,12 +8909,14 @@ export function TaskDetailsPanel({
           return;
         }
 
-        const liveRange = captureLiveEditorFormatSelection(editor);
-        if (liveRange) {
-          rememberFormatSelection(editor, liveRange);
-        }
+        if (!fontSizeSliderDragActiveRef.current) {
+          const liveRange = captureLiveEditorFormatSelection(editor);
+          if (liveRange) {
+            rememberFormatSelection(editor, liveRange);
+          }
 
-        syncFormatMenuSelectionState();
+          syncFormatMenuSelectionState();
+        }
       }
 
       if (dragStateRef.current) {
@@ -13487,6 +13587,8 @@ export function TaskDetailsPanel({
                   onSelectPreset={applyFormatTypographyPreset}
                   onBeforeFontSizeStep={prepareFormatFontSizeStep}
                   onPreviewSize={previewFontSizeOnSelection}
+                  onPreviewSizeFlush={flushFontSizeLivePreview}
+                  onFontSizeSliderDragChange={handleFontSizeSliderDragChange}
                   onPreviewSizeClear={clearTextColorLivePreview}
                   isBlockTypeDisabled={isTypographyPresetBlockTypeDisabled}
                 />
@@ -14034,6 +14136,8 @@ export function TaskDetailsPanel({
                         onSelectPreset={applyFormatTypographyPreset}
                         onBeforeFontSizeStep={prepareFormatFontSizeStep}
                         onPreviewSize={previewFontSizeOnSelection}
+                        onPreviewSizeFlush={flushFontSizeLivePreview}
+                        onFontSizeSliderDragChange={handleFontSizeSliderDragChange}
                         onPreviewSizeClear={clearTextColorLivePreview}
                         isBlockTypeDisabled={isTypographyPresetBlockTypeDisabled}
                       />
@@ -14290,7 +14394,7 @@ export function TaskDetailsPanel({
             ref={editorWrapperRef}
             className={`relative text-[#555555] ${
               isModalLayout
-                ? "flex min-h-0 h-0 flex-1 flex-col"
+                ? "isolate flex min-h-0 h-0 flex-1 flex-col"
                 : "rounded-xl border border-[var(--panel-text-task-detail-textarea-border)] bg-[var(--panel-text-task-detail-textarea-background)]"
             }`}
             onMouseEnter={handleEditorWrapperMouseEnter}
@@ -14305,10 +14409,17 @@ export function TaskDetailsPanel({
             {isModalLayout ? (
               <div
                 aria-hidden
-                className={`calendar-task-modal-editor-scroll-fade-top pointer-events-none absolute inset-x-0 top-0 z-[15] ${
+                className={`calendar-task-modal-editor-scroll-fade-top ${
                   showCalendarModalEditorScrollTopFade ? "is-visible" : ""
                 }`}
-              />
+              >
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+                <i />
+              </div>
             ) : null}
             {isModalLayout &&
             isRecurringCalendarModal &&
@@ -14857,6 +14968,8 @@ export function TaskDetailsPanel({
                   onSelectPreset={applyFormatTypographyPreset}
                   onBeforeFontSizeStep={prepareFormatFontSizeStep}
                   onPreviewSize={previewFontSizeOnSelection}
+                  onPreviewSizeFlush={flushFontSizeLivePreview}
+                  onFontSizeSliderDragChange={handleFontSizeSliderDragChange}
                   onPreviewSizeClear={clearTextColorLivePreview}
                   isBlockTypeDisabled={isTypographyPresetBlockTypeDisabled}
                 />

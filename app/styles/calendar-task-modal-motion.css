@@ -1,0 +1,79 @@
+/* Production calendar task modal: Focus Blur open + close (panel only). */
+
+.calendar-task-modal-backdrop-motion[data-backdrop-motion="open"] {
+  animation: ctm-backdrop-in
+    calc(var(--ctm-open-ms, 80) * 1ms) ease-out both;
+}
+
+.calendar-task-modal-backdrop-motion[data-backdrop-motion="closing"] {
+  animation: ctm-backdrop-out
+    calc(var(--ctm-close-ms, 100) * 1ms) ease-in both;
+}
+
+@keyframes ctm-backdrop-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ctm-backdrop-out {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+  }
+}
+
+.calendar-task-modal[data-panel-motion="open"] {
+  will-change: transform, opacity, filter;
+  animation: ctm-blur-in
+    calc(var(--ctm-open-ms, 80) * 1ms)
+    cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.calendar-task-modal[data-panel-motion="closing"] {
+  pointer-events: none;
+  will-change: transform, opacity, filter;
+  animation: ctm-blur-out calc(var(--ctm-close-ms, 100) * 1ms) ease-in both;
+}
+
+@keyframes ctm-blur-in {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: scale(1.03);
+  }
+
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+}
+
+@keyframes ctm-blur-out {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    filter: blur(8px);
+    transform: scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-task-modal[data-panel-motion],
+  .calendar-task-modal-backdrop-motion[data-backdrop-motion] {
+    animation-duration: 1ms !important;
+  }
+}

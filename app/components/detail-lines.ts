@@ -731,6 +731,11 @@ export function copyListIndent(fromLine: HTMLElement, toLine: HTMLElement) {
 export function syncListLineMarkerMetrics(line: HTMLElement) {
   if (!isListBlockLine(line)) return;
 
+  if (line.dataset.lineType === "bullet") {
+    line.style.removeProperty("--detail-list-marker-font-size");
+    return;
+  }
+
   let maxFontSizePx = Number.parseFloat(getComputedStyle(line).fontSize);
   if (!Number.isFinite(maxFontSizePx)) {
     maxFontSizePx = 0;

@@ -72,10 +72,10 @@ export const CALENDAR_TASK_MODAL_CONTENT_SWITCH_TOTAL_MS = 250;
 export const CALENDAR_TASK_MODAL_MIN_WIDTH_PX = CALENDAR_TASK_MODAL_WIDTH_PX;
 export const CALENDAR_TASK_MODAL_MAX_WIDTH_PX = CALENDAR_TASK_MODAL_WIDTH_PX;
 
-/** Calendar task item -> task modal "resize" transition. */
-export const CALENDAR_TASK_MODAL_OPEN_TRANSITION_MS = 100;
+/** Calendar task item -> task modal (Focus Blur open). */
+export const CALENDAR_TASK_MODAL_OPEN_TRANSITION_MS = 80;
 export const CALENDAR_TASK_MODAL_OPEN_TRANSITION_EASING =
-  "cubic-bezier(0.22, 1, 0.36, 1)";
+  "cubic-bezier(0.2, 0.8, 0.2, 1)";
 /** A remembered click origin is only valid for the modal that opens right after it. */
 const CALENDAR_TASK_OPEN_ORIGIN_MAX_AGE_MS = 1000;
 
@@ -128,6 +128,16 @@ export function rememberCalendarTaskOpenOrigin(target: EventTarget | null) {
  * Returns the most recent click origin if it is fresh. Intentionally not
  * cleared on read so React Strict Mode's double effect run still animates.
  */
+/** Transform-origin for Origin Zoom, in coordinates local to the modal element. */
+export function computeCalendarTaskModalTransformOrigin(
+  dialogRect: Pick<DOMRectReadOnly, "left" | "top">,
+  anchorRect: CalendarTaskModalAnchorRect,
+): string {
+  const centerX = anchorRect.left + anchorRect.width / 2;
+  const centerY = anchorRect.top + anchorRect.height / 2;
+  return `${centerX - dialogRect.left}px ${centerY - dialogRect.top}px`;
+}
+
 export function peekCalendarTaskOpenOrigin(): CalendarTaskOpenOrigin | null {
   if (!lastCalendarTaskOpenOrigin) return null;
   if (
@@ -140,10 +150,9 @@ export function peekCalendarTaskOpenOrigin(): CalendarTaskOpenOrigin | null {
   return lastCalendarTaskOpenOrigin;
 }
 
-/** Modal -> calendar task item "shrink" transition (mirror of the open transition). */
-export const CALENDAR_TASK_MODAL_CLOSE_TRANSITION_MS = 160;
-export const CALENDAR_TASK_MODAL_CLOSE_TRANSITION_EASING =
-  "cubic-bezier(0.22, 1, 0.36, 1)";
+/** Modal close (Focus Blur on the panel; backdrop opacity only). */
+export const CALENDAR_TASK_MODAL_CLOSE_TRANSITION_MS = 140;
+export const CALENDAR_TASK_MODAL_CLOSE_TRANSITION_EASING = "ease-in";
 /** Modal shrinks to bottom-right while a task image preview is open. */
 export const CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_MS = 294;
 export const CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_EASING =

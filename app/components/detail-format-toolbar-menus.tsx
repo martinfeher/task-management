@@ -1388,8 +1388,14 @@ type DetailFormatTypographyDropdownProps = {
   onSelectBlockType: (type: DetailTextBlockType) => void;
   onSelectSize: (size: DetailFontSizeOption) => void;
   onSelectPreset?: (preset: DetailTypographyPreset) => void;
-  onPreviewSize?: (size: DetailFontSizeOption) => void;
+  onPreviewSize?: (
+    size: DetailFontSizeOption,
+    options?: { live?: boolean },
+  ) => void;
   onPreviewSizeClear?: () => void;
+  /** Applies the last coalesced live slider preview before commit. */
+  onPreviewSizeFlush?: () => void;
+  onFontSizeSliderDragChange?: (dragging: boolean) => void;
   /** Restore the editor selection before +/- steps (toolbar clicks collapse selection). */
   onBeforeFontSizeStep?: () => void;
   /** Task details header: show only the numeric size in the trigger. */
@@ -1407,6 +1413,8 @@ export function DetailFormatTypographyDropdown({
   onSelectPreset,
   onPreviewSize,
   onPreviewSizeClear,
+  onPreviewSizeFlush,
+  onFontSizeSliderDragChange,
   onBeforeFontSizeStep,
   variant = "toolbar",
 }: DetailFormatTypographyDropdownProps) {
@@ -1418,12 +1426,27 @@ export function DetailFormatTypographyDropdown({
   const sliderMin = MIN_DETAIL_FONT_SIZE_PX;
   const sliderMax = MAX_DETAIL_FONT_SIZE_PX;
   const [sliderValue, setSliderValue] = useState<number>(size);
+  const [isFontSliderDragging, setIsFontSliderDragging] = useState(false);
+  const isFontSliderDraggingRef = useRef(false);
+  const displayedSize = detailFontSizeFromSliderValue(sliderValue);
+  const triggerSizeLabel =
+    open && (isFontSliderDragging || sliderValue !== size)
+      ? displayedSize
+      : size;
 
   useLayoutEffect(() => {
-    if (open) {
+    if (open && !isFontSliderDraggingRef.current) {
       setSliderValue(size);
     }
   }, [open, size]);
+
+  function endFontSliderDrag() {
+    if (!isFontSliderDraggingRef.current) return;
+    isFontSliderDraggingRef.current = false;
+    setIsFontSliderDragging(false);
+    onFontSizeSliderDragChange?.(false);
+    onPreviewSizeFlush?.();
+  }
 
   function applyPreset(preset: DetailTypographyPreset) {
     if (isBlockTypeDisabled?.(preset.blockType)) return;
@@ -1459,6 +1482,7 @@ export function DetailFormatTypographyDropdown({
   }
 
   function commitSliderValue(value: number) {
+    endFontSliderDrag();
     onBeforeFontSizeStep?.();
     const next = detailFontSizeFromSliderValue(value);
     setSliderValue(next);
@@ -1469,7 +1493,20 @@ export function DetailFormatTypographyDropdown({
     event: React.PointerEvent<HTMLInputElement>,
   ) {
     if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    isFontSliderDraggingRef.current = true;
+    setIsFontSliderDragging(true);
+    onFontSizeSliderDragChange?.(true);
     onBeforeFontSizeStep?.();
+  }
+
+  function handleSliderPointerUp(
+    event: React.PointerEvent<HTMLInputElement>,
+  ) {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    endFontSliderDrag();
   }
 
   return (
@@ -1513,14 +1550,14 @@ export function DetailFormatTypographyDropdown({
             <span
               className={`flex size-[18px] items-center justify-center text-[13px] font-medium leading-none tabular-nums ${FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR}`}
             >
-              {size}
+              {triggerSizeLabel}
             </span>
           ) : (
             <>
               <span
                 className={`shrink-0 text-[11.5px] mr-[2px] font-medium tabular-nums ${FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR}`}
               >
-                {size}
+                {triggerSizeLabel}
               </span>
               <span
                 className={`max-w-[5.5rem] truncate text-[9px] ${FORMAT_TOOLBAR_FONT_SIZE_SELECTED_COLOR}`}
@@ -1609,18 +1646,22 @@ export function DetailFormatTypographyDropdown({
               aria-label="Custom font size"
               className="format-toolbar-typography-slider min-w-0 flex-1 accent-emerald-700"
               onPointerDown={handleSliderPointerDown}
+              onPointerUp={handleSliderPointerUp}
+              onPointerCancel={handleSliderPointerUp}
               onInput={(event) => {
                 const nextValue = Number(event.currentTarget.value);
                 const nextSize = detailFontSizeFromSliderValue(nextValue);
                 setSliderValue(nextValue);
-                onPreviewSize?.(nextSize);
+                onPreviewSize?.(nextSize, { live: true });
               }}
               onChange={(event) => {
                 commitSliderValue(Number(event.currentTarget.value));
               }}
             />
             <DetailFontSizeNumberInput
-              value={size}
+              value={
+                isFontSliderDragging ? displayedSize : size
+              }
               className={`flex h-7 min-w-[1.75rem] max-w-[2.75rem] items-center justify-center rounded-md bg-zinc-100 px-0.5 tabular-nums text-[12px] font-medium dark:bg-zinc-800 ${FORMAT_TOOLBAR_TRIGGER_LABEL_COLOR}`}
               onCommit={(next) => {
                 onBeforeFontSizeStep?.();

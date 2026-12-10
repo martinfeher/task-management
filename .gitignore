@@ -55,5 +55,6 @@ next-env.d.ts
 
 /app/generated/prisma
 /external_data
+/external
 
 .history/

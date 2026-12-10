@@ -6,9 +6,29 @@ import {
   LuListTree,
   LuRepeat,
   LuSparkles,
+  LuSquareStack,
+  LuLayers,
 } from "react-icons/lu";
 
 const labs = [
+  {
+    href: "/dev/ui/vertical-scroll-blur",
+    title: "Vertical scroll blur",
+    description:
+      "Progressive backdrop blur at the top of the calendar task modal editor. From external_data/vertical scroll blur.",
+    source:
+      "app/styles/vertical-scroll-blur-lab.css · app/components/dev-vertical-scroll-blur-lab.tsx",
+    icon: LuLayers,
+  },
+  {
+    href: "/dev/ui/calendar-modal-motion",
+    title: "Calendar modal motion",
+    description:
+      "Scale & Fade, Spring Pop, Origin Zoom, and more on a mini calendar grid. From external_data/modal window motion.",
+    source:
+      "app/styles/calendar-modal-motion.css · app/components/dev-calendar-modal-motion-lab.tsx",
+    icon: LuSquareStack,
+  },
   {
     href: "/dev/ui/context-window-motion",
     title: "Context window motion",

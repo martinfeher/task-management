@@ -1,0 +1,136 @@
+/* Calendar modal editor: progressive scroll blur (external_data/vertical scroll blur). */
+
+.calendar-task-modal-editor-scroll-fade-top {
+  --vsb-band-height: var(
+    --calendar-task-modal-editor-scroll-blur-band-height,
+    40px
+  );
+  --vsb-blur-max: var(--calendar-task-modal-editor-scroll-blur-max, 2px);
+  --vsb-fade-ms: var(--calendar-task-modal-editor-scroll-blur-fade-ms, 160ms);
+  --vsb-mask-opaque: rgb(0 0 0);
+  --vsb-mask-clear: transparent;
+
+  position: absolute;
+  z-index: 15;
+  top: 0;
+  left: 0;
+  right: var(--calendar-task-modal-scrollbar-size, 4px);
+  height: var(--vsb-band-height);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--vsb-fade-ms) ease;
+}
+
+.calendar-task-modal-editor-scroll-fade-top.is-visible {
+  opacity: 1;
+}
+
+.calendar-task-modal-editor-scroll-fade-top i {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+
+.calendar-task-modal-editor-scroll-fade-top i:nth-child(1) {
+  -webkit-backdrop-filter: blur(calc(var(--vsb-blur-max) * 0.083));
+  backdrop-filter: blur(calc(var(--vsb-blur-max) * 0.083));
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    var(--vsb-mask-opaque) 0%,
+    var(--vsb-mask-opaque) 70%,
+    var(--vsb-mask-clear) 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    var(--vsb-mask-opaque) 0%,
+    var(--vsb-mask-opaque) 70%,
+    var(--vsb-mask-clear) 100%
+  );
+}
+
+.calendar-task-modal-editor-scroll-fade-top i:nth-child(2) {
+  -webkit-backdrop-filter: blur(calc(var(--vsb-blur-max) * 0.167));
+  backdrop-filter: blur(calc(var(--vsb-blur-max) * 0.167));
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    var(--vsb-mask-opaque) 0%,
+    var(--vsb-mask-opaque) 52%,
+    var(--vsb-mask-clear) 85%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    var(--vsb-mask-opaque) 0%,
+    var(--vsb-mask-opaque) 52%,
+    var(--vsb-mask-clear) 85%
+  );
+}
+
+.calendar-task-modal-editor-scroll-fade-top i:nth-child(3) {
+  -webkit-backdrop-filter: blur(calc(var(--vsb-blur-max) * 0.333));
+  backdrop-filter: blur(calc(var(--vsb-blur-max) * 0.333));
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    var(--vsb-mask-opaque) 0%,
+    var(--vsb-mask-opaque) 35%,
+    var(--vsb-mask-clear) 68%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    var(--vsb-mask-opaque) 0%,
+    var(--vsb-mask-opaque) 35%,
+    var(--vsb-mask-clear) 68%
+  );
+}
+
+.calendar-task-modal-editor-scroll-fade-top i:nth-child(4) {
+  -webkit-backdrop-filter: blur(calc(var(--vsb-blur-max) * 0.5));
+  backdrop-filter: blur(calc(var(--vsb-blur-max) * 0.5));
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    var(--vsb-mask-opaque) 0%,
+    var(--vsb-mask-opaque) 18%,
+    var(--vsb-mask-clear) 50%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    var(--vsb-mask-opaque) 0%,
+    var(--vsb-mask-opaque) 18%,
+    var(--vsb-mask-clear) 50%
+  );
+}
+
+.calendar-task-modal-editor-scroll-fade-top i:nth-child(5) {
+  -webkit-backdrop-filter: blur(calc(var(--vsb-blur-max) * 0.667));
+  backdrop-filter: blur(calc(var(--vsb-blur-max) * 0.667));
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    var(--vsb-mask-opaque) 0%,
+    var(--vsb-mask-clear) 33%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    var(--vsb-mask-opaque) 0%,
+    var(--vsb-mask-clear) 33%
+  );
+}
+
+.calendar-task-modal-editor-scroll-fade-top i:nth-child(6) {
+  -webkit-backdrop-filter: blur(var(--vsb-blur-max));
+  backdrop-filter: blur(var(--vsb-blur-max));
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    var(--vsb-mask-opaque) 0%,
+    var(--vsb-mask-clear) 17%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    var(--vsb-mask-opaque) 0%,
+    var(--vsb-mask-clear) 17%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calendar-task-modal-editor-scroll-fade-top {
+    transition: none;
+  }
+}

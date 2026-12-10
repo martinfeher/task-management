@@ -5,7 +5,7 @@ import { APP_FONT_STORAGE_KEY, parseAppFont } from "@/lib/app-font";
 import "./globals.css";
 
 const inter = localFont({
-  src: "../external/fonts/inter/inter-latin-wght-normal.woff2",
+  src: "../app/fonts/inter/inter-latin-wght-normal.woff2",
   variable: "--font-inter",
   display: "swap",
   weight: "100 900",
@@ -14,22 +14,22 @@ const inter = localFont({
 const sfPro = localFont({
   src: [
     {
-      path: "../external/fonts/sf_pro/SF-Pro-Text-Regular.otf",
+      path: "../app/fonts/sf_pro/SF-Pro-Text-Regular.otf",
       weight: "400",
       style: "normal",
     },
     {
-      path: "../external/fonts/sf_pro/SF-Pro-Text-Medium.otf",
+      path: "../app/fonts/sf_pro/SF-Pro-Text-Medium.otf",
       weight: "500",
       style: "normal",
     },
     {
-      path: "../external/fonts/sf_pro/SF-Pro-Text-Semibold.otf",
+      path: "../app/fonts/sf_pro/SF-Pro-Text-Semibold.otf",
       weight: "600",
       style: "normal",
     },
     {
-      path: "../external/fonts/sf_pro/SF-Pro-Text-Bold.otf",
+      path: "../app/fonts/sf_pro/SF-Pro-Text-Bold.otf",
       weight: "700",
       style: "normal",
     },
@@ -39,21 +39,21 @@ const sfPro = localFont({
 });
 
 const euclidCircular = localFont({
-  src: "../external/fonts/euclidic circualar/Euclid Circular A Light.ttf",
+  src: "../app/fonts/euclidic circualar/Euclid Circular A Light.ttf",
   variable: "--font-euclid-circular",
   display: "swap",
   weight: "300",
 });
 
 const lora = localFont({
-  src: "../external/fonts/lora/lora-latin-wght-normal.woff2",
+  src: "../app/fonts/lora/lora-latin-wght-normal.woff2",
   variable: "--font-lora",
   display: "swap",
   weight: "400 700",
 });
 
 const greatVibes = localFont({
-  src: "../external/fonts/great_vibes/great-vibes-latin-400-normal.woff2",
+  src: "../app/fonts/great_vibes/great-vibes-latin-400-normal.woff2",
   variable: "--font-great-vibes",
   display: "swap",
   weight: "400",

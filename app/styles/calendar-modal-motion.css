@@ -1,0 +1,291 @@
+/* Calendar task modal open/close motion (from external_data/modal window motion). */
+
+:root {
+  --mm-slow: 1;
+}
+
+.mm-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: oklch(0.2 0.02 270 / 0.18);
+}
+
+.mm-overlay[data-state="open"] {
+  animation: mm-ov-in
+    calc(var(--mm-open-ms, 220) * 1ms * var(--mm-slow)) ease-out both;
+}
+
+.mm-overlay[data-state="closed"] {
+  animation: mm-ov-out
+    calc(var(--mm-close-ms, 180) * 1ms * var(--mm-slow)) ease-in both;
+}
+
+@keyframes mm-ov-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mm-ov-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.mm-overlay.mm-blur-backdrop[data-state="open"] {
+  animation: mm-ovb-in
+    calc(var(--mm-open-ms, 320) * 1ms * var(--mm-slow)) ease-out both;
+}
+
+.mm-overlay.mm-blur-backdrop[data-state="closed"] {
+  animation: mm-ovb-out
+    calc(var(--mm-close-ms, 220) * 1ms * var(--mm-slow)) ease-in both;
+}
+
+@keyframes mm-ovb-in {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0);
+  }
+  to {
+    opacity: 1;
+    backdrop-filter: blur(6px);
+  }
+}
+
+@keyframes mm-ovb-out {
+  from {
+    opacity: 1;
+    backdrop-filter: blur(6px);
+  }
+  to {
+    opacity: 0;
+    backdrop-filter: blur(0);
+  }
+}
+
+.mm-panel {
+  will-change: transform, opacity, filter;
+  animation-fill-mode: both;
+}
+
+.mm-panel[data-state="closed"] {
+  pointer-events: none;
+}
+
+.mm-scale[data-state="open"] {
+  animation: mm-scale-in
+    calc(var(--mm-open-ms, 200) * 1ms * var(--mm-slow)) cubic-bezier(0.2, 0.8, 0.2, 1)
+    both;
+}
+
+.mm-scale[data-state="closed"] {
+  animation: mm-scale-out
+    calc(var(--mm-close-ms, 150) * 1ms * var(--mm-slow)) ease-in both;
+}
+
+@keyframes mm-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes mm-scale-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+.mm-spring[data-state="open"] {
+  animation: mm-spring-in
+    calc(var(--mm-open-ms, 520) * 1ms * var(--mm-slow)) linear both;
+}
+
+.mm-spring[data-state="closed"] {
+  animation: mm-scale-out
+    calc(var(--mm-close-ms, 160) * 1ms * var(--mm-slow)) ease-in both;
+}
+
+@keyframes mm-spring-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  30% {
+    opacity: 1;
+    transform: scale(1.035);
+  }
+  50% {
+    transform: scale(0.99);
+  }
+  70% {
+    transform: scale(1.008);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.mm-blur[data-state="open"] {
+  animation: mm-blur-in
+    calc(var(--mm-open-ms, 320) * 1ms * var(--mm-slow)) cubic-bezier(0.2, 0.8, 0.2, 1)
+    both;
+}
+
+.mm-blur[data-state="closed"] {
+  animation: mm-blur-out
+    calc(var(--mm-close-ms, 200) * 1ms * var(--mm-slow)) ease-in both;
+}
+
+@keyframes mm-blur-in {
+  from {
+    opacity: 0;
+    filter: blur(10px);
+    transform: scale(1.03);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+}
+
+@keyframes mm-blur-out {
+  from {
+    opacity: 1;
+    filter: blur(0);
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    filter: blur(8px);
+    transform: scale(0.98);
+  }
+}
+
+.mm-slide[data-state="open"] {
+  animation: mm-slide-in
+    calc(var(--mm-open-ms, 280) * 1ms * var(--mm-slow)) cubic-bezier(0.16, 1, 0.3, 1)
+    both;
+}
+
+.mm-slide[data-state="closed"] {
+  animation: mm-slide-out
+    calc(var(--mm-close-ms, 180) * 1ms * var(--mm-slow)) ease-in both;
+}
+
+@keyframes mm-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mm-slide-out {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.mm-origin[data-state="open"] {
+  animation: mm-origin-in
+    calc(var(--mm-open-ms, 300) * 1ms * var(--mm-slow)) cubic-bezier(0.16, 1, 0.3, 1)
+    both;
+}
+
+.mm-origin[data-state="closed"] {
+  animation: mm-origin-out
+    calc(var(--mm-close-ms, 180) * 1ms * var(--mm-slow)) cubic-bezier(0.4, 0, 1, 1)
+    both;
+}
+
+@keyframes mm-origin-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes mm-origin-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+.mm-fold[data-state="open"] {
+  transform-origin: top center;
+  animation: mm-fold-in
+    calc(var(--mm-open-ms, 340) * 1ms * var(--mm-slow)) cubic-bezier(0.16, 1, 0.3, 1)
+    both;
+}
+
+.mm-fold[data-state="closed"] {
+  transform-origin: top center;
+  animation: mm-fold-out
+    calc(var(--mm-close-ms, 180) * 1ms * var(--mm-slow)) ease-in both;
+}
+
+@keyframes mm-fold-in {
+  from {
+    opacity: 0;
+    transform: perspective(800px) rotateX(-14deg) translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: perspective(800px) rotateX(0) translateY(0);
+  }
+}
+
+@keyframes mm-fold-out {
+  from {
+    opacity: 1;
+    transform: perspective(800px) rotateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: perspective(800px) rotateX(-10deg) translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-panel[data-state],
+  .mm-overlay[data-state] {
+    animation-duration: 1ms !important;
+  }
+}

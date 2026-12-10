@@ -1570,6 +1570,82 @@ export function applyDetailFontSize(
   return applied;
 }
 
+/**
+ * Live font-size slider preview: update inline size in place (no baseline HTML
+ * reset) so dragging stays smooth. Call only while text-color preview markers
+ * are active.
+ */
+function setExplicitFontSizeOnRangeElements(
+  range: Range,
+  size: DetailFontSizeOption,
+): boolean {
+  const sizePx =
+    size === getDefaultDetailFontSizePx() ? null : `${size}px`;
+  let changed = false;
+
+  for (const element of collectElementsInRange(range)) {
+    if (shouldSkipFontNormalization(element)) continue;
+
+    const hasExplicitSize =
+      element.style.fontSize.trim() ||
+      (element.tagName === "FONT" && element.hasAttribute("size"));
+    if (!hasExplicitSize) continue;
+
+    if (sizePx) {
+      if (element.style.fontSize !== sizePx) {
+        element.style.fontSize = sizePx;
+        changed = true;
+      }
+    } else {
+      element.style.removeProperty("font-size");
+      if (element.tagName === "FONT") {
+        element.removeAttribute("size");
+      }
+      cleanupStyledElement(element);
+      changed = true;
+    }
+  }
+
+  return changed;
+}
+
+export function applyDetailFontSizeLivePreview(
+  editor: HTMLElement,
+  size: DetailFontSizeOption,
+  contentRange: Range,
+): boolean {
+  return runWithDetailLineFlip(
+    editor,
+    () => {
+      const range = contentRange.cloneRange();
+      if (!canApplyDetailFont(editor, range)) return false;
+
+      if (setExplicitFontSizeOnRangeElements(range, size)) {
+        syncListLineMarkerMetricsForRange(editor, range);
+        return true;
+      }
+
+      editor.focus({ preventScroll: true });
+      restoreSelectionRange(range);
+
+      if (size === getDefaultDetailFontSizePx()) {
+        removeStylePropertyFromRange(range.cloneRange(), "fontSize");
+        restoreSelectionRange(range);
+      } else {
+        removeStylePropertyFromRange(range.cloneRange(), "fontSize");
+        restoreSelectionRange(range);
+        if (!applyStyleToSelection(editor, { fontSize: `${size}px` }, range)) {
+          return false;
+        }
+      }
+
+      syncListLineMarkerMetricsForRange(editor, range);
+      return true;
+    },
+    { animate: false },
+  );
+}
+
 function shouldSkipFontNormalization(element: Element) {
   const line = element.closest(`.${DETAIL_LINE_CLASS}`);
   if (!(line instanceof HTMLElement)) return false;

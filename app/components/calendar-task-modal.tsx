@@ -15,7 +15,7 @@ import {
   CALENDAR_TASK_MODAL_HOVER_BACKDROP_CLASS,
   CALENDAR_TASK_MODAL_PINNED_BACKDROP_CLASS,
 } from "@/lib/calendar-task-modal-backdrop";
-import { playCalendarTaskCloseDisperse } from "@/lib/calendar-task-close-disperse";
+import { waitForNamedAnimationEnd } from "@/lib/calendar-task-modal-motion";
 import { createPortal } from "react-dom";
 import {
   TaskDetailsPanel,
@@ -31,7 +31,6 @@ import {
 } from "@/lib/calendar-task-editor-context";
 import {
   CALENDAR_TASK_MODAL_CONTENT_SWITCH_MS,
-  CALENDAR_TASK_MODAL_CLOSE_TRANSITION_EASING,
   CALENDAR_TASK_MODAL_CLOSE_TRANSITION_MS,
   CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_EASING,
   CALENDAR_TASK_MODAL_IMAGE_PREVIEW_MINIMIZE_MS,
@@ -40,17 +39,16 @@ import {
   CALENDAR_TASK_MODAL_MIN_HEIGHT_PX,
   getCalendarTaskModalHeightPx,
   getCalendarTaskModalWidthPx,
-  CALENDAR_TASK_MODAL_OPEN_TRANSITION_EASING,
   CALENDAR_TASK_MODAL_OPEN_TRANSITION_MS,
   CALENDAR_TASK_MODAL_VIEWPORT_PADDING_PX,
   CALENDAR_RECURRING_TASK_POPUP_HEIGHT_PX,
   CALENDAR_RECURRING_TASK_POPUP_WIDTH_PX,
   computeCalendarRecurringTaskPopupStyle,
   findCalendarTaskCloseTarget,
-  peekCalendarTaskOpenOrigin,
   resolveCalendarGridContentBounds,
   type CalendarTaskModalAnchorRect,
 } from "@/lib/calendar-task-modal-position";
+import "@/app/styles/calendar-task-modal-motion.css";
 import {
   useCalendarTaskModalActions,
   useCalendarTaskModalTask,
@@ -176,6 +174,8 @@ export function CalendarTaskModal({
   const dialogRef = useRef<HTMLDivElement>(null);
   const backdropRef = useRef<HTMLButtonElement>(null);
   const [isClosing, setIsClosing] = useState(false);
+  const [panelOpenMotionReady, setPanelOpenMotionReady] = useState(false);
+  const panelOpenMotionPlayedRef = useRef(false);
   const skipTaskContentSwitchAnimationRef = useRef(true);
   const pendingContentSwitchTaskIdRef = useRef<string | null>(null);
   const contentSwitchStartedAtRef = useRef(0);
@@ -391,9 +391,7 @@ export function CalendarTaskModal({
     onClose();
   }, [deleteEmptyNewTaskDraft, onClose]);
 
-  // Modal -> calendar item: a ghost in the modal's color shrinks into the
-  // related calendar item while the modal and backdrop fade out. Falls back to
-  // a plain close when there is no visible item to shrink into.
+  // Modal close: Focus Blur on the panel (100ms); scrim fades without blur motion.
   const handleCloseAnimated = useCallback(async () => {
     if (isClosing) return;
     if (isCalendarAnchoredPopup) {
@@ -402,114 +400,36 @@ export function CalendarTaskModal({
     }
 
     const dialog = dialogRef.current;
-    const container = dialog?.parentElement;
-    const canAnimate =
+    const useMotion =
       !isHoverPreview &&
-      !isNewTaskDraft &&
       showPinnedModalBackdrop &&
       !isImagePreviewOpen &&
       dialog &&
-      container &&
-      typeof dialog.animate === "function" &&
       !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const target = canAnimate
-      ? findCalendarTaskCloseTarget(displayedTaskId)
-      : null;
 
-    if (!canAnimate || !dialog || !container || !target) {
-      await handleClose();
-      return;
-    }
-
-    const source = dialog.getBoundingClientRect();
-    if (source.width <= 0 || source.height <= 0) {
+    if (!useMotion || !dialog) {
       await handleClose();
       return;
     }
 
     setIsClosing(true);
 
-    const surface =
-      dialog.querySelector<HTMLElement>(".task-details-panel-background") ??
-      dialog;
-    const sourceBackground = window.getComputedStyle(surface).backgroundColor;
-    const sourceRadius = window.getComputedStyle(dialog).borderTopLeftRadius;
-
-    const ghost = document.createElement("div");
-    ghost.setAttribute("aria-hidden", "true");
-    Object.assign(ghost.style, {
-      position: "fixed",
-      zIndex: "5",
-      pointerEvents: "none",
-      left: `${source.left}px`,
-      top: `${source.top}px`,
-      width: `${source.width}px`,
-      height: `${source.height}px`,
-      backgroundColor: sourceBackground,
-      borderRadius: sourceRadius,
-    });
-    container.insertBefore(ghost, dialog);
-
-    const timing = {
-      duration: CALENDAR_TASK_MODAL_CLOSE_TRANSITION_MS,
-      easing: CALENDAR_TASK_MODAL_CLOSE_TRANSITION_EASING,
-      fill: "forwards" as const,
-    };
-
-    const ghostAnimation = ghost.animate(
-      [
-        {
-          left: `${source.left}px`,
-          top: `${source.top}px`,
-          width: `${source.width}px`,
-          height: `${source.height}px`,
-          backgroundColor: sourceBackground,
-          borderRadius: sourceRadius,
-          boxShadow: "0 10px 23px rgba(0, 0, 0, 0.09)",
-        },
-        {
-          left: `${target.rect.left}px`,
-          top: `${target.rect.top}px`,
-          width: `${target.rect.width}px`,
-          height: `${target.rect.height}px`,
-          backgroundColor: target.backgroundColor,
-          borderRadius: target.borderRadius,
-          boxShadow: "0 0 0 rgba(0, 0, 0, 0)",
-        },
-      ],
-      timing,
-    );
-
-    playCalendarTaskCloseDisperse({
-      source,
-      target: target.rect,
-      sourceColor: sourceBackground,
-      targetColor: target.backgroundColor,
-      shrinkDurationMs: CALENDAR_TASK_MODAL_CLOSE_TRANSITION_MS,
-    });
-
-    // Real modal content fades out early so the ghost reads as the shrinking shape.
-    dialog.animate(
-      [{ opacity: 1 }, { opacity: 0, offset: 0.6 }, { opacity: 0 }],
-      { ...timing, easing: "linear" },
-    );
-    backdropRef.current?.animate([{ opacity: 1 }, { opacity: 0 }], {
-      ...timing,
-      easing: "ease-out",
-    });
-
-    const animationFinished = ghostAnimation.finished.catch(() => undefined);
     const saved = detailsSaveControllerRef.current?.flushSave();
-    await Promise.all([animationFinished, saved]);
+    await Promise.all([
+      waitForNamedAnimationEnd(
+        dialog,
+        "ctm-blur-out",
+        CALENDAR_TASK_MODAL_CLOSE_TRANSITION_MS + 80,
+      ),
+      saved,
+    ]);
     onClose();
   }, [
-    displayedTaskId,
     handleClose,
     isClosing,
     isHoverPreview,
     isImagePreviewOpen,
     isCalendarAnchoredPopup,
-    isNewTaskDraft,
     onClose,
     showPinnedModalBackdrop,
   ]);
@@ -960,89 +880,6 @@ export function CalendarTaskModal({
     dialogRef.current?.scrollTo({ top: 0 });
   }, [taskId]);
 
-  // Calendar item -> modal: a ghost in the item's color grows from the clicked
-  // item's rectangle to the modal's rectangle while the modal fades in on top.
-  useLayoutEffect(() => {
-    if (isHoverPreview || isNewTaskDraft || !showPinnedModalBackdrop) return;
-
-    const dialog = dialogRef.current;
-    const container = dialog?.parentElement;
-    if (!dialog || !container || typeof dialog.animate !== "function") return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-
-    const origin = peekCalendarTaskOpenOrigin();
-    if (!origin) return;
-
-    const target = dialog.getBoundingClientRect();
-    if (target.width <= 0 || target.height <= 0) return;
-
-    const surface =
-      dialog.querySelector<HTMLElement>(".task-details-panel-background") ??
-      dialog;
-    const targetBackground = window.getComputedStyle(surface).backgroundColor;
-    const targetRadius = window.getComputedStyle(dialog).borderTopLeftRadius;
-
-    const ghost = document.createElement("div");
-    ghost.setAttribute("aria-hidden", "true");
-    Object.assign(ghost.style, {
-      position: "fixed",
-      zIndex: "5",
-      pointerEvents: "none",
-      left: `${origin.rect.left}px`,
-      top: `${origin.rect.top}px`,
-      width: `${origin.rect.width}px`,
-      height: `${origin.rect.height}px`,
-      backgroundColor: origin.backgroundColor,
-      borderRadius: origin.borderRadius,
-    });
-    container.insertBefore(ghost, dialog);
-
-    const ghostAnimation = ghost.animate(
-      [
-        {
-          left: `${origin.rect.left}px`,
-          top: `${origin.rect.top}px`,
-          width: `${origin.rect.width}px`,
-          height: `${origin.rect.height}px`,
-          backgroundColor: origin.backgroundColor,
-          borderRadius: origin.borderRadius,
-          boxShadow: "0 0 0 rgba(0, 0, 0, 0)",
-        },
-        {
-          left: `${target.left}px`,
-          top: `${target.top}px`,
-          width: `${target.width}px`,
-          height: `${target.height}px`,
-          backgroundColor: targetBackground,
-          borderRadius: targetRadius,
-          boxShadow: "0 10px 23px rgba(0, 0, 0, 0.09)",
-        },
-      ],
-      {
-        duration: CALENDAR_TASK_MODAL_OPEN_TRANSITION_MS,
-        easing: CALENDAR_TASK_MODAL_OPEN_TRANSITION_EASING,
-        fill: "forwards",
-      },
-    );
-    ghostAnimation.onfinish = () => ghost.remove();
-
-    // Hold the real modal back until the ghost is nearly full size, then fade in.
-    const dialogAnimation = dialog.animate(
-      [{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }],
-      {
-        duration: CALENDAR_TASK_MODAL_OPEN_TRANSITION_MS,
-        easing: "linear",
-        fill: "backwards",
-      },
-    );
-
-    return () => {
-      ghostAnimation.cancel();
-      dialogAnimation.cancel();
-      ghost.remove();
-    };
-  }, [isHoverPreview, isNewTaskDraft, showPinnedModalBackdrop]);
-
   /** While an image preview covers the modal, shrink it to a small clickable chip bottom-right. */
   const isMinimizedForImagePreview = isImagePreviewOpen && !isHoverPreview;
   const isImagePreviewModalAnimating =
@@ -1179,6 +1016,30 @@ export function CalendarTaskModal({
     };
   }, [clipSidebarBackdrop, sidebarBackdropClip]);
 
+  const useStandardPanelMotion =
+    !isHoverPreview &&
+    !isCalendarAnchoredPopup &&
+    showPinnedModalBackdrop &&
+    !isImagePreviewModalAnimating;
+
+  useLayoutEffect(() => {
+    if (!useStandardPanelMotion) {
+      setPanelOpenMotionReady(false);
+      return;
+    }
+    if (panelOpenMotionPlayedRef.current) return;
+
+    panelOpenMotionPlayedRef.current = true;
+    setPanelOpenMotionReady(true);
+  }, [useStandardPanelMotion]);
+
+  const panelMotionStyle = useStandardPanelMotion
+    ? ({
+        ["--ctm-open-ms" as string]: CALENDAR_TASK_MODAL_OPEN_TRANSITION_MS,
+        ["--ctm-close-ms" as string]: CALENDAR_TASK_MODAL_CLOSE_TRANSITION_MS,
+      } as CSSProperties)
+    : null;
+
   return createPortal(
     <div
       className={`fixed inset-0 ${
@@ -1209,7 +1070,11 @@ export function CalendarTaskModal({
             ref={backdropRef}
             type="button"
             aria-label="Close task editor"
-            className={`calendar-task-modal-backdrop-fade-in fixed ${CALENDAR_TASK_MODAL_PINNED_BACKDROP_CLASS} ${
+            className={`fixed ${CALENDAR_TASK_MODAL_PINNED_BACKDROP_CLASS} ${
+              useStandardPanelMotion
+                ? "calendar-task-modal-backdrop-motion"
+                : "calendar-task-modal-backdrop-fade-in"
+            } ${
               isMinimizedForImagePreview
                 ? "pointer-events-none invisible"
                 : leaveSidebarInteractive
@@ -1217,6 +1082,15 @@ export function CalendarTaskModal({
                   : ""
             } ${backdropClipStyle ? "" : "inset-0"}`}
             tabIndex={isMinimizedForImagePreview ? -1 : undefined}
+            data-backdrop-motion={
+              useStandardPanelMotion
+                ? isClosing
+                  ? "closing"
+                  : panelOpenMotionReady
+                    ? "open"
+                    : undefined
+                : undefined
+            }
             style={backdropClipStyle ?? undefined}
             onClick={() => void handleCloseAnimated()}
           />
@@ -1228,6 +1102,15 @@ export function CalendarTaskModal({
         role="dialog"
         aria-modal={allowBackgroundInteraction ? undefined : true}
         aria-label={isHoverPreview ? "Task preview" : "Edit task"}
+        data-panel-motion={
+          useStandardPanelMotion
+            ? isClosing
+              ? "closing"
+              : panelOpenMotionReady
+                ? "open"
+                : undefined
+            : undefined
+        }
         className={`${dialogClassName} ${
           isCalendarAnchoredPopup ? "calendar-task-modal--recurring-popup" : ""
         } ${
@@ -1254,6 +1137,7 @@ export function CalendarTaskModal({
         }`}
         style={{
           width: calendarTaskModalWidthPx,
+          ...panelMotionStyle,
           ...(useCompactPopupModalLayout
             ? {
                 ["--calendar-task-modal-height" as string]: `${calendarTaskModalHeightPx}px`,
