@@ -2761,7 +2761,11 @@ export function Sidebar({
                   event.stopPropagation();
                   openBottomAddMenu(event.currentTarget);
                 }}
-                className="flex ml-[2px] hover:text-[#706897]! shadow-[0_7px_16px_-8px_rgba(15,23,42,0.05),0_2px_8px_rgba(15,23,42,0.02)] cursor-pointer items-center -mt-[3px] px-3 pb-2 py-[5px]! text-left text-[13px] rounded-full bg-[#E4EAF3] hover:bg-[#d9dfea] hover:border-[#c2c9d1]! text-[#87899a]  dark:hover:text-slate-300 transition duration-300"
+                className={`flex ml-[2px] cursor-pointer bg-[#E2E6EB]/50! shadow-[0_5px_12px_-8px_rgba(15,23,42,0.07),0_2px_8px_rgba(15,23,42,0.04)] items-center -mt-[3px] border px-3 pb-2 py-[5px]! text-left text-[13px] rounded-full bg-transparent text-[#87899a] transition-[background-color,border-color,color] duration-300 dark:text-zinc-400 ${
+                  isBottomAddMenuOpen
+                    ? "border-solid border-[#e4e7ee] bg-[#e8ecf4]/60 text-[#706897] dark:border-zinc-500/70 dark:bg-zinc-800/35 dark:text-slate-300"
+            : "border-dashed border-[#ebedf2] hover:border-solid hover:border-[#dbdee3] hover:bg-[#e8ecf4]/45 hover:text-[#706897] dark:border-zinc-600/50 dark:hover:border-zinc-500/65 dark:hover:bg-zinc-800/30 dark:hover:text-slate-300"
+                }`}
               >
                 <div className="text-[15px] mr-[5px] mb-[0.5px] leading-none" aria-hidden="true">
                   +
