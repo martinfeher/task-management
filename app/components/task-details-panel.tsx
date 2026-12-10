@@ -185,6 +185,7 @@ import {
   enterFromTitleLine,
   removeEmptyLineAboveOnBackspace,
   removeLeadingEmptyBodyLineOnBackspace,
+  removeEmptyEditableBodyLineOnCut,
   removeFullySelectedListLinesOnDelete,
   editorRangeSelectsOnlyListLineBlocks,
   getListLineMarkerBandSelectionAnchor,
@@ -9534,19 +9535,56 @@ export function TaskDetailsPanel({
     writeEditorSelectionToClipboard(event);
   }
 
+  function resolveEmptyLineCutTarget(editor: HTMLElement): HTMLElement | null {
+    const selection = window.getSelection();
+    if (!selection?.isCollapsed) return null;
+
+    const activeLine = getActiveLineElement(editor);
+    if (activeLine && isEmptyEditableBodyLine(editor, activeLine)) {
+      return activeLine;
+    }
+
+    if (
+      isMouseOverEditorRef.current &&
+      hoveredLineRef.current &&
+      editor.contains(hoveredLineRef.current) &&
+      isEmptyEditableBodyLine(editor, hoveredLineRef.current)
+    ) {
+      return hoveredLineRef.current;
+    }
+
+    return null;
+  }
+
   function handleEditorCut(event: React.ClipboardEvent<HTMLDivElement>) {
     const editor = editorRef.current;
-    if (!editor || !writeEditorSelectionToClipboard(event)) return;
+    if (!editor) return;
 
-    const selection = window.getSelection();
-    if (!selection?.rangeCount) return;
+    if (writeEditorSelectionToClipboard(event)) {
+      const selection = window.getSelection();
+      if (!selection?.rangeCount) return;
 
-    selection.getRangeAt(0).deleteContents();
+      selection.getRangeAt(0).deleteContents();
+      syncEditorLineEmptyState(editor);
+      syncEditorContent();
+      recordHistorySnapshot("Cut");
+      scheduleAutoSave();
+      updateLineControls();
+      return;
+    }
+
+    const cutLine = resolveEmptyLineCutTarget(editor);
+    if (!cutLine) return;
+
+    event.preventDefault();
+    if (!removeEmptyEditableBodyLineOnCut(editor, cutLine)) return;
+
     syncEditorLineEmptyState(editor);
     syncEditorContent();
-    recordHistorySnapshot("Cut");
+    recordHistorySnapshot("Delete line");
     scheduleAutoSave();
     updateLineControls();
+    scheduleEditorHeightSync();
   }
 
   function handleEditorPaste(event: React.ClipboardEvent<HTMLDivElement>) {

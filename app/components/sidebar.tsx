@@ -531,9 +531,10 @@ export function Sidebar({
 }: SidebarProps) {
   const { presentation: sidebarBackground } = useSidebarBackground();
   const { importantEnabled } = useImportantEnabled();
-  const visibleNavItems = importantEnabled
+  const visibleNavItems = (importantEnabled
     ? NAV_ITEMS
-    : NAV_ITEMS.filter((item) => item.action !== "important");
+    : NAV_ITEMS.filter((item) => item.action !== "important")
+  ).filter((item) => item.action !== "all");
   const closeDrawer = () => onDrawerClose?.();
   const [orderedLists, setOrderedLists] = useState(lists);
   const [orderedFolders, setOrderedFolders] = useState(folders);
@@ -2449,7 +2450,6 @@ export function Sidebar({
               (item.action === "upcoming" && isUpcomingSelected) ||
               (item.action === "inbox" && isInboxSelected) ||
               // (item.action === "next7days" && isNext7DaysSelected) ||
-              (item.action === "all" && isAllSelected) ||
               (item.action === "important" && isImportantSelected) ||
               (item.action === "calendar" && isCalendarSelected);
             const navTextClass =
@@ -2460,12 +2460,9 @@ export function Sidebar({
               item.action !== "search"
                 ? NAV_ITEM_ICON_CLASS[item.action]
                 : null;
-            const navIconColor =
-              item.action === "all"
-                ? (navIconClass ?? "ptxt-list-nav-all-icon")
-                : isNavItemSelected
-                  ? "text-[#9999AC]"
-                  : navIconClass ?? "##B2B3C1";
+            const navIconColor = isNavItemSelected
+              ? "text-[#9999AC]"
+              : navIconClass ?? "##B2B3C1";
 
             return (
             item.action !== "search" ? (
@@ -2489,7 +2486,6 @@ export function Sidebar({
                 if (item.action === "today") onSelectToday();
                 else if (item.action === "upcoming") onSelectUpcoming();
                 else if (item.action === "inbox") onSelectInbox();
-                else if (item.action === "all") onSelectAll();
                 else if (item.action === "important") onSelectImportant();
                 else onSelectCalendar();
                 closeDrawer();
@@ -2500,7 +2496,6 @@ export function Sidebar({
                 if (item.action === "today") onSelectToday();
                 else if (item.action === "upcoming") onSelectUpcoming();
                 else if (item.action === "inbox") onSelectInbox();
-                else if (item.action === "all") onSelectAll();
                 else if (item.action === "important") onSelectImportant();
                 else onSelectCalendar();
                 closeDrawer();
@@ -2528,11 +2523,6 @@ export function Sidebar({
                   className={`size-[18px]! shrink-0 ${navIconColor}`}
                   aria-hidden="true"
                   strokeWidth={1}
-                />
-              ) : item.action === "all" ? (
-                <HiOutlineDocumentText
-                  className={`size-[15px] shrink-0 ${navIconColor}`}
-                  aria-hidden="true"
                 />
               ) : item.action === "important" ? (
                 <LuStar
@@ -2753,7 +2743,7 @@ export function Sidebar({
             })}
             <div
               ref={bottomAddMenuRef}
-              className="relative ml-[3px] w-fit mt-[6.5px]"
+              className="relative mt-[2px]"
               onMouseLeave={scheduleCloseBottomAddMenuOnHover}
             >
               <button
@@ -2771,9 +2761,9 @@ export function Sidebar({
                   event.stopPropagation();
                   openBottomAddMenu(event.currentTarget);
                 }}
-                className="flex ml-[2px] shadow-[0_7px_17px_rgba(0,0,0,0.06)] cursor-pointer items-center -mt-[3px] px-3 pb-2 py-[5px]! text-left text-[13px] rounded-full bg-[#e6e6ed] hover:bg-[#d8d8df] hover:border-[#c2c9d1]! text-[#87899a] hover:text-[#535569] dark:hover:text-slate-300 transition duration-300"
+                className="flex ml-[2px] hover:text-[#706897]! shadow-[0_7px_16px_-8px_rgba(15,23,42,0.05),0_2px_8px_rgba(15,23,42,0.02)] cursor-pointer items-center -mt-[3px] px-3 pb-2 py-[5px]! text-left text-[13px] rounded-full bg-[#E4EAF3] hover:bg-[#d9dfea] hover:border-[#c2c9d1]! text-[#87899a]  dark:hover:text-slate-300 transition duration-300"
               >
-                <div className="text-[15px] mr-[5px] mb-[3px] leading-none" aria-hidden="true">
+                <div className="text-[15px] mr-[5px] mb-[0.5px] leading-none" aria-hidden="true">
                   +
                 </div>
                 Add
@@ -2984,16 +2974,45 @@ export function Sidebar({
 
         </nav>
 
-        {onNavigateBack && onNavigateForward ? (
-          <div className="shrink-0 bg-transparent! px-2 pb-[5px] pt-1">
-            <SidebarNavigationArrows
-              canGoBack={canNavigateBack}
-              canGoForward={canNavigateForward}
-              onBack={onNavigateBack}
-              onForward={onNavigateForward}
-            />
+        <div className="shrink-0 bg-transparent! px-2 pb-[5px] pt-1">
+          <div className="flex min-w-0 items-center">
+            {onNavigateBack && onNavigateForward ? (
+              <SidebarNavigationArrows
+                canGoBack={canNavigateBack}
+                canGoForward={canNavigateForward}
+                onBack={onNavigateBack}
+                onForward={onNavigateForward}
+              />
+            ) : null}
+            <button
+              type="button"
+              aria-current={isAllSelected ? "page" : undefined}
+              className={`group flex -ml-[2px] min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded-md px-1 pt-[3px] text-left transition-colors hover:bg-zinc-100/80 dark:hover:bg-zinc-800/50 ${
+                isAllSelected
+                  ? "bg-zinc-100/90 dark:bg-zinc-800/70"
+                  : ""
+              }`}
+              onClick={() => {
+                onSelectAll();
+                closeDrawer();
+              }}
+            >
+              <HiOutlineDocumentText
+                className={`size-[13px] shrink-0 group-hover:text-[#787890]! ${
+                  isAllSelected
+                    ? "text-[#a8a8b9]"
+                    : "text-[#a8a8b9] "
+                }`}
+                aria-hidden="true"
+              />
+              <div
+                className={`min-w-0 truncate text-[#bdbdcb]! group-hover:text-[#9090a0]! text-[12px] mt-[2px] ${NAV_ITEM_TEXT_CLASS.all}`}
+              >
+                All Recent
+              </div>
+            </button>
           </div>
-        ) : null}
+        </div>
 
         <div className="relative shrink-0 border-t border-zinc-200 dark:border-zinc-800">
           <div className="flex flex-col gap-0.5 px-2 pb-1.5 pt-1">

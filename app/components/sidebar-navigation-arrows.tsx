@@ -21,7 +21,7 @@ export function SidebarNavigationArrows({
   return (
     <nav
       aria-label="Recent views"
-      className="inline-flex items-center gap-0.5 self-start bg-transparent p-0"
+      className="inline-flex items-center mt-[2px] self-start bg-transparent p-0"
     >
       <button
         type="button"
@@ -30,7 +30,7 @@ export function SidebarNavigationArrows({
         disabled={!canGoBack}
         onClick={onBack}
       >
-        <MdKeyboardArrowLeft className="size-[12.5px] shrink-0" aria-hidden="true" />
+        <MdKeyboardArrowLeft className="size-[13.5px] shrink-0" aria-hidden="true" />
       </button>
       <button
         type="button"
@@ -39,7 +39,7 @@ export function SidebarNavigationArrows({
         disabled={!canGoForward}
         onClick={onForward}
       >
-        <MdKeyboardArrowRight className="size-[12.5px] shrink-0" aria-hidden="true" />
+        <MdKeyboardArrowRight className="size-[13.5px] shrink-0" aria-hidden="true" />
       </button>
     </nav>
   );

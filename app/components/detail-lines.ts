@@ -2602,6 +2602,66 @@ export function removeEmptyLineAboveOnBackspace(editor: HTMLElement): boolean {
   return true;
 }
 
+/**
+ * Cut with a collapsed caret on an empty body line removes that line (Cmd/Ctrl+X).
+ * Leaves the sole trailing text placeholder when the note has no other body content.
+ */
+export function removeEmptyEditableBodyLineOnCut(
+  editor: HTMLElement,
+  targetLine?: HTMLElement | null,
+): boolean {
+  const selection = window.getSelection();
+  if (!selection?.isCollapsed) return false;
+
+  ensureBlockLines(editor);
+  ensureTitleLine(editor);
+
+  const activeLine = targetLine ?? getActiveLineElement(editor);
+  if (!activeLine || !editor.contains(activeLine)) return false;
+  if (isTitleLine(editor, activeLine)) return false;
+  if (isCodeLine(activeLine)) return false;
+  if (activeLine.querySelector(DETAIL_DELETABLE_ATTACHMENT_SELECTOR)) {
+    return false;
+  }
+  if (!isEmptyEditableBodyLine(editor, activeLine)) return false;
+
+  const lines = getLineElements(editor);
+  const lineIndex = lines.indexOf(activeLine);
+  if (lineIndex <= 0) return false;
+
+  const bodyLines = lines.slice(1);
+  const otherBodyContent = bodyLines.some(
+    (line) => line !== activeLine && isBodyLineWithContent(line),
+  );
+  if (!otherBodyContent && isTextBodyPlaceholderLine(activeLine)) {
+    return false;
+  }
+
+  const nextLine = lines[lineIndex + 1] ?? null;
+  const previousLine = lineIndex > 1 ? lines[lineIndex - 1] : null;
+
+  activeLine.remove();
+  renumberNumberedLines(editor);
+
+  if (nextLine && editor.contains(nextLine)) {
+    placeCaretInLine(nextLine);
+  } else if (
+    previousLine &&
+    editor.contains(previousLine) &&
+    !isTitleLine(editor, previousLine)
+  ) {
+    placeCaretAtEndOfLine(previousLine);
+  } else {
+    const remaining = getLineElements(editor);
+    const bodyLine = remaining[1] ?? remaining[0];
+    if (bodyLine) {
+      placeCaretInLine(bodyLine);
+    }
+  }
+
+  return true;
+}
+
 function mergeLineHtml(existingHtml: string, appendedHtml: string) {
   const left = existingHtml.trim();
   const right = appendedHtml.trim();

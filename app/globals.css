@@ -21,6 +21,7 @@
 @source inline("rounded-b-[40px]");
 @source inline("shadow-[0_10px_23px_rgba(0,0,0,0.09)]");
 @source inline("shadow-[0_7px_17px_rgba(0,0,0,0.06)]");
+@source inline("shadow-[0_7px_30px_-8px_rgba(15,23,42,0.28),0_2px_8px_rgba(15,23,42,0.07)]");
 @source inline("gap-[8px]");
 @source inline("text-[13.5px]");
 @source inline("text-[14px]");
@@ -230,7 +231,6 @@
 
   .ptxt-list-nav-all {
     color: var(--panel-text-list-nav-all);
-    font-size: 12px;
   }
 
   .ptxt-list-nav-important {
@@ -433,7 +433,6 @@
   --panel-text-list-search: #3f3f46;
   --panel-text-list-nav-today: #3f3f46;
   --panel-text-list-nav-inbox: #3f3f46;
-  --panel-text-list-nav-all: #5f5f66;
   --panel-text-list-nav-important: #3f3f46;
   --panel-text-list-nav-calendar: #3f3f46;
   --panel-text-list-nav-today-icon: #3f3f46;
@@ -833,8 +832,12 @@ body {
 
 .detail-line[data-line-type="bullet"]::before {
   content: "•";
-  margin-right: 0.5rem;
-  color: #bcbcde;
+  /* Scaled with transform (not font-size) so the larger dot doesn't grow the line box. */
+  display: inline-block;
+  transform: scale(1.5);
+  transform-origin: center;
+  margin-right: 0.85rem;
+  color: #dedee3;
   vertical-align: baseline;
   font-size: var(--detail-list-marker-font-size, 1em);
 }
