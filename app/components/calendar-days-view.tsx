@@ -149,7 +149,22 @@ const GRID_HOUR_START = CALENDAR_COLLAPSE_EARLY_END_HOUR;
 const GRID_TOP_OFFSET_PX = 0;
 const SELECTED_DAY_COLUMN_CLASS = "bg-[#f8f8fb]";
 const CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS =
-  "border-[#e0e0e7] dark:border-zinc-800";
+  "border-[#e8edfa] dark:border-zinc-800";
+  // "border-[#e1e4f0] dark:border-zinc-800";
+  // "border-[#e1e4f0] dark:border-zinc-800";
+  // "border-[#e0e0e7] dark:border-zinc-800";
+/** Full-column outline for the sidebar-focused day (header → all-day → timed grid). */
+function getSelectedDayColumnOutlineClass(
+  segment: "header" | "middle" | "footer",
+) {
+  if (segment === "header") {
+    return `border-x border-t ${CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS} rounded-t-[8px]`;
+  }
+  if (segment === "middle") {
+    return `border-x ${CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS}`;
+  }
+  return `border-x border-b ${CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS} rounded-b-[8px]`;
+}
 const CALENDAR_DAYS_HOUR_COLUMN_DIVIDER_CLASS = `border-r ${CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS}`;
 const CALENDAR_DAYS_DAY_COLUMN_DIVIDER_CLASS = `border-r ${CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS}`;
 const SELECTED_DAY_ROW_BORDER_CLASS = `border-b ${CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS}`;
@@ -1024,7 +1039,7 @@ export function CalendarMultiDayView({
                     const isDaySelected = isSelectedDay(day);
                     const headerCellClassName = `pt-1 pb-[5px] py-2 text-center transition-colors ${getSelectedDayColumnDividerClass(dayIndex, visibleDays, isSelectedDay)} ${
                       isDaySelected
-                        ? `${SELECTED_DAY_COLUMN_CLASS} rounded-t-[8px] ${SELECTED_DAY_ROW_BORDER_CLASS}`
+                        ? `${SELECTED_DAY_COLUMN_CLASS} ${getSelectedDayColumnOutlineClass("header")} ${SELECTED_DAY_ROW_BORDER_CLASS}`
                         : `${SELECTED_DAY_ROW_BORDER_CLASS} ${getSidebarGridDayColumnSurfaceClass(dateKey, isDaySelected)}`
                     }`;
                     const dayHeaderLabel = (
@@ -1175,7 +1190,7 @@ export function CalendarMultiDayView({
                         className={`${calendarAllDayCellClassName(
                           `transition-colors ${getSelectedDayColumnDividerClass(dayIndex, visibleDays, isSelectedDay)} ${
                             isDaySelected
-                              ? `${SELECTED_DAY_COLUMN_CLASS} ${SELECTED_DAY_ROW_BORDER_CLASS}`
+                              ? `${SELECTED_DAY_COLUMN_CLASS} ${getSelectedDayColumnOutlineClass("middle")} ${SELECTED_DAY_ROW_BORDER_CLASS}`
                               : `${SELECTED_DAY_ROW_BORDER_CLASS} ${getSidebarGridDayColumnSurfaceClass(dateKey, isDaySelected)} ${
                                   sidebarGridHighlightDateKeys.has(dateKey)
                                     ? ""
@@ -1391,7 +1406,7 @@ export function CalendarMultiDayView({
                     isTimedDropTarget
                       ? "bg-blue-50/40 dark:bg-blue-950/20"
                       : isDaySelected
-                        ? SELECTED_DAY_COLUMN_CLASS
+                        ? `${SELECTED_DAY_COLUMN_CLASS} ${getSelectedDayColumnOutlineClass("footer")}`
                         : getSidebarGridDayColumnSurfaceClass(
                             dateKey,
                             isDaySelected,

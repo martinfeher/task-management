@@ -95,6 +95,85 @@ const TOOLBAR_CONTROL_ORDER = [
   "other",
 ] as const;
 
+/** DOM order for PDF preview toolbar (`flex-direction: row-reverse` → visual LTR). */
+const PDF_TOOLBAR_CONTROL_ORDER = [
+  "delete",
+  "pdf-open-tab",
+  "pdf-download",
+  "pdf-annotate",
+  "extract-text",
+  "other",
+] as const;
+
+type PdfToolbarControlKind = (typeof PDF_TOOLBAR_CONTROL_ORDER)[number];
+
+function pdfToolbarControlKind(button: HTMLButtonElement): PdfToolbarControlKind {
+  if (button.classList.contains("detail-image-delete")) return "delete";
+  if (button.classList.contains("detail-pdf-open-tab")) return "pdf-open-tab";
+  if (button.classList.contains("detail-pdf-download")) return "pdf-download";
+  if (button.classList.contains("detail-pdf-annotate")) return "pdf-annotate";
+  if (button.classList.contains("detail-image-extract-text")) return "extract-text";
+  return "other";
+}
+
+function sortPdfToolbarControls(toolbar: HTMLElement) {
+  const nodes = Array.from(toolbar.children);
+  const sorted = [...nodes].sort((left, right) => {
+    const leftKind =
+      left instanceof HTMLButtonElement ? pdfToolbarControlKind(left) : "other";
+    const rightKind =
+      right instanceof HTMLButtonElement ? pdfToolbarControlKind(right) : "other";
+    return (
+      PDF_TOOLBAR_CONTROL_ORDER.indexOf(leftKind) -
+      PDF_TOOLBAR_CONTROL_ORDER.indexOf(rightKind)
+    );
+  });
+  if (
+    nodes.length === sorted.length &&
+    nodes.every((node, index) => node === sorted[index])
+  ) {
+    return;
+  }
+  sorted.forEach((node) => toolbar.appendChild(node));
+}
+
+export function ensurePdfPreviewControlsToolbar(
+  wrapper: HTMLElement,
+): HTMLElement | null {
+  if (!wrapper.classList.contains("detail-file-attachment-wrapper")) {
+    return null;
+  }
+  if (!wrapper.querySelector(".detail-file-attachment-preview")) {
+    return null;
+  }
+
+  const existingToolbar = wrapper.querySelector(`:scope > .${TOOLBAR_CLASS}`);
+  let toolbar: HTMLElement;
+  if (existingToolbar instanceof HTMLElement) {
+    toolbar = existingToolbar;
+  } else {
+    toolbar = document.createElement("div");
+    toolbar.className = TOOLBAR_CLASS;
+    toolbar.contentEditable = "false";
+    wrapper.appendChild(toolbar);
+  }
+
+  wrapper
+    .querySelectorAll(
+      ":scope > .detail-image-delete, :scope > .detail-pdf-open-tab, :scope > .detail-pdf-download, :scope > .detail-pdf-annotate, :scope > .detail-image-extract-text",
+    )
+    .forEach((control) => {
+      if (control instanceof HTMLElement) {
+        toolbar.appendChild(control);
+      }
+    });
+
+  sortPdfToolbarControls(toolbar);
+  bindDetailImageControlButtons(toolbar);
+
+  return toolbar;
+}
+
 function sortToolbarControls(toolbar: HTMLElement) {
   const nodes = Array.from(toolbar.children);
   const sorted = [...nodes].sort((left, right) => {

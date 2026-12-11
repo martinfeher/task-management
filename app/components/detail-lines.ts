@@ -7,6 +7,7 @@ import {
 import {
   bindDetailImageControlButtons,
   ensureDetailImageControlsToolbar,
+  ensurePdfPreviewControlsToolbar,
   isDetailImageControlPointerTarget,
   syncAllDetailImageControlLayouts,
   syncDetailImageControlLayout,
@@ -5811,6 +5812,13 @@ function ensurePdfPreviewControls(wrapper: HTMLElement) {
     } else if (className === "detail-pdf-annotate") {
       button.setAttribute("aria-label", "Annotate PDF");
       ensureDetailImageControlTooltip(button, "pdf-annotate", "Annotate PDF");
+    } else if (className === "detail-image-extract-text") {
+      button.setAttribute("aria-label", "Extract text from PDF");
+      ensureDetailImageControlTooltip(
+        button,
+        "extract-text",
+        "Transcribe/extract Text",
+      );
     } else if (className === "detail-pdf-download") {
       button.setAttribute("aria-label", "Download PDF");
       ensureDetailImageControlTooltip(button, "pdf-download", "Download PDF");
@@ -5821,11 +5829,12 @@ function ensurePdfPreviewControls(wrapper: HTMLElement) {
   };
 
   ensure("detail-image-delete", createImageDeleteButton);
-  ensure("detail-pdf-open-tab", createPdfOpenInNewTabButton);
+  ensure("detail-image-extract-text", createImageExtractTextButton);
   ensure("detail-pdf-annotate", createPdfAnnotateButton);
   ensure("detail-pdf-download", createPdfDownloadButton);
+  ensure("detail-pdf-open-tab", createPdfOpenInNewTabButton);
 
-  bindDetailImageControlButtons(wrapper);
+  ensurePdfPreviewControlsToolbar(wrapper);
 
   const previewHost = wrapper.querySelector(".detail-file-attachment-preview");
   if (previewHost instanceof HTMLElement) {

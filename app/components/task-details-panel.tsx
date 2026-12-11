@@ -3847,6 +3847,7 @@ export function TaskDetailsPanel({
     url: string;
     displayName: string;
     startInAnnotateMode?: boolean;
+    startInExtractTextMode?: boolean;
   };
   const [pdfPreviewSessions, setPdfPreviewSessions] = useState<
     DetailPdfPreviewSession[]
@@ -11518,7 +11519,10 @@ export function TaskDetailsPanel({
 
   function openDetailPdfPreviewFromWrapper(
     wrapper: HTMLElement,
-    options?: { startInAnnotateMode?: boolean },
+    options?: {
+      startInAnnotateMode?: boolean;
+      startInExtractTextMode?: boolean;
+    },
   ): boolean {
     const editor = editorRef.current;
     if (!editor?.contains(wrapper)) return false;
@@ -11550,6 +11554,7 @@ export function TaskDetailsPanel({
         url: attachment.url,
         displayName: attachment.displayName,
         startInAnnotateMode: options?.startInAnnotateMode === true,
+        startInExtractTextMode: options?.startInExtractTextMode === true,
       },
     ]);
     return true;
@@ -12320,6 +12325,13 @@ export function TaskDetailsPanel({
     }
 
     if (action === "extract-text") {
+      if (getPdfAttachmentFromWrapper(wrapper)) {
+        openDetailPdfPreviewFromWrapper(wrapper, {
+          startInExtractTextMode: true,
+        });
+        return;
+      }
+
       const image = findControlledDetailImage(wrapper);
       if (!image) return;
 
@@ -15121,6 +15133,7 @@ export function TaskDetailsPanel({
             stackLevel={index}
             isTopmost={index === pdfPreviewSessions.length - 1}
             startInAnnotateMode={session.startInAnnotateMode}
+            startInExtractTextMode={session.startInExtractTextMode}
             canRemoveApplied={canRemoveAppliedPdf}
             onRemoveApplied={() =>
               handlePdfAnnotateRemoveApplied(session.id, session.url)
@@ -15129,6 +15142,18 @@ export function TaskDetailsPanel({
             onApplyAnnotations={(result) =>
               handlePdfAnnotateApply(session.id, session.url, result)
             }
+            onInsertExtractedText={async (text) => {
+              const editor = editorRef.current;
+              const pdfWrapper =
+                editor && findPdfAttachmentWrapperByUrl(editor, session.url);
+              if (!editor || !pdfWrapper) return;
+              insertPlainTextBelowImageWrapper(editor, pdfWrapper, text);
+              syncEditorContent();
+              recordHistorySnapshot("Extract text from PDF");
+              requestSave("flush");
+              scheduleEditorHeightSync();
+              updateLineControls();
+            }}
           />
         );
       })}

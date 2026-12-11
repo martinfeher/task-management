@@ -1506,7 +1506,9 @@ export function DetailFormatTypographyDropdown({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    endFontSliderDrag();
+    if (!isFontSliderDraggingRef.current) return;
+    // Commit once on release: during the drag only the live preview runs.
+    commitSliderValue(Number(event.currentTarget.value));
   }
 
   return (
@@ -1655,6 +1657,12 @@ export function DetailFormatTypographyDropdown({
                 onPreviewSize?.(nextSize, { live: true });
               }}
               onChange={(event) => {
+                // React fires onChange on every input step of a range, not on
+                // release. Committing each step mid-drag rewrites the editor and
+                // restores the selection every frame, which makes the selected
+                // text flicker; pointer drags commit in handleSliderPointerUp.
+                // Keyboard changes (no pointer drag) still commit per step.
+                if (isFontSliderDraggingRef.current) return;
                 commitSliderValue(Number(event.currentTarget.value));
               }}
             />

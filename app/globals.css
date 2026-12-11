@@ -67,6 +67,7 @@
 @source inline("hover:bg-[#282830]");
 @source inline("dark:hover:bg-[#282830]");
 @source inline("border-[#e4e4f0]");
+@source inline("border-[#e1e4f0]");
 @source inline("bg-[#f4f4fa]/70");
 @source inline("min-h-[38px]");
 @source inline("min-h-[43px]");
@@ -3194,7 +3195,10 @@ body {
 .detail-image-controls-toolbar > .detail-image-annotate,
 .detail-image-controls-toolbar > .detail-image-extract-text,
 .detail-image-controls-toolbar > .detail-image-gif-toggle,
-.detail-image-controls-toolbar > .detail-image-more {
+.detail-image-controls-toolbar > .detail-image-more,
+.detail-image-controls-toolbar > .detail-pdf-open-tab,
+.detail-image-controls-toolbar > .detail-pdf-annotate,
+.detail-image-controls-toolbar > .detail-pdf-download {
   position: relative;
   top: auto;
   right: auto !important;
@@ -3354,6 +3358,9 @@ body {
 .detail-image-wrapper[data-resizing="true"] > .detail-image-annotate,
 .detail-image-wrapper[data-resizing="true"] > .detail-image-extract-text,
 .detail-image-wrapper[data-resizing="true"] > .detail-image-gif-toggle,
+.detail-file-attachment-wrapper:hover > .detail-image-controls-toolbar,
+.detail-file-attachment-wrapper:has(.detail-file-attachment-preview[data-resizing="true"])
+  > .detail-image-controls-toolbar,
 .detail-file-attachment-wrapper:hover > .detail-image-delete,
 .detail-file-attachment-wrapper:hover > .detail-image-restore-original,
 .detail-file-attachment-wrapper:hover > .detail-image-crop,
@@ -3379,8 +3386,23 @@ body {
 .detail-image-wrapper:hover .detail-image-controls-toolbar,
 .detail-image-wrapper[data-resizing="true"] .detail-image-controls-toolbar,
 .detail-image-wrapper[data-image-controls-expanded="true"]
-  .detail-image-controls-toolbar {
+  .detail-image-controls-toolbar,
+.detail-file-attachment-wrapper:hover > .detail-image-controls-toolbar,
+.detail-file-attachment-wrapper:has(.detail-file-attachment-preview[data-resizing="true"])
+  > .detail-image-controls-toolbar {
   pointer-events: auto;
+}
+
+.detail-file-attachment-wrapper > .detail-image-controls-toolbar {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.detail-file-attachment-wrapper:hover > .detail-image-controls-toolbar,
+.detail-file-attachment-wrapper:has(.detail-file-attachment-preview[data-resizing="true"])
+  > .detail-image-controls-toolbar,
+.detail-file-attachment-wrapper > .detail-image-controls-toolbar:focus-within {
+  opacity: 1;
 }
 
 /* Paused GIF: keep the play control visible (not only on hover). */

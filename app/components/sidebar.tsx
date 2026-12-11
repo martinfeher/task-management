@@ -337,7 +337,7 @@ function isPointerInListRowTaskPreviewZone(
 
 function findSidebarNavRow(
   scrollRoot: HTMLElement,
-  kind: "list" | "label",
+  kind: "list" | "label" | "folder",
   id: string,
 ): HTMLElement | null {
   const escapedId =
@@ -348,6 +348,12 @@ function findSidebarNavRow(
   if (kind === "label") {
     return scrollRoot.querySelector<HTMLElement>(
       `[data-label-id="${escapedId}"]`,
+    );
+  }
+
+  if (kind === "folder") {
+    return scrollRoot.querySelector<HTMLElement>(
+      `[data-folder-id="${escapedId}"]`,
     );
   }
 
@@ -662,7 +668,7 @@ export function Sidebar({
   const [hasVerticalScroll, setHasVerticalScroll] = useState(false);
   const [sidebarNavScrollRequest, setSidebarNavScrollRequest] = useState(0);
   const sidebarNavScrollTargetRef = useRef<{
-    kind: "list" | "label";
+    kind: "list" | "label" | "folder";
     id: string;
   } | null>(null);
   const listContainerRef = useRef<HTMLDivElement>(null);
@@ -699,6 +705,8 @@ export function Sidebar({
   const suppressFolderClickRef = useRef(false);
   const suppressLabelClickRef = useRef(false);
   const expandedFoldersHydratedRef = useRef(false);
+  /** Skip auto-expanding a folder when opening its list from search. */
+  const keepFolderCollapsedOnListSelectRef = useRef<Set<string>>(new Set());
 
 
   useEffect(() => {
@@ -758,15 +766,31 @@ export function Sidebar({
     const selectedList = orderedLists.find((list) => list.id === selectedListId);
     if (!selectedList?.folderId) return;
 
+    const folderId = selectedList.folderId;
+    if (keepFolderCollapsedOnListSelectRef.current.has(folderId)) {
+      keepFolderCollapsedOnListSelectRef.current.delete(folderId);
+      return;
+    }
+
     setExpandedFolderIds((current) => {
-      if (current.has(selectedList.folderId!)) return current;
-      return new Set([...current, selectedList.folderId!]);
+      if (current.has(folderId)) return current;
+      return new Set([...current, folderId]);
     });
   }, [orderedLists, selectedListId]);
 
-  function requestSidebarNavScroll(kind: "list" | "label", id: string) {
+  function requestSidebarNavScroll(
+    kind: "list" | "label" | "folder",
+    id: string,
+    options?: { expandFolder?: boolean },
+  ) {
     if (kind === "label") {
       setIsLabelsOpen(true);
+    }
+    if (kind === "folder" && options?.expandFolder !== false) {
+      setExpandedFolderIds((current) => {
+        if (current.has(id)) return current;
+        return new Set([...current, id]);
+      });
     }
     sidebarNavScrollTargetRef.current = { kind, id };
     setSidebarNavScrollRequest((current) => current + 1);
@@ -3082,6 +3106,7 @@ export function Sidebar({
           revealOrigin={searchRevealOrigin}
           tasks={searchTasks}
           lists={lists}
+          folders={folders}
           labels={labels}
           completingTaskIds={completingTaskIds}
           checkAnimatingTaskIds={checkAnimatingTaskIds}
@@ -3093,6 +3118,29 @@ export function Sidebar({
           onSelectList={(listId) => {
             onSelectList(listId);
             requestSidebarNavScroll("list", listId);
+            closeDrawer();
+          }}
+          onSelectFolder={(folderId) => {
+            const folderLists = getListsForFolder(orderedLists, folderId);
+            const firstList = folderLists[0];
+
+            keepFolderCollapsedOnListSelectRef.current.add(folderId);
+            setExpandedFolderIds((current) => {
+              if (!current.has(folderId)) return current;
+              const next = new Set(current);
+              next.delete(folderId);
+              return next;
+            });
+
+            if (firstList) {
+              onSelectList(firstList.id);
+              requestSidebarNavScroll("list", firstList.id);
+            } else {
+              keepFolderCollapsedOnListSelectRef.current.delete(folderId);
+              requestSidebarNavScroll("folder", folderId, {
+                expandFolder: false,
+              });
+            }
             closeDrawer();
           }}
           onSelectLabel={(labelId) => {

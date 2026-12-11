@@ -56,7 +56,8 @@ import {
 } from "@/lib/label-colors";
 import { getListColor } from "@/lib/list-colors";
 import { runSearchToDetailHandoff } from "@/lib/search-to-detail-handoff";
-import type { SearchTask, TaskLabel, TodoList } from "./todo-app";
+import type { ListFolder, SearchTask, TaskLabel, TodoList } from "./todo-app";
+import { SidebarFolderIcon } from "./sidebar-folder-icon";
 import {
   SearchModalPreviewContentSkeleton,
   SearchModalResultsSkeleton,
@@ -67,12 +68,14 @@ type SearchModalProps = {
   revealOrigin?: { x: number; y: number } | null;
   tasks: SearchTask[];
   lists?: TodoList[];
+  folders?: ListFolder[];
   labels?: TaskLabel[];
   completingTaskIds?: Set<string>;
   checkAnimatingTaskIds?: Set<string>;
   onClose: () => void;
   onSelectTask: (taskId: string, listId: string) => void;
   onSelectList?: (listId: string) => void;
+  onSelectFolder?: (folderId: string) => void;
   onSelectLabel?: (labelId: string) => void;
   onToggleTask: (taskId: string) => void;
 };
@@ -80,11 +83,13 @@ type SearchModalProps = {
 type SearchModalResult =
   | { kind: "task"; task: IndexedSearchTask }
   | { kind: "label"; label: TaskLabel }
-  | { kind: "list"; list: TodoList };
+  | { kind: "list"; list: TodoList }
+  | { kind: "folder"; folder: ListFolder };
 
 function getSearchResultKey(result: SearchModalResult) {
   if (result.kind === "task") return `task-${result.task.id}`;
   if (result.kind === "label") return `label-${result.label.id}`;
+  if (result.kind === "folder") return `folder-${result.folder.id}`;
   return `list-${result.list.id}`;
 }
 
@@ -671,10 +676,57 @@ function filterMatchingLists(lists: TodoList[], query: string) {
     );
 }
 
+function filterMatchingFolders(folders: ListFolder[], query: string) {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return [];
+
+  return folders
+    .filter((item) => item.name.toLowerCase().includes(trimmed))
+    .sort((left, right) =>
+      compareMetadataNameResults(left.name, right.name, trimmed),
+    );
+}
+
+function filterMatchingListScopeResults(
+  lists: TodoList[],
+  folders: ListFolder[],
+  query: string,
+): SearchModalResult[] {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return [];
+
+  const folderResults: SearchModalResult[] = filterMatchingFolders(
+    folders,
+    trimmed,
+  ).map((folder) => ({ kind: "folder", folder }));
+  const listResults: SearchModalResult[] = filterMatchingLists(
+    lists,
+    trimmed,
+  ).map((list) => ({ kind: "list", list }));
+
+  const metadataResults = [...folderResults, ...listResults].filter(
+    (item): item is Extract<
+      SearchModalResult,
+      { kind: "folder" } | { kind: "list" }
+    > => item.kind === "folder" || item.kind === "list",
+  );
+
+  return metadataResults
+    .sort((left, right) => {
+      const leftName =
+        left.kind === "folder" ? left.folder.name : left.list.name;
+      const rightName =
+        right.kind === "folder" ? right.folder.name : right.list.name;
+      return compareMetadataNameResults(leftName, rightName, trimmed);
+    })
+    .slice(0, SEARCH_RESULT_LIMIT);
+}
+
 function filterSearchResults(
   index: IndexedSearchTask[],
   labels: TaskLabel[],
   lists: TodoList[],
+  folders: ListFolder[],
   query: string,
   matchScope: MatchScope,
   entityFilter: EntityFilter = "all",
@@ -689,9 +741,7 @@ function filterSearchResults(
   }
 
   if (matchScope === "lists") {
-    return filterMatchingLists(lists, trimmed)
-      .slice(0, SEARCH_RESULT_LIMIT)
-      .map((list) => ({ kind: "list", list }));
+    return filterMatchingListScopeResults(lists, folders, trimmed);
   }
 
   const taskResults: SearchModalResult[] = filterTasks(
@@ -709,14 +759,34 @@ function filterSearchResults(
     labels,
     trimmed,
   ).map((label) => ({ kind: "label", label }));
-  const listResults: SearchModalResult[] = filterMatchingLists(
+  const listScopeResults = filterMatchingListScopeResults(
     lists,
+    folders,
     trimmed,
-  ).map((list) => ({ kind: "list", list }));
+  );
 
-  return [...labelResults, ...listResults, ...taskResults].slice(
+  return [...labelResults, ...listScopeResults, ...taskResults].slice(
     0,
     SEARCH_RESULT_LIMIT,
+  );
+}
+
+function getIndexedTasksForFolder(
+  index: IndexedSearchTask[],
+  folderId: string,
+  lists: TodoList[],
+) {
+  const listIds = new Set(
+    lists
+      .filter((list) => list.folderId === folderId)
+      .map((list) => list.id),
+  );
+  if (listIds.size === 0) {
+    return [];
+  }
+
+  return partitionSearchResults(
+    index.filter((task) => listIds.has(task.listId)),
   );
 }
 
@@ -842,7 +912,6 @@ type SearchModalResultRowProps = {
   activeIndex: number;
   highlightQuery: string;
   matchScope: MatchScope;
-  unblurCompleted: boolean;
   isCompleting: boolean;
   isCheckAnimating: boolean;
   onMouseEnter: () => void;
@@ -905,7 +974,6 @@ function SearchModalResultRow({
   activeIndex,
   highlightQuery,
   matchScope,
-  unblurCompleted,
   isCompleting,
   isCheckAnimating,
   onMouseEnter,
@@ -929,7 +997,7 @@ function SearchModalResultRow({
       onMouseEnter={onMouseEnter}
       onClick={onSelect}
       className={`group mx-2 flex min-h-8 cursor-pointer items-center gap-3 rounded-[5px] px-2 transition-[filter,background-color,border-radius] duration-150 ${
-        task.completed && !unblurCompleted ? "blur-[1px]" : ""
+        task.completed && index !== activeIndex ? "blur-[2px]" : ""
       } ${
         index === activeIndex
           ? SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_CLASS
@@ -1071,6 +1139,56 @@ function SearchModalLabelResultRow({
           </span>
         </span>
       </main>
+      {index === activeIndex ? (
+        <LuChevronRight
+          className="size-4 shrink-0 -translate-x-[15px] text-[#dedef3]"
+          aria-hidden="true"
+        />
+      ) : (
+        <span className="size-4 shrink-0" aria-hidden="true" />
+      )}
+    </li>
+  );
+}
+
+function SearchModalFolderResultRow({
+  folder,
+  resultKey,
+  index,
+  activeIndex,
+  highlightQuery,
+  onMouseEnter,
+  onSelect,
+  resultRef,
+}: SearchModalMetadataRowProps & { folder: ListFolder }) {
+  return (
+    <li
+      id={`search-result-${resultKey}`}
+      data-search-result-index={index}
+      ref={resultRef}
+      role="option"
+      aria-selected={index === activeIndex}
+      onMouseEnter={onMouseEnter}
+      onClick={onSelect}
+      className={`group mx-2 flex min-h-8 cursor-pointer items-center gap-3 rounded-[5px] px-2 transition-[filter,background-color,border-radius] duration-150 ${
+        index === activeIndex
+          ? SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_CLASS
+          : SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_HOVER_CLASS
+      }`}
+    >
+      <span
+        className="flex size-6 shrink-0 items-center justify-center"
+        aria-hidden="true"
+      >
+        <SidebarFolderIcon className="h-[14px] w-[16px]" />
+      </span>
+      <span className="min-w-0 flex-1 truncate py-2 text-left text-[14px] font-medium text-zinc-900 dark:text-zinc-50">
+        {highlightSearchMatch(
+          folder.name,
+          highlightQuery,
+          SEARCH_MODAL_HIGHLIGHT_CLASS,
+        )}
+      </span>
       {index === activeIndex ? (
         <LuChevronRight
           className="size-4 shrink-0 -translate-x-[15px] text-[#dedef3]"
@@ -1238,8 +1356,17 @@ function SearchModalMetaPreviewPanel({
   }
 
   const isLabel = result.kind === "label";
-  const title = isLabel ? result.label.label : result.list.name;
-  const openLabel = isLabel ? "Open label" : "Open list";
+  const isFolder = result.kind === "folder";
+  const title = isLabel
+    ? result.label.label
+    : isFolder
+      ? result.folder.name
+      : result.list.name;
+  const openLabel = isLabel
+    ? "Open label"
+    : isFolder
+      ? "Show in sidebar"
+      : "Open list";
   const countLabel =
     relatedTasksTotal === 1
       ? "1 item"
@@ -1256,6 +1383,8 @@ function SearchModalMetaPreviewPanel({
                 className="size-5 shrink-0 text-[#d4d4ea]"
                 aria-hidden="true"
               />
+            ) : isFolder ? (
+              <SidebarFolderIcon className="h-[17px] w-[19px] shrink-0" />
             ) : (
               <LuList
                 className="size-5 shrink-0 text-[#d4d4ea]"
@@ -1293,7 +1422,9 @@ function SearchModalMetaPreviewPanel({
           <p className="px-3 py-8 text-center text-sm text-zinc-400 dark:text-zinc-500">
             {isLabel
               ? "No tasks use this label yet"
-              : "No tasks in this list yet"}
+              : isFolder
+                ? "No tasks in lists inside this folder yet"
+                : "No tasks in this list yet"}
           </p>
         ) : (
           <ul className="space-y-0.5" role="list">
@@ -1606,12 +1737,14 @@ export function SearchModal({
   revealOrigin = null,
   tasks,
   lists = [],
+  folders = [],
   labels = [],
   completingTaskIds,
   checkAnimatingTaskIds,
   onClose,
   onSelectTask,
   onSelectList,
+  onSelectFolder,
   onSelectLabel,
   onToggleTask,
 }: SearchModalProps) {
@@ -1697,6 +1830,7 @@ export function SearchModal({
       searchIndex,
       labels,
       lists,
+      folders,
       deferredResultsQuery,
       matchScope,
       entityFilter,
@@ -1712,7 +1846,7 @@ export function SearchModal({
     const metadata = filtered.filter((item) => item.kind !== "task");
     const tasksOnly = partitionTaskSearchResults(filtered);
     return [...metadata, ...tasksOnly];
-  }, [deferredResultsQuery, searchIndex, labels, lists, matchScope, entityFilter]);
+  }, [deferredResultsQuery, searchIndex, labels, lists, folders, matchScope, entityFilter]);
 
   const matchScopeCounts = useMemo(() => {
     const trimmed = deferredResultsQuery.trim();
@@ -1724,13 +1858,14 @@ export function SearchModal({
         searchIndex,
         labels,
         lists,
+        folders,
         deferredResultsQuery,
         scope.id,
         entityFilter,
       ).length;
     }
     return counts;
-  }, [deferredResultsQuery, searchIndex, labels, lists, entityFilter]);
+  }, [deferredResultsQuery, searchIndex, labels, lists, folders, entityFilter]);
 
   const entityFilterCounts = useMemo(() => {
     const trimmed = deferredResultsQuery.trim();
@@ -1745,13 +1880,14 @@ export function SearchModal({
         searchIndex,
         labels,
         lists,
+        folders,
         deferredResultsQuery,
         matchScope,
         tab.id,
       ).length;
     }
     return counts;
-  }, [deferredResultsQuery, searchIndex, labels, lists, matchScope]);
+  }, [deferredResultsQuery, searchIndex, labels, lists, folders, matchScope]);
 
   useEffect(() => {
     resultRefs.current = [];
@@ -2066,12 +2202,22 @@ export function SearchModal({
     onClose();
   }
 
+  function selectFolder(folderId: string) {
+    onSelectFolder?.(folderId);
+    onClose();
+  }
+
   function openActiveResult(inNewWindow: boolean) {
     const active = activeIndex >= 0 ? results[activeIndex] : null;
     if (!active) return;
 
     if (active.kind === "label") {
       selectLabel(active.label.id);
+      return;
+    }
+
+    if (active.kind === "folder") {
+      selectFolder(active.folder.id);
       return;
     }
 
@@ -2150,8 +2296,19 @@ export function SearchModal({
         total: all.length,
       };
     }
+    if (active.kind === "folder") {
+      const all = getIndexedTasksForFolder(
+        searchIndex,
+        active.folder.id,
+        lists,
+      );
+      return {
+        tasks: all.slice(0, META_PREVIEW_RELATED_TASK_LIMIT),
+        total: all.length,
+      };
+    }
     return { tasks: [] as IndexedSearchTask[], total: 0 };
-  }, [activeIndex, results, searchIndex]);
+  }, [activeIndex, lists, results, searchIndex]);
 
   if (!isMounted) return null;
 
@@ -2160,7 +2317,6 @@ export function SearchModal({
   const activeResult = activeIndex >= 0 ? results[activeIndex] : null;
   const previewTask =
     activeResult?.kind === "task" ? activeResult.task : null;
-  const unblurCompleted = Boolean(previewTask?.completed);
   const showSplitLayout = trimmedResultsQuery.length > 0 && results.length > 0;
   const emptyStateMessage =
     matchScope === "names"
@@ -2170,13 +2326,13 @@ export function SearchModal({
         : matchScope === "labels"
           ? "Start typing to search label names"
           : matchScope === "lists"
-            ? "Start typing to search list names"
-            : "Start typing to search names, content, labels, and lists";
+            ? "Start typing to search list and folder names"
+            : "Start typing to search names, content, labels, lists, and folders";
   const noResultsMessage =
     matchScope === "labels"
       ? "No labels found"
       : matchScope === "lists"
-        ? "No lists found"
+        ? "No lists or folders found"
         : entityFilter === "notes"
           ? "No notes found"
           : entityFilter === "tasks"
@@ -2198,6 +2354,7 @@ export function SearchModal({
     )
     .map((item) => item.task);
   const labelOnlyResults = results.filter((item) => item.kind === "label");
+  const folderOnlyResults = results.filter((item) => item.kind === "folder");
   const listOnlyResults = results.filter((item) => item.kind === "list");
   const { tasks: taskSectionResults, notes: noteSectionResults } =
     groupSearchResultsByEntityType(taskOnlyResults);
@@ -2310,7 +2467,6 @@ export function SearchModal({
             activeIndex={activeIndex}
             highlightQuery={highlightQuery}
             matchScope={matchScope}
-            unblurCompleted={unblurCompleted}
             isCompleting={isCompleting}
             isCheckAnimating={isCheckAnimating}
             onMouseEnter={() => setActiveIndex(index)}
@@ -2343,6 +2499,33 @@ export function SearchModal({
             highlightQuery={highlightQuery}
             onMouseEnter={() => setActiveIndex(index)}
             onSelect={() => selectLabel(item.label.id)}
+            resultRef={(element) => {
+              resultRefs.current[index] = element;
+            }}
+          />,
+        );
+      });
+    }
+
+    if (folderOnlyResults.length > 0) {
+      appendSectionHeader(
+        "Folders",
+        folderOnlyResults.length,
+        <SidebarFolderIcon className="h-3 w-[13px] shrink-0" />,
+      );
+      folderOnlyResults.forEach((item) => {
+        const index = results.indexOf(item);
+        const resultKey = getSearchResultKey(item);
+        items.push(
+          <SearchModalFolderResultRow
+            key={resultKey}
+            folder={item.folder}
+            resultKey={resultKey}
+            index={index}
+            activeIndex={activeIndex}
+            highlightQuery={highlightQuery}
+            onMouseEnter={() => setActiveIndex(index)}
+            onSelect={() => selectFolder(item.folder.id)}
             resultRef={(element) => {
               resultRefs.current[index] = element;
             }}
@@ -2612,9 +2795,11 @@ export function SearchModal({
                       onOpen={
                         activeResult?.kind === "label"
                           ? () => selectLabel(activeResult.label.id)
-                          : activeResult?.kind === "list"
-                            ? () => selectList(activeResult.list.id)
-                            : undefined
+                          : activeResult?.kind === "folder"
+                            ? () => selectFolder(activeResult.folder.id)
+                            : activeResult?.kind === "list"
+                              ? () => selectList(activeResult.list.id)
+                              : undefined
                       }
                       onOpenTask={(task) => selectTask(task)}
                     />

@@ -16,11 +16,13 @@ import {
   LuExternalLink,
   LuMinus,
   LuPlus,
+  LuScanText,
   LuTrash2,
   LuType,
   LuUndo2,
   LuX,
 } from "react-icons/lu";
+import { TaskDetailImageCropModal } from "./task-detail-image-crop-modal";
 import {
   ANNOTATION_COLORS,
   ANNOTATION_FONT_FAMILY,
@@ -67,9 +69,13 @@ type TaskDetailPdfPreviewModalProps = {
   onApplyAnnotations?: (result: RenderedAnnotatedPdf) => Promise<void>;
   /** Open directly into add-text mode once the PDF has loaded. */
   startInAnnotateMode?: boolean;
+  /** Open the region OCR picker once the PDF has loaded. */
+  startInExtractTextMode?: boolean;
   /** PDF already has burned-in annotations that can be reverted. */
   canRemoveApplied?: boolean;
   onRemoveApplied?: () => void;
+  /** Inserts OCR text from a selected page region into the task body. */
+  onInsertExtractedText?: (text: string) => Promise<void> | void;
 };
 
 type AnnotationDragState = {
@@ -127,6 +133,8 @@ const PDF_PREVIEW_MIN_ZOOM = 0.35;
 const PDF_PREVIEW_MAX_ZOOM = 4;
 const PDF_PREVIEW_ZOOM_STEP = 0.15;
 const PDF_PREVIEW_MAX_RENDER_SCALE = 6;
+/** Minimum PDF.js scale when rasterizing a page for Tesseract. */
+const PDF_OCR_MIN_RENDER_SCALE = 2;
 const PDF_MODAL_VIEWPORT_INSET_PX = 16;
 
 type DialogResizeDrag = {
@@ -299,11 +307,14 @@ export function TaskDetailPdfPreviewModal({
   isTopmost = true,
   onApplyAnnotations,
   startInAnnotateMode = false,
+  startInExtractTextMode = false,
   canRemoveApplied = false,
   onRemoveApplied,
+  onInsertExtractedText,
 }: TaskDetailPdfPreviewModalProps) {
   const titleElementId = useId();
   const canAnnotate = typeof onApplyAnnotations === "function";
+  const canExtractText = typeof onInsertExtractedText === "function";
   const [pdfDocument, setPdfDocument] = useState<PdfJsDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedPage, setSelectedPage] = useState(1);
@@ -360,6 +371,15 @@ export function TaskDetailPdfPreviewModal({
   const [annotateError, setAnnotateError] = useState<string | null>(null);
   const [showAnnotateDiscardConfirm, setShowAnnotateDiscardConfirm] =
     useState(false);
+  const [extractPageImageSrc, setExtractPageImageSrc] = useState<string | null>(
+    null,
+  );
+  const [extractReviewText, setExtractReviewText] = useState<string | null>(
+    null,
+  );
+  const [extractInserting, setExtractInserting] = useState(false);
+  const [isPreparingExtract, setIsPreparingExtract] = useState(false);
+  const pendingAutoExtractRef = useRef(startInExtractTextMode);
 
   const changeZoom = useCallback((delta: number) => {
     setZoom((current) => clampPdfPreviewZoom(current + delta));
@@ -373,6 +393,18 @@ export function TaskDetailPdfPreviewModal({
       // Keep the modal open; open-in-tab remains available.
     }
   }, [url, title]);
+
+  const handleInsertExtractedText = useCallback(async () => {
+    const text = extractReviewText?.trim();
+    if (!text || !onInsertExtractedText) return;
+    setExtractInserting(true);
+    try {
+      await onInsertExtractedText(text);
+      setExtractReviewText(null);
+    } finally {
+      setExtractInserting(false);
+    }
+  }, [extractReviewText, onInsertExtractedText]);
 
   const fitScale = useMemo(() => {
     if (pageLayouts.length === 0 || mainViewSize.width <= 0) return 1;
@@ -389,6 +421,68 @@ export function TaskDetailPdfPreviewModal({
     PDF_PREVIEW_MAX_RENDER_SCALE,
     displayScale,
   );
+
+  const startPdfTextExtract = useCallback(async () => {
+    if (
+      !pdfDocument ||
+      isAnnotating ||
+      isApplyingAnnotations ||
+      extractPageImageSrc ||
+      isPreparingExtract
+    ) {
+      return;
+    }
+
+    const layout = pageLayouts[selectedPage - 1];
+    const ocrScale = Math.min(
+      PDF_PREVIEW_MAX_RENDER_SCALE,
+      Math.max(
+        renderScale,
+        PDF_OCR_MIN_RENDER_SCALE,
+        layout ? 1200 / Math.max(layout.width, 1) : PDF_OCR_MIN_RENDER_SCALE,
+      ),
+    );
+
+    setIsPreparingExtract(true);
+    try {
+      const canvas = document.createElement("canvas");
+      const rendered = await renderPdfPageToCanvas(
+        pdfDocument,
+        selectedPage,
+        ocrScale,
+        canvas,
+      );
+      if (!rendered || canvas.width <= 0 || canvas.height <= 0) return;
+      setExtractPageImageSrc(canvas.toDataURL("image/png"));
+    } finally {
+      setIsPreparingExtract(false);
+    }
+  }, [
+    extractPageImageSrc,
+    isAnnotating,
+    isApplyingAnnotations,
+    isPreparingExtract,
+    pageLayouts,
+    pdfDocument,
+    renderScale,
+    selectedPage,
+  ]);
+
+  useEffect(() => {
+    if (!pendingAutoExtractRef.current || !pdfDocument || loadError) return;
+    if (startInAnnotateMode) {
+      pendingAutoExtractRef.current = false;
+      return;
+    }
+
+    pendingAutoExtractRef.current = false;
+    void startPdfTextExtract();
+  }, [
+    loadError,
+    pdfDocument,
+    startInAnnotateMode,
+    startPdfTextExtract,
+  ]);
 
   const pageSlots = useMemo(() => {
     if (pageLayouts.length === 0) return [];
@@ -1369,7 +1463,20 @@ export function TaskDetailPdfPreviewModal({
     };
   }
 
-  return createPortal(
+  return (
+    <>
+      {extractPageImageSrc ? (
+        <TaskDetailImageCropModal
+          mode="extract-text"
+          src={extractPageImageSrc}
+          onCancel={() => setExtractPageImageSrc(null)}
+          onRecognizedText={(text) => {
+            setExtractPageImageSrc(null);
+            setExtractReviewText(text);
+          }}
+        />
+      ) : null}
+      {createPortal(
     <div
       className="task-detail-pdf-preview fixed inset-0 flex cursor-auto flex-col"
       style={{ zIndex: TASK_DETAIL_PDF_PREVIEW_Z_BASE + stackLevel }}
@@ -1456,6 +1563,27 @@ export function TaskDetailPdfPreviewModal({
               </div>
             ) : null}
             <div className="flex shrink-0 items-center gap-1.5">
+              {canExtractText && pdfDocument && !loadError ? (
+                <button
+                  type="button"
+                  className={PDF_CONTROL_BUTTON_CLASS}
+                  aria-label="Transcribe or extract text from PDF"
+                  title="Transcribe/extract Text"
+                  disabled={
+                    isAnnotating ||
+                    isApplyingAnnotations ||
+                    isPreparingExtract ||
+                    Boolean(extractPageImageSrc) ||
+                    Boolean(extractReviewText)
+                  }
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    void startPdfTextExtract();
+                  }}
+                >
+                  <LuScanText className="size-[14px]" aria-hidden="true" />
+                </button>
+              ) : null}
               {canAnnotate && pdfDocument && !loadError ? (
                 <button
                   type="button"
@@ -1466,7 +1594,7 @@ export function TaskDetailPdfPreviewModal({
                   }`}
                   aria-label={isAnnotating ? "Exit add text" : "Add text"}
                   aria-pressed={isAnnotating}
-                  title={isAnnotating ? "Exit add text" : "Add text"}
+                  title={isAnnotating ? "Exit add text" : "Annotate PDF"}
                   disabled={isApplyingAnnotations}
                   onClick={(event) => {
                     event.stopPropagation();
@@ -1927,6 +2055,56 @@ export function TaskDetailPdfPreviewModal({
             </p>
           ) : null}
 
+          {extractReviewText ? (
+            <div
+              className="absolute inset-0 z-40 flex items-center justify-center bg-zinc-950/40 px-6 backdrop-blur-[2px]"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="task-detail-pdf-extract-review-title"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              <div className="flex w-full max-w-[min(480px,92vw)] max-h-[min(70vh,520px)] flex-col overflow-hidden rounded-[18px] border border-zinc-200 bg-white shadow-[0_16px_40px_rgba(15,23,42,0.22)] dark:border-zinc-700 dark:bg-zinc-900">
+                <div className="shrink-0 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+                  <h3
+                    id="task-detail-pdf-extract-review-title"
+                    className="text-[14px] font-semibold text-zinc-900 dark:text-zinc-50"
+                  >
+                    Add extracted text to task
+                  </h3>
+                  <p className="mt-1 text-[12px] text-zinc-500 dark:text-zinc-400">
+                    Edit the text below, then insert it under this PDF in the
+                    task.
+                  </p>
+                </div>
+                <textarea
+                  value={extractReviewText}
+                  onChange={(event) => setExtractReviewText(event.target.value)}
+                  className="min-h-[200px] flex-1 resize-none border-0 bg-transparent px-4 py-3 text-[13px] leading-relaxed text-zinc-800 outline-none dark:text-zinc-100"
+                  spellCheck
+                  autoFocus
+                />
+                <div className="flex shrink-0 justify-end gap-2 border-t border-zinc-200 px-4 py-3 dark:border-zinc-800">
+                  <button
+                    type="button"
+                    disabled={extractInserting}
+                    onClick={() => setExtractReviewText(null)}
+                    className="cursor-pointer rounded-full border border-zinc-200 bg-white px-3.5 py-[6px] text-[11.5px] font-medium text-zinc-700 transition-colors hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={extractInserting || !extractReviewText.trim()}
+                    onClick={() => void handleInsertExtractedText()}
+                    className="cursor-pointer rounded-full bg-zinc-900 px-3.5 py-[6px] text-[11.5px] font-medium text-white transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300"
+                  >
+                    {extractInserting ? "Adding…" : "Add to task"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
           {showAnnotateDiscardConfirm ? (
             <div
               className="absolute inset-0 z-40 flex items-center justify-center bg-zinc-950/40 px-6 backdrop-blur-[2px]"
@@ -1979,5 +2157,7 @@ export function TaskDetailPdfPreviewModal({
       </div>
     </div>,
     document.body,
+      )}
+    </>
   );
 }
