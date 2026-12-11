@@ -4405,7 +4405,7 @@ export function TaskListPanel({
                       <AddItemKindGlyphSwitch
                         kind={addItemKind}
                         onKindChange={setAddItemKind}
-                        className="pointer-events-auto absolute left-[3px] top-[2px] z-[3] !h-[15px] !w-[15px]"
+                        className="pointer-events-auto absolute left-[3px] top-[2px] z-[3] !h-[18px] !w-[18px]"
                       />
                     ) : null}
                   </div>

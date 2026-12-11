@@ -6138,6 +6138,20 @@ html[data-detail-editor-text-drag] .group\/tasklist * {
   --tac-soft-swoosh-stroke: #abcabd;
 }
 
+/* Calendar right-panel task list: slightly smaller completion circle (−1.5px). */
+.calendar-sidebar-task-checkbox.task-animated-check-root .check-shape {
+  width: 16.5px;
+  height: 16.5px;
+}
+
+.calendar-sidebar-task-checkbox.task-animated-check-root
+  .check-control
+  .check-shape
+  svg {
+  width: 13.5px;
+  height: 13.5px;
+}
+
 .task-list-checkbox.task-animated-check-root.task-list-subtask-checkbox .check-control {
   width: 26px;
   height: 26px;

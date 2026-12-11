@@ -19,6 +19,7 @@ import { AiOutlineLineHeight } from "react-icons/ai";
 import { HiNumberedList } from "react-icons/hi2";
 import { IoTextOutline } from "react-icons/io5";
 import { CiIndent } from "react-icons/ci";
+import { Baseline } from "lucide-react";
 import { LuCheck, LuChevronDown, LuMinus, LuPlus } from "react-icons/lu";
 import { VscChecklist } from "react-icons/vsc";
 import type { DetailTextBlockType, LineBlockType } from "./detail-lines";
@@ -454,24 +455,6 @@ function colorsEquivalent(a: string, b: string) {
     : rgbStringToHex(b)?.toLowerCase();
 
   return Boolean(hexA && hexB && hexA === hexB);
-}
-
-function FormatHighlightIcon({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      className={className}
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
-        d="M12.8944 5.55279C12.725 5.214 12.3787 5 12 5C11.6212 5 11.2749 5.214 11.1055 5.55279L5.10555 17.5528C4.85856 18.0468 5.05878 18.6474 5.55276 18.8944C6.04674 19.1414 6.64741 18.9412 6.8944 18.4472L8.64957 14.9369C8.75862 14.9777 8.87671 15 9 15H15C15.1233 15 15.2413 14.9777 15.3504 14.9369L17.1055 18.4472C17.3525 18.9412 17.9532 19.1414 18.4472 18.8944C18.9412 18.6474 19.1414 18.0468 18.8944 17.5528L12.8944 5.55279ZM14.3819 13L12 8.23607L9.61801 13H14.3819Z"
-      />
-    </svg>
-  );
 }
 
 function BlockTypeIcon({
@@ -1066,19 +1049,14 @@ export function DetailFormatTextColorDropdown({
         triggerClassName={`format-text-color-trigger flex h-8 cursor-pointer items-center gap-0.5 rounded-lg px-2 text-sm ${FORMAT_TOOLBAR_ICON_COLOR} transition-[background-color] duration-150`}
         trigger={
           <>
+            {/* Solid swatch — matches external_data/formatting context window toolbar */}
             <span
-              className="size-[16px] shrink-0 rounded-full border bg-white p-[2px] dark:bg-zinc-900"
+              className="size-3.5 shrink-0 rounded-full border border-black/10 dark:border-white/15"
               style={{
-                borderColor: brightenHexColor(
+                backgroundColor:
                   matchedTextColorOption?.value ?? selectedTextColor,
-                ),
               }}
-            >
-              <span
-                className="block size-full rounded-full"
-                style={{ backgroundColor: selectedTextColor }}
-              />
-            </span>
+            />
             <LuChevronDown className={`size-3.5 shrink-0 ${FORMAT_TOOLBAR_CHEVRON_COLOR}`} />
           </>
         }
@@ -1255,19 +1233,12 @@ export function DetailFormatHighlightColorDropdown({
       triggerClassName={`format-highlight-trigger flex h-8 cursor-pointer items-center gap-0.5 rounded-lg px-2 text-sm ${FORMAT_TOOLBAR_ICON_COLOR} transition-[background-color] duration-150`}
       trigger={
         <>
-          <span
-            className="flex size-[22px] shrink-0 items-center justify-center rounded-[7px] border bg-white dark:bg-zinc-900"
-            style={{
-              borderColor: "#e9e9e7",
-              backgroundColor: isHighlightActive
-                ? selectedHighlightColor
-                : undefined,
-            }}
-          >
-            <FormatHighlightIcon
-              className={`${FORMAT_TOOLBAR_TEXT_COLOR_ICON_SIZE_CLASS} ${FORMAT_TOOLBAR_TEXT_COLOR_ICON_COLOR}`}
-            />
-          </span>
+          {/* Baseline — matches external_data/formatting context window toolbar */}
+          <Baseline
+            aria-hidden="true"
+            className={`${FORMAT_TOOLBAR_ICON_SIZE_CLASS} ${FORMAT_TOOLBAR_TEXT_COLOR_ICON_COLOR}`}
+            strokeWidth={2}
+          />
           <LuChevronDown className={`size-3.5 shrink-0 ${FORMAT_TOOLBAR_CHEVRON_COLOR}`} />
         </>
       }

@@ -369,18 +369,17 @@ export function AddItemKindGlyphSwitch({
         aria-describedby={tooltipId}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => onKindChange(kind === "task" ? "note" : "task")}
-        className={`flex h-[15px] w-[15px] bg-none!  shrink-0 cursor-pointer items-center justify-center rounded-[3px] transition-colors ${
-          kind === "note"
-            ? "text-zinc-500 hover:text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
-            : "bg-zinc-100/90 text-zinc-500 hover:text-zinc-600 dark:bg-zinc-800/80 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-300"
-        }`}
+        className="flex h-[18px] w-[18px] shrink-0 cursor-pointer items-center justify-center rounded-[3px] bg-transparent transition-colors text-zinc-500 hover:text-zinc-600 dark:text-zinc-400 dark:hover:text-zinc-300"
       >
         {kind === "task" ? (
-          <LuCircle className="size-[9px] shrink-0 text-[#d2d2e2]" aria-hidden="true" />
+          <LuCircle
+            className="size-[12px] shrink-0 text-[#d2d2e2]"
+            aria-hidden="true"
+          />
         ) : (
           <PiNoteLight
             aria-hidden="true"
-            className="task-list-note-icon shrink-0 size-[9px]"
+            className="task-list-note-icon shrink-0 size-[12px]"
             style={{ transform: "scaleX(0.785)" }}
             strokeWidth={0.2}
           />
