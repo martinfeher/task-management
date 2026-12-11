@@ -5789,19 +5789,28 @@ function stripNestedPdfPreviewChrome(preview: HTMLElement) {
 }
 
 function ensurePdfPreviewControls(wrapper: HTMLElement) {
+  // Strip image-only controls that may linger from legacy HTML. Include toolbar
+  // children — controls are moved under `.detail-image-controls-toolbar`.
   wrapper
     .querySelectorAll(
-      ":scope > .detail-image-crop:not(.detail-pdf-open-tab), :scope > .detail-image-annotate, :scope > .detail-image-extract-text",
+      ":scope > .detail-image-crop:not(.detail-pdf-open-tab), :scope > .detail-image-annotate, :scope > .detail-image-controls-toolbar > .detail-image-crop:not(.detail-pdf-open-tab), :scope > .detail-image-controls-toolbar > .detail-image-annotate",
     )
     .forEach((node) => node.remove());
+
+  const toolbar = wrapper.querySelector(":scope > .detail-image-controls-toolbar");
 
   const ensure = (
     className: string,
     create: () => HTMLButtonElement,
   ) => {
-    const existing = wrapper.querySelector(`:scope > .${className}`);
-    const button =
-      existing instanceof HTMLButtonElement ? existing : create();
+    // Buttons live in the toolbar after the first pass. Only querying `:scope >`
+    // recreated a new control on every normalize and tiled delete icons over the PDF.
+    const matches = Array.from(wrapper.querySelectorAll(`.${className}`)).filter(
+      (node): node is HTMLButtonElement => node instanceof HTMLButtonElement,
+    );
+    const button = matches[0] ?? create();
+    matches.slice(1).forEach((node) => node.remove());
+
     button.classList.add("task-detail-image-control-surface");
     if (className === "detail-image-delete") {
       button.setAttribute("aria-label", "Delete PDF");
@@ -5823,7 +5832,9 @@ function ensurePdfPreviewControls(wrapper: HTMLElement) {
       button.setAttribute("aria-label", "Download PDF");
       ensureDetailImageControlTooltip(button, "pdf-download", "Download PDF");
     }
-    if (button.parentElement !== wrapper) {
+
+    const parent = button.parentElement;
+    if (parent !== wrapper && parent !== toolbar) {
       wrapper.appendChild(button);
     }
   };

@@ -4341,12 +4341,12 @@ body {
   );
 }
 
-/* Past repeating tasks: 84% desaturation (current/future occurrences unchanged). */
+/* Past repeating tasks: 84% desaturation (today and future occurrences unchanged). */
 [data-calendar-grid-view]
   .calendar-task-item.calendar-task-item--recurring-past:not(
     .calendar-task-drop-preview
   ):not(.calendar-task-drag-source-placeholder) {
-  filter: saturate(11%);
+  filter: saturate(76%);
 }
 
 .calendar-timed-task-block.calendar-task-dragging .calendar-task-time-text,
@@ -4781,7 +4781,64 @@ body {
       h s calc(l * var(--calendar-task-title-brightness, 0.3))
     )
   );
-  transition: color 300ms ease;
+  transition:
+    color 300ms ease,
+    font-size var(--calendar-task-hover-font-duration) ease;
+}
+
+/* Repeating tasks: +0.5px on the title only (time / meta stay at rest size). */
+[data-calendar-grid-view]
+  .calendar-task-item.calendar-task-item--recurring.calendar-timed-task-block:hover:not(
+    .calendar-task-dragging
+  ),
+[data-calendar-grid-view]
+  .calendar-task-item.calendar-task-item--recurring.calendar-timed-task-block.calendar-task-post-drop-hover-font,
+[data-calendar-grid-view]
+  .calendar-task-item.calendar-task-item--recurring.calendar-timed-task-block:has(
+    [data-calendar-resize-handle="bottom"]:hover
+  ),
+[data-calendar-grid-view]
+  .calendar-task-item.calendar-task-item--recurring.calendar-timed-task-block:has(
+    [data-calendar-resize-handle="bottom"]:active
+  ),
+[data-calendar-grid-view]
+  .calendar-task-item.calendar-task-item--recurring:not(
+    .calendar-timed-task-block
+  ):not(.calendar-task-drop-preview):not(.calendar-task-drag-source-placeholder):hover:not(
+    .calendar-task-dragging
+  ) {
+  --calendar-task-base-font-size: var(--calendar-task-title-font-size-rest);
+}
+
+[data-calendar-grid-view]
+  .calendar-task-item.calendar-task-item--recurring:hover:not(
+    .calendar-task-dragging
+  ):not(.calendar-task-drop-preview):not(.calendar-task-drag-source-placeholder)
+  .calendar-task-title {
+  font-size: var(--calendar-task-title-font-size-hover);
+}
+
+[data-calendar-grid-view="day"]
+  .calendar-task-item.calendar-task-item--recurring.calendar-timed-task-block:hover:not(
+    .calendar-task-dragging
+  ),
+[data-calendar-grid-view="day"]
+  .calendar-task-item.calendar-task-item--recurring.calendar-timed-task-block:has(
+    [data-calendar-resize-handle="bottom"]:hover
+  ),
+[data-calendar-grid-view="day"]
+  .calendar-task-item.calendar-task-item--recurring.calendar-timed-task-block:has(
+    [data-calendar-resize-handle="bottom"]:active
+  ) {
+  --calendar-task-base-font-size: var(--calendar-task-day-title-font-size);
+}
+
+[data-calendar-grid-view="day"]
+  .calendar-task-item.calendar-task-item--recurring:hover:not(
+    .calendar-task-dragging
+  ):not(.calendar-task-drop-preview):not(.calendar-task-drag-source-placeholder)
+  .calendar-task-title {
+  font-size: var(--calendar-task-title-font-size-hover);
 }
 
 .calendar-timed-task-block:hover:not(.calendar-task-dragging) .calendar-task-title,

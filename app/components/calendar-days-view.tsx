@@ -149,10 +149,9 @@ const GRID_HOUR_START = CALENDAR_COLLAPSE_EARLY_END_HOUR;
 const GRID_TOP_OFFSET_PX = 0;
 const SELECTED_DAY_COLUMN_CLASS = "bg-[#f8f8fb]";
 const CALENDAR_DAYS_GRID_SOLID_BORDER_CLASS =
-  "border-[#e8edfa] dark:border-zinc-800";
-  // "border-[#e1e4f0] dark:border-zinc-800";
-  // "border-[#e1e4f0] dark:border-zinc-800";
-  // "border-[#e0e0e7] dark:border-zinc-800";
+  "border-[#eaf0f9] dark:border-zinc-800";
+  // "border-[#c0c0e3] dark:border-zinc-800";
+  // "border-[#e8edfa] dark:border-zinc-800";
 /** Full-column outline for the sidebar-focused day (header → all-day → timed grid). */
 function getSelectedDayColumnOutlineClass(
   segment: "header" | "middle" | "footer",
@@ -199,7 +198,7 @@ type CalendarMultiDayViewProps = {
   selectedTaskId: string | null;
   dayCount: number;
   onSelectTask: (taskId: string) => void;
-  onOpenTaskEditor?: (taskId: string) => void;
+  onOpenTaskEditor?: import("@/lib/calendar-task-editor-context").OpenCalendarTaskEditorFn;
   onCloseTaskEditor?: () => void;
   onToggleTask: (taskId: string) => void;
   onRequestCalendarTaskComplete?: import("@/lib/calendar-recurring-occurrence-action").CalendarRecurringOccurrenceActionRequest;
@@ -849,7 +848,8 @@ export function CalendarMultiDayView({
       setDropTargetSlot: handleSetDropTargetSlot,
       resizingTaskIdRef,
       onDragStart: (point) => {
-        closeTaskModal();
+        // Close only after a real slot change (onDragEnd). Closing here on the
+        // 2px threshold swallowed clicks that should open another occurrence.
         setDraggingTaskPreview({
           taskId: task.id,
           sourceDateKey: toDateKey(day),
@@ -863,6 +863,7 @@ export function CalendarMultiDayView({
       onDragEnd: (didMove, payload, options?: CalendarTaskDragEndOptions) => {
         endDragPreview?.();
         if (didMove && payload) {
+          closeTaskModal();
           const shouldSettle =
             options?.deferRecurringSchedulePrompt ||
             shouldCommitCalendarTaskDropPreview(didMove, payload, options);
@@ -880,6 +881,16 @@ export function CalendarMultiDayView({
           }
         }
         setDraggingTaskPreview(null);
+      },
+      onTaskTap: (target) => {
+        handleCalendarTaskClick(
+          {
+            stopPropagation: () => {},
+            currentTarget: target,
+          } as React.MouseEvent<HTMLElement>,
+          task,
+          day,
+        );
       },
       onCalendarTaskMoved: recordCalendarTaskMove ?? undefined,
     });
@@ -1636,6 +1647,7 @@ export function CalendarMultiDayView({
                           }
                           onDragComplete={(didMove, payload, options) => {
                             if (didMove && payload) {
+                              closeTaskModal();
                               const shouldSettle =
                                 options?.deferRecurringSchedulePrompt ||
                                 shouldCommitCalendarTaskDropPreview(
@@ -1669,7 +1681,6 @@ export function CalendarMultiDayView({
                           }}
                           onDragStart={() => {
                             clearPostDropHoverFont(task.id);
-                            closeTaskModal();
                             setDraggingTaskPreview({
                               taskId: task.id,
                               sourceDateKey: dateKey,

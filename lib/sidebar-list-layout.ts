@@ -38,6 +38,50 @@ export function getListsForFolder(lists: TodoList[], folderId: string) {
     .sort((left, right) => (left.position ?? 0) - (right.position ?? 0));
 }
 
+/** Flat list order matching the sidebar Lists section (Inbox first, then top-level rows and folder children). */
+export function getListsInSidebarVisualOrder(
+  folders: ListFolder[],
+  lists: TodoList[],
+  inboxListId: string | null,
+): TodoList[] {
+  const listById = new Map(lists.map((list) => [list.id, list]));
+  const orderedFolders = [...folders].sort(
+    (left, right) => left.position - right.position,
+  );
+  const ordered: TodoList[] = [];
+
+  if (inboxListId) {
+    const inbox = listById.get(inboxListId);
+    if (inbox) {
+      ordered.push(inbox);
+    }
+  }
+
+  for (const entry of buildSidebarTopLevelEntries(
+    orderedFolders,
+    lists,
+    inboxListId,
+  )) {
+    if (entry.kind === "list") {
+      ordered.push(entry.list);
+      continue;
+    }
+
+    for (const list of getListsForFolder(lists, entry.folder.id)) {
+      ordered.push(list);
+    }
+  }
+
+  const seen = new Set(ordered.map((list) => list.id));
+  for (const list of lists) {
+    if (!seen.has(list.id)) {
+      ordered.push(list);
+    }
+  }
+
+  return ordered;
+}
+
 export function getUngroupedSidebarListIds(
   lists: TodoList[],
   inboxListId: string | null,

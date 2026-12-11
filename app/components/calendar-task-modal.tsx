@@ -105,6 +105,10 @@ type CalendarTaskModalProps = {
   taskId: string;
   taskSnapshot?: CalendarTaskSnapshot | null;
   anchorRect?: CalendarTaskModalAnchorRect | null;
+  /** Recurring occurrence date from the calendar grid click (YYYY-MM-DD). */
+  occurrenceDateKey?: string | null;
+  /** Changes when the same taskId is opened from a different occurrence/anchor. */
+  editorSessionEpoch?: number;
   isNewTaskDraft?: boolean;
   /** Sidebar hover: centered modal without blocking the rest of the calendar. */
   isHoverPreview?: boolean;
@@ -137,6 +141,8 @@ export function CalendarTaskModal({
   taskId,
   taskSnapshot = null,
   anchorRect: _anchorRect = null,
+  occurrenceDateKey: occurrenceDateKeyProp = null,
+  editorSessionEpoch = 0,
   isNewTaskDraft: isNewTaskDraftProp = false,
   isHoverPreview = false,
   hoverPreviewVisible = true,
@@ -319,6 +325,11 @@ export function CalendarTaskModal({
   }, [displayedTaskId, modalActions?.tasks, taskId, taskSnapshot]);
 
   useEffect(() => {
+    if (occurrenceDateKeyProp) {
+      setRecurrenceOccurrenceDateKey(occurrenceDateKeyProp);
+      return;
+    }
+
     const session = peekCalendarTaskEditorSession(displayedTaskId);
     if (session?.occurrenceDateKey) {
       setRecurrenceOccurrenceDateKey(session.occurrenceDateKey);
@@ -331,7 +342,23 @@ export function CalendarTaskModal({
   }, [
     displayedTaskId,
     displayedTaskSnapshot?.dueDate,
+    editorSessionEpoch,
     modalTask?.dueDate,
+    occurrenceDateKeyProp,
+  ]);
+
+  // Grid opens skip handleNavigateToTask — flush before switching tasks or
+  // re-anchoring to another occurrence of the same series.
+  useEffect(() => {
+    if (isHoverPreview || isNewTaskDraft) return;
+    if (editorSessionEpoch <= 0 && taskId === displayedTaskId) return;
+    void detailsSaveControllerRef.current?.flushSave();
+  }, [
+    displayedTaskId,
+    editorSessionEpoch,
+    isHoverPreview,
+    isNewTaskDraft,
+    taskId,
   ]);
 
   const isTaskContentSwitching = contentSwitchPhase !== "idle";

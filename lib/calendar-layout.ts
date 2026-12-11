@@ -8,6 +8,8 @@ import { getCalendarTaskDefaultColor } from "@/lib/calendar-task-default-color";
 import { formatHourLabelForDisplay } from "@/lib/display-time-format";
 import { mixHexWithWhite, normalizeHexColor } from "@/lib/sidebar-background-types";
 import type { TimeFormatPreference } from "@/lib/time-format-preference";
+import { getCalendarTaskDisplayDateKey } from "@/lib/calendar-task-date-key";
+import { getTodayDateKey, toDateKey } from "@/lib/task-due-date";
 import { normalizeDueTimeMinutes } from "@/lib/task-due-time";
 import { parseRecurrenceRule } from "@/lib/task-recurrence";
 
@@ -172,6 +174,10 @@ export function calendarAllDayCellClassName(extra = "") {
   return `calendar-all-day-cell overflow-x-hidden overflow-y-hidden ${CALENDAR_ALL_DAY_CELL_PADDING_CLASS} ${extra}`.trim();
 }
 
+/** Repeating tasks — title-only hover font bump (see globals.css). */
+export const CALENDAR_TASK_ITEM_RECURRING_CLASS =
+  "calendar-task-item--recurring";
+
 /** Past occurrences of repeating tasks (calendar grid desaturation). */
 export const CALENDAR_TASK_ITEM_RECURRING_PAST_CLASS =
   "calendar-task-item--recurring-past";
@@ -198,11 +204,13 @@ export function calendarTaskItemClassName(
 ) {
   const base = `${CALENDAR_TASK_ITEM_CLASS} ${CALENDAR_TASK_BACKGROUND_CLASS} ${CALENDAR_TASK_TITLE_TEXT_CLASS} ${CALENDAR_TASK_FONT_CLASS}`;
   const withSelected = selected ? `${base} font-medium` : base;
+  const isRecurring = Boolean(parseRecurrenceRule(recurrenceRule));
+  const recurring = isRecurring ? CALENDAR_TASK_ITEM_RECURRING_CLASS : "";
   const recurringPast =
-    pastOccurrence && parseRecurrenceRule(recurrenceRule)
+    pastOccurrence && isRecurring
       ? CALENDAR_TASK_ITEM_RECURRING_PAST_CLASS
       : "";
-  return recurringPast ? `${withSelected} ${recurringPast}` : withSelected;
+  return [withSelected, recurring, recurringPast].filter(Boolean).join(" ");
 }
 
 const CALENDAR_PAST_TASK_BACKGROUND_BRIGHTNESS_INCREASE = 0.18;
@@ -269,10 +277,30 @@ export function isCalendarAllDayTaskPast(day: Date, now: Date): boolean {
   return taskDay.getTime() < today.getTime();
 }
 
-/** Repeating tasks: past-day styling only before today (not after earlier times today). */
-export function isCalendarRecurringPastOccurrence(day: Date, now: Date): boolean {
+/** Repeating tasks: desaturate only on calendar dates before today (yesterday and earlier). */
+export function isCalendarOccurrenceDateKeyBeforeToday(
+  occurrenceDateKey: string,
+  now: Date,
+): boolean {
+  return occurrenceDateKey < getTodayDateKey(now);
+}
+
+export function isCalendarRecurringPastOccurrence(
+  occurrenceDateKey: string,
+  now: Date,
+): boolean {
+  return isCalendarOccurrenceDateKeyBeforeToday(occurrenceDateKey, now);
+}
+
+function getCalendarTaskOccurrenceDateKeyForDisplay(
+  task: {
+    dueDate?: string | null;
+    calendarOccurrenceDateKey?: string;
+  },
+  day: Date,
+): string {
   return (
-    startOfCalendarDay(day).getTime() < startOfCalendarDay(now).getTime()
+    getCalendarTaskDisplayDateKey(task) ?? toDateKey(startOfCalendarDay(day))
   );
 }
 
@@ -281,12 +309,17 @@ export function isCalendarTaskPastForDisplay(
   now: Date,
   task: {
     recurrenceRule?: string | null;
+    dueDate?: string | null;
+    calendarOccurrenceDateKey?: string;
     dueTimeMinutes?: number | null;
     dueDurationMinutes?: number | null;
   },
 ): boolean {
   if (parseRecurrenceRule(task.recurrenceRule)) {
-    return isCalendarRecurringPastOccurrence(day, now);
+    return isCalendarRecurringPastOccurrence(
+      getCalendarTaskOccurrenceDateKeyForDisplay(task, day),
+      now,
+    );
   }
   return isCalendarTaskPast(day, now, task);
 }
@@ -317,6 +350,8 @@ export const CALENDAR_MONTH_OUT_OF_WEEK_RECURRING_BRIGHTEN = 0.3;
 export function getCalendarMonthTaskItemStyleOptions(
   task: {
     recurrenceRule?: string | null;
+    dueDate?: string | null;
+    calendarOccurrenceDateKey?: string;
     dueTimeMinutes?: number | null;
     dueDurationMinutes?: number | null;
   },
@@ -328,7 +363,10 @@ export function getCalendarMonthTaskItemStyleOptions(
   const past =
     now !== null &&
     (isRecurring
-      ? isCalendarRecurringPastOccurrence(day, now)
+      ? isCalendarRecurringPastOccurrence(
+          getCalendarTaskOccurrenceDateKeyForDisplay(task, day),
+          now,
+        )
       : isCalendarTaskPast(day, now, task));
   const brightenBy =
     isRecurring && !past && !isCalendarDateInSameWeek(day, today)

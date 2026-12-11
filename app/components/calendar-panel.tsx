@@ -28,8 +28,10 @@ import {
 } from "./calendar-task-modal";
 import {
   clearCalendarTaskEditorSession,
+  getCalendarTaskEditorSessionEpoch,
   isCalendarNewTaskModalDraft,
   openCalendarTaskEditorFromClick,
+  peekCalendarTaskEditorSession,
   rememberCalendarTaskEditorSession,
 } from "@/lib/calendar-task-editor-context";
 import {
@@ -648,7 +650,7 @@ export function CalendarMonthView({
   checkAnimatingTaskIds?: Set<string>;
   selectedTaskId: string | null;
   onSelectTask: (taskId: string) => void;
-  onOpenTaskEditor?: (taskId: string) => void;
+  onOpenTaskEditor?: import("@/lib/calendar-task-editor-context").OpenCalendarTaskEditorFn;
   onCloseTaskEditor?: () => void;
   onToggleTask: (taskId: string) => void;
   onRequestCalendarTaskComplete?: CalendarRecurringOccurrenceActionRequest;
@@ -957,12 +959,14 @@ export function CalendarMonthView({
         upEvent.clientX,
         upEvent.clientY,
       );
+      const didMoveDay =
+        Boolean(targetDateKey) && targetDateKey !== sourceDateKey;
 
       if (
         dragState &&
         onSetTaskDueDate &&
         targetDateKey &&
-        targetDateKey !== dragState.sourceDateKey
+        didMoveDay
       ) {
         const moveSnapshot = buildCalendarAllDayTaskMoveSnapshot(
           task,
@@ -977,12 +981,14 @@ export function CalendarMonthView({
         if (targetDate) {
           setSelectedDate(targetDate);
         }
+        closeTaskModal();
       }
 
       dragStateRef.current = null;
       setDropTargetDateKey(null);
+      // Cancelled/jitter drags must still allow the click that opens the task.
       if (dragStarted) {
-        suppressTaskClickRef.current = true;
+        suppressTaskClickRef.current = didMoveDay;
       }
       endDragPreview?.();
     }
@@ -998,7 +1004,6 @@ export function CalendarMonthView({
         dragStarted = true;
         clearPendingListeners();
         beginTaskDrag?.();
-        closeTaskModal();
         dragStateRef.current = {
           taskId: task.id,
           sourceDateKey,
@@ -1594,6 +1599,9 @@ export function CalendarViewsPanel({
     null,
   );
   const taskEditorModalIdRef = useRef<string | null>(null);
+  const [taskEditorOccurrenceDateKey, setTaskEditorOccurrenceDateKey] =
+    useState<string | null>(null);
+  const [taskEditorSessionEpoch, setTaskEditorSessionEpoch] = useState(0);
   const [recurringScheduleChangeRequest, setRecurringScheduleChangeRequest] =
     useState<CalendarRecurringScheduleChangeRequest | null>(null);
   const [recurringCompleteScope, setRecurringCompleteScope] =
@@ -1720,6 +1728,8 @@ export function CalendarViewsPanel({
     taskEditorModalIdRef.current = null;
     newCalendarTaskDraftIdRef.current = null;
     setTaskEditorModalId(null);
+    setTaskEditorOccurrenceDateKey(null);
+    setTaskEditorSessionEpoch(getCalendarTaskEditorSessionEpoch());
     setNewCalendarTaskDraftId(null);
     clearCalendarTaskEditorSession();
   }, []);
@@ -1778,6 +1788,8 @@ export function CalendarViewsPanel({
     newCalendarTaskDraftIdRef.current = null;
     clearCalendarTaskEditorSession();
     setTaskEditorModalId(null);
+    setTaskEditorOccurrenceDateKey(null);
+    setTaskEditorSessionEpoch(getCalendarTaskEditorSessionEpoch());
     setNewCalendarTaskDraftId(null);
 
     void (async () => {
@@ -1801,8 +1813,18 @@ export function CalendarViewsPanel({
     [closeTaskEditorModal, onExpandCalendarTaskToPanel],
   );
   const handleCalendarSelectTask = useCallback(
-    (taskId: string) => {
+    (
+      taskId: string,
+      meta?: { occurrenceDateKey: string; sessionEpoch: number },
+    ) => {
+      const session = peekCalendarTaskEditorSession(taskId);
+      const occurrenceDateKey =
+        meta?.occurrenceDateKey ?? session?.occurrenceDateKey ?? null;
       taskEditorModalIdRef.current = taskId;
+      setTaskEditorOccurrenceDateKey(occurrenceDateKey);
+      setTaskEditorSessionEpoch(
+        meta?.sessionEpoch ?? getCalendarTaskEditorSessionEpoch(),
+      );
       onSelectTask(taskId);
       setTaskEditorModalId(taskId);
     },
@@ -1879,7 +1901,10 @@ export function CalendarViewsPanel({
 
   const handleCalendarModalNavigateTask = useCallback(
     (taskId: string) => {
+      const session = peekCalendarTaskEditorSession(taskId);
       taskEditorModalIdRef.current = taskId;
+      setTaskEditorOccurrenceDateKey(session?.occurrenceDateKey ?? null);
+      setTaskEditorSessionEpoch(getCalendarTaskEditorSessionEpoch());
       onSelectTask(taskId);
       setTaskEditorModalId(taskId);
     },
@@ -2161,6 +2186,8 @@ export function CalendarViewsPanel({
         sidebarMinViewportWidth={sidebarMinViewportWidth}
         sidebarOpen={sidebarOpen}
         centerModalTaskId={taskEditorModalId}
+        centerModalOccurrenceDateKey={taskEditorOccurrenceDateKey}
+        centerModalSessionEpoch={taskEditorSessionEpoch}
         centerModalIsNewTaskDraft={isCalendarNewTaskModalDraft(
           taskEditorModalId,
           tasks.find((task) => task.id === taskEditorModalId)?.name,

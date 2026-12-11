@@ -56,7 +56,7 @@ type CalendarMultiWeekViewProps = {
   selectedTaskId: string | null;
   weekCount: number;
   onSelectTask: (taskId: string) => void;
-  onOpenTaskEditor?: (taskId: string) => void;
+  onOpenTaskEditor?: import("@/lib/calendar-task-editor-context").OpenCalendarTaskEditorFn;
   onCloseTaskEditor?: () => void;
   onToggleTask?: (taskId: string) => void;
   onSetTaskDueDate?: (taskId: string, dateValue: string | null) => void;
@@ -401,20 +401,23 @@ export function CalendarMultiWeekView({
         upEvent.clientX,
         upEvent.clientY,
       );
+      const didMoveDay =
+        Boolean(targetDateKey) && targetDateKey !== sourceDateKey;
 
       if (
         dragState &&
         onSetTaskDueDate &&
         targetDateKey &&
-        targetDateKey !== dragState.sourceDateKey
+        didMoveDay
       ) {
         onSetTaskDueDate(dragState.taskId, targetDateKey);
+        closeTaskModal();
       }
 
       dragStateRef.current = null;
       setDropTargetDateKey(null);
       if (dragStarted) {
-        suppressTaskClickRef.current = true;
+        suppressTaskClickRef.current = didMoveDay;
       }
       endDragPreview?.();
     }
@@ -430,7 +433,6 @@ export function CalendarMultiWeekView({
         dragStarted = true;
         clearPendingListeners();
         beginTaskDrag?.();
-        closeTaskModal();
         dragStateRef.current = {
           taskId: task.id,
           sourceDateKey,

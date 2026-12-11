@@ -379,7 +379,7 @@ export function CalendarMiniMonth({
                       ? "font-semibold text-white"
                       : isCurrentMonth
                         ? "text-zinc-700 dark:text-zinc-200"
-                        : "text-zinc-400 dark:text-zinc-500"
+                        : "text-[#cbcbd2] dark:text-zinc-500"
                   }`}
                 >
                   {day.getDate()}
@@ -387,9 +387,7 @@ export function CalendarMiniMonth({
               </span>
               {hasTasks ? (
                 <span
-                  className={`relative z-10 mt-0.5 size-[3px] shrink-0 -translate-y-[6px] rounded-full transition-opacity group-hover:opacity-0 ${
-                    showCircle ? "" : "bg-[#d7dde9]"
-                  }`}
+                  className="relative z-10 mt-0.5 size-[3px] shrink-0 -translate-y-[6px] rounded-full bg-[#e3e3f0] transition-opacity group-hover:opacity-0"
                 />
               ) : (
                 <span

@@ -134,7 +134,7 @@ type CalendarDayViewProps = {
   checkAnimatingTaskIds?: Set<string>;
   selectedTaskId: string | null;
   onSelectTask: (taskId: string) => void;
-  onOpenTaskEditor?: (taskId: string) => void;
+  onOpenTaskEditor?: import("@/lib/calendar-task-editor-context").OpenCalendarTaskEditorFn;
   onCloseTaskEditor?: () => void;
   onToggleTask?: (taskId: string) => void;
   onRequestCalendarTaskComplete?: import("@/lib/calendar-recurring-occurrence-action").CalendarRecurringOccurrenceActionRequest;
@@ -525,7 +525,6 @@ export function CalendarDayView({
       suppressTaskClickRef,
       setDropTargetSlot: handleSetDropTargetSlot,
       onDragStart: (point) => {
-        closeTaskModal();
         setDraggingTaskPreview({
           taskId: task.id,
           sourceDateKey: toDateKey(day),
@@ -539,9 +538,20 @@ export function CalendarDayView({
       onDragEnd: (didMove) => {
         endDragPreview?.();
         if (didMove) {
+          closeTaskModal();
           markTaskJustDropped(task.id);
           markPostDropHoverFont(task.id);
         }
+      },
+      onTaskTap: (target) => {
+        handleCalendarTaskClick(
+          {
+            stopPropagation: () => {},
+            currentTarget: target,
+          } as React.MouseEvent<HTMLElement>,
+          task,
+          day,
+        );
       },
       onCalendarTaskMoved: recordCalendarTaskMove ?? undefined,
     });
@@ -1159,12 +1169,12 @@ export function CalendarDayView({
                       }
                       onDragComplete={(didMove, payload) => {
                         if (didMove && payload) {
+                          closeTaskModal();
                           markPostDropHoverFont(payload.dragState.taskId);
                         }
                       }}
                       onDragStart={() => {
                         clearPostDropHoverFont(task.id);
-                        closeTaskModal();
                         setDraggingTaskPreview({
                           taskId: task.id,
                           sourceDateKey: dateKey,

@@ -6,6 +6,7 @@ import {
   taskDetailsToPlainText,
 } from "@/lib/task-details-content";
 import { requireUser, UnauthorizedError } from "@/lib/require-user";
+import { LABEL_CATEGORY } from "@/lib/task-tags";
 
 function resolveDetailsText(detailsText: string, detailsHtml: string) {
   const trimmed = detailsText.trim();
@@ -38,6 +39,14 @@ export async function GET(request: Request) {
             important: true,
             isNote: true,
             parentId: true,
+            tags: {
+              where: { tag: { category: LABEL_CATEGORY, userId } },
+              select: {
+                tag: {
+                  select: { id: true, label: true, color: true },
+                },
+              },
+            },
           },
         },
       },
@@ -62,6 +71,11 @@ export async function GET(request: Request) {
           parentId: task.parentId,
           listId: list.id,
           listName: list.name,
+          labels: task.tags.map((entry) => ({
+            id: entry.tag.id,
+            label: entry.tag.label,
+            color: entry.tag.color,
+          })),
         };
       }),
     );

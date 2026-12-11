@@ -3615,14 +3615,16 @@ function scrollActiveLineIntoEditorView(editor: HTMLElement) {
   const activeLine = getActiveLineElement(editor);
   if (!activeLine) return;
 
-  const editorRect = editor.getBoundingClientRect();
+  const scrollContainer = getTaskDetailsEditorScrollContainer(editor);
+  const containerRect = scrollContainer.getBoundingClientRect();
   const lineRect = activeLine.getBoundingClientRect();
-  const padding = 8;
+  const padding = 20;
 
-  if (lineRect.bottom > editorRect.bottom - padding) {
-    editor.scrollTop += lineRect.bottom - editorRect.bottom + padding;
-  } else if (lineRect.top < editorRect.top + padding) {
-    editor.scrollTop -= editorRect.top - lineRect.top + padding;
+  if (lineRect.bottom > containerRect.bottom - padding) {
+    scrollContainer.scrollTop +=
+      lineRect.bottom - containerRect.bottom + padding;
+  } else if (lineRect.top < containerRect.top + padding) {
+    scrollContainer.scrollTop -= containerRect.top - lineRect.top + padding;
   }
 }
 
@@ -5709,6 +5711,18 @@ export function TaskDetailsPanel({
     syncEditorSelectionHighlights,
     updateLineControls,
   ]);
+
+  const revealInsertedExtractText = useCallback(
+    (targetEditor: HTMLElement) => {
+      const run = () => {
+        scrollActiveLineIntoEditorView(targetEditor);
+        syncCalendarModalEditorScrollTopFade();
+      };
+      run();
+      requestAnimationFrame(run);
+    },
+    [syncCalendarModalEditorScrollTopFade],
+  );
 
   const scheduleEditorHeightSync = useCallback(
     (options?: { scrollActiveLineIntoView?: boolean }) => {
@@ -11887,12 +11901,21 @@ export function TaskDetailsPanel({
       return;
     }
 
-    insertPlainTextBelowImageWrapper(editor, extractTarget.wrapper, text);
+    const inserted = insertPlainTextBelowImageWrapper(
+      editor,
+      extractTarget.wrapper,
+      text,
+    );
     setImageExtractText(null);
     syncEditorContent();
     recordHistorySnapshot("Extract text");
     requestSave("flush");
-    scheduleEditorHeightSync();
+    scheduleEditorHeightSync(
+      inserted ? { scrollActiveLineIntoView: true } : undefined,
+    );
+    if (inserted) {
+      revealInsertedExtractText(editor);
+    }
     updateLineControls();
   }
 
@@ -15147,11 +15170,20 @@ export function TaskDetailsPanel({
               const pdfWrapper =
                 editor && findPdfAttachmentWrapperByUrl(editor, session.url);
               if (!editor || !pdfWrapper) return;
-              insertPlainTextBelowImageWrapper(editor, pdfWrapper, text);
+              const inserted = insertPlainTextBelowImageWrapper(
+                editor,
+                pdfWrapper,
+                text,
+              );
               syncEditorContent();
               recordHistorySnapshot("Extract text from PDF");
               requestSave("flush");
-              scheduleEditorHeightSync();
+              scheduleEditorHeightSync(
+                inserted ? { scrollActiveLineIntoView: true } : undefined,
+              );
+              if (inserted) {
+                revealInsertedExtractText(editor);
+              }
               updateLineControls();
             }}
           />

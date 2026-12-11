@@ -1405,8 +1405,8 @@ export function TodoApp({
     labels.find((item) => item.id === selectedLabelId) ?? null;
   const inboxListId = useMemo(() => getInboxListId(lists), [lists]);
   const taskMoveTargetLists = useMemo(
-    () => buildTaskMoveTargetLists(lists),
-    [lists],
+    () => buildTaskMoveTargetLists(lists, folders),
+    [folders, lists],
   );
   const taskListPanelListId =
     displayedListId ??

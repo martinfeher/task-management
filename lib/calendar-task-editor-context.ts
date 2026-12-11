@@ -11,19 +11,36 @@ export type CalendarTaskEditorSession = {
   capturedAt: number;
 };
 
+export type OpenCalendarTaskEditorMeta = {
+  occurrenceDateKey: string;
+  sessionEpoch: number;
+};
+
+export type OpenCalendarTaskEditorFn = (
+  taskId: string,
+  meta?: OpenCalendarTaskEditorMeta,
+) => void;
+
 const CALENDAR_TASK_EDITOR_SESSION_MAX_AGE_MS = 30_000;
 
 let lastCalendarTaskEditorSession: CalendarTaskEditorSession | null = null;
+/** Bumped on every remember so React can re-sync occurrence/anchor for the same taskId. */
+let calendarTaskEditorSessionEpoch = 0;
 
 export function rememberCalendarTaskEditorSession(session: {
   taskId: string;
   occurrenceDateKey: string;
   anchorRect: CalendarTaskModalAnchorRect;
 }) {
+  calendarTaskEditorSessionEpoch += 1;
   lastCalendarTaskEditorSession = {
     ...session,
     capturedAt: performance.now(),
   };
+}
+
+export function getCalendarTaskEditorSessionEpoch() {
+  return calendarTaskEditorSessionEpoch;
 }
 
 export function peekCalendarTaskEditorSession(
@@ -49,6 +66,7 @@ export function peekCalendarTaskEditorSession(
 
 export function clearCalendarTaskEditorSession() {
   lastCalendarTaskEditorSession = null;
+  calendarTaskEditorSessionEpoch += 1;
 }
 
 /** Calendar grid create or tracked draft — show Create in the task modal. */
@@ -80,7 +98,7 @@ export function openCalendarTaskEditorFromClick(
   toDateKey: (date: Date) => string,
   options: {
     suppressTaskClickRef: { current: boolean };
-    openTaskEditor: (taskId: string) => void;
+    openTaskEditor: OpenCalendarTaskEditorFn;
     hideHoverPreview?: () => void;
   },
 ) {
@@ -100,5 +118,8 @@ export function openCalendarTaskEditorFromClick(
     occurrenceDateKey,
     anchorRect: getCalendarTaskClickAnchorRect(event.currentTarget),
   });
-  options.openTaskEditor(task.id);
+  options.openTaskEditor(task.id, {
+    occurrenceDateKey,
+    sessionEpoch: getCalendarTaskEditorSessionEpoch(),
+  });
 }

@@ -3,6 +3,7 @@
 import {
   useEffect,
   useMemo,
+  useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
@@ -65,6 +66,24 @@ export function KeyboardShortcutsModal({
     () => getKeyboardShortcutCatalog(),
     [isApple],
   );
+  const [isMounted, setIsMounted] = useState(open);
+  const [isEntered, setIsEntered] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setIsMounted(true);
+      const frame = window.requestAnimationFrame(() => {
+        window.requestAnimationFrame(() => {
+          setIsEntered(true);
+        });
+      });
+      return () => window.cancelAnimationFrame(frame);
+    }
+
+    setIsEntered(false);
+    const timeout = window.setTimeout(() => setIsMounted(false), 220);
+    return () => window.clearTimeout(timeout);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -80,7 +99,7 @@ export function KeyboardShortcutsModal({
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [open, onClose]);
 
-  if (!open) return null;
+  if (!isMounted) return null;
 
   const origin = revealOrigin ?? getDefaultRevealOrigin();
   const revealStyle = {
@@ -90,7 +109,9 @@ export function KeyboardShortcutsModal({
 
   return (
     <div
-      className="search-modal-overlay is-visible fixed inset-0 z-10000 flex items-start justify-center p-4 pt-[8vh]"
+      className={`search-modal-overlay fixed inset-0 z-10000 flex items-start justify-center p-4 pt-[8vh] ${
+        isMounted ? "is-visible" : ""
+      }`}
       style={revealStyle}
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) {
@@ -102,7 +123,9 @@ export function KeyboardShortcutsModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="keyboard-shortcuts-modal-title"
-        className="search-modal-panel is-entered flex max-h-[min(80vh,640px)] w-full max-w-2xl flex-col overflow-hidden bg-white dark:bg-zinc-900"
+        className={`search-modal-panel flex max-h-[min(80vh,640px)] w-full max-w-2xl flex-col overflow-hidden bg-white dark:bg-zinc-900 ${
+          isEntered ? "is-entered" : ""
+        }`}
         style={revealStyle}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">

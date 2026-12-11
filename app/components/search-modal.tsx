@@ -654,12 +654,29 @@ function compareMetadataNameResults(
   return leftName.localeCompare(rightName, undefined, { sensitivity: "base" });
 }
 
-function filterMatchingLabels(labels: TaskLabel[], query: string) {
+function getLabelIdsWithTasksOrNotes(index: IndexedSearchTask[]) {
+  const labelIds = new Set<string>();
+  for (const task of index) {
+    for (const label of task.labels) {
+      labelIds.add(label.id);
+    }
+  }
+  return labelIds;
+}
+
+function filterMatchingLabels(
+  labels: TaskLabel[],
+  query: string,
+  index: IndexedSearchTask[],
+) {
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) return [];
 
+  const labelsWithItems = getLabelIdsWithTasksOrNotes(index);
+
   return labels
     .filter((item) => item.label.toLowerCase().includes(trimmed))
+    .filter((item) => labelsWithItems.has(item.id))
     .sort((left, right) =>
       compareMetadataNameResults(left.label, right.label, trimmed),
     );
@@ -735,7 +752,7 @@ function filterSearchResults(
   if (!trimmed) return [];
 
   if (matchScope === "labels") {
-    return filterMatchingLabels(labels, trimmed)
+    return filterMatchingLabels(labels, trimmed, index)
       .slice(0, SEARCH_RESULT_LIMIT)
       .map((label) => ({ kind: "label", label }));
   }
@@ -758,6 +775,7 @@ function filterSearchResults(
   const labelResults: SearchModalResult[] = filterMatchingLabels(
     labels,
     trimmed,
+    index,
   ).map((label) => ({ kind: "label", label }));
   const listScopeResults = filterMatchingListScopeResults(
     lists,
@@ -997,7 +1015,7 @@ function SearchModalResultRow({
       onMouseEnter={onMouseEnter}
       onClick={onSelect}
       className={`group mx-2 flex min-h-8 cursor-pointer items-center gap-3 rounded-[5px] px-2 transition-[filter,background-color,border-radius] duration-150 ${
-        task.completed && index !== activeIndex ? "blur-[2px]" : ""
+        task.completed && index !== activeIndex ? "blur-[1px]" : ""
       } ${
         index === activeIndex
           ? SEARCH_MODAL_RESULT_HIGHLIGHT_ROW_CLASS

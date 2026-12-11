@@ -1,18 +1,17 @@
-import type { TodoList } from "@/app/components/todo-app";
+import type { ListFolder, TodoList } from "@/app/components/todo-app";
 import { getInboxListId } from "@/lib/inbox-list";
+import { getListsInSidebarVisualOrder } from "@/lib/sidebar-list-layout";
 
-/** Lists available as move targets, with the Inbox list pinned first when present. */
-export function buildTaskMoveTargetLists(lists: TodoList[]): TodoList[] {
-  const inboxListId = getInboxListId(lists);
-  if (!inboxListId) return lists;
-
-  const inboxList = lists.find((list) => list.id === inboxListId);
-  if (!inboxList) return lists;
-
-  return [
-    inboxList,
-    ...lists.filter((list) => list.id !== inboxListId),
-  ];
+/** Lists available as move targets, in the same order as the sidebar Lists section. */
+export function buildTaskMoveTargetLists(
+  lists: TodoList[],
+  folders: ListFolder[] = [],
+): TodoList[] {
+  return getListsInSidebarVisualOrder(
+    folders,
+    lists,
+    getInboxListId(lists),
+  );
 }
 
 export function resolveTaskSourceListId(

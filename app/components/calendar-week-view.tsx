@@ -168,7 +168,7 @@ type CalendarWeekViewProps = {
   selectedTaskId: string | null;
   weekCount?: number;
   onSelectTask: (taskId: string) => void;
-  onOpenTaskEditor?: (taskId: string) => void;
+  onOpenTaskEditor?: import("@/lib/calendar-task-editor-context").OpenCalendarTaskEditorFn;
   onCloseTaskEditor?: () => void;
   onToggleTask?: (taskId: string) => void;
   onRequestCalendarTaskComplete?: import("@/lib/calendar-recurring-occurrence-action").CalendarRecurringOccurrenceActionRequest;
@@ -658,7 +658,6 @@ export function CalendarWeekView({
       suppressTaskClickRef,
       setDropTargetSlot: handleSetDropTargetSlot,
       onDragStart: (point) => {
-        closeTaskModal();
         setDraggingTaskPreview({
           taskId: task.id,
           sourceDateKey: toDateKey(day),
@@ -672,6 +671,7 @@ export function CalendarWeekView({
       onDragEnd: (didMove, payload, options?: CalendarTaskDragEndOptions) => {
         endDragPreview?.();
         if (didMove && payload) {
+          closeTaskModal();
           const shouldSettle =
             options?.deferRecurringSchedulePrompt ||
             shouldCommitCalendarTaskDropPreview(didMove, payload, options);
@@ -689,6 +689,16 @@ export function CalendarWeekView({
           }
         }
         setDraggingTaskPreview(null);
+      },
+      onTaskTap: (target) => {
+        handleCalendarTaskClick(
+          {
+            stopPropagation: () => {},
+            currentTarget: target,
+          } as React.MouseEvent<HTMLElement>,
+          task,
+          day,
+        );
       },
       onCalendarTaskMoved: recordCalendarTaskMove ?? undefined,
     });
@@ -1407,6 +1417,7 @@ export function CalendarWeekView({
                           }
                           onDragComplete={(didMove, payload, options) => {
                             if (didMove && payload) {
+                              closeTaskModal();
                               const shouldSettle =
                                 options?.deferRecurringSchedulePrompt ||
                                 shouldCommitCalendarTaskDropPreview(
@@ -1440,7 +1451,6 @@ export function CalendarWeekView({
                           }}
                           onDragStart={() => {
                             clearPostDropHoverFont(task.id);
-                            closeTaskModal();
                             setDraggingTaskPreview({
                               taskId: task.id,
                               sourceDateKey: dateKey,

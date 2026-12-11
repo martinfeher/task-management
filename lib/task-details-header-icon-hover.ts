@@ -17,7 +17,7 @@ export const TASK_DETAILS_HEADER_BAR_HEIGHT_CLASS = "h-[47px]";
 
 /** Square hit target for header toolbar icons (undo, format, modal actions). */
 export const TASK_DETAILS_HEADER_ICON_HIT_CLASS =
-  "flex size-[32px] shrink-0 items-center justify-center";
+  "flex size-[32px] shrink-0 items-center justify-center mr-[2px]";
 
 /** Vertical alignment helper for header row dividers (does not expand hit target width). */
 export const TASK_DETAILS_HEADER_DIVIDER_CLASS =

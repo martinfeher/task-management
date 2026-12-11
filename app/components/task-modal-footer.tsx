@@ -85,6 +85,7 @@ function ModalFooterPortaledContextMenu({
   isOpen,
   onMouseEnter,
   onMouseLeave,
+  onPointerDown,
   children,
 }: {
   anchorRef: RefObject<HTMLElement | null>;
@@ -92,6 +93,8 @@ function ModalFooterPortaledContextMenu({
   isOpen: boolean;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
+  /** Clicking into the menu (e.g. search) pins it open against hover-close. */
+  onPointerDown?: () => void;
   children: ReactNode;
 }) {
   const [position, setPosition] = useState<{ top: number; left: number } | null>(
@@ -159,6 +162,7 @@ function ModalFooterPortaledContextMenu({
       }
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
+      onPointerDown={onPointerDown}
     >
       {children}
     </div>,
@@ -402,6 +406,12 @@ export function TaskModalFooter({
   const moveMenuPortalRef = useRef<HTMLDivElement>(null);
   const copyLinkTimerRef = useRef<number | null>(null);
   const footerMenuHoverCloseTimerRef = useRef<number | null>(null);
+  /**
+   * When true, hover-leave must not dismiss the open footer menu. Set by click-open,
+   * pointerdown inside the menu, or typing in a search field — otherwise filter-driven
+   * reflows fire mouseleave and close the menu mid-keystroke.
+   */
+  const footerMenuPinnedRef = useRef(false);
 
   const priorityLevel =
     priority !== null && isTaskPriorityLevel(priority) ? priority : null;
@@ -438,13 +448,24 @@ export function TaskModalFooter({
     }
   }
 
+  function pinFooterMenuOpen() {
+    footerMenuPinnedRef.current = true;
+    cancelFooterMenuHoverClose();
+  }
+
+  function clearFooterMenuPin() {
+    footerMenuPinnedRef.current = false;
+  }
+
   function scheduleFooterMenuHoverClose(
     close: () => void,
   ) {
     if (!openMenusOnHover) return;
+    if (footerMenuPinnedRef.current) return;
     cancelFooterMenuHoverClose();
     footerMenuHoverCloseTimerRef.current = window.setTimeout(() => {
       footerMenuHoverCloseTimerRef.current = null;
+      if (footerMenuPinnedRef.current) return;
       close();
     }, FOOTER_MENU_HOVER_CLOSE_MS);
   }
@@ -452,6 +473,7 @@ export function TaskModalFooter({
   function openPriorityMenuFromHover() {
     if (!openMenusOnHover) return;
     cancelFooterMenuHoverClose();
+    clearFooterMenuPin();
     setIsLabelMenuOpen(false);
     setIsMoveMenuOpen(false);
     setIsPriorityMenuOpen(true);
@@ -460,6 +482,7 @@ export function TaskModalFooter({
   function openLabelMenuFromHover() {
     if (!openMenusOnHover) return;
     cancelFooterMenuHoverClose();
+    clearFooterMenuPin();
     setIsPriorityMenuOpen(false);
     setIsMoveMenuOpen(false);
     syncLabelMenuAssignedFromTask();
@@ -469,6 +492,7 @@ export function TaskModalFooter({
   function openMoveMenuFromHover() {
     if (!openMenusOnHover) return;
     cancelFooterMenuHoverClose();
+    clearFooterMenuPin();
     setIsPriorityMenuOpen(false);
     setIsLabelMenuOpen(false);
     setIsMoveMenuOpen(true);
@@ -482,6 +506,7 @@ export function TaskModalFooter({
       if (labelMenuPortalRef.current?.contains(target)) return;
       if (moveMenuPortalRef.current?.contains(target)) return;
 
+      clearFooterMenuPin();
       setIsPriorityMenuOpen(false);
       setIsLabelMenuOpen(false);
       setIsMoveMenuOpen(false);
@@ -494,6 +519,7 @@ export function TaskModalFooter({
   }, []);
 
   function closeMenus() {
+    clearFooterMenuPin();
     setIsPriorityMenuOpen(false);
     setIsLabelMenuOpen(false);
     setIsMoveMenuOpen(false);
@@ -519,6 +545,7 @@ export function TaskModalFooter({
         return;
       }
 
+      clearFooterMenuPin();
       setIsPriorityMenuOpen(false);
       setIsLabelMenuOpen(false);
       setIsMoveMenuOpen(false);
@@ -659,10 +686,41 @@ export function TaskModalFooter({
     setIsPriorityMenuOpen(false);
     setIsMoveMenuOpen(false);
     setIsLabelMenuOpen((open) => {
-      if (!open) {
-        syncLabelMenuAssignedFromTask();
+      if (open) {
+        clearFooterMenuPin();
+        return false;
       }
-      return !open;
+      syncLabelMenuAssignedFromTask();
+      pinFooterMenuOpen();
+      return true;
+    });
+  }
+
+  function openMoveMenu() {
+    cancelFooterMenuHoverClose();
+    setIsPriorityMenuOpen(false);
+    setIsLabelMenuOpen(false);
+    setIsMoveMenuOpen((open) => {
+      if (open) {
+        clearFooterMenuPin();
+        return false;
+      }
+      pinFooterMenuOpen();
+      return true;
+    });
+  }
+
+  function openPriorityMenu() {
+    cancelFooterMenuHoverClose();
+    setIsLabelMenuOpen(false);
+    setIsMoveMenuOpen(false);
+    setIsPriorityMenuOpen((open) => {
+      if (open) {
+        clearFooterMenuPin();
+        return false;
+      }
+      pinFooterMenuOpen();
+      return true;
     });
   }
 
@@ -724,6 +782,7 @@ export function TaskModalFooter({
           onMouseLeave={() =>
             scheduleFooterMenuHoverClose(() => setIsLabelMenuOpen(false))
           }
+          onPointerDown={pinFooterMenuOpen}
         >
           <TaskLabelSelector
             labels={sortedLabels}
@@ -731,12 +790,18 @@ export function TaskModalFooter({
             query={labelQuery}
             isSubmitting={isLabelSubmitting}
             listMaxHeightPx={285}
-            onQueryChange={setLabelQuery}
+            onQueryChange={(value) => {
+              pinFooterMenuOpen();
+              setLabelQuery(value);
+            }}
             onToggleLabel={(labelId) => void handleToggleLabel(labelId)}
             onCreateLabel={(label, color) =>
               void handleCreateLabel(label, color)
             }
-            onCancel={() => setIsLabelMenuOpen(false)}
+            onCancel={() => {
+              clearFooterMenuPin();
+              setIsLabelMenuOpen(false);
+            }}
             surface="modalContext"
           />
         </ModalFooterPortaledContextMenu>
@@ -786,11 +851,7 @@ export function TaskModalFooter({
             showTooltip={!openMenusOnHover}
             ariaHaspopup="dialog"
             ariaExpanded={isPriorityMenuOpen}
-            onClick={() => {
-              setIsLabelMenuOpen(false);
-              setIsMoveMenuOpen(false);
-              setIsPriorityMenuOpen((open) => !open);
-            }}
+            onClick={openPriorityMenu}
             className="flex h-7 cursor-pointer items-center justify-center rounded-md transition-opacity hover:opacity-80"
           >
             <TaskPriorityFlagIcon
@@ -812,6 +873,7 @@ export function TaskModalFooter({
             onMouseLeave={() =>
               scheduleFooterMenuHoverClose(() => setIsPriorityMenuOpen(false))
             }
+            onPointerDown={pinFooterMenuOpen}
           >
             <div
               className={`w-[196px] overflow-visible rounded-[16px] ${TASK_MODAL_CONTEXT_SURFACE_CLASS}`}
@@ -851,11 +913,7 @@ export function TaskModalFooter({
             }
             ariaHaspopup="dialog"
             ariaExpanded={isMoveMenuOpen}
-            onClick={() => {
-              setIsPriorityMenuOpen(false);
-              setIsLabelMenuOpen(false);
-              setIsMoveMenuOpen((open) => !open);
-            }}
+            onClick={openMoveMenu}
           >
             {currentList ? (
               <span className="flex max-w-[180px] items-center gap-1">
@@ -882,15 +940,22 @@ export function TaskModalFooter({
             onMouseLeave={() =>
               scheduleFooterMenuHoverClose(() => setIsMoveMenuOpen(false))
             }
+            onPointerDown={pinFooterMenuOpen}
           >
             <TaskMoveToSelector
               lists={lists}
               currentListId={listId}
               showCurrentList
               query={moveQuery}
-              onQueryChange={setMoveQuery}
+              onQueryChange={(value) => {
+                pinFooterMenuOpen();
+                setMoveQuery(value);
+              }}
               onSelectList={handleMoveToList}
-              onCancel={() => setIsMoveMenuOpen(false)}
+              onCancel={() => {
+                clearFooterMenuPin();
+                setIsMoveMenuOpen(false);
+              }}
               surface="modalContext"
             />
           </ModalFooterPortaledContextMenu>

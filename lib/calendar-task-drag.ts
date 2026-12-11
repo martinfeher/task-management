@@ -721,11 +721,19 @@ export function bindCalendarTaskDrag(
     }
 
     dragStateRef.current = null;
-    if (dragStarted) {
-      suppressTaskClickRef.current = true;
-    }
     if (!movedToDifferentSlot) {
+      // Pointer moved past the drag threshold but never changed slot (click
+      // jitter). Treat as a tap so opening another calendar task still works —
+      // otherwise onDragStart may have closed the editor and the click is lost.
+      if (onTaskTap) {
+        suppressTaskClickRef.current = true;
+        onTaskTap(taskButton);
+      } else {
+        suppressTaskClickRef.current = false;
+      }
       onDragEnd?.(false, null);
+    } else {
+      suppressTaskClickRef.current = true;
     }
     dragSurface.classList.remove(CALENDAR_TASK_DRAGGING_CLASS);
     lastTimedDropSlot = null;

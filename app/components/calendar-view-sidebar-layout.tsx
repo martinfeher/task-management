@@ -208,6 +208,10 @@ type CalendarViewSidebarLayoutProps = {
   sidebarOpen?: boolean;
   /** Centered modal from the grid when the sidebar layout modal is closed. */
   centerModalTaskId?: string | null;
+  /** Recurring occurrence date for the open grid modal (YYYY-MM-DD). */
+  centerModalOccurrenceDateKey?: string | null;
+  /** Bumps when the same task is re-opened from a different occurrence/anchor. */
+  centerModalSessionEpoch?: number;
   centerModalIsNewTaskDraft?: boolean;
   onCenterModalNewTaskDraftComplete?: () => void;
   onCloseCenterModal?: () => void;
@@ -520,6 +524,8 @@ export function CalendarViewSidebarLayout({
   sidebarMinViewportWidth = 1800,
   sidebarOpen = true,
   centerModalTaskId = null,
+  centerModalOccurrenceDateKey = null,
+  centerModalSessionEpoch = 0,
   centerModalIsNewTaskDraft = false,
   onCenterModalNewTaskDraftComplete,
   onCloseCenterModal,
@@ -958,6 +964,16 @@ export function CalendarViewSidebarLayout({
         <CalendarTaskModal
           taskId={visibleTaskId}
           taskSnapshot={modalTaskSnapshot}
+          occurrenceDateKey={
+            centerModalTaskId && visibleTaskId === centerModalTaskId
+              ? centerModalOccurrenceDateKey
+              : null
+          }
+          editorSessionEpoch={
+            centerModalTaskId && visibleTaskId === centerModalTaskId
+              ? centerModalSessionEpoch
+              : 0
+          }
           preferStandardTaskModalLayout={
             Boolean(modalTaskId) || taskModalIsNewTaskDraft
           }
