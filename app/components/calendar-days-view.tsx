@@ -101,6 +101,7 @@ import {
   CALENDAR_TIME_SLOT_MINUTES,
   getCalendarNewTaskPreviewHeight,
   getCalendarNewTaskPreviewTop,
+  getCalendarTimedGridCreateDragPreviewLayout,
   getCalendarTaskPreviewHeight,
   getCalendarTimedTaskBlockHeight,
   getConsecutiveTimedTaskHeightAdjustments,
@@ -395,6 +396,7 @@ export function CalendarMultiDayView({
     startMinutes: number;
     endMinutes: number;
   } | null>(null);
+  const newTaskCreateGestureActiveRef = useRef(false);
   const {
     maskedAllDayTaskId,
     markTaskJustDropped,
@@ -491,17 +493,25 @@ export function CalendarMultiDayView({
 
   const clearNewTaskHoverSlot = useCallback(() => {
     setNewTaskHoverSlot(null);
+  }, []);
+
+  const clearNewTaskCreatePreviews = useCallback(() => {
+    setNewTaskHoverSlot(null);
     setNewTaskDragRange(null);
   }, []);
 
   useEffect(() => {
-    clearNewTaskHoverSlot();
-  }, [clearNewTaskHoverSlot, hourHeightPx]);
+    clearNewTaskCreatePreviews();
+  }, [clearNewTaskCreatePreviews, hourHeightPx]);
 
   function handleTimedGridMouseMove(
     event: React.MouseEvent<HTMLDivElement>,
     day: Date,
   ) {
+    if (newTaskCreateGestureActiveRef.current) {
+      return;
+    }
+
     if (
       !isHourHeightMeasured ||
       !canCreateTimedTask ||
@@ -600,10 +610,10 @@ export function CalendarMultiDayView({
       resizePreview !== null ||
       dropTargetSlot !== null
     ) {
-      clearNewTaskHoverSlot();
+      clearNewTaskCreatePreviews();
     }
   }, [
-    clearNewTaskHoverSlot,
+    clearNewTaskCreatePreviews,
     draggingTaskPreview,
     dropTargetSlot,
     resizePreview,
@@ -760,7 +770,7 @@ export function CalendarMultiDayView({
     dueDurationMinutes: number | null,
     anchorRect: CalendarTaskModalAnchorRect | null,
   ) {
-    clearNewTaskHoverSlot();
+    clearNewTaskCreatePreviews();
 
     if (!onStartCalendarTask || lists.length === 0) {
       return;
@@ -795,6 +805,13 @@ export function CalendarMultiDayView({
       hourCount: hours.length,
       suppressTaskClickRef,
       isBlocked: () => Boolean(recurringSchedulePromptOpen),
+      onGestureStart: () => {
+        newTaskCreateGestureActiveRef.current = true;
+        setNewTaskHoverSlot(null);
+      },
+      onGestureEnd: () => {
+        newTaskCreateGestureActiveRef.current = false;
+      },
       onRangeChange: (range) => {
         setNewTaskDragRange(
           range ? { dateKey, ...range } : null,
@@ -1425,7 +1442,12 @@ export function CalendarMultiDayView({
                   }`}
                   onPointerDown={(event) => handleTimeGridPointerDown(event, day)}
                   onMouseMove={(event) => handleTimedGridMouseMove(event, day)}
-                  onMouseLeave={clearNewTaskHoverSlot}
+                  onMouseLeave={() => {
+                    if (newTaskCreateGestureActiveRef.current) {
+                      return;
+                    }
+                    clearNewTaskHoverSlot();
+                  }}
                 >
                   {hours.map((hour) => (
                     <div
@@ -1444,15 +1466,13 @@ export function CalendarMultiDayView({
                     <div
                       aria-hidden="true"
                       className={CALENDAR_NEW_TASK_PREVIEW_CLASS}
-                      style={{
-                        top: getTopForMinutes(newTaskDragRange.startMinutes),
-                        height: getCalendarTaskPreviewHeight(
-                          newTaskDragRange.endMinutes -
-                            newTaskDragRange.startMinutes,
-                          hourHeightPx,
-                          getCalendarNewTaskPreviewHeight(hourHeightPx),
-                        ),
-                      }}
+                      style={getCalendarTimedGridCreateDragPreviewLayout({
+                        startMinutes: newTaskDragRange.startMinutes,
+                        endMinutes: newTaskDragRange.endMinutes,
+                        hourStart: GRID_HOUR_START,
+                        hourHeightPx,
+                        gridTopOffsetPx: GRID_TOP_OFFSET_PX,
+                      })}
                     />
                   ) : canCreateTimedTask &&
                     newTaskHoverSlot?.dateKey === dateKey ? (

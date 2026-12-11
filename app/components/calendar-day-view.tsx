@@ -44,6 +44,8 @@ import {
   getConsecutiveTimedTaskHeightAdjustments,
   getMinutesFromCalendarGridY,
   bindCalendarTimedGridCreateGesture,
+  CALENDAR_NEW_TASK_PREVIEW_CLASS,
+  getCalendarTimedGridCreateDragPreviewLayout,
   getTopForCalendarMinutes,
   isCalendarSlotWithinTimedGrid,
   type CalendarDropSlot,
@@ -250,6 +252,10 @@ export function CalendarDayView({
   const [resizePreview, setResizePreview] =
     useState<CalendarTaskResizePreview | null>(null);
   const [resizingTaskId, setResizingTaskId] = useState<string | null>(null);
+  const [newTaskDragRange, setNewTaskDragRange] = useState<{
+    startMinutes: number;
+    endMinutes: number;
+  } | null>(null);
   const { markTaskJustDropped } = useCalendarTaskDropRevealMask();
   const {
     postDropHoverFontTaskId,
@@ -449,6 +455,8 @@ export function CalendarDayView({
   ) {
     if (!selectedDay) return;
 
+    setNewTaskDragRange(null);
+
     if (!onStartCalendarTask || lists.length === 0) {
       return;
     }
@@ -478,6 +486,7 @@ export function CalendarDayView({
       hourCount: hours.length,
       suppressTaskClickRef,
       isBlocked: () => Boolean(recurringSchedulePromptOpen),
+      onRangeChange: setNewTaskDragRange,
       onCommit: ({ dueTimeMinutes, dueDurationMinutes, anchorRect }) => {
         commitTimedGridNewTask(dueTimeMinutes, dueDurationMinutes, anchorRect);
       },
@@ -982,6 +991,20 @@ export function CalendarDayView({
                   style={{ height: hourHeightPx }}
                 />
               ))}
+
+              {canCreateTimedTask && newTaskDragRange ? (
+                <div
+                  aria-hidden="true"
+                  className={CALENDAR_NEW_TASK_PREVIEW_CLASS}
+                  style={getCalendarTimedGridCreateDragPreviewLayout({
+                    startMinutes: newTaskDragRange.startMinutes,
+                    endMinutes: newTaskDragRange.endMinutes,
+                    hourStart: HOUR_START,
+                    hourHeightPx,
+                    gridTopOffsetPx: GRID_TOP_OFFSET_PX,
+                  })}
+                />
+              ) : null}
 
               {(() => {
                 const consecutiveTimedTaskHeightAdjustments =

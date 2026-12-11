@@ -3,9 +3,9 @@
 .calendar-task-modal-editor-scroll-fade-top {
   --vsb-band-height: var(
     --calendar-task-modal-editor-scroll-blur-band-height,
-    40px
+    30px
   );
-  --vsb-blur-max: var(--calendar-task-modal-editor-scroll-blur-max, 2px);
+  --vsb-blur-max: var(--calendar-task-modal-editor-scroll-blur-max, 0.5px);
   --vsb-fade-ms: var(--calendar-task-modal-editor-scroll-blur-fade-ms, 160ms);
   --vsb-mask-opaque: rgb(0 0 0);
   --vsb-mask-clear: transparent;

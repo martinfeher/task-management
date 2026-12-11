@@ -34,6 +34,57 @@ export function getCalendarTaskPreviewHeight(
   return Math.max(minHeightPx, (durationMinutes / 60) * hourHeightPx);
 }
 
+export function normalizeCalendarTimedGridCreateDragRange(
+  startMinutes: number,
+  endMinutes: number,
+): { startMinutes: number; endMinutes: number; durationMinutes: number } {
+  const start = Math.min(startMinutes, endMinutes);
+  let end = Math.max(startMinutes, endMinutes);
+  if (end === start) {
+    end = Math.min(start + CALENDAR_TIME_SLOT_MINUTES, 24 * 60);
+  }
+
+  return {
+    startMinutes: start,
+    endMinutes: end,
+    durationMinutes: end - start,
+  };
+}
+
+export function getCalendarTimedGridCreateDragPreviewLayout({
+  startMinutes,
+  endMinutes,
+  hourStart,
+  hourHeightPx,
+  gridTopOffsetPx,
+}: {
+  startMinutes: number;
+  endMinutes: number;
+  hourStart: number;
+  hourHeightPx: number;
+  gridTopOffsetPx: number;
+}) {
+  const range = normalizeCalendarTimedGridCreateDragRange(
+    startMinutes,
+    endMinutes,
+  );
+  const slotTop = getTopForCalendarMinutes(
+    range.startMinutes,
+    hourStart,
+    hourHeightPx,
+    gridTopOffsetPx,
+  );
+
+  return {
+    top: getCalendarNewTaskPreviewTop(slotTop),
+    height: getCalendarTaskPreviewHeight(
+      range.durationMinutes,
+      hourHeightPx,
+      getCalendarNewTaskPreviewHeight(hourHeightPx),
+    ),
+  };
+}
+
 /** Visual gap between timed tasks that start exactly when the previous one ends. */
 export const CALENDAR_CONSECUTIVE_TASK_GAP_PX = 2;
 
@@ -527,17 +578,19 @@ export function runCalendarTimedGridCreateCommit(
       return;
     }
 
-    if (dragged && endMinutes !== startMinutes) {
-      const dueTimeMinutes = Math.min(startMinutes, endMinutes);
-      const dueDurationMinutes = Math.abs(endMinutes - startMinutes);
+    if (dragged) {
+      const range = normalizeCalendarTimedGridCreateDragRange(
+        startMinutes,
+        endMinutes,
+      );
       commit({
-        dueTimeMinutes,
-        dueDurationMinutes,
+        dueTimeMinutes: range.startMinutes,
+        dueDurationMinutes: range.durationMinutes,
         anchorRect: getCalendarTimedGridCreateAnchorRect(
           column,
-          dueTimeMinutes,
+          range.startMinutes,
           hourCount,
-          dueDurationMinutes,
+          range.durationMinutes,
         ),
       });
       return;
@@ -564,6 +617,8 @@ export type BindCalendarTimedGridCreateGestureOptions = {
   hourCount: number;
   suppressTaskClickRef: MutableRefObject<boolean>;
   isBlocked?: () => boolean;
+  onGestureStart?: () => void;
+  onGestureEnd?: () => void;
   onRangeChange?: (
     range: { startMinutes: number; endMinutes: number } | null,
   ) => void;
@@ -594,7 +649,24 @@ export function bindCalendarTimedGridCreateGesture(
   const startClientX = event.clientX;
   let dragStarted = false;
 
+  try {
+    column.setPointerCapture(pointerId);
+  } catch {
+    // Pointer capture is best-effort (e.g. disabled in some test environments).
+  }
+
+  options.onGestureStart?.();
+
   function cleanup() {
+    try {
+      if (column.hasPointerCapture(pointerId)) {
+        column.releasePointerCapture(pointerId);
+      }
+    } catch {
+      // ignore
+    }
+
+    options.onGestureEnd?.();
     options.onRangeChange?.(null);
     document.removeEventListener("pointermove", onPointerMove);
     document.removeEventListener("pointerup", onPointerUp);
@@ -625,9 +697,13 @@ export function bindCalendarTimedGridCreateGesture(
     );
     if (startMinutes === null || endMinutes === null) return;
 
+    const range = normalizeCalendarTimedGridCreateDragRange(
+      startMinutes,
+      endMinutes,
+    );
     options.onRangeChange?.({
-      startMinutes: Math.min(startMinutes, endMinutes),
-      endMinutes: Math.max(startMinutes, endMinutes),
+      startMinutes: range.startMinutes,
+      endMinutes: range.endMinutes,
     });
   }
 

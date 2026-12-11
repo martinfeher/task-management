@@ -67,6 +67,8 @@ import {
   getConsecutiveTimedTaskHeightAdjustments,
   getMinutesFromCalendarGridY,
   bindCalendarTimedGridCreateGesture,
+  CALENDAR_NEW_TASK_PREVIEW_CLASS,
+  getCalendarTimedGridCreateDragPreviewLayout,
   getTopForCalendarMinutes,
   type CalendarDropSlot,
 } from "@/lib/calendar-time-grid";
@@ -360,6 +362,11 @@ export function CalendarWeekView({
   const [resizePreview, setResizePreview] =
     useState<CalendarTaskResizePreview | null>(null);
   const [resizingTaskId, setResizingTaskId] = useState<string | null>(null);
+  const [newTaskDragRange, setNewTaskDragRange] = useState<{
+    dateKey: string;
+    startMinutes: number;
+    endMinutes: number;
+  } | null>(null);
   const {
     maskedAllDayTaskId,
     markTaskJustDropped,
@@ -581,6 +588,8 @@ export function CalendarWeekView({
     dueDurationMinutes: number | null,
     anchorRect: CalendarTaskModalAnchorRect | null,
   ) {
+    setNewTaskDragRange(null);
+
     if (!onStartCalendarTask || lists.length === 0) {
       return;
     }
@@ -607,10 +616,14 @@ export function CalendarWeekView({
       return;
     }
 
+    const dateKey = toDateKey(day);
     bindCalendarTimedGridCreateGesture(event, {
       hourCount: hours.length,
       suppressTaskClickRef,
       isBlocked: () => Boolean(recurringSchedulePromptOpen),
+      onRangeChange: (range) => {
+        setNewTaskDragRange(range ? { dateKey, ...range } : null);
+      },
       onCommit: ({ dueTimeMinutes, dueDurationMinutes, anchorRect }) => {
         commitTimedGridNewTask(
           day,
@@ -1229,6 +1242,20 @@ export function CalendarWeekView({
                       <div className="pointer-events-none absolute inset-x-0 top-3/4 border-t border-dashed border-zinc-100 dark:border-zinc-800/80" /> */}
                     </div>
                   ))}
+
+                  {canCreateTimedTask && newTaskDragRange?.dateKey === dateKey ? (
+                    <div
+                      aria-hidden="true"
+                      className={CALENDAR_NEW_TASK_PREVIEW_CLASS}
+                      style={getCalendarTimedGridCreateDragPreviewLayout({
+                        startMinutes: newTaskDragRange.startMinutes,
+                        endMinutes: newTaskDragRange.endMinutes,
+                        hourStart: gridHourStart,
+                        hourHeightPx,
+                        gridTopOffsetPx: effectiveGridTopOffset,
+                      })}
+                    />
+                  ) : null}
 
                   {(() => {
                     const consecutiveTimedTaskHeightAdjustments =
