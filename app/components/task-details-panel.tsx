@@ -296,6 +296,7 @@ import {
   normalizeDetailLineHeight,
   type DetailLineHeightOption,
 } from "./detail-line-height";
+import { DetailLineHeightToolbarControl } from "./detail-line-height-control";
 import {
   applyDetailBackgroundColor,
   applyDetailFontFamily,
@@ -351,7 +352,7 @@ import {
   type RecentFormatColor,
 } from "./detail-format-toolbar-menus";
 
-type HeaderFormatDropdown = "family" | "typography";
+type HeaderFormatDropdown = "family" | "typography" | "lineHeight";
 import {
   TaskDatePicker,
   blurTaskDatePickerDateInput,
@@ -7185,7 +7186,9 @@ export function TaskDetailsPanel({
       (formatMenuPointerInsideRef.current ||
         formatMenuAnchorPositionLockedRef.current ||
         openFormatDropdownRef.current === "typography" ||
+        openFormatDropdownRef.current === "lineHeight" ||
         openHeaderFormatDropdownRef.current === "typography" ||
+        openHeaderFormatDropdownRef.current === "lineHeight" ||
         openModalFormatDropdownRef.current === "typography");
     if (!keepToolbarAnchored) {
       setFormatMenu(getFormatMenuPositionFromRange(range, editor));
@@ -11901,12 +11904,18 @@ export function TaskDetailsPanel({
       return;
     }
 
+    const pdfAttachment = getPdfAttachmentFromWrapper(extractTarget.wrapper);
     const inserted = insertPlainTextBelowImageWrapper(
       editor,
       extractTarget.wrapper,
       text,
     );
     setImageExtractText(null);
+    if (pdfAttachment) {
+      setPdfPreviewSessions((current) =>
+        current.filter((session) => session.url !== pdfAttachment.url),
+      );
+    }
     syncEditorContent();
     recordHistorySnapshot("Extract text");
     requestSave("flush");
@@ -14138,6 +14147,23 @@ export function TaskDetailsPanel({
                       className={`${TASK_DETAILS_HEADER_FORMAT_ROW_CLASS} gap-1`}
                       onMouseDown={rememberHeaderFormatSelectionOnPointerDown}
                     >
+                      <DetailLineHeightToolbarControl
+                        value={formatMenuLineHeight}
+                        open={openHeaderFormatDropdown === "lineHeight"}
+                        onOpenChange={(open) => {
+                          setHeaderFormatDropdownOpen("lineHeight", open);
+                          if (open) {
+                            syncFormatMenuFontState();
+                          }
+                        }}
+                        onSelect={applyFormatLineHeight}
+                      />
+                      <span
+                        className={`${TASK_DETAILS_HEADER_DIVIDER_CLASS} text-[#cacaca]`}
+                        aria-hidden="true"
+                      >
+                        |
+                      </span>
                       <DetailFontFamilyControl
                         formatToolbar
                         value={formatMenuFontFamily}
@@ -15165,26 +15191,22 @@ export function TaskDetailsPanel({
             onApplyAnnotations={(result) =>
               handlePdfAnnotateApply(session.id, session.url, result)
             }
-            onInsertExtractedText={async (text) => {
+            onExtractedTextForReview={(text) => {
               const editor = editorRef.current;
               const pdfWrapper =
                 editor && findPdfAttachmentWrapperByUrl(editor, session.url);
               if (!editor || !pdfWrapper) return;
-              const inserted = insertPlainTextBelowImageWrapper(
-                editor,
-                pdfWrapper,
-                text,
-              );
-              syncEditorContent();
-              recordHistorySnapshot("Extract text from PDF");
-              requestSave("flush");
-              scheduleEditorHeightSync(
-                inserted ? { scrollActiveLineIntoView: true } : undefined,
-              );
-              if (inserted) {
-                revealInsertedExtractText(editor);
-              }
-              updateLineControls();
+              const previewImage = findControlledDetailImage(pdfWrapper);
+              const src =
+                previewImage?.currentSrc ||
+                previewImage?.getAttribute("src") ||
+                session.url;
+              closeDetailPdfPreviewSession(session.id);
+              setImageExtractText({
+                wrapper: pdfWrapper,
+                src,
+                reviewText: text,
+              });
             }}
           />
         );
@@ -15278,16 +15300,21 @@ export function TaskDetailsPanel({
           initialText={imageExtractText.reviewText}
           isInserting={imageExtractInserting}
           onCancel={() => setImageExtractText(null)}
-          onExtractAgain={() =>
-            setImageExtractText((current) =>
-              current
-                ? {
-                    wrapper: current.wrapper,
-                    src: current.src,
-                  }
-                : null,
-            )
-          }
+          onExtractAgain={() => {
+            const current = imageExtractText;
+            if (!current) return;
+            if (getPdfAttachmentFromWrapper(current.wrapper)) {
+              setImageExtractText(null);
+              openDetailPdfPreviewFromWrapper(current.wrapper, {
+                startInExtractTextMode: true,
+              });
+              return;
+            }
+            setImageExtractText({
+              wrapper: current.wrapper,
+              src: current.src,
+            });
+          }}
           onInsert={async (text) => {
             setImageExtractInserting(true);
             try {

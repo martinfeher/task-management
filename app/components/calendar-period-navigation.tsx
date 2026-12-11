@@ -3,7 +3,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BiChevronLeft, BiChevronRight } from "react-icons/bi";
-import { APP_HOVER_TOOLTIP_ABOVE_CENTER } from "@/lib/app-hover-tooltip-classes";
 
 function isTypingTarget(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
@@ -35,13 +34,109 @@ function formatMoveToTodayLabel(date: Date) {
   return `move to ${day}.${month}.${year}`;
 }
 
-const CALENDAR_PERIOD_TODAY_TOOLTIP_CLASS = `add-task-date-tooltip ${APP_HOVER_TOOLTIP_ABOVE_CENTER} pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-50 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium`;
+const CALENDAR_PERIOD_TODAY_TOOLTIP_PORTAL_CLASS = `add-task-date-tooltip pointer-events-none fixed z-[120] whitespace-nowrap px-3 py-1.5 text-[11.5px] font-medium`;
 
 const CALENDAR_PERIOD_NAV_ARROW_BUTTON_CLASS =
   "flex size-6 mx-[1px] shrink-0 cursor-pointer items-center justify-center rounded-full text-gray-700 transition-colors hover:bg-zinc-150 hover:text-gray-800 dark:text-zinc-200 dark:hover:bg-zinc-700/80";
 
 const CALENDAR_PERIOD_NAV_TODAY_BUTTON_CLASS =
   "inline-flex px-[8px] w-auto h-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[14px] text-gray-700 transition-colors hover:bg-zinc-150 hover:text-gray-800 dark:text-zinc-200 dark:hover:bg-zinc-700/80";
+
+function CalendarPeriodTodayNavButton({
+  onToday,
+  showTodayHint,
+  moveToTodayLabel,
+}: {
+  onToday?: () => void;
+  showTodayHint: boolean;
+  moveToTodayLabel: string | null;
+}) {
+  const todayTooltipId = useId();
+  const todayButtonRef = useRef<HTMLButtonElement>(null);
+  const [todayTooltipVisible, setTodayTooltipVisible] = useState(false);
+  const [todayTooltipPosition, setTodayTooltipPosition] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
+
+  function syncTodayTooltipPosition() {
+    const rect = todayButtonRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setTodayTooltipPosition({
+      top: rect.top,
+      left: rect.left + rect.width / 2,
+    });
+  }
+
+  function showTodayTooltip() {
+    if (!showTodayHint || !moveToTodayLabel) return;
+    syncTodayTooltipPosition();
+    setTodayTooltipVisible(true);
+  }
+
+  function hideTodayTooltip() {
+    setTodayTooltipVisible(false);
+  }
+
+  useEffect(() => {
+    if (!todayTooltipVisible) {
+      setTodayTooltipPosition(null);
+      return;
+    }
+
+    function updatePosition() {
+      syncTodayTooltipPosition();
+    }
+
+    updatePosition();
+    window.addEventListener("scroll", updatePosition, true);
+    window.addEventListener("resize", updatePosition);
+    return () => {
+      window.removeEventListener("scroll", updatePosition, true);
+      window.removeEventListener("resize", updatePosition);
+    };
+  }, [todayTooltipVisible]);
+
+  return (
+    <>
+      <div
+        className="relative"
+        onMouseEnter={showTodayTooltip}
+        onMouseLeave={hideTodayTooltip}
+      >
+        <button
+          ref={todayButtonRef}
+          type="button"
+          onClick={onToday}
+          aria-describedby={showTodayHint ? todayTooltipId : undefined}
+          className={CALENDAR_PERIOD_NAV_TODAY_BUTTON_CLASS}
+        >
+          Today
+        </button>
+      </div>
+      {todayTooltipVisible &&
+      todayTooltipPosition &&
+      moveToTodayLabel &&
+      typeof document !== "undefined"
+        ? createPortal(
+            <span
+              id={todayTooltipId}
+              role="tooltip"
+              className={CALENDAR_PERIOD_TODAY_TOOLTIP_PORTAL_CLASS}
+              style={{
+                top: todayTooltipPosition.top - 6,
+                left: todayTooltipPosition.left,
+                transform: "translate(-50%, -100%)",
+              }}
+            >
+              {moveToTodayLabel}
+            </span>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+}
 
 function CalendarPeriodNavigationCenter({
   centerLabel,
@@ -54,7 +149,6 @@ function CalendarPeriodNavigationCenter({
   onToday?: () => void;
   todayDate?: Date | null;
 }) {
-  const todayTooltipId = useId();
   const [showTodayPopover, setShowTodayPopover] = useState(false);
   const [popoverPosition, setPopoverPosition] = useState<{
     top: number;
@@ -164,25 +258,11 @@ function CalendarPeriodNavigationCenter({
   }
 
   return (
-    <div className="group/calendar-period-today relative">
-      <button
-        type="button"
-        onClick={onToday}
-        aria-describedby={showTodayHint ? todayTooltipId : undefined}
-        className={CALENDAR_PERIOD_NAV_TODAY_BUTTON_CLASS}
-      >
-        Today
-      </button>
-      {moveToTodayLabel ? (
-        <span
-          id={todayTooltipId}
-          role="tooltip"
-          className={CALENDAR_PERIOD_TODAY_TOOLTIP_CLASS}
-        >
-          {moveToTodayLabel}
-        </span>
-      ) : null}
-    </div>
+    <CalendarPeriodTodayNavButton
+      onToday={onToday}
+      showTodayHint={showTodayHint}
+      moveToTodayLabel={moveToTodayLabel}
+    />
   );
 }
 

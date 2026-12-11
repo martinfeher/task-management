@@ -112,7 +112,9 @@ export function TaskListSortMenu({
   const current = activeSort ?? DEFAULT_SORT_OPTION;
   const isManual = isManualSortOption(current);
   const rowClass =
-    "flex h-[26px] w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-[13px] ptxt-700 transition-colors hover:bg-zinc-100 hover:ptxt-900 dark:ptxt-200 dark:hover:bg-zinc-800/80";
+    "flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-[13px] ptxt-700 transition-colors hover:bg-zinc-100 hover:ptxt-900 dark:ptxt-200 dark:hover:bg-zinc-800/80";
+  const mainMenuRowHeightClass = "h-[30px]";
+  const groupSubmenuRowHeightClass = "h-[30px]";
   const activeRowClass =
     "bg-[#e6f4ff] font-medium ptxt-900 dark:bg-sky-950/55 dark:ptxt-100";
   const sectionLabelClass =
@@ -219,7 +221,9 @@ export function TaskListSortMenu({
         if (!inGroupSubmenu) onSortMenuViewChange("main");
       }}
       onClick={() => onApplySort(item.next)}
-      className={`${rowClass} ${item.isActive ? activeRowClass : ""}`}
+      className={`${rowClass} ${
+        inGroupSubmenu ? groupSubmenuRowHeightClass : mainMenuRowHeightClass
+      } ${item.isActive ? activeRowClass : ""}`}
     >
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       <span className="flex size-[14px] shrink-0 items-center justify-center">
@@ -279,11 +283,11 @@ export function TaskListSortMenu({
           }`}
         >
           <span
-            className="flex size-[18px] shrink-0 items-center justify-center ptxt-600 dark:ptxt-300"
+            className="flex size-[15px] shrink-0 items-center justify-center text-[#a3a3ac] mt-[1px] dark:ptxt-300"
             aria-hidden="true"
           >
             <LuLayoutList className="size-[17px]" />
-          </span>
+          </span> 
           <span className="min-w-0 flex-1 truncate">Group by</span>
           <span className="shrink-0 text-[12px] font-normal ptxt-500 dark:ptxt-400">
             {groupValue}

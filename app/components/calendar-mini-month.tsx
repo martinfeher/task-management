@@ -318,7 +318,7 @@ export function CalendarMiniMonth({
         {MINI_WEEKDAY_LABELS.map((label, index) => (
           <div
             key={`${label}-${index}`}
-            className={`flex h-[21px] items-center justify-center text-[12px] mb-2 ${
+            className={`flex h-[21px] items-center justify-center text-[12.5px] mb-2 ${
               index === todayWeekdayIndex
                 ? "text-[#618fea] font-500 dark:text-[#7da2ff]"
                 : "text-zinc-500"
@@ -379,7 +379,7 @@ export function CalendarMiniMonth({
                       ? "font-semibold text-white"
                       : isCurrentMonth
                         ? "text-zinc-700 dark:text-zinc-200"
-                        : "text-[#cbcbd2] dark:text-zinc-500"
+                        : "text-[#c0c5cf] dark:text-zinc-500"
                   }`}
                 >
                   {day.getDate()}

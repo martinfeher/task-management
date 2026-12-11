@@ -76,6 +76,8 @@ type TaskDetailPdfPreviewModalProps = {
   onRemoveApplied?: () => void;
   /** Inserts OCR text from a selected page region into the task body. */
   onInsertExtractedText?: (text: string) => Promise<void> | void;
+  /** Sends OCR text to the anchored extract review UI in the task editor. */
+  onExtractedTextForReview?: (text: string) => void | Promise<void>;
 };
 
 type AnnotationDragState = {
@@ -311,10 +313,13 @@ export function TaskDetailPdfPreviewModal({
   canRemoveApplied = false,
   onRemoveApplied,
   onInsertExtractedText,
+  onExtractedTextForReview,
 }: TaskDetailPdfPreviewModalProps) {
   const titleElementId = useId();
   const canAnnotate = typeof onApplyAnnotations === "function";
-  const canExtractText = typeof onInsertExtractedText === "function";
+  const canExtractText =
+    typeof onInsertExtractedText === "function" ||
+    typeof onExtractedTextForReview === "function";
   const [pdfDocument, setPdfDocument] = useState<PdfJsDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [selectedPage, setSelectedPage] = useState(1);
@@ -1472,6 +1477,10 @@ export function TaskDetailPdfPreviewModal({
           onCancel={() => setExtractPageImageSrc(null)}
           onRecognizedText={(text) => {
             setExtractPageImageSrc(null);
+            if (onExtractedTextForReview) {
+              void onExtractedTextForReview(text);
+              return;
+            }
             setExtractReviewText(text);
           }}
         />
