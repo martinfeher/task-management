@@ -213,6 +213,19 @@ Use list endpoints above; task counts for Today/Important come from `GET /api/ta
 
 ---
 
+## Offline sync
+
+### `POST /api/sync/push`
+
+Body `{ mutations: [...] }`, at most 100 per request. Each mutation has a `mutationId`; a retried mutation returns its first result instead of being applied again. Results are kept for 30 days. The push route deletes older ones at most once an hour, and `npm run db:prune-sync` does the same from a cron job.
+
+### `GET /api/sync/pull?since=…&limit=…&cursor=…`
+
+Returns tasks changed after `since` (ISO time), including deleted tasks with `deletedAt` set. Without `since`, it returns every live task.
+
+- No `limit`: everything in one response, `{ serverNow, tasks }`. Older app builds rely on this.
+- `limit` (1–1000): at most that many tasks, ordered by `(updatedAt, id)`, plus `hasMore` and `nextCursor`. Repeat the request with the same `since` and `cursor=nextCursor` until `hasMore` is false. Then use the **first** page's `serverNow` as the next `since`; the app subtracts 5 s to allow for overlap.
+
 ## Auth
 
 Routes have **no authentication** and open CORS. Use only on private networks or add auth before multi-tenant public deployment. See also [`details-api.md`](details-api.md#auth).

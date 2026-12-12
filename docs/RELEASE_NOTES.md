@@ -6,7 +6,7 @@ Task management + calendar planning web app with REST API for mobile (Expo) clie
 
 - Lists, tasks, subtasks, labels, priority, drag reorder
 - "All" view: notes and tasks across every list, newest title / content edit first, grouped by date, with an All / Notes / Tasks filter (sync payload carries `contentUpdatedAt`)
-- Important can be turned off in Settings → General (hides the sidebar item and the "Mark as important" menu options)
+- Important is off by default; enable it in Settings → General (shows the sidebar item and "Mark as important" menu options)
 - Rich task details editor (blocks, images, links, version history)
 - Calendar views: day, week, month, multi-day, multi-week
 - Recurrence (daily/weekly/monthly) from details panel and list row date picker

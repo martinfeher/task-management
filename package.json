@@ -17,6 +17,7 @@
     "db:check": "tsx scripts/check-db-connection.ts",
     "db:setup": "prisma migrate deploy && prisma generate && tsx scripts/check-db-connection.ts",
     "db:migrate-data": "tsx scripts/migrate-sqlite-to-postgres.ts",
+    "db:prune-sync": "tsx scripts/prune-sync-mutations.ts",
     "claim:legacy-data": "tsx scripts/claim-legacy-data.ts",
     "diagnose:legacy-data": "tsx scripts/diagnose-legacy-data.ts",
     "verify:api": "tsx scripts/verify-mobile-api.ts",

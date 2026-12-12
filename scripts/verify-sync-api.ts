@@ -153,6 +153,28 @@ async function run() {
     { mutationId: mutationId(), kind: "create", entityId: "local_z", at: Date.now(), fields: { name: { value: "Z", at: Date.now() }, listId: { value: "missing", at: Date.now() } } },
   ]);
   check("create in an unknown list is rejected", rejected?.status === "rejected", rejected);
+
+  type Page = { tasks: { id: string }[]; hasMore?: boolean; nextCursor?: string | null };
+  const everything = await call<Page>("/api/sync/pull");
+  const pagedIds: string[] = [];
+  let cursor: string | null | undefined = null;
+  for (let guard = 0; guard < 100; guard += 1) {
+    const query: string = cursor ? `?limit=1&cursor=${encodeURIComponent(cursor)}` : "?limit=1";
+    const page: { body: Page } = await call<Page>(`/api/sync/pull${query}`);
+    pagedIds.push(...page.body.tasks.map((task) => task.id));
+    if (!page.body.hasMore) break;
+    cursor = page.body.nextCursor;
+  }
+  check(
+    "paged pull returns the same tasks as an unpaged pull",
+    everything.body.tasks.length > 1 &&
+      pagedIds.length === everything.body.tasks.length &&
+      new Set(pagedIds).size === pagedIds.length &&
+      everything.body.tasks.every((task) => pagedIds.includes(task.id)),
+    { paged: pagedIds.length, unpaged: everything.body.tasks.length },
+  );
+  const badLimit = await call("/api/sync/pull?limit=0");
+  check("pull rejects an invalid limit", badLimit.status === 400, badLimit.body);
 }
 
 async function cleanup() {

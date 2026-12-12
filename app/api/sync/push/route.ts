@@ -1,6 +1,6 @@
 import { jsonWithCors, optionsWithCors } from "@/lib/api-cors";
 import { requireUser, UnauthorizedError } from "@/lib/require-user";
-import { applySyncMutations } from "@/lib/sync-apply";
+import { applySyncMutations, pruneSyncMutationsInBackground } from "@/lib/sync-apply";
 
 const MAX_MUTATIONS_PER_PUSH = 100;
 
@@ -26,6 +26,7 @@ export async function POST(request: Request) {
   try {
     const { id: userId } = await requireUser();
     const results = await applySyncMutations(userId, body.mutations);
+    pruneSyncMutationsInBackground();
     return jsonWithCors({ serverNow: new Date().toISOString(), results });
   } catch (error) {
     if (error instanceof UnauthorizedError) {

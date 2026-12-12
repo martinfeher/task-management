@@ -159,9 +159,90 @@ export async function loadSyncTasks(where: Prisma.TaskWhereInput) {
   const tasks = await prisma.task.findMany({
     where,
     select: syncTaskSelect,
-    orderBy: { updatedAt: "asc" },
+    orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
   });
   return tasks.map(toSyncTask);
+}
+
+export type SyncPullCursor = { updatedAt: Date; id: string };
+
+export function encodePullCursor(cursor: SyncPullCursor) {
+  return Buffer.from(`${cursor.updatedAt.toISOString()}|${cursor.id}`, "utf8").toString("base64url");
+}
+
+export function decodePullCursor(value: string): SyncPullCursor | null {
+  let decoded: string;
+  try {
+    decoded = Buffer.from(value, "base64url").toString("utf8");
+  } catch {
+    return null;
+  }
+  const separator = decoded.indexOf("|");
+  if (separator <= 0) return null;
+  const updatedAt = new Date(decoded.slice(0, separator));
+  const id = decoded.slice(separator + 1);
+  if (Number.isNaN(updatedAt.getTime()) || !id) return null;
+  return { updatedAt, id };
+}
+
+/**
+ * One page of tasks ordered by (updatedAt, id). Reads one extra row to tell
+ * whether another page follows; `nextCursor` resumes right after the last row.
+ */
+export async function loadSyncTaskPage(
+  where: Prisma.TaskWhereInput,
+  cursor: SyncPullCursor | null,
+  limit: number,
+) {
+  const rows = await prisma.task.findMany({
+    where: cursor
+      ? {
+          AND: [
+            where,
+            {
+              OR: [
+                { updatedAt: { gt: cursor.updatedAt } },
+                { updatedAt: cursor.updatedAt, id: { gt: cursor.id } },
+              ],
+            },
+          ],
+        }
+      : where,
+    select: syncTaskSelect,
+    orderBy: [{ updatedAt: "asc" }, { id: "asc" }],
+    take: limit + 1,
+  });
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const last = page.at(-1);
+  return {
+    tasks: page.map(toSyncTask),
+    hasMore,
+    nextCursor: hasMore && last ? encodePullCursor({ updatedAt: last.updatedAt, id: last.id }) : null,
+  };
+}
+
+/** How long a recorded mutation outcome is kept to answer retried pushes. */
+export const SYNC_MUTATION_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
+let lastPrunedAt = 0;
+
+/** Deletes recorded mutation outcomes older than the retention window. */
+export async function pruneSyncMutations(now = Date.now()) {
+  const { count } = await prisma.syncMutation.deleteMany({
+    where: { appliedAt: { lt: new Date(now - SYNC_MUTATION_RETENTION_MS) } },
+  });
+  return count;
+}
+
+/** Prunes at most once an hour per server process; never blocks or fails the caller. */
+export function pruneSyncMutationsInBackground() {
+  const now = Date.now();
+  if (now - lastPrunedAt < PRUNE_INTERVAL_MS) return;
+  lastPrunedAt = now;
+  void pruneSyncMutations(now).catch((error: unknown) => {
+    console.error("Failed to prune sync mutations:", error);
+  });
 }
 
 async function loadSyncTask(taskId: string, userId: string) {
